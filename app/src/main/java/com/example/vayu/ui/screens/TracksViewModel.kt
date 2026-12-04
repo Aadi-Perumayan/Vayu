@@ -10,10 +10,14 @@ import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -47,12 +51,12 @@ class TracksViewModel @Inject constructor(
     private val metaFlow = combine(
         libraryRepository.syncState,
         preferencesRepository.libraryBannerState,
-        playbackController.uiState,
-    ) { syncState, bannerState, playback ->
+        playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
+    ) { syncState, bannerState, activeTrackId ->
         TracksMetaSnapshot(
             syncState = syncState,
             bannerState = bannerState,
-            activeTrackId = playback.currentTrack?.mediaStoreId,
+            activeTrackId = activeTrackId,
         )
     }
 
@@ -72,7 +76,7 @@ class TracksViewModel @Inject constructor(
             bannerState = meta.bannerState,
             activeTrackId = meta.activeTrackId,
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = TracksUiState(),

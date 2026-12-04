@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -40,14 +41,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,6 +82,7 @@ import com.example.vayu.ui.components.PlaylistCoverBox
 import com.example.vayu.ui.components.PlaylistEditorDialog
 import com.example.vayu.ui.components.SingleDuplicateDialog
 import com.example.vayu.ui.components.TrackThumbnail
+import com.example.vayu.ui.components.VayuModalBottomSheet
 import com.example.vayu.ui.player.formatTime
 
 @Composable
@@ -184,7 +184,7 @@ fun PlaylistsScreen(
                     )
                     Spacer(modifier = Modifier.height(spacing.compact))
                     Text(
-                        text = "Create a local playlist to group your favorite tracks and albums.",
+                        text = "Gather your favorite tracks and albums into local playlists.",
                         style = typography.body,
                         color = colors.secondaryText,
                         textAlign = TextAlign.Center,
@@ -204,7 +204,9 @@ fun PlaylistsScreen(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = spacing.compact,
@@ -214,6 +216,7 @@ fun PlaylistsScreen(
                 items(
                     items = uiState.playlists,
                     key = { it.id },
+                    contentType = { "playlist" },
                 ) { playlist ->
                     PlaylistRowCard(
                         playlist = playlist,
@@ -613,6 +616,7 @@ fun PlaylistDetailScreen(
                     itemsIndexed(
                         items = displayedEntries,
                         key = { _, entry -> entry.entryId },
+                        contentType = { _, _ -> "playlist_track" },
                     ) { index, entry ->
                         val isRowDragging = draggingEntryId == entry.entryId
                         val isAvailable = LibraryScopeFilter.isTrackVisible(
@@ -857,7 +861,6 @@ private fun AddTracksPickerSheet(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var query by remember { mutableStateOf("") }
     val selectedIds = remember { mutableStateListOf<Long>() }
@@ -865,11 +868,8 @@ private fun AddTracksPickerSheet(
         filterTracksByQuery(allTracks, query)
     }
 
-    ModalBottomSheet(
+    VayuModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = shapes.bottomSheet,
-        containerColor = colors.primarySurface,
     ) {
         Column(
             modifier = Modifier
@@ -944,7 +944,11 @@ private fun AddTracksPickerSheet(
                         .fillMaxWidth()
                         .heightIn(max = 420.dp),
                 ) {
-                    items(filteredTracks, key = { it.mediaStoreId }) { track ->
+                    items(
+                        items = filteredTracks,
+                        key = { it.mediaStoreId },
+                        contentType = { "picker_track" },
+                    ) { track ->
                         val isSelected = track.mediaStoreId in selectedIds
                         Row(
                             modifier = Modifier

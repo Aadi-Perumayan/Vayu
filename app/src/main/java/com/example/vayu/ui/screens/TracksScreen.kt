@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -267,7 +268,9 @@ fun TracksScreen(
                 )
             }
             else -> {
+                val listState = rememberLazyListState()
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = spacing.compact,
@@ -277,6 +280,7 @@ fun TracksScreen(
                     itemsIndexed(
                         items = uiState.filteredTracks,
                         key = { _, track -> track.mediaStoreId },
+                        contentType = { _, _ -> "track" },
                     ) { index, track ->
                         TrackRow(
                             track = track,
@@ -398,9 +402,9 @@ private fun EmptyLibraryContent(
 
             Text(
                 text = if (isScanning && !hasCompletedInitialSync) {
-                    "Scanning your music"
+                    "Listening for your music"
                 } else {
-                    "No audio files found"
+                    "Nothing in your library yet"
                 },
                 style = typography.sectionHeading,
                 color = colors.primaryText,
@@ -410,11 +414,11 @@ private fun EmptyLibraryContent(
             Spacer(modifier = Modifier.height(spacing.compact))
 
             val message = when {
-                isScanning -> "Checking MediaStore for FLAC, MP3, M4A, OGG, OPUS, and WAV tracks."
+                isScanning -> "Checking your device for FLAC, MP3, M4A, OGG, OPUS, and WAV tracks."
                 skippedUnsupportedCount > 0 ->
                     "No supported tracks were found ($skippedUnsupportedCount unsupported audio files skipped)."
                 else ->
-                    "Add FLAC, MP3, M4A, OGG, OPUS, or WAV files to your device and scan again."
+                    "Vayu is ready whenever you add FLAC, MP3, M4A, OGG, OPUS, or WAV files to your device."
             }
             Text(
                 text = message,

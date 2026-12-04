@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
                         VayuAppScaffold(
                             playbackState = playbackState,
                             playbackController = mainViewModel.playbackController,
+                            embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
                             playlists = playlists,
                             scopeConfig = scopeConfig,
                             onAddTrackToPlaylist = mainViewModel::addTrackToPlaylist,

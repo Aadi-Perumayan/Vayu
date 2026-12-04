@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -53,14 +55,14 @@ class PlaylistsViewModel @Inject constructor(
         playlistRepository.observePlaylists(),
         libraryRepository.tracks,
         preferencesRepository.libraryScopeConfig,
-        playbackController.uiState,
+        playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
         _pendingMultiDuplicate,
-    ) { playlists, allTracks, scopeConfig, playback, pendingDuplicate ->
+    ) { playlists, allTracks, scopeConfig, activeTrackId, pendingDuplicate ->
         PlaylistsUiState(
             playlists = playlists,
             allTracks = allTracks,
             scopeConfig = scopeConfig,
-            activeTrackId = playback.currentTrack?.mediaStoreId,
+            activeTrackId = activeTrackId,
             pendingMultiDuplicate = pendingDuplicate,
         )
     }.stateIn(

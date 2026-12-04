@@ -14,6 +14,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -36,13 +38,13 @@ class FoldersViewModel @Inject constructor(
         libraryRepository.tracks,
         libraryRepository.syncState,
         preferencesRepository.libraryBannerState,
-        playbackController.uiState,
-    ) { tracks, syncState, bannerState, playback ->
+        playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
+    ) { tracks, syncState, bannerState, activeTrackId ->
         FoldersUiState(
             allTracks = tracks,
             syncState = syncState,
             bannerState = bannerState,
-            activeTrackId = playback.currentTrack?.mediaStoreId,
+            activeTrackId = activeTrackId,
         )
     }.stateIn(
         scope = viewModelScope,

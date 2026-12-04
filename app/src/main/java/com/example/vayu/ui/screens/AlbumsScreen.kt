@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
@@ -50,9 +52,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
-import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackRow
 import com.example.vayu.ui.player.formatTime
 
@@ -150,14 +152,14 @@ fun AlbumsScreen(
                     }
                     Spacer(modifier = Modifier.height(spacing.section))
                     Text(
-                        text = if (uiState.syncState.isScanning) "Scanning albums" else "No albums found",
+                        text = if (uiState.syncState.isScanning) "Gathering your albums" else "No albums here yet",
                         style = typography.sectionHeading,
                         color = colors.primaryText,
                     )
                     if (!uiState.syncState.isScanning) {
                         Spacer(modifier = Modifier.height(spacing.compact))
                         Text(
-                            text = "Scan your device audio to browse by album.",
+                            text = "Scan your device audio to browse your collection by album.",
                             style = typography.body,
                             color = colors.secondaryText,
                             textAlign = TextAlign.Center,
@@ -179,7 +181,9 @@ fun AlbumsScreen(
             }
             }
         } else {
+            val gridState = rememberLazyGridState()
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -194,6 +198,7 @@ fun AlbumsScreen(
                 items(
                     items = uiState.albums,
                     key = { it.albumKey },
+                    contentType = { "album" },
                 ) { album ->
                     AlbumGridCard(
                         album = album,
@@ -220,9 +225,8 @@ private fun AlbumGridCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
-        TrackArtworkBox(
-            track = album.representativeTrack,
-            fallbackSeed = album.title + album.artist,
+        AlbumArtworkBox(
+            album = album,
             shape = shapes.card,
             largePlaceholder = true,
             modifier = Modifier
@@ -327,13 +331,31 @@ fun AlbumDetailScreen(
                             .padding(horizontal = spacing.screenHorizontal),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        TrackArtworkBox(
-                            track = rep,
-                            fallbackSeed = title + artist,
-                            shape = shapes.artwork,
-                            largePlaceholder = true,
-                            modifier = Modifier.size(220.dp),
-                        )
+                        if (albumSummary != null) {
+                            AlbumArtworkBox(
+                                album = albumSummary,
+                                shape = shapes.artwork,
+                                largePlaceholder = true,
+                                modifier = Modifier.size(220.dp),
+                            )
+                        } else {
+                            AlbumArtworkBox(
+                                album = AlbumSummary(
+                                    albumKey = albumKey,
+                                    albumId = rep.albumId,
+                                    title = title,
+                                    artist = artist,
+                                    year = year,
+                                    trackCount = albumTracks.size,
+                                    totalDurationMs = totalDurationMs,
+                                    representativeTrack = rep,
+                                    coverTracks = albumTracks.take(12),
+                                ),
+                                shape = shapes.artwork,
+                                largePlaceholder = true,
+                                modifier = Modifier.size(220.dp),
+                            )
+                        }
                         Spacer(modifier = Modifier.height(spacing.section))
                         Text(
                             text = title,
@@ -401,6 +423,7 @@ fun AlbumDetailScreen(
                 itemsIndexed(
                     items = albumTracks,
                     key = { _, track -> track.mediaStoreId },
+                    contentType = { _, _ -> "track" },
                 ) { index, track ->
                     TrackRow(
                         track = track,
@@ -536,6 +559,7 @@ fun ArtistDetailScreen(
                 itemsIndexed(
                     items = artistTracks,
                     key = { _, track -> track.mediaStoreId },
+                    contentType = { _, _ -> "track" },
                 ) { index, track ->
                     TrackRow(
                         track = track,

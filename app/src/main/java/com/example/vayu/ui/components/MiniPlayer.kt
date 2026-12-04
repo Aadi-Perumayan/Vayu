@@ -1,8 +1,18 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.example.vayu.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,8 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,21 +29,28 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.theme.DynamicThemeTints
 
 @Composable
 fun MiniPlayer(
     playbackState: PlaybackUiState,
+    dynamicTints: DynamicThemeTints,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     onExpandNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -47,9 +62,21 @@ fun MiniPlayer(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
 
     var horizontalDragTotal by remember { mutableFloatStateOf(0f) }
     var verticalDragTotal by remember { mutableFloatStateOf(0f) }
+
+    val playPulseScale = remember { Animatable(1f) }
+    var previousIsPlaying by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(playbackState.isPlaying) {
+        val prev = previousIsPlaying
+        previousIsPlaying = playbackState.isPlaying
+        if (prev != null && prev != playbackState.isPlaying && !motion.reducedMotion) {
+            playPulseScale.snapTo(1.10f)
+            playPulseScale.animateTo(1f, animationSpec = motion.overshootSpring())
+        }
+    }
 
     Surface(
         modifier = modifier
@@ -83,7 +110,7 @@ fun MiniPlayer(
                 )
             },
         shape = shapes.card,
-        color = colors.primarySurface,
+        color = dynamicTints.miniPlayerSurface,
         shadowElevation = 6.dp,
         tonalElevation = 1.dp,
     ) {
@@ -103,11 +130,33 @@ fun MiniPlayer(
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TrackThumbnail(
-                    track = track,
-                    size = 48.dp,
-                    cornerShape = shapes.thumbnail,
-                )
+                with(sharedTransitionScope) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .sharedBounds(
+                                sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
+                                clipInOverlayDuringTransition = OverlayClip(shapes.thumbnail),
+                            ),
+                    ) {
+                        AnimatedContent(
+                            targetState = track,
+                            contentKey = { it.mediaStoreId },
+                            transitionSpec = {
+                                fadeIn(motion.shortTween(240)) togetherWith fadeOut(motion.shortTween(200))
+                            },
+                            label = "miniPlayerArtworkCrossfade",
+                        ) { targetTrack ->
+                            TrackThumbnail(
+                                track = targetTrack,
+                                size = 48.dp,
+                                cornerShape = shapes.thumbnail,
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.width(spacing.standard))
 
@@ -130,12 +179,15 @@ fun MiniPlayer(
 
                 IconButton(
                     onClick = onTogglePlayPause,
-                    modifier = Modifier.size(spacing.minTouchTarget),
+                    modifier = Modifier
+                        .size(spacing.minTouchTarget)
+                        .scale(playPulseScale.value),
                 ) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                    PlayPauseMorphIcon(
+                        isPlaying = playbackState.isPlaying,
                         tint = colors.primaryText,
+                        contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(22.dp),
                     )
                 }
 
@@ -156,12 +208,13 @@ fun MiniPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp),
-                color = colors.accent,
-                trackColor = colors.divider,
+                color = dynamicTints.accent,
+                trackColor = colors.divider.copy(alpha = 0.7f),
             )
         }
     }
 }
 
+internal const val SHARED_ARTWORK_KEY = "player_shared_artwork"
 private const val SWIPE_THRESHOLD_PX = 96f
 private const val SWIPE_UP_THRESHOLD_PX = 72f

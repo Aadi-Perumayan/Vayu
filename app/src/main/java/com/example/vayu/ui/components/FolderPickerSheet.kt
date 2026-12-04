@@ -27,10 +27,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -60,7 +58,6 @@ fun FolderPickerSheet(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var currentPath by remember { mutableStateOf("") }
     val selectedPaths = remember(initialSelectedPaths) {
@@ -83,11 +80,8 @@ fun FolderPickerSheet(
         }
     }
 
-    ModalBottomSheet(
+    VayuModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = shapes.bottomSheet,
-        containerColor = colors.primarySurface,
     ) {
         Column(
             modifier = Modifier

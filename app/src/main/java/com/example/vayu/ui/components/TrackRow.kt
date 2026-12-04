@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
+import com.example.vayu.playback.TrackArtworkRequest
 
 @Composable
 fun TrackRow(
@@ -37,6 +39,8 @@ fun TrackRow(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val fallbackSeed = remember(track.album, track.artist) { track.album + track.artist }
+    val subtitle = remember(track.artist, track.album) { "${track.artist} · ${track.album}" }
 
     Row(
         modifier = modifier
@@ -52,10 +56,13 @@ fun TrackRow(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackThumbnail(
+        TrackArtworkBox(
             track = track,
-            size = 52.dp,
-            cornerShape = shapes.thumbnail,
+            fallbackSeed = fallbackSeed,
+            shape = shapes.thumbnail,
+            badgeLabel = track.format.label,
+            maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
+            modifier = Modifier.size(52.dp),
         )
 
         Spacer(modifier = Modifier.width(spacing.standard))
@@ -70,7 +77,7 @@ fun TrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${track.artist} · ${track.album}",
+                text = subtitle,
                 style = typography.artistMetadata,
                 color = colors.secondaryText,
                 maxLines = 1,

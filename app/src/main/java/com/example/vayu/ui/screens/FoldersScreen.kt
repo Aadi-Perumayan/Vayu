@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -158,14 +159,14 @@ fun FoldersScreen(
                     }
                     Spacer(modifier = Modifier.height(spacing.section))
                     Text(
-                        text = if (uiState.syncState.isScanning) "Scanning folders" else "No folders found",
+                        text = if (uiState.syncState.isScanning) "Gathering your folders" else "No folders here yet",
                         style = typography.sectionHeading,
                         color = colors.primaryText,
                     )
                     if (!uiState.syncState.isScanning) {
                         Spacer(modifier = Modifier.height(spacing.compact))
                         Text(
-                            text = "Scan your device audio to browse by folder.",
+                            text = "Scan your device audio to browse your music folders.",
                             style = typography.body,
                             color = colors.secondaryText,
                             textAlign = TextAlign.Center,
@@ -187,7 +188,9 @@ fun FoldersScreen(
             }
             }
         } else {
+            val listState = rememberLazyListState()
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = spacing.compact,
@@ -197,6 +200,7 @@ fun FoldersScreen(
                 items(
                     items = contents.subfolders,
                     key = { "folder_${it.path}" },
+                    contentType = { "folder" },
                 ) { folder ->
                     FolderRow(
                         folder = folder,
@@ -207,6 +211,7 @@ fun FoldersScreen(
                 itemsIndexed(
                     items = contents.directTracks,
                     key = { _, track -> "root_track_${track.mediaStoreId}" },
+                    contentType = { _, _ -> "track" },
                 ) { index, track ->
                     TrackRow(
                         track = track,
@@ -343,6 +348,7 @@ fun FolderDetailScreen(
                 items(
                     items = contents.subfolders,
                     key = { "subfolder_${it.path}" },
+                    contentType = { "folder" },
                 ) { folder ->
                     FolderRow(
                         folder = folder,
@@ -353,6 +359,7 @@ fun FolderDetailScreen(
                 itemsIndexed(
                     items = contents.directTracks,
                     key = { _, track -> "folder_track_${track.mediaStoreId}" },
+                    contentType = { _, _ -> "track" },
                 ) { index, track ->
                     TrackRow(
                         track = track,

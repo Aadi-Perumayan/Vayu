@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Settings
@@ -66,8 +67,10 @@ fun HomeScreen(
     val shapes = VayuThemeTokens.shapes
 
     val greeting = remember { timeOfDayGreeting() }
+    val listState = rememberLazyListState()
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
@@ -179,13 +182,13 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.height(spacing.standard))
                                 Text(
-                                    text = "No audio files indexed yet",
+                                    text = "No music indexed yet",
                                     style = typography.trackTitle,
                                     color = colors.primaryText,
                                 )
                                 Spacer(modifier = Modifier.height(spacing.iconGap))
                                 Text(
-                                    text = "Scan your device storage to find FLAC, MP3, M4A, OGG, OPUS, and WAV tracks.",
+                                    text = "Scan your device to gather your FLAC, MP3, M4A, OGG, OPUS, and WAV collection.",
                                     style = typography.artistMetadata,
                                     color = colors.secondaryText,
                                 )
@@ -269,6 +272,7 @@ fun HomeScreen(
                         itemsIndexed(
                             items = uiState.recentTracks.take(6),
                             key = { _, track -> "recent_card_${track.mediaStoreId}" },
+                            contentType = { _, _ -> "recent_card" },
                         ) { index, track ->
                             RecentTrackCard(
                                 track = track,
@@ -283,6 +287,7 @@ fun HomeScreen(
                 itemsIndexed(
                     items = uiState.recentTracks,
                     key = { _, track -> "recent_row_${track.mediaStoreId}" },
+                    contentType = { _, _ -> "recent_track" },
                 ) { index, track ->
                     TrackRow(
                         track = track,

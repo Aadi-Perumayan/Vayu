@@ -12,6 +12,7 @@ data class AlbumSummary(
     val trackCount: Int,
     val totalDurationMs: Long,
     val representativeTrack: Track,
+    val coverTracks: List<Track> = emptyList(),
 )
 
 @Immutable
@@ -30,6 +31,7 @@ data class Playlist(
     val trackCount: Int,
     val totalDurationMs: Long,
     val coverTrack: Track?,
+    val coverTracks: List<Track> = emptyList(),
     val createdAtMs: Long,
     val updatedAtMs: Long,
 )

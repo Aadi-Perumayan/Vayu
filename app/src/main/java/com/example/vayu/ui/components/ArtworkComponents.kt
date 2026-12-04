@@ -12,19 +12,26 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
+import com.example.vayu.playback.CollageArtworkRequest
 import com.example.vayu.playback.TrackArtworkRequest
 import java.io.File
 import kotlin.math.abs
@@ -51,22 +58,31 @@ fun GeneratedArtworkPlaceholder(
             .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (large) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = colors.primaryText.copy(alpha = 0.6f),
+                    modifier = Modifier.size(56.dp),
+                )
+                if (!badgeLabel.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = badgeLabel,
+                        style = typography.supportingLabel,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primaryText.copy(alpha = 0.7f),
+                    )
+                }
+            }
+        } else {
             Icon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
-                tint = colors.primaryText.copy(alpha = 0.6f),
-                modifier = Modifier.size(if (large) 56.dp else 22.dp),
+                tint = colors.primaryText.copy(alpha = 0.55f),
+                modifier = Modifier.size(22.dp),
             )
-            if (large && !badgeLabel.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = badgeLabel,
-                    style = typography.supportingLabel,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.primaryText.copy(alpha = 0.7f),
-                )
-            }
         }
     }
 }
@@ -79,9 +95,15 @@ fun TrackArtworkBox(
     largePlaceholder: Boolean = false,
     badgeLabel: String? = track?.format?.label,
     contentDescription: String? = null,
+    maxDimensionPx: Int = if (largePlaceholder) {
+        TrackArtworkRequest.FULL_ART_DIM_PX
+    } else {
+        TrackArtworkRequest.THUMBNAIL_DIM_PX
+    },
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
+    val context = LocalContext.current
 
     Box(
         modifier = modifier
@@ -89,40 +111,40 @@ fun TrackArtworkBox(
             .background(colors.secondarySurface),
         contentAlignment = Alignment.Center,
     ) {
-        if (track == null) {
-            GeneratedArtworkPlaceholder(
-                seedText = fallbackSeed,
-                badgeLabel = badgeLabel,
-                large = largePlaceholder,
-            )
-        } else {
-            val artRequest = remember(track.mediaStoreId, track.albumArtUri, track.contentUri, track.format) {
-                TrackArtworkRequest(
+        GeneratedArtworkPlaceholder(
+            seedText = fallbackSeed,
+            badgeLabel = badgeLabel,
+            large = largePlaceholder,
+        )
+        if (track != null) {
+            val imageRequest = remember(
+                context,
+                track.mediaStoreId,
+                track.dateModifiedSec,
+                track.albumArtUri,
+                track.contentUri,
+                track.format,
+                maxDimensionPx,
+            ) {
+                val data = TrackArtworkRequest(
                     mediaStoreId = track.mediaStoreId,
+                    dateModifiedSec = track.dateModifiedSec,
                     albumArtUri = track.albumArtUri,
                     contentUri = track.contentUri,
                     format = track.format,
+                    maxDimensionPx = maxDimensionPx,
                 )
+                ImageRequest.Builder(context)
+                    .data(data)
+                    .size(maxDimensionPx)
+                    .crossfade(false)
+                    .build()
             }
-            SubcomposeAsyncImage(
-                model = artRequest,
+            AsyncImage(
+                model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                loading = {
-                    GeneratedArtworkPlaceholder(
-                        seedText = fallbackSeed,
-                        badgeLabel = badgeLabel,
-                        large = largePlaceholder,
-                    )
-                },
-                error = {
-                    GeneratedArtworkPlaceholder(
-                        seedText = fallbackSeed,
-                        badgeLabel = badgeLabel,
-                        large = largePlaceholder,
-                    )
-                },
             )
         }
     }
@@ -134,6 +156,7 @@ fun PlaylistCoverBox(
     shape: Shape,
     largePlaceholder: Boolean = false,
     contentDescription: String? = null,
+    maxDimensionPx: Int = if (largePlaceholder) 512 else TrackArtworkRequest.THUMBNAIL_DIM_PX,
     modifier: Modifier = Modifier,
 ) {
     val customPath = playlist.customCoverPath
@@ -143,46 +166,176 @@ fun PlaylistCoverBox(
 
     if (customFile != null) {
         val colors = VayuThemeTokens.colors
+        val context = LocalContext.current
+        var customLoadFailed by remember(customFile.absolutePath) { mutableStateOf(false) }
+
+        if (customLoadFailed) {
+            GroupCollageArtworkBox(
+                groupKey = "playlist_${playlist.id}",
+                tracks = playlist.coverTracks.ifEmpty { listOfNotNull(playlist.coverTrack) },
+                fallbackSeed = playlist.name,
+                shape = shape,
+                largePlaceholder = largePlaceholder,
+                contentDescription = contentDescription,
+                maxDimensionPx = maxDimensionPx,
+                modifier = modifier,
+            )
+        } else {
+            val fileRequest = remember(context, customFile.absolutePath, maxDimensionPx) {
+                ImageRequest.Builder(context)
+                    .data(customFile)
+                    .size(maxDimensionPx)
+                    .crossfade(false)
+                    .build()
+            }
+            Box(
+                modifier = modifier
+                    .clip(shape)
+                    .background(colors.secondarySurface),
+                contentAlignment = Alignment.Center,
+            ) {
+                GeneratedArtworkPlaceholder(
+                    seedText = playlist.name,
+                    badgeLabel = null,
+                    large = largePlaceholder,
+                )
+                AsyncImage(
+                    model = fileRequest,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    onError = { customLoadFailed = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    } else {
+        GroupCollageArtworkBox(
+            groupKey = "playlist_${playlist.id}",
+            tracks = playlist.coverTracks.ifEmpty { listOfNotNull(playlist.coverTrack) },
+            fallbackSeed = playlist.name,
+            shape = shape,
+            largePlaceholder = largePlaceholder,
+            contentDescription = contentDescription,
+            maxDimensionPx = maxDimensionPx,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+fun AlbumArtworkBox(
+    album: AlbumSummary,
+    shape: Shape,
+    largePlaceholder: Boolean = true,
+    contentDescription: String? = null,
+    maxDimensionPx: Int = TrackArtworkRequest.ALBUM_CARD_DIM_PX,
+    modifier: Modifier = Modifier,
+) {
+    val distinctAlbumIds = remember(album.albumKey, album.coverTracks) {
+        album.coverTracks.map { it.albumId }.filter { it > 0L }.distinct()
+    }
+    var fallbackToCollage by remember(album.albumKey, album.representativeTrack.mediaStoreId) {
+        mutableStateOf(false)
+    }
+
+    if (distinctAlbumIds.size == 1 && album.representativeTrack.albumId > 0L && !fallbackToCollage) {
+        val colors = VayuThemeTokens.colors
+        val context = LocalContext.current
+        val track = album.representativeTrack
+        val imageRequest = remember(
+            context,
+            track.mediaStoreId,
+            track.dateModifiedSec,
+            track.albumArtUri,
+            track.contentUri,
+            track.format,
+            maxDimensionPx,
+        ) {
+            val data = TrackArtworkRequest(
+                mediaStoreId = track.mediaStoreId,
+                dateModifiedSec = track.dateModifiedSec,
+                albumArtUri = track.albumArtUri,
+                contentUri = track.contentUri,
+                format = track.format,
+                maxDimensionPx = maxDimensionPx,
+            )
+            ImageRequest.Builder(context)
+                .data(data)
+                .size(maxDimensionPx)
+                .crossfade(false)
+                .build()
+        }
         Box(
             modifier = modifier
                 .clip(shape)
                 .background(colors.secondarySurface),
             contentAlignment = Alignment.Center,
         ) {
-            SubcomposeAsyncImage(
-                model = customFile,
+            GeneratedArtworkPlaceholder(
+                seedText = album.title + album.artist,
+                badgeLabel = track.format.label,
+                large = largePlaceholder,
+            )
+            AsyncImage(
+                model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                onError = { fallbackToCollage = true },
                 modifier = Modifier.fillMaxSize(),
-                loading = {
-                    GeneratedArtworkPlaceholder(
-                        seedText = playlist.name,
-                        badgeLabel = null,
-                        large = largePlaceholder,
-                    )
-                },
-                error = {
-                    TrackArtworkBox(
-                        track = playlist.coverTrack,
-                        fallbackSeed = playlist.name,
-                        shape = shape,
-                        largePlaceholder = largePlaceholder,
-                        badgeLabel = null,
-                        contentDescription = contentDescription,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                },
             )
         }
     } else {
-        TrackArtworkBox(
-            track = playlist.coverTrack,
-            fallbackSeed = playlist.name,
+        GroupCollageArtworkBox(
+            groupKey = "album_${album.albumKey}",
+            tracks = album.coverTracks.ifEmpty { listOf(album.representativeTrack) },
+            fallbackSeed = album.title + album.artist,
             shape = shape,
             largePlaceholder = largePlaceholder,
-            badgeLabel = null,
             contentDescription = contentDescription,
+            maxDimensionPx = maxDimensionPx,
             modifier = modifier,
         )
+    }
+}
+
+@Composable
+fun GroupCollageArtworkBox(
+    groupKey: String,
+    tracks: List<Track>,
+    fallbackSeed: String,
+    shape: Shape,
+    largePlaceholder: Boolean = false,
+    contentDescription: String? = null,
+    maxDimensionPx: Int = TrackArtworkRequest.ALBUM_CARD_DIM_PX,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val context = LocalContext.current
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(colors.secondarySurface),
+        contentAlignment = Alignment.Center,
+    ) {
+        GeneratedArtworkPlaceholder(
+            seedText = fallbackSeed,
+            badgeLabel = null,
+            large = largePlaceholder,
+        )
+        if (tracks.isNotEmpty()) {
+            val imageRequest = remember(context, groupKey, tracks, maxDimensionPx) {
+                ImageRequest.Builder(context)
+                    .data(CollageArtworkRequest(groupKey = groupKey, tracks = tracks))
+                    .size(maxDimensionPx)
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }

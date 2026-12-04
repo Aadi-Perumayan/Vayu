@@ -160,13 +160,13 @@ fun QueueScreen(
                     )
                     Spacer(modifier = Modifier.height(spacing.standard))
                     Text(
-                        text = "Queue is empty",
+                        text = "Your queue is quiet",
                         style = typography.sectionHeading,
                         color = colors.primaryText,
                     )
                     Spacer(modifier = Modifier.height(spacing.iconGap))
                     Text(
-                        text = "Tap any track in Tracks to start playing.",
+                        text = "Pick any track or album to start listening.",
                         style = typography.body,
                         color = colors.secondaryText,
                     )

@@ -254,7 +254,7 @@ fun SettingsScreen(
                         SettingsSectionTitle("Library")
                         IconButton(
                             onClick = { showModeHelp = !showModeHelp },
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(spacing.minTouchTarget),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
@@ -292,6 +292,7 @@ fun SettingsScreen(
                                         viewModel.dismissScopeExplanation()
                                     },
                                     contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.heightIn(min = spacing.minTouchTarget),
                                 ) {
                                     Text(
                                         text = "Got it",
@@ -366,7 +367,7 @@ fun SettingsScreen(
                                                     showFolderPicker = true
                                                 },
                                                 shape = shapes.smallButton,
-                                                modifier = Modifier.heightIn(min = 40.dp),
+                                                modifier = Modifier.heightIn(min = spacing.minTouchTarget),
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Add,
@@ -705,6 +706,7 @@ fun SettingsScreen(
                                     context.startActivity(intent)
                                 },
                                 contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.heightIn(min = spacing.minTouchTarget),
                             ) {
                                 Text(
                                     text = "Open app battery settings",

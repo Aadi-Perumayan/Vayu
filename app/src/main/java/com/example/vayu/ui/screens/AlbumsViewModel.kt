@@ -13,9 +13,13 @@ import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -39,16 +43,16 @@ class AlbumsViewModel @Inject constructor(
         libraryRepository.tracks,
         libraryRepository.syncState,
         preferencesRepository.libraryBannerState,
-        playbackController.uiState,
-    ) { tracks, syncState, bannerState, playback ->
+        playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
+    ) { tracks, syncState, bannerState, activeTrackId ->
         AlbumsUiState(
             albums = FolderHierarchyBuilder.buildAlbums(tracks),
             allTracks = tracks,
             syncState = syncState,
             bannerState = bannerState,
-            activeTrackId = playback.currentTrack?.mediaStoreId,
+            activeTrackId = activeTrackId,
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AlbumsUiState(),

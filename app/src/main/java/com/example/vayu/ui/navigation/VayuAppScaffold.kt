@@ -1,9 +1,15 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.example.vayu.ui.navigation
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -24,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,8 +51,10 @@ import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.albumGroupingKey
+import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.theme.rememberDynamicNowPlayingVisuals
 import com.example.vayu.ui.components.AddToPlaylistSheet
 import com.example.vayu.ui.components.AudioInfoSheet
 import com.example.vayu.ui.components.BasicTrackInfoSheet
@@ -77,6 +86,7 @@ private const val ROUTE_PLAYLIST_DETAIL = "playlist/{playlistId}"
 fun VayuAppScaffold(
     playbackState: PlaybackUiState,
     playbackController: PlaybackController,
+    embeddedArtworkLoader: EmbeddedArtworkLoader,
     playlists: List<Playlist>,
     scopeConfig: LibraryScopeConfig,
     onAddTrackToPlaylist: (playlistId: Long, Track) -> Unit,
@@ -103,6 +113,7 @@ fun VayuAppScaffold(
     val showDock = currentRoute?.startsWith("settings") != true
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var isQueueOpen by rememberSaveable { mutableStateOf(false) }
+    var queuePulseTick by remember { mutableIntStateOf(0) }
 
     var trackForOptionsPayload by remember { mutableStateOf<Pair<Track, List<Track>>?>(null) }
     var trackForPlaylist by remember { mutableStateOf<Track?>(null) }
@@ -127,6 +138,11 @@ fun VayuAppScaffold(
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
 
+    val dynamicVisuals = rememberDynamicNowPlayingVisuals(
+        track = playbackState.currentTrack,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+    )
+
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomOverlayHeight = when {
         showDock && playbackState.isLoaded -> 172.dp
@@ -147,14 +163,29 @@ fun VayuAppScaffold(
         animationSpec = motion.shortTween(150),
     ) + fadeOut(animationSpec = motion.shortTween(150))
 
-    Box(modifier = modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = VayuDestination.HOME.route,
-            enterTransition = { fadeIn(animationSpec = motion.shortTween(150)) },
-            exitTransition = { fadeOut(animationSpec = motion.shortTween(150)) },
-            modifier = Modifier.fillMaxSize(),
-        ) {
+    val tabEnterSpec = if (motion.reducedMotion) {
+        EnterTransition.None
+    } else {
+        fadeIn(animationSpec = motion.tabCrossfadeTween()) +
+            scaleIn(initialScale = 0.985f, animationSpec = motion.tabCrossfadeTween())
+    }
+    val tabExitSpec = if (motion.reducedMotion) {
+        ExitTransition.None
+    } else {
+        fadeOut(animationSpec = motion.shortTween(180))
+    }
+
+    SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = VayuDestination.HOME.route,
+                enterTransition = { tabEnterSpec },
+                exitTransition = { tabExitSpec },
+                popEnterTransition = { tabEnterSpec },
+                popExitTransition = { tabExitSpec },
+                modifier = Modifier.fillMaxSize(),
+            ) {
             composable(VayuDestination.HOME.route) {
                 HomeScreen(
                     contentPadding = dockClearancePadding,
@@ -326,13 +357,16 @@ fun VayuAppScaffold(
             }
 
             AnimatedVisibility(
-                visible = playbackState.isLoaded,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+                visible = playbackState.isLoaded && !isNowPlayingOpen,
+                enter = fadeIn(motion.shortTween(180)) + slideInVertically(motion.gentleSpring()) { it / 2 },
+                exit = fadeOut(motion.shortTween(150)) + slideOutVertically(motion.shortTween(150)) { it / 2 },
             ) {
                 Column {
                     MiniPlayer(
                         playbackState = playbackState,
+                        dynamicTints = dynamicVisuals.tints,
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                        animatedVisibilityScope = this@AnimatedVisibility,
                         onExpandNowPlaying = { isNowPlayingOpen = true },
                         onTogglePlayPause = playbackController::togglePlayPause,
                         onSkipNext = playbackController::skipNext,
@@ -362,11 +396,17 @@ fun VayuAppScaffold(
 
         AnimatedVisibility(
             visible = isNowPlayingOpen && playbackState.isLoaded,
-            enter = slideInVertically(animationSpec = motion.shortTween(220)) { it } + fadeIn(animationSpec = motion.shortTween(180)),
-            exit = slideOutVertically(animationSpec = motion.shortTween(200)) { it } + fadeOut(animationSpec = motion.shortTween(180)),
+            enter = fadeIn(animationSpec = motion.shortTween(220)) +
+                slideInVertically(animationSpec = motion.gentleSpring()) { it / 10 },
+            exit = fadeOut(animationSpec = motion.shortTween(200)) +
+                slideOutVertically(animationSpec = motion.shortTween(200)) { it / 10 },
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
+                dynamicVisuals = dynamicVisuals,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@AnimatedVisibility,
+                queuePulseTick = queuePulseTick,
                 onCollapse = { isNowPlayingOpen = false },
                 onOpenQueue = { isQueueOpen = true },
                 onTogglePlayPause = playbackController::togglePlayPause,
@@ -375,7 +415,10 @@ fun VayuAppScaffold(
                 onSeekTo = playbackController::seekTo,
                 onToggleShuffle = playbackController::toggleShuffle,
                 onCycleRepeat = playbackController::cycleRepeatMode,
-                onAddToQueue = playbackController::addToQueue,
+                onAddToQueue = { track ->
+                    playbackController.addToQueue(track)
+                    queuePulseTick++
+                },
                 onAddToPlaylist = { track -> trackForPlaylist = track },
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = { track -> navigateToArtist(track.artist) },
@@ -386,7 +429,7 @@ fun VayuAppScaffold(
 
         AnimatedVisibility(
             visible = isQueueOpen,
-            enter = slideInVertically(animationSpec = motion.shortTween(220)) { it } + fadeIn(animationSpec = motion.shortTween(180)),
+            enter = slideInVertically(animationSpec = motion.gentleSpring()) { it } + fadeIn(animationSpec = motion.shortTween(180)),
             exit = slideOutVertically(animationSpec = motion.shortTween(200)) { it } + fadeOut(animationSpec = motion.shortTween(180)),
         ) {
             QueueScreen(
@@ -414,6 +457,7 @@ fun VayuAppScaffold(
                 },
             )
         }
+        }
     }
 
     trackForOptionsPayload?.let { (track, contextList) ->
@@ -425,8 +469,14 @@ fun VayuAppScaffold(
                 val startIndex = listToPlay.indexOfFirst { it.mediaStoreId == track.mediaStoreId }.coerceAtLeast(0)
                 playbackController.playTracks(listToPlay, startIndex)
             },
-            onPlayNext = { playbackController.playNext(track) },
-            onAddToQueue = { playbackController.addToQueue(track) },
+            onPlayNext = {
+                playbackController.playNext(track)
+                queuePulseTick++
+            },
+            onAddToQueue = {
+                playbackController.addToQueue(track)
+                queuePulseTick++
+            },
             onAddToPlaylist = { trackForPlaylist = track },
             onGoToAlbum = { navigateToAlbum(track) },
             onGoToArtist = { navigateToArtist(track.artist) },

@@ -121,6 +121,7 @@ fun Track.toPlaylistTrackEntity(playlistId: Long, positionOrder: Int): PlaylistT
 fun PlaylistWithTracks.toDomainPlaylist(): Playlist {
     val sorted = tracks.sortedBy { it.positionOrder }
     val coverEntity = sorted.firstOrNull { it.albumId > 0L } ?: sorted.firstOrNull()
+    val domainTracks = sorted.map { it.toDomainTrack() }
     return Playlist(
         id = playlist.id,
         name = playlist.name,
@@ -129,6 +130,7 @@ fun PlaylistWithTracks.toDomainPlaylist(): Playlist {
         trackCount = sorted.size,
         totalDurationMs = sorted.sumOf { it.durationMs.coerceAtLeast(0L) },
         coverTrack = coverEntity?.toDomainTrack(),
+        coverTracks = domainTracks.take(16),
         createdAtMs = playlist.createdAtMs,
         updatedAtMs = playlist.updatedAtMs,
     )

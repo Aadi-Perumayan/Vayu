@@ -9,6 +9,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PlaylistRepository
 import com.example.vayu.data.repository.PreferencesRepository
+import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,6 +32,7 @@ class MainViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val playlistRepository: PlaylistRepository,
     val playbackController: PlaybackController,
+    val embeddedArtworkLoader: EmbeddedArtworkLoader,
 ) : ViewModel() {
 
     private var syncTriggeredForSession = false

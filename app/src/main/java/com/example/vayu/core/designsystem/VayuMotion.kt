@@ -3,6 +3,8 @@ package com.example.vayu.core.designsystem
 import android.animation.ValueAnimator
 import android.content.Context
 import android.provider.Settings
+import android.util.Log
+import com.example.vayu.BuildConfig
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -40,6 +42,26 @@ data class VayuMotion(
         } else {
             spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.85f)
         }
+
+    fun <T> overshootSpring(): SpringSpec<T> =
+        if (reducedMotion) {
+            spring(stiffness = Spring.StiffnessHigh, dampingRatio = Spring.DampingRatioNoBouncy)
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.48f)
+        }
+
+    fun <T> sharedArtworkSpring(): FiniteAnimationSpec<T> =
+        if (reducedMotion) {
+            snap()
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.88f)
+        }
+
+    fun <T> paletteColorTween(): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = 500, easing = FastOutSlowInEasing)
+
+    fun <T> tabCrossfadeTween(): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = 240, easing = FastOutSlowInEasing)
 }
 
 @Composable
@@ -50,7 +72,7 @@ fun rememberReducedMotion(): Boolean {
 }
 
 fun isReducedMotionEnabled(context: Context): Boolean {
-    if (!ValueAnimator.areAnimatorsEnabled()) return true
+    val animatorsEnabled = ValueAnimator.areAnimatorsEnabled()
     val scale = runCatching {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -58,7 +80,19 @@ fun isReducedMotionEnabled(context: Context): Boolean {
             1f,
         )
     }.getOrDefault(1f)
-    return scale == 0f
+    val reduced = isReducedMotionFromValues(animatorsEnabled, scale)
+    if (BuildConfig.DEBUG) {
+        Log.d(
+            "VayuMotion",
+            "reducedMotion=$reduced (areAnimatorsEnabled=$animatorsEnabled, animatorDurationScale=$scale)",
+        )
+    }
+    return reduced
 }
+
+internal fun isReducedMotionFromValues(
+    animatorsEnabled: Boolean,
+    animatorScale: Float,
+): Boolean = !animatorsEnabled || animatorScale == 0f
 
 val LocalVayuMotion = staticCompositionLocalOf { VayuMotion() }

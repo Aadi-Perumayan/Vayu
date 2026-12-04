@@ -6,6 +6,8 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import com.example.vayu.playback.CollageArtworkFetcher
+import com.example.vayu.playback.CollageArtworkKeyer
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkFetcher
 import com.example.vayu.playback.TrackArtworkKeyer
@@ -24,6 +26,8 @@ class VayuApplication : Application(), SingletonImageLoader.Factory {
             .components {
                 add(TrackArtworkKeyer())
                 add(TrackArtworkFetcher.Factory(context, embeddedArtworkLoader))
+                add(CollageArtworkKeyer())
+                add(CollageArtworkFetcher.Factory(embeddedArtworkLoader))
             }
             .memoryCache {
                 MemoryCache.Builder()
