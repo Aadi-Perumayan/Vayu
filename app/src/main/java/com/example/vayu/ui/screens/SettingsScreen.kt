@@ -88,6 +88,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.BuildConfig
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.BedsideBrightness
+import com.example.vayu.core.model.BedsideClockFormat
+import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
@@ -1080,6 +1083,120 @@ fun SettingsScreen(
                                             inactiveTrackColor = colors.secondarySurface,
                                         ),
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8b. Bedside and Focus
+            item(key = "settings_bedside_focus") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "Bedside and Focus",
+                        description = "Distraction-free Focus mode and low-glare Bedside clock preset.",
+                    )
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            SettingsSwitchRow(
+                                title = "Keep screen on in Focus",
+                                subtitle = "Stay awake while playing in Focus mode; releases on exit, pause, or background",
+                                checked = uiState.focusKeepScreenOn,
+                                onCheckedChange = viewModel::setFocusKeepScreenOn,
+                            )
+
+                            HorizontalDivider(color = colors.divider)
+
+                            Column(modifier = Modifier.padding(spacing.component)) {
+                                Text(
+                                    text = "Bedside auto sleep timer",
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Starts automatically when opening Bedside (if no timer is active)",
+                                    style = typography.artistMetadata,
+                                    color = colors.secondaryText,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.compact),
+                                ) {
+                                    TimerDefaultChip(
+                                        label = "Off",
+                                        selected = uiState.bedsideTimerMinutes == BedsideDefaults.TIMER_OFF,
+                                        onClick = { viewModel.setBedsideTimerMinutes(BedsideDefaults.TIMER_OFF) },
+                                    )
+                                    BedsideDefaults.MINUTE_PRESETS.forEach { mins ->
+                                        TimerDefaultChip(
+                                            label = "$mins min",
+                                            selected = uiState.bedsideTimerMinutes == mins,
+                                            onClick = { viewModel.setBedsideTimerMinutes(mins) },
+                                        )
+                                    }
+                                    TimerDefaultChip(
+                                        label = "End of track",
+                                        selected = uiState.bedsideTimerMinutes == BedsideDefaults.TIMER_END_OF_TRACK,
+                                        onClick = { viewModel.setBedsideTimerMinutes(BedsideDefaults.TIMER_END_OF_TRACK) },
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            Column(modifier = Modifier.padding(spacing.component)) {
+                                Text(
+                                    text = "Bedside brightness",
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Applies to the Bedside window only and restores on exit",
+                                    style = typography.artistMetadata,
+                                    color = colors.secondaryText,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.compact),
+                                ) {
+                                    BedsideBrightness.entries.forEach { level ->
+                                        TimerDefaultChip(
+                                            label = level.label,
+                                            selected = uiState.bedsideBrightness == level,
+                                            onClick = { viewModel.setBedsideBrightness(level) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            Column(modifier = Modifier.padding(spacing.component)) {
+                                Text(
+                                    text = "Bedside clock",
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.compact),
+                                ) {
+                                    BedsideClockFormat.entries.forEach { format ->
+                                        TimerDefaultChip(
+                                            label = format.label,
+                                            selected = uiState.bedsideClockFormat == format,
+                                            onClick = { viewModel.setBedsideClockFormat(format) },
+                                        )
+                                    }
                                 }
                             }
                         }

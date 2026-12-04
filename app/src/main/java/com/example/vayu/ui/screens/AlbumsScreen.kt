@@ -1,10 +1,12 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,10 +55,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
+import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
 import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.AlbumSortBottomSheet
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
@@ -74,6 +79,7 @@ fun AlbumsScreen(
     onOpenAlbum: (String) -> Unit,
     onOpenLibrarySettings: () -> Unit,
     modifier: Modifier = Modifier,
+    selectedAlbumKey: String? = null,
     viewModel: AlbumsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -81,6 +87,7 @@ fun AlbumsScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val adaptive = LocalVayuAdaptiveLayout.current
     var showSortSheet by remember { mutableStateOf(false) }
 
     Column(
@@ -208,28 +215,41 @@ fun AlbumsScreen(
             }
         } else {
             val gridState = rememberLazyGridState()
-            LazyVerticalGrid(
-                state = gridState,
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = spacing.screenHorizontal,
-                    end = spacing.screenHorizontal,
-                    top = spacing.standard,
-                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(spacing.component),
-                verticalArrangement = Arrangement.spacedBy(spacing.section),
-            ) {
-                items(
-                    items = uiState.albums,
-                    key = { it.albumKey },
-                    contentType = { "album" },
-                ) { album ->
-                    AlbumGridCard(
-                        album = album,
-                        onClick = { onOpenAlbum(album.albumKey) },
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val columnCount = if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
+                    2
+                } else {
+                    computeAdaptiveGridColumns(
+                        availableWidthDp = maxWidth.value.toInt(),
+                        horizontalPaddingDp = 40,
+                        minCellWidthDp = 156,
+                        minColumns = 2,
                     )
+                }
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(columnCount),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = spacing.screenHorizontal,
+                        end = spacing.screenHorizontal,
+                        top = spacing.standard,
+                        bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.component),
+                    verticalArrangement = Arrangement.spacedBy(spacing.section),
+                ) {
+                    items(
+                        items = uiState.albums,
+                        key = { it.albumKey },
+                        contentType = { "album" },
+                    ) { album ->
+                        AlbumGridCard(
+                            album = album,
+                            isSelected = selectedAlbumKey != null && album.albumKey == selectedAlbumKey,
+                            onClick = { onOpenAlbum(album.albumKey) },
+                        )
+                    }
                 }
             }
         }
@@ -247,6 +267,7 @@ fun AlbumsScreen(
 @Composable
 private fun AlbumGridCard(
     album: AlbumSummary,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
@@ -254,34 +275,43 @@ private fun AlbumGridCard(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
 
-    Column(
+    Surface(
+        shape = shapes.card,
+        color = if (isSelected) colors.accentContainer.copy(alpha = 0.45f) else androidx.compose.ui.graphics.Color.Transparent,
+        border = if (isSelected) BorderStroke(1.5.dp, colors.accent) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
-        AlbumArtworkBox(
-            album = album,
-            shape = shapes.card,
-            largePlaceholder = true,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
-        )
-        Spacer(modifier = Modifier.height(spacing.compact))
-        Text(
-            text = album.title,
-            style = typography.trackTitle,
-            color = colors.primaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = album.artist,
-            style = typography.artistMetadata,
-            color = colors.secondaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+                .padding(if (isSelected) spacing.compact else 0.dp),
+        ) {
+            AlbumArtworkBox(
+                album = album,
+                shape = shapes.card,
+                largePlaceholder = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f),
+            )
+            Spacer(modifier = Modifier.height(spacing.compact))
+            Text(
+                text = album.title,
+                style = typography.trackTitle,
+                color = if (isSelected) colors.accent else colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = album.artist,
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -297,6 +327,7 @@ fun AlbumDetailScreen(
     onSetFavorites: (List<Track>, Boolean) -> Unit,
     onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = true,
     viewModel: AlbumsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -346,15 +377,19 @@ fun AlbumDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(
-                    onClick = onNavigateBack,
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = colors.primaryText,
-                    )
+                if (showBackButton) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.size(spacing.minTouchTarget),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.primaryText,
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.size(spacing.compact))
                 }
 
                 if (albumTracks.isNotEmpty()) {

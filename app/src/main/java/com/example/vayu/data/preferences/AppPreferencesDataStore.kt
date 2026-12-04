@@ -12,6 +12,9 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.vayu.core.model.AlbumSortOption
 import com.example.vayu.core.model.AlbumSortSpec
+import com.example.vayu.core.model.BedsideBrightness
+import com.example.vayu.core.model.BedsideClockFormat
+import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.EqualizerMapper
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerPresetType
@@ -60,6 +63,26 @@ class AppPreferencesDataStore internal constructor(
 
     val dynamicArtworkEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_DYNAMIC_ARTWORK_ENABLED] ?: true
+    }
+
+    val focusKeepScreenOn: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_FOCUS_KEEP_SCREEN_ON] ?: false
+    }
+
+    val bedsideTimerMinutes: Flow<Int> = dataStore.data.map { prefs ->
+        BedsideDefaults.clampTimerMinutes(
+            prefs[KEY_BEDSIDE_TIMER_MINUTES] ?: BedsideDefaults.DEFAULT_TIMER_MINUTES,
+        )
+    }
+
+    val bedsideBrightness: Flow<BedsideBrightness> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_BEDSIDE_BRIGHTNESS]
+        BedsideBrightness.entries.firstOrNull { it.name == raw } ?: BedsideBrightness.LOW
+    }
+
+    val bedsideClockFormat: Flow<BedsideClockFormat> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_BEDSIDE_CLOCK_FORMAT]
+        BedsideClockFormat.entries.firstOrNull { it.name == raw } ?: BedsideClockFormat.SYSTEM
     }
 
     val resumePlaybackEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -211,6 +234,30 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setDynamicArtworkEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_DYNAMIC_ARTWORK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setFocusKeepScreenOn(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_FOCUS_KEEP_SCREEN_ON] = enabled
+        }
+    }
+
+    suspend fun setBedsideTimerMinutes(minutes: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_BEDSIDE_TIMER_MINUTES] = BedsideDefaults.clampTimerMinutes(minutes)
+        }
+    }
+
+    suspend fun setBedsideBrightness(brightness: BedsideBrightness) {
+        dataStore.edit { prefs ->
+            prefs[KEY_BEDSIDE_BRIGHTNESS] = brightness.name
+        }
+    }
+
+    suspend fun setBedsideClockFormat(format: BedsideClockFormat) {
+        dataStore.edit { prefs ->
+            prefs[KEY_BEDSIDE_CLOCK_FORMAT] = format.name
         }
     }
 
@@ -435,6 +482,10 @@ class AppPreferencesDataStore internal constructor(
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DYNAMIC_ARTWORK_ENABLED = booleanPreferencesKey("dynamic_artwork_enabled")
+        val KEY_FOCUS_KEEP_SCREEN_ON = booleanPreferencesKey("focus_keep_screen_on")
+        val KEY_BEDSIDE_TIMER_MINUTES = intPreferencesKey("bedside_timer_minutes")
+        val KEY_BEDSIDE_BRIGHTNESS = stringPreferencesKey("bedside_brightness")
+        val KEY_BEDSIDE_CLOCK_FORMAT = stringPreferencesKey("bedside_clock_format")
         val KEY_RESUME_PLAYBACK_ENABLED = booleanPreferencesKey("resume_playback_enabled")
         val KEY_SLEEP_TIMER_DEFAULT_MINUTES = intPreferencesKey("sleep_timer_default_minutes")
         val KEY_SLEEP_TIMER_DEFAULT_END_OF_TRACK = booleanPreferencesKey("sleep_timer_default_end_of_track")

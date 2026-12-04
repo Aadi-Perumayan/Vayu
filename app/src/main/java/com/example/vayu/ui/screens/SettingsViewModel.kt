@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
+import com.example.vayu.core.model.BedsideBrightness
+import com.example.vayu.core.model.BedsideClockFormat
+import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.DefaultExclusionItem
 import com.example.vayu.core.model.EqualizerDeviceCapabilities
 import com.example.vayu.core.model.EqualizerSettingsState
@@ -51,6 +54,10 @@ data class SettingsUiState(
     val sleepTimerDefaultEndOfTrack: Boolean = false,
     val sleepTimerFadeEnabled: Boolean = true,
     val sleepTimerFadeDurationSec: Int = SleepTimerState.DEFAULT_FADE_DURATION_SEC,
+    val focusKeepScreenOn: Boolean = false,
+    val bedsideTimerMinutes: Int = BedsideDefaults.DEFAULT_TIMER_MINUTES,
+    val bedsideBrightness: BedsideBrightness = BedsideBrightness.LOW,
+    val bedsideClockFormat: BedsideClockFormat = BedsideClockFormat.SYSTEM,
     val persistedQueueCount: Int = 0,
     val trackCount: Int = 0,
     val totalTrackCount: Int = 0,
@@ -90,7 +97,14 @@ private data class ScopeSettingsSnapshot(
     val isLoadingFolders: Boolean,
 )
 
-private data class AudioToolsSnapshot(
+private data class FocusAndBedsideTuple(
+    val focusKeepScreenOn: Boolean,
+    val bedsideTimerMinutes: Int,
+    val bedsideBrightness: BedsideBrightness,
+    val bedsideClockFormat: BedsideClockFormat,
+)
+
+private data class AudioToolsAndFocusSnapshot(
     val equalizerSettings: EqualizerSettingsState,
     val equalizerCapabilities: EqualizerDeviceCapabilities,
     val sleepTimerState: SleepTimerState,
@@ -98,6 +112,10 @@ private data class AudioToolsSnapshot(
     val sleepTimerDefaultEndOfTrack: Boolean,
     val sleepTimerFadeEnabled: Boolean,
     val sleepTimerFadeDurationSec: Int,
+    val focusKeepScreenOn: Boolean,
+    val bedsideTimerMinutes: Int,
+    val bedsideBrightness: BedsideBrightness,
+    val bedsideClockFormat: BedsideClockFormat,
 )
 
 private data class CacheSnapshot(
@@ -185,13 +203,28 @@ class SettingsViewModel @Inject constructor(
         TimerConfigTuple(defaultMinutes, defaultEndOfTrack, fadeEnabled, fadeDurationSec)
     }
 
+    private val focusAndBedsideFlow = combine(
+        preferencesRepository.focusKeepScreenOn,
+        preferencesRepository.bedsideTimerMinutes,
+        preferencesRepository.bedsideBrightness,
+        preferencesRepository.bedsideClockFormat,
+    ) { focusKeepScreenOn, bedsideTimerMinutes, bedsideBrightness, bedsideClockFormat ->
+        FocusAndBedsideTuple(
+            focusKeepScreenOn = focusKeepScreenOn,
+            bedsideTimerMinutes = bedsideTimerMinutes,
+            bedsideBrightness = bedsideBrightness,
+            bedsideClockFormat = bedsideClockFormat,
+        )
+    }
+
     private val audioToolsFlow = combine(
         preferencesRepository.equalizerSettings,
         audioToolsBridge.equalizerCapabilities,
         audioToolsBridge.sleepTimerState,
         timerConfigFlow,
-    ) { eqSettings, eqCaps, timerState, timerCfg ->
-        AudioToolsSnapshot(
+        focusAndBedsideFlow,
+    ) { eqSettings, eqCaps, timerState, timerCfg, focusBedside ->
+        AudioToolsAndFocusSnapshot(
             equalizerSettings = eqSettings,
             equalizerCapabilities = eqCaps,
             sleepTimerState = timerState,
@@ -199,6 +232,10 @@ class SettingsViewModel @Inject constructor(
             sleepTimerDefaultEndOfTrack = timerCfg.defaultEndOfTrack,
             sleepTimerFadeEnabled = timerCfg.fadeEnabled,
             sleepTimerFadeDurationSec = timerCfg.fadeDurationSec,
+            focusKeepScreenOn = focusBedside.focusKeepScreenOn,
+            bedsideTimerMinutes = focusBedside.bedsideTimerMinutes,
+            bedsideBrightness = focusBedside.bedsideBrightness,
+            bedsideClockFormat = focusBedside.bedsideClockFormat,
         )
     }
 
@@ -254,6 +291,10 @@ class SettingsViewModel @Inject constructor(
             sleepTimerDefaultEndOfTrack = audioTools.sleepTimerDefaultEndOfTrack,
             sleepTimerFadeEnabled = audioTools.sleepTimerFadeEnabled,
             sleepTimerFadeDurationSec = audioTools.sleepTimerFadeDurationSec,
+            focusKeepScreenOn = audioTools.focusKeepScreenOn,
+            bedsideTimerMinutes = audioTools.bedsideTimerMinutes,
+            bedsideBrightness = audioTools.bedsideBrightness,
+            bedsideClockFormat = audioTools.bedsideClockFormat,
             persistedQueueCount = counts.persistedQueueCount,
             trackCount = counts.trackCount,
             totalTrackCount = counts.totalTrackCount,
@@ -337,6 +378,30 @@ class SettingsViewModel @Inject constructor(
 
     fun setSleepTimerFadeDurationSec(seconds: Int) {
         playbackController.setSleepTimerFadeDurationSec(seconds)
+    }
+
+    fun setFocusKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setFocusKeepScreenOn(enabled)
+        }
+    }
+
+    fun setBedsideTimerMinutes(minutes: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setBedsideTimerMinutes(minutes)
+        }
+    }
+
+    fun setBedsideBrightness(brightness: BedsideBrightness) {
+        viewModelScope.launch {
+            preferencesRepository.setBedsideBrightness(brightness)
+        }
+    }
+
+    fun setBedsideClockFormat(format: BedsideClockFormat) {
+        viewModelScope.launch {
+            preferencesRepository.setBedsideClockFormat(format)
+        }
     }
 
     fun clearSavedQueue() {

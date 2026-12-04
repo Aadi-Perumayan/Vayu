@@ -23,10 +23,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
@@ -99,6 +104,7 @@ import com.example.vayu.ui.components.PlayPauseMorphIcon
 import com.example.vayu.ui.components.SHARED_ARTWORK_KEY
 import com.example.vayu.ui.components.SquigglySeekBar
 import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -121,6 +127,8 @@ fun NowPlayingScreen(
     onOpenSleepTimer: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
+    onOpenFocusMode: () -> Unit = {},
+    onOpenBedsideMode: () -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -166,6 +174,7 @@ fun NowPlayingScreen(
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
     val tints = dynamicVisuals.tints
+    val adaptive = LocalVayuAdaptiveLayout.current
 
     var menuExpanded by remember { mutableStateOf(false) }
     var dragDownAccumulated by remember { mutableFloatStateOf(0f) }
@@ -230,38 +239,14 @@ fun NowPlayingScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        // Soft low-opacity blurred artwork layer (never competes with main cover)
-        dynamicVisuals.backdropBitmap?.let { backdrop ->
-            val imageBitmap = remember(backdrop) { backdrop.asImageBitmap() }
-            Image(
-                bitmap = imageBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(48.dp)
-                    .alpha(if (colors.isLight) 0.10f else 0.14f),
-            )
-        }
-
-        // Ambient Palette gradient overlay keeping text contrast crisp
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to tints.ambientTop.copy(alpha = 0.85f),
-                        0.55f to tints.ambientBottom.copy(alpha = 0.92f),
-                        1.0f to colors.background,
-                    ),
-                ),
-        )
+        NowPlayingAmbientBackdrop(dynamicVisuals = dynamicVisuals)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .displayCutoutPadding()
                 .pointerInput(showLyrics) {
                     if (!showLyrics) {
                         detectVerticalDragGestures(
@@ -422,6 +407,20 @@ fun NowPlayingScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text("Focus mode", color = colors.primaryText) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenFocusMode()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Bedside mode", color = colors.primaryText) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenBedsideMode()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Playback settings", color = colors.primaryText) },
                                 onClick = {
                                     menuExpanded = false
@@ -493,281 +492,512 @@ fun NowPlayingScreen(
                 }
             }
 
-            AnimatedContent(
-                targetState = showLyrics,
-                transitionSpec = {
-                    fadeIn(motion.shortTween(200)) togetherWith fadeOut(motion.shortTween(160))
-                },
-                label = "nowPlayingCenterMode",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) { lyricsVisible ->
-                if (lyricsVisible) {
-                    NowPlayingLyricsPanel(
-                        track = track,
-                        lyricsState = lyricsState,
-                        positionMsFlow = positionMsFlow,
-                        tints = tints,
-                        onSeekTo = onSeekTo,
-                        onRetry = onRetryLyrics,
-                        onChooseAnotherResult = onChooseLyricsResult,
-                        onImportLrc = onImportLrcFile,
-                        onPasteLyrics = onPasteLyrics,
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Spacer(modifier = Modifier.weight(0.45f))
+            val badgeText = remember(track.format, playbackState.currentTrackAudioInfo) {
+                AudioInfoFormatter.formatBadge(track.format, playbackState.currentTrackAudioInfo)
+            }
 
-                        with(sharedTransitionScope) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.84f)
-                                    .widthIn(max = 360.dp)
-                                    .aspectRatio(1f)
-                                    .sharedBounds(
-                                        sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                        boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
-                                        clipInOverlayDuringTransition = OverlayClip(shapes.artwork),
-                                    )
-                                    .shadow(
-                                        elevation = 16.dp,
-                                        shape = shapes.artwork,
-                                        ambientColor = Color.Black.copy(alpha = 0.18f),
-                                        spotColor = Color.Black.copy(alpha = 0.22f),
-                                    ),
-                            ) {
-                                AnimatedContent(
-                                    targetState = track,
-                                    contentKey = { it.mediaStoreId },
-                                    transitionSpec = {
-                                        fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
-                                    },
-                                    label = "nowPlayingArtworkCrossfade",
-                                ) { targetTrack ->
-                                    TrackArtworkBox(
-                                        track = targetTrack,
-                                        fallbackSeed = targetTrack.album + targetTrack.artist,
-                                        shape = shapes.artwork,
-                                        largePlaceholder = true,
-                                        badgeLabel = targetTrack.format.label,
-                                        contentDescription = "${targetTrack.album} artwork",
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.weight(0.55f))
-
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Spacer(modifier = Modifier.size(spacing.minTouchTarget))
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Text(
-                                        text = track.title,
-                                        style = typography.nowPlayingTitle,
-                                        color = colors.primaryText,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(modifier = Modifier.height(spacing.iconGap))
-                                    Text(
-                                        text = track.artist,
-                                        style = typography.trackTitle,
-                                        color = colors.secondaryText,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                FavoriteHeartButton(
-                                    isFavorite = isFavorite,
-                                    onToggle = { onToggleFavorite(track) },
-                                    activeTint = tints.accent,
-                                    inactiveTint = colors.secondaryText,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = track.album,
-                                style = typography.artistMetadata,
-                                color = colors.secondaryText,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            if (adaptive.isLandscapeCompactHeight) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = spacing.compact),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.section),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AnimatedContent(
+                        targetState = showLyrics,
+                        transitionSpec = {
+                            fadeIn(motion.shortTween(200)) togetherWith fadeOut(motion.shortTween(160))
+                        },
+                        label = "nowPlayingLandscapeLeft",
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                    ) { lyricsVisible ->
+                        if (lyricsVisible) {
+                            NowPlayingLyricsPanel(
+                                track = track,
+                                lyricsState = lyricsState,
+                                positionMsFlow = positionMsFlow,
+                                tints = tints,
+                                onSeekTo = onSeekTo,
+                                onRetry = onRetryLyrics,
+                                onChooseAnotherResult = onChooseLyricsResult,
+                                onImportLrc = onImportLrcFile,
+                                onPasteLyrics = onPasteLyrics,
                             )
-
-                            Spacer(modifier = Modifier.height(spacing.compact))
-
-                            val badgeText = remember(track.format, playbackState.currentTrackAudioInfo) {
-                                AudioInfoFormatter.formatBadge(track.format, playbackState.currentTrackAudioInfo)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = spacing.minTouchTarget)
-                                    .clip(shapes.pill)
-                                    .clickable { onShowAudioInfo(track) }
-                                    .semantics {
-                                        role = Role.Button
-                                        contentDescription = "Audio information: $badgeText"
-                                    },
+                        } else {
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Surface(
-                                    shape = shapes.pill,
-                                    color = tints.accentContainer,
-                                    contentColor = tints.onAccentContainer,
-                                ) {
-                                    Text(
-                                        text = badgeText,
-                                        style = typography.supportingLabel,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = spacing.standard, vertical = 6.dp),
-                                    )
-                                }
+                                val artSize = minOf(maxWidth, maxHeight, 320.dp)
+                                NowPlayingSharedArtwork(
+                                    track = track,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    modifier = Modifier.size(artSize),
+                                )
                             }
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(spacing.compact))
-
-            NowPlayingSeekSection(
-                trackId = track.mediaStoreId,
-                positionMsFlow = positionMsFlow,
-                durationMs = durationMs,
-                isPlaying = playbackState.isPlaying,
-                activeColor = tints.accent,
-                inactiveColor = colors.divider.copy(alpha = 0.65f),
-                timeTextColor = colors.secondaryText,
-                onSeekTo = onSeekTo,
-            )
-
-            Spacer(modifier = Modifier.height(spacing.component))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = onToggleShuffle,
-                    modifier = Modifier
-                        .size(spacing.minTouchTarget)
-                        .scale(shuffleScale),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = if (playbackState.shuffleEnabled) "Shuffle on" else "Shuffle off",
-                        tint = shuffleColor,
-                    )
-                }
-
-                IconButton(
-                    onClick = onSkipPrevious,
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous track",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
-
-                Surface(
-                    onClick = onTogglePlayPause,
-                    shape = shapes.playButton,
-                    color = tints.accent,
-                    contentColor = tints.onAccent,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .scale(playButtonScale.value),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PlayPauseMorphIcon(
+                    Column(
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        NowPlayingTrackMetadata(
+                            track = track,
+                            badgeText = badgeText,
+                            isFavorite = isFavorite,
+                            accentColor = tints.accent,
+                            badgeContainerColor = tints.accentContainer,
+                            badgeContentColor = tints.onAccentContainer,
+                            onToggleFavorite = { onToggleFavorite(track) },
+                            onShowAudioInfo = { onShowAudioInfo(track) },
+                        )
+                        Spacer(modifier = Modifier.height(spacing.compact))
+                        NowPlayingSeekSection(
+                            trackId = track.mediaStoreId,
+                            positionMsFlow = positionMsFlow,
+                            durationMs = durationMs,
                             isPlaying = playbackState.isPlaying,
-                            tint = tints.onAccent,
-                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                            modifier = Modifier.size(34.dp),
+                            activeColor = tints.accent,
+                            inactiveColor = colors.divider.copy(alpha = 0.65f),
+                            timeTextColor = colors.secondaryText,
+                            onSeekTo = onSeekTo,
+                        )
+                        Spacer(modifier = Modifier.height(spacing.compact))
+                        NowPlayingTransportControls(
+                            isPlaying = playbackState.isPlaying,
+                            shuffleEnabled = playbackState.shuffleEnabled,
+                            repeatMode = playbackState.repeatMode,
+                            shuffleScale = shuffleScale,
+                            shuffleColor = shuffleColor,
+                            repeatScale = repeatScale,
+                            repeatColor = repeatColor,
+                            playButtonScale = playButtonScale.value,
+                            playContainerColor = tints.accent,
+                            playContentColor = tints.onAccent,
+                            onToggleShuffle = onToggleShuffle,
+                            onSkipPrevious = onSkipPrevious,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onSkipNext = onSkipNext,
+                            onCycleRepeat = onCycleRepeat,
                         )
                     }
                 }
-
-                IconButton(
-                    onClick = onSkipNext,
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next track",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
-
-                IconButton(
-                    onClick = onCycleRepeat,
+            } else {
+                Column(
                     modifier = Modifier
-                        .size(spacing.minTouchTarget)
-                        .scale(repeatScale),
+                        .weight(1f)
+                        .widthIn(max = 580.dp)
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val repeatLabel = when (playbackState.repeatMode) {
-                        RepeatMode.OFF -> "Repeat off"
-                        RepeatMode.ALL -> "Repeat all"
-                        RepeatMode.ONE -> "Repeat one"
-                    }
                     AnimatedContent(
-                        targetState = playbackState.repeatMode,
+                        targetState = showLyrics,
                         transitionSpec = {
-                            (fadeIn(motion.shortTween(160)) + scaleIn(
-                                initialScale = 0.85f,
-                                animationSpec = motion.shortTween(160),
-                            )) togetherWith (fadeOut(motion.shortTween(140)) + scaleOut(
-                                targetScale = 0.85f,
-                                animationSpec = motion.shortTween(140),
-                            ))
+                            fadeIn(motion.shortTween(200)) togetherWith fadeOut(motion.shortTween(160))
                         },
-                        label = "repeatIconSwap",
-                    ) { mode ->
-                        Icon(
-                            imageVector = if (mode == RepeatMode.ONE) {
-                                Icons.Rounded.RepeatOne
-                            } else {
-                                Icons.Rounded.Repeat
-                            },
-                            contentDescription = repeatLabel,
-                            tint = repeatColor,
-                        )
+                        label = "nowPlayingCenterMode",
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) { lyricsVisible ->
+                        if (lyricsVisible) {
+                            NowPlayingLyricsPanel(
+                                track = track,
+                                lyricsState = lyricsState,
+                                positionMsFlow = positionMsFlow,
+                                tints = tints,
+                                onSeekTo = onSeekTo,
+                                onRetry = onRetryLyrics,
+                                onChooseAnotherResult = onChooseLyricsResult,
+                                onImportLrc = onImportLrcFile,
+                                onPasteLyrics = onPasteLyrics,
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Spacer(modifier = Modifier.weight(0.45f))
+
+                                NowPlayingSharedArtwork(
+                                    track = track,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.84f)
+                                        .widthIn(max = 360.dp)
+                                        .aspectRatio(1f),
+                                )
+
+                                Spacer(modifier = Modifier.weight(0.55f))
+
+                                NowPlayingTrackMetadata(
+                                    track = track,
+                                    badgeText = badgeText,
+                                    isFavorite = isFavorite,
+                                    accentColor = tints.accent,
+                                    badgeContainerColor = tints.accentContainer,
+                                    badgeContentColor = tints.onAccentContainer,
+                                    onToggleFavorite = { onToggleFavorite(track) },
+                                    onShowAudioInfo = { onShowAudioInfo(track) },
+                                )
+                            }
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(spacing.compact))
+
+                    NowPlayingSeekSection(
+                        trackId = track.mediaStoreId,
+                        positionMsFlow = positionMsFlow,
+                        durationMs = durationMs,
+                        isPlaying = playbackState.isPlaying,
+                        activeColor = tints.accent,
+                        inactiveColor = colors.divider.copy(alpha = 0.65f),
+                        timeTextColor = colors.secondaryText,
+                        onSeekTo = onSeekTo,
+                    )
+
+                    Spacer(modifier = Modifier.height(spacing.component))
+
+                    NowPlayingTransportControls(
+                        isPlaying = playbackState.isPlaying,
+                        shuffleEnabled = playbackState.shuffleEnabled,
+                        repeatMode = playbackState.repeatMode,
+                        shuffleScale = shuffleScale,
+                        shuffleColor = shuffleColor,
+                        repeatScale = repeatScale,
+                        repeatColor = repeatColor,
+                        playButtonScale = playButtonScale.value,
+                        playContainerColor = tints.accent,
+                        playContentColor = tints.onAccent,
+                        onToggleShuffle = onToggleShuffle,
+                        onSkipPrevious = onSkipPrevious,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onSkipNext = onSkipNext,
+                        onCycleRepeat = onCycleRepeat,
+                    )
+
+                    Spacer(modifier = Modifier.height(spacing.component))
                 }
             }
-
-            Spacer(modifier = Modifier.height(spacing.component))
         }
     }
 }
 
 @Composable
-private fun NowPlayingSeekSection(
+private fun NowPlayingSharedArtwork(
+    track: Track,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    modifier: Modifier = Modifier,
+) {
+    val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
+    with(sharedTransitionScope) {
+        Box(
+            modifier = modifier
+                .sharedBounds(
+                    sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
+                    clipInOverlayDuringTransition = OverlayClip(shapes.artwork),
+                )
+                .shadow(
+                    elevation = 16.dp,
+                    shape = shapes.artwork,
+                    ambientColor = Color.Black.copy(alpha = 0.18f),
+                    spotColor = Color.Black.copy(alpha = 0.22f),
+                ),
+        ) {
+            AnimatedContent(
+                targetState = track,
+                contentKey = { it.mediaStoreId },
+                transitionSpec = {
+                    fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
+                },
+                label = "nowPlayingArtworkCrossfade",
+            ) { targetTrack ->
+                TrackArtworkBox(
+                    track = targetTrack,
+                    fallbackSeed = targetTrack.album + targetTrack.artist,
+                    shape = shapes.artwork,
+                    largePlaceholder = true,
+                    badgeLabel = targetTrack.format.label,
+                    contentDescription = "${targetTrack.album} artwork",
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingTrackMetadata(
+    track: Track,
+    badgeText: String,
+    isFavorite: Boolean,
+    accentColor: Color,
+    badgeContainerColor: Color,
+    badgeContentColor: Color,
+    onToggleFavorite: () -> Unit,
+    onShowAudioInfo: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(modifier = Modifier.size(spacing.minTouchTarget))
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = track.title,
+                    style = typography.nowPlayingTitle,
+                    color = colors.primaryText,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(spacing.iconGap))
+                Text(
+                    text = track.artist,
+                    style = typography.trackTitle,
+                    color = colors.secondaryText,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FavoriteHeartButton(
+                isFavorite = isFavorite,
+                onToggle = onToggleFavorite,
+                activeTint = accentColor,
+                inactiveTint = colors.secondaryText,
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = track.album,
+            style = typography.artistMetadata,
+            color = colors.secondaryText,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        Spacer(modifier = Modifier.height(spacing.compact))
+
+        Box(
+            modifier = Modifier
+                .heightIn(min = spacing.minTouchTarget)
+                .clip(shapes.pill)
+                .clickable(onClick = onShowAudioInfo)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "Audio information: $badgeText"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = shapes.pill,
+                color = badgeContainerColor,
+                contentColor = badgeContentColor,
+            ) {
+                Text(
+                    text = badgeText,
+                    style = typography.supportingLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = spacing.standard, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingTransportControls(
+    isPlaying: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: RepeatMode,
+    shuffleScale: Float,
+    shuffleColor: Color,
+    repeatScale: Float,
+    repeatColor: Color,
+    playButtonScale: Float,
+    playContainerColor: Color,
+    playContentColor: Color,
+    onToggleShuffle: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onCycleRepeat: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onToggleShuffle,
+            modifier = Modifier
+                .size(spacing.minTouchTarget)
+                .scale(shuffleScale),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shuffle,
+                contentDescription = if (shuffleEnabled) "Shuffle on" else "Shuffle off",
+                tint = shuffleColor,
+            )
+        }
+
+        IconButton(
+            onClick = onSkipPrevious,
+            modifier = Modifier.size(56.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipPrevious,
+                contentDescription = "Previous track",
+                tint = colors.primaryText,
+                modifier = Modifier.size(34.dp),
+            )
+        }
+
+        Surface(
+            onClick = onTogglePlayPause,
+            shape = shapes.playButton,
+            color = playContainerColor,
+            contentColor = playContentColor,
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .size(72.dp)
+                .scale(playButtonScale),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                PlayPauseMorphIcon(
+                    isPlaying = isPlaying,
+                    tint = playContentColor,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onSkipNext,
+            modifier = Modifier.size(56.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = "Next track",
+                tint = colors.primaryText,
+                modifier = Modifier.size(34.dp),
+            )
+        }
+
+        IconButton(
+            onClick = onCycleRepeat,
+            modifier = Modifier
+                .size(spacing.minTouchTarget)
+                .scale(repeatScale),
+        ) {
+            val repeatLabel = when (repeatMode) {
+                RepeatMode.OFF -> "Repeat off"
+                RepeatMode.ALL -> "Repeat all"
+                RepeatMode.ONE -> "Repeat one"
+            }
+            AnimatedContent(
+                targetState = repeatMode,
+                transitionSpec = {
+                    (fadeIn(motion.shortTween(160)) + scaleIn(
+                        initialScale = 0.85f,
+                        animationSpec = motion.shortTween(160),
+                    )) togetherWith (fadeOut(motion.shortTween(140)) + scaleOut(
+                        targetScale = 0.85f,
+                        animationSpec = motion.shortTween(140),
+                    ))
+                },
+                label = "repeatIconSwap",
+            ) { mode ->
+                Icon(
+                    imageVector = if (mode == RepeatMode.ONE) {
+                        Icons.Rounded.RepeatOne
+                    } else {
+                        Icons.Rounded.Repeat
+                    },
+                    contentDescription = repeatLabel,
+                    tint = repeatColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NowPlayingAmbientBackdrop(
+    dynamicVisuals: DynamicNowPlayingVisuals,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val tints = dynamicVisuals.tints
+    Box(modifier = modifier.fillMaxSize()) {
+        // Soft low-opacity blurred artwork layer (never competes with main cover)
+        dynamicVisuals.backdropBitmap?.let { backdrop ->
+            val imageBitmap = remember(backdrop) { backdrop.asImageBitmap() }
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(48.dp)
+                    .alpha(if (colors.isLight) 0.10f else 0.14f),
+            )
+        }
+
+        // Ambient Palette gradient overlay keeping text contrast crisp
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to tints.ambientTop.copy(alpha = 0.85f),
+                        0.55f to tints.ambientBottom.copy(alpha = 0.92f),
+                        1.0f to colors.background,
+                    ),
+                ),
+        )
+    }
+}
+
+@Composable
+internal fun NowPlayingSeekSection(
     trackId: Long,
     positionMsFlow: StateFlow<Long>,
     durationMs: Long,

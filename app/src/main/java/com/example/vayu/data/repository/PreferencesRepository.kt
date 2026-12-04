@@ -1,6 +1,8 @@
 package com.example.vayu.data.repository
 
 import com.example.vayu.core.model.AlbumSortSpec
+import com.example.vayu.core.model.BedsideBrightness
+import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerSettingsState
@@ -21,6 +23,10 @@ import javax.inject.Singleton
 interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val dynamicArtworkEnabled: Flow<Boolean>
+    val focusKeepScreenOn: Flow<Boolean>
+    val bedsideTimerMinutes: Flow<Int>
+    val bedsideBrightness: Flow<BedsideBrightness>
+    val bedsideClockFormat: Flow<BedsideClockFormat>
     val resumePlaybackEnabled: Flow<Boolean>
     val sleepTimerDefaultMinutes: Flow<Int>
     val sleepTimerDefaultEndOfTrack: Flow<Boolean>
@@ -42,6 +48,10 @@ interface PreferencesRepository {
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicArtworkEnabled(enabled: Boolean)
+    suspend fun setFocusKeepScreenOn(enabled: Boolean)
+    suspend fun setBedsideTimerMinutes(minutes: Int)
+    suspend fun setBedsideBrightness(brightness: BedsideBrightness)
+    suspend fun setBedsideClockFormat(format: BedsideClockFormat)
     suspend fun setResumePlaybackEnabled(enabled: Boolean)
     suspend fun isResumePlaybackEnabled(): Boolean
     suspend fun setSleepTimerDefaultMinutes(minutes: Int)
@@ -75,6 +85,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
+    override val focusKeepScreenOn: Flow<Boolean> = dataStore.focusKeepScreenOn
+    override val bedsideTimerMinutes: Flow<Int> = dataStore.bedsideTimerMinutes
+    override val bedsideBrightness: Flow<BedsideBrightness> = dataStore.bedsideBrightness
+    override val bedsideClockFormat: Flow<BedsideClockFormat> = dataStore.bedsideClockFormat
     override val resumePlaybackEnabled: Flow<Boolean> = dataStore.resumePlaybackEnabled
     override val sleepTimerDefaultMinutes: Flow<Int> = dataStore.sleepTimerDefaultMinutes
     override val sleepTimerDefaultEndOfTrack: Flow<Boolean> = dataStore.sleepTimerDefaultEndOfTrack
@@ -117,6 +131,22 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setDynamicArtworkEnabled(enabled: Boolean) {
         dataStore.setDynamicArtworkEnabled(enabled)
+    }
+
+    override suspend fun setFocusKeepScreenOn(enabled: Boolean) {
+        dataStore.setFocusKeepScreenOn(enabled)
+    }
+
+    override suspend fun setBedsideTimerMinutes(minutes: Int) {
+        dataStore.setBedsideTimerMinutes(minutes)
+    }
+
+    override suspend fun setBedsideBrightness(brightness: BedsideBrightness) {
+        dataStore.setBedsideBrightness(brightness)
+    }
+
+    override suspend fun setBedsideClockFormat(format: BedsideClockFormat) {
+        dataStore.setBedsideClockFormat(format)
     }
 
     override suspend fun setResumePlaybackEnabled(enabled: Boolean) {

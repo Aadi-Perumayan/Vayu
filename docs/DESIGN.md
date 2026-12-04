@@ -27,7 +27,7 @@ All core functionality (playback, library, playlists, queue, settings) works ful
 2. Technical foundation
 
    Test device: Samsung Galaxy A35 (Android 14/15, One UI). Test on the physical device, not only an emulator. Use only standard AndroidX and platform APIs so the app runs on any Android 13+ device.
-   Language/UI: Kotlin, Jetpack Compose, stable Material 3 APIs. Use experimental "Expressive" components only if stable, otherwise build custom equivalents.
+   Language/UI: Kotlin, Jetpack Compose, stable Material 3 APIs (including `material3-window-size-class` in Stage 6). Use experimental "Expressive" components only if stable, otherwise build custom equivalents.
    SDK: minSdk 33, compile and target the latest stable SDK.
    Architecture: single module, MVVM, unidirectional data flow, StateFlow with lifecycle-aware collection, repository layer, Hilt (or Koin if lighter).
    Playback: Media3 ExoPlayer in a MediaSessionService (foreground service type mediaPlayback) with a media notification, lock-screen controls, audio focus, headset and Bluetooth controls, and gapless playback where supported.
@@ -237,18 +237,19 @@ Stage 5: Visual polish and performance
     Artwork collage covers (2x2 grid or single dominant cover) for playlists and albums without artwork.
     Baseline Profiles, Macrobenchmark, LeakCanary checks, accessibility review.
 
-Stage 6: Optional (only if still lightweight)
+Stage 6: Focus, Bedside, adaptive layouts, and queue extras
 
-    Focus mode: distraction-free Now Playing with large clock, artwork, title, artist, essential controls, minimal progress indicator. Dimmed, low-contrast ambient background, brightness reduction where supported, clear exit control. Presets: Focus (normal brightness) and Bedside (very dark, large clock, minimal controls). No promises of always-on-display behavior.
-    Landscape layout (artwork left, info and controls right). Tablet two-pane layout with persistent Now Playing panel. Wider album grids on large screens.
-    Queue extras: save queue as playlist, previously played section.
+    Focus mode: distraction-free Now Playing (large artwork, title, artist, seek bar, previous/play-pause/next) following the Palette-based ambient background, with a clear Exit control, Back support, and an optional "Keep screen on in Focus" setting (off by default; releases on exit, pause after a 10s grace period, or background).
+    Bedside preset: true-black OLED screen with a large minute-boundary clock, small title and artist, play/pause, in-app window brightness reduction (Low / Very low, restored on exit, no WRITE_SETTINGS), automatic screen-on while visible, minute-interval burn-in pixel shifting, tap-to-reveal controls with auto-hide, and optional auto-start of the Stage 4 service sleep timer. Settings live in Settings -> Bedside and Focus.
+    Adaptive layouts (via WindowSizeClass): navigation rail on Medium/Expanded widths, side-by-side landscape layouts for Now Playing (including lyrics), Focus, and Bedside, adaptive column counts for Albums and Playlists grids, centered max content width for single-column lists on wide screens, and a master-detail two-pane layout for Albums and Playlists on Expanded non-compact-height screens.
+    Queue extras: "Save queue as playlist" (new playlist defaulted to "Queue, <date>" or add to an existing playlist with duplicate warnings) and a collapsible "Previously played" section derived from the player's timeline above "Currently playing" and "Up next".
 
 6. Bottom sheets
 
 Modal bottom sheets for small actions instead of new screens: track options, add to playlist, sort and filter, audio info, sleep timer, equalizer, folder settings, playback settings. Style: 28-32dp top corners, drag handle, spring entrance, dimmed background, swipe-down dismiss, scrollable content, consistent typography and buttons.
-7. Queue screen (basic in Stage 0)
+7. Queue screen (basic in Stage 0, extended in Stage 6)
 
-Sections: Currently Playing, Up Next. The current song is highlighted with the accent color. Rows have artwork, title, artist, drag handle, and a more button. Interactions: drag to reorder, swipe to remove, tap to play, clear queue.
+Sections: Previously Played (collapsible, above Currently Playing), Currently Playing, Up Next. The current song is highlighted with the accent color. Rows have artwork, title, artist, drag handle (for Up Next), and a remove button. Interactions: drag to reorder Up Next, remove, multi-select, tap to play, save queue as playlist, clear queue.
 8. Lyrics design (Stage 2)
 
 Goals: fast, lightweight, never blocking, highest realistic coverage. No source covers every song, so the design maximizes coverage and handles misses gracefully.

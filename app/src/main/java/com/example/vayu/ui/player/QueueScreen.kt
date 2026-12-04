@@ -26,11 +26,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -44,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +72,44 @@ import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackThumbnail
 import com.example.vayu.ui.components.rememberTrackSelectionState
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+internal data class QueueSections(
+    val previouslyPlayed: List<QueueEntry>,
+    val current: QueueEntry?,
+    val upNext: List<QueueEntry>,
+)
+
+internal fun splitQueueSections(
+    queue: List<QueueEntry>,
+    currentIndex: Int,
+): QueueSections {
+    if (queue.isEmpty() || currentIndex !in queue.indices) {
+        return QueueSections(
+            previouslyPlayed = emptyList(),
+            current = null,
+            upNext = emptyList(),
+        )
+    }
+    val previouslyPlayed = if (currentIndex > 0) queue.subList(0, currentIndex) else emptyList()
+    val current = queue[currentIndex]
+    val upNext = if (currentIndex + 1 < queue.size) queue.subList(currentIndex + 1, queue.size) else emptyList()
+    return QueueSections(
+        previouslyPlayed = previouslyPlayed,
+        current = current,
+        upNext = upNext,
+    )
+}
+
+internal fun defaultQueuePlaylistName(
+    nowMs: Long = System.currentTimeMillis(),
+    locale: Locale = Locale.getDefault(),
+): String {
+    val dateLabel = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(nowMs))
+    return "Queue, $dateLabel"
+}
 
 @Composable
 fun QueueScreen(
@@ -82,6 +125,7 @@ fun QueueScreen(
     onPlayNextTracks: (List<Track>) -> Unit = {},
     onAddTracksToQueue: (List<Track>) -> Unit = {},
     onAddTracksToPlaylist: (List<Track>) -> Unit = {},
+    onSaveQueueAsPlaylist: () -> Unit = {},
     onSetFavorites: (List<Track>, Boolean) -> Unit = { _, _ -> },
     onDeleteTracks: (List<Track>) -> Unit = {},
     onMoveTrack: (Int, Int) -> Unit,
@@ -174,15 +218,27 @@ fun QueueScreen(
                 }
 
                 if (playbackState.queue.isNotEmpty()) {
-                    TextButton(
-                        onClick = onClearQueue,
-                        modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                    ) {
-                        Text(
-                            text = "Clear",
-                            style = typography.trackTitle,
-                            color = colors.accent,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onSaveQueueAsPlaylist,
+                            modifier = Modifier.size(spacing.minTouchTarget),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = "Save queue as playlist",
+                                tint = colors.primaryText,
+                            )
+                        }
+                        TextButton(
+                            onClick = onClearQueue,
+                            modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                        ) {
+                            Text(
+                                text = "Clear",
+                                style = typography.trackTitle,
+                                color = colors.accent,
+                            )
+                        }
                     }
                 }
             }
@@ -218,17 +274,13 @@ fun QueueScreen(
             }
         } else {
             val currentIdx = playbackState.currentIndex
-            val currentEntry = playbackState.queue.getOrNull(currentIdx)
-            val upNextEntries = if (currentIdx >= 0 && currentIdx + 1 < playbackState.queue.size) {
-                playbackState.queue.subList(currentIdx + 1, playbackState.queue.size)
-            } else {
-                emptyList()
+            val sections = remember(playbackState.queue, currentIdx) {
+                splitQueueSections(playbackState.queue, currentIdx)
             }
-            val earlierEntries = if (currentIdx > 0) {
-                playbackState.queue.subList(0, currentIdx)
-            } else {
-                emptyList()
-            }
+            val currentEntry = sections.current
+            val upNextEntries = sections.upNext
+            val earlierEntries = sections.previouslyPlayed
+            var previouslyPlayedExpanded by rememberSaveable { mutableStateOf(false) }
 
             LazyColumn(
                 modifier = Modifier
@@ -236,6 +288,90 @@ fun QueueScreen(
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = spacing.section),
             ) {
+                if (earlierEntries.isNotEmpty()) {
+                    item(key = "header_previously_played") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = spacing.minTouchTarget)
+                                .clickable { previouslyPlayedExpanded = !previouslyPlayedExpanded }
+                                .padding(
+                                    start = spacing.screenHorizontal,
+                                    end = spacing.compact,
+                                    top = spacing.compact,
+                                    bottom = spacing.compact,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Previously played (${earlierEntries.size})",
+                                style = typography.supportingLabel,
+                                color = colors.secondaryText,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            Icon(
+                                imageVector = if (previouslyPlayedExpanded) {
+                                    Icons.Rounded.ExpandLess
+                                } else {
+                                    Icons.Rounded.ExpandMore
+                                },
+                                contentDescription = if (previouslyPlayedExpanded) {
+                                    "Collapse previously played"
+                                } else {
+                                    "Expand previously played"
+                                },
+                                tint = colors.secondaryText,
+                            )
+                        }
+                    }
+                    if (previouslyPlayedExpanded) {
+                        itemsIndexed(
+                            items = earlierEntries,
+                            key = { _, entry -> "prev_${entry.queueUid}" },
+                        ) { index, entry ->
+                            val isAvailable = LibraryScopeFilter.isTrackVisible(
+                                relativePath = entry.track.relativePath,
+                                displayName = entry.track.displayName,
+                                config = scopeConfig,
+                            )
+                            QueueRow(
+                                entry = entry,
+                                isCurrent = false,
+                                isAvailable = isAvailable,
+                                isPreviouslyPlayed = true,
+                                selectionMode = selection.isActive,
+                                isSelected = selection.isSelected(entry.queueUid),
+                                dragTranslationY = 0f,
+                                showDragHandle = false,
+                                onTap = {
+                                    if (selection.isActive) {
+                                        selection.toggle(entry.queueUid)
+                                    } else if (isAvailable) {
+                                        onTapTrack(index)
+                                    } else {
+                                        onUnavailableTap()
+                                    }
+                                },
+                                onLongClick = { selection.enter(entry.queueUid) },
+                                onRemove = { onRemoveTrack(index) },
+                                onDragStart = {},
+                                onDragDelta = {},
+                                onDragEnd = {},
+                            )
+                        }
+                        item(key = "divider_previously_played") {
+                            HorizontalDivider(
+                                color = colors.divider,
+                                modifier = Modifier.padding(
+                                    horizontal = spacing.screenHorizontal,
+                                    vertical = spacing.compact,
+                                ),
+                            )
+                        }
+                    }
+                }
+
                 if (currentEntry != null) {
                     item(key = "header_current") {
                         QueueSectionHeader(title = "Currently playing")
@@ -334,68 +470,6 @@ fun QueueScreen(
                         )
                     }
                 }
-
-                if (earlierEntries.isNotEmpty()) {
-                    item(key = "header_earlier") {
-                        QueueSectionHeader(title = "Earlier in queue")
-                    }
-                    itemsIndexed(
-                        items = earlierEntries,
-                        key = { _, entry -> "earlier_${entry.queueUid}" },
-                    ) { index, entry ->
-                        val isDragging = draggingUid == entry.queueUid
-                        val isAvailable = LibraryScopeFilter.isTrackVisible(
-                            relativePath = entry.track.relativePath,
-                            displayName = entry.track.displayName,
-                            config = scopeConfig,
-                        )
-                        QueueRow(
-                            entry = entry,
-                            isCurrent = false,
-                            isAvailable = isAvailable,
-                            selectionMode = selection.isActive,
-                            isSelected = selection.isSelected(entry.queueUid),
-                            dragTranslationY = if (isDragging) dragOffsetY else 0f,
-                            showDragHandle = !selection.isActive,
-                            onTap = {
-                                if (selection.isActive) {
-                                    selection.toggle(entry.queueUid)
-                                } else if (isAvailable) {
-                                    onTapTrack(index)
-                                } else {
-                                    onUnavailableTap()
-                                }
-                            },
-                            onLongClick = { selection.enter(entry.queueUid) },
-                            onRemove = { onRemoveTrack(index) },
-                            onDragStart = {
-                                draggingUid = entry.queueUid
-                                dragIndex = index
-                                dragOffsetY = 0f
-                            },
-                            onDragDelta = { delta ->
-                                dragOffsetY += delta
-                                val currentDragIdx = dragIndex
-                                if (currentDragIdx >= 0) {
-                                    if (dragOffsetY > rowHeightPx * 0.7f && currentDragIdx < currentIdx - 1) {
-                                        onMoveTrack(currentDragIdx, currentDragIdx + 1)
-                                        dragIndex = currentDragIdx + 1
-                                        dragOffsetY -= rowHeightPx
-                                    } else if (dragOffsetY < -rowHeightPx * 0.7f && currentDragIdx > 0) {
-                                        onMoveTrack(currentDragIdx, currentDragIdx - 1)
-                                        dragIndex = currentDragIdx - 1
-                                        dragOffsetY += rowHeightPx
-                                    }
-                                }
-                            },
-                            onDragEnd = {
-                                draggingUid = null
-                                dragIndex = -1
-                                dragOffsetY = 0f
-                            },
-                        )
-                    }
-                }
             }
 
             if (selection.isActive) {
@@ -468,6 +542,7 @@ private fun QueueRow(
     entry: QueueEntry,
     isCurrent: Boolean,
     isAvailable: Boolean,
+    isPreviouslyPlayed: Boolean = false,
     selectionMode: Boolean,
     isSelected: Boolean,
     dragTranslationY: Float,
@@ -489,6 +564,11 @@ private fun QueueRow(
         isSelected -> colors.accentContainer.copy(alpha = 0.45f)
         isCurrent -> colors.accentContainer.copy(alpha = 0.5f)
         else -> colors.background
+    }
+    val rowContentAlpha = when {
+        !isAvailable -> 0.45f
+        isPreviouslyPlayed -> 0.78f
+        else -> 1f
     }
 
     Surface(
@@ -514,7 +594,7 @@ private fun QueueRow(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.alpha(if (isAvailable) 1f else 0.45f)) {
+            Box(modifier = Modifier.alpha(rowContentAlpha)) {
                 TrackThumbnail(
                     track = track,
                     size = 48.dp,
@@ -527,7 +607,7 @@ private fun QueueRow(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .alpha(if (isAvailable) 1f else 0.55f),
+                    .alpha(if (isAvailable) rowContentAlpha else 0.55f),
             ) {
                 Text(
                     text = track.title,

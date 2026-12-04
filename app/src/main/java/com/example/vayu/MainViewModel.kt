@@ -2,6 +2,9 @@ package com.example.vayu
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.model.BedsideBrightness
+import com.example.vayu.core.model.BedsideClockFormat
+import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.ThemeMode
@@ -66,6 +69,34 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = true,
+        )
+
+    val focusKeepScreenOn: StateFlow<Boolean> = preferencesRepository.focusKeepScreenOn
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val bedsideTimerMinutes: StateFlow<Int> = preferencesRepository.bedsideTimerMinutes
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = BedsideDefaults.DEFAULT_TIMER_MINUTES,
+        )
+
+    val bedsideBrightness: StateFlow<BedsideBrightness> = preferencesRepository.bedsideBrightness
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = BedsideBrightness.LOW,
+        )
+
+    val bedsideClockFormat: StateFlow<BedsideClockFormat> = preferencesRepository.bedsideClockFormat
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = BedsideClockFormat.SYSTEM,
         )
 
     val hasPromptedNotificationPermission: StateFlow<Boolean> =

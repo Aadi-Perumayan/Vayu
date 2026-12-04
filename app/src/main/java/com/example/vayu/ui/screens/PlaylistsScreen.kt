@@ -3,12 +3,14 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -78,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
@@ -87,6 +94,8 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackAndAlbumSorter
 import com.example.vayu.core.model.TrackFilterState
 import com.example.vayu.core.model.TrackSortOption
+import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
+import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
 import com.example.vayu.ui.components.EditPlaylistDialog
 import com.example.vayu.ui.components.MultiDuplicateDialog
 import com.example.vayu.ui.components.PlaylistCoverBox
@@ -105,6 +114,7 @@ fun PlaylistsScreen(
     contentPadding: PaddingValues,
     onOpenPlaylist: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    selectedPlaylistId: Long? = null,
     viewModel: PlaylistsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -112,6 +122,7 @@ fun PlaylistsScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val adaptive = LocalVayuAdaptiveLayout.current
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
@@ -218,7 +229,7 @@ fun PlaylistsScreen(
                     }
                 }
             }
-        } else {
+        } else if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
@@ -235,10 +246,63 @@ fun PlaylistsScreen(
                 ) { playlist ->
                     PlaylistRowCard(
                         playlist = playlist,
+                        isSelected = selectedPlaylistId != null && playlist.id == selectedPlaylistId,
                         onClick = { onOpenPlaylist(playlist.id) },
                         onEdit = { playlistToEdit = playlist },
                         onDelete = { playlistToDelete = playlist },
                     )
+                }
+            }
+        } else {
+            val gridState = rememberLazyGridState()
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val cols = computeAdaptiveGridColumns(
+                    availableWidthDp = maxWidth.value.toInt(),
+                    horizontalPaddingDp = 40,
+                    minCellWidthDp = 260,
+                    minColumns = 1,
+                )
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(cols),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = spacing.screenHorizontal,
+                        end = spacing.screenHorizontal,
+                        top = spacing.compact,
+                        bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+                    verticalArrangement = Arrangement.spacedBy(spacing.standard),
+                ) {
+                    items(
+                        items = uiState.playlists,
+                        key = { it.id },
+                        contentType = { "playlist" },
+                    ) { playlist ->
+                        Surface(
+                            shape = shapes.card,
+                            color = if (selectedPlaylistId == playlist.id) {
+                                colors.accentContainer.copy(alpha = 0.5f)
+                            } else {
+                                colors.primarySurface
+                            },
+                            border = if (selectedPlaylistId == playlist.id) {
+                                BorderStroke(1.5.dp, colors.accent)
+                            } else {
+                                null
+                            },
+                        ) {
+                            PlaylistRowCard(
+                                playlist = playlist,
+                                isSelected = selectedPlaylistId == playlist.id,
+                                useCardInnerPadding = true,
+                                onClick = { onOpenPlaylist(playlist.id) },
+                                onEdit = { playlistToEdit = playlist },
+                                onDelete = { playlistToDelete = playlist },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -285,6 +349,8 @@ fun PlaylistsScreen(
 @Composable
 private fun PlaylistRowCard(
     playlist: Playlist,
+    isSelected: Boolean = false,
+    useCardInnerPadding: Boolean = false,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -301,7 +367,7 @@ private fun PlaylistRowCard(
             .heightIn(min = 72.dp)
             .clickable(onClick = onClick)
             .padding(
-                start = spacing.screenHorizontal,
+                start = if (useCardInnerPadding) spacing.standard else spacing.screenHorizontal,
                 end = spacing.compact,
                 top = spacing.compact,
                 bottom = spacing.compact,
@@ -320,7 +386,7 @@ private fun PlaylistRowCard(
             Text(
                 text = playlist.name,
                 style = typography.trackTitle,
-                color = colors.primaryText,
+                color = if (isSelected) colors.accent else colors.primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -385,6 +451,7 @@ fun PlaylistDetailScreen(
     onSetFavorites: (List<Track>, Boolean) -> Unit,
     onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = true,
     viewModel: PlaylistsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -472,15 +539,19 @@ fun PlaylistDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(
-                    onClick = onNavigateBack,
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = colors.primaryText,
-                    )
+                if (showBackButton) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.size(spacing.minTouchTarget),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.primaryText,
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.size(spacing.compact))
                 }
 
                 if (details != null) {

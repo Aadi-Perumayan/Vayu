@@ -15,6 +15,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
+import com.example.vayu.ui.adaptive.toVayuAdaptiveLayoutInfo
 import com.example.vayu.ui.components.DeleteTracksConfirmationDialog
 import com.example.vayu.ui.components.MultiDuplicateDialog
 import com.example.vayu.ui.components.SingleDuplicateDialog
@@ -41,15 +46,24 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         setContent {
+            val windowSizeClass = calculateWindowSizeClass(this)
+            val adaptiveLayout = remember(windowSizeClass) {
+                windowSizeClass.toVayuAdaptiveLayoutInfo()
+            }
             val mainViewModel: MainViewModel = hiltViewModel()
             val permissionViewModel: PermissionViewModel = hiltViewModel()
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
             val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
+            val focusKeepScreenOn by mainViewModel.focusKeepScreenOn.collectAsStateWithLifecycle()
+            val bedsideTimerMinutes by mainViewModel.bedsideTimerMinutes.collectAsStateWithLifecycle()
+            val bedsideBrightness by mainViewModel.bedsideBrightness.collectAsStateWithLifecycle()
+            val bedsideClockFormat by mainViewModel.bedsideClockFormat.collectAsStateWithLifecycle()
             val hasSeenWelcome by permissionViewModel.hasSeenWelcome.collectAsStateWithLifecycle()
             val playbackState by mainViewModel.playbackState.collectAsStateWithLifecycle()
             val hasPromptedNotification by mainViewModel.hasPromptedNotificationPermission.collectAsStateWithLifecycle()
@@ -148,7 +162,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            VayuTheme(themeMode = themeMode) {
+            CompositionLocalProvider(LocalVayuAdaptiveLayout provides adaptiveLayout) {
+                VayuTheme(themeMode = themeMode) {
                 when {
                     hasAudioPermission -> {
                         VayuAppScaffold(
@@ -157,6 +172,10 @@ class MainActivity : ComponentActivity() {
                             embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            focusKeepScreenOn = focusKeepScreenOn,
+                            bedsideTimerMinutes = bedsideTimerMinutes,
+                            bedsideBrightness = bedsideBrightness,
+                            bedsideClockFormat = bedsideClockFormat,
                             playlists = playlists,
                             scopeConfig = scopeConfig,
                             favoriteIds = favoriteIds,
@@ -220,6 +239,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }

@@ -63,6 +63,8 @@ fun AddToPlaylistSheet(
     onDismiss: () -> Unit,
     onSelectPlaylist: (Playlist) -> Unit,
     onCreatePlaylistAndAdd: (name: String, description: String?) -> Unit,
+    title: String = "Add to playlist",
+    defaultNewPlaylistName: String = "",
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -79,7 +81,7 @@ fun AddToPlaylistSheet(
                 .padding(bottom = spacing.section),
         ) {
             Text(
-                text = "Add to playlist",
+                text = title,
                 style = typography.sectionHeading,
                 color = colors.primaryText,
                 modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
@@ -169,7 +171,7 @@ fun AddToPlaylistSheet(
         PlaylistEditorDialog(
             title = "New playlist",
             confirmLabel = "Create & add",
-            initialName = "",
+            initialName = defaultNewPlaylistName,
             initialDescription = "",
             onDismiss = { showCreateDialog = false },
             onConfirm = { name, desc ->
