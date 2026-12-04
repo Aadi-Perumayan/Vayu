@@ -2,6 +2,7 @@ package com.example.vayu.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -24,9 +25,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
@@ -63,12 +67,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.ui.components.FolderPickerSheet
 
 @Composable
@@ -92,6 +99,12 @@ fun SettingsScreen(
     var showModeHelp by remember { mutableStateOf(false) }
     var showRebuildConfirm by remember { mutableStateOf(false) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showClearLyricsConfirm by remember { mutableStateOf(false) }
+    var hasAllFilesAccess by remember { mutableStateOf(Environment.isExternalStorageManager()) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasAllFilesAccess = Environment.isExternalStorageManager()
+    }
 
     LaunchedEffect(focusLibrary) {
         if (focusLibrary) {
@@ -667,6 +680,26 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "settings_lyrics") {
+                LyricsSettingsSection(
+                    providers = uiState.lyricsProviders,
+                    hasAllFilesAccess = hasAllFilesAccess,
+                    cacheStatusMessage = uiState.lyricsCacheStatusMessage,
+                    onOpenAllFilesSettings = {
+                        val appSpecific = Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.fromParts("package", context.packageName, null),
+                        )
+                        val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                        runCatching { context.startActivity(appSpecific) }
+                            .onFailure { runCatching { context.startActivity(fallback) } }
+                    },
+                    onToggleProvider = viewModel::setLyricsProviderEnabled,
+                    onMoveProvider = viewModel::moveLyricsProvider,
+                    onClearCacheClick = { showClearLyricsConfirm = true },
+                )
+            }
+
             item(key = "settings_battery") {
                 Column {
                     SettingsSectionTitle("Background playback")
@@ -847,6 +880,257 @@ fun SettingsScreen(
                     Text("Cancel", color = colors.secondaryText)
                 }
             },
+        )
+    }
+
+    if (showClearLyricsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearLyricsConfirm = false },
+            containerColor = colors.primarySurface,
+            title = {
+                Text(
+                    text = "Clear lyrics cache?",
+                    style = typography.sectionHeading,
+                    color = colors.primaryText,
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes cached online and local lookups so tracks will be searched again when played. Lyrics you imported or pasted manually stay saved.",
+                    style = typography.body,
+                    color = colors.secondaryText,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearLyricsConfirm = false
+                        viewModel.clearLyricsCache()
+                    },
+                    shape = shapes.smallButton,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                    ),
+                ) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearLyricsConfirm = false }) {
+                    Text("Cancel", color = colors.secondaryText)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LyricsSettingsSection(
+    providers: List<LyricsProviderInfo>,
+    hasAllFilesAccess: Boolean,
+    cacheStatusMessage: String?,
+    onOpenAllFilesSettings: () -> Unit,
+    onToggleProvider: (String, Boolean) -> Unit,
+    onMoveProvider: (String, Int) -> Unit,
+    onClearCacheClick: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.standard)) {
+        SettingsSectionTitle("Lyrics")
+
+        Surface(
+            shape = shapes.card,
+            color = colors.primarySurface,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clickable(onClick = onOpenAllFilesSettings)
+                    .padding(spacing.component),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "All files access (optional)",
+                        style = typography.trackTitle,
+                        color = colors.primaryText,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Used only to read sidecar .lrc/.txt lyrics and folder.jpg / cover.jpg artwork next to your audio files. Vayu works without it.",
+                        style = typography.artistMetadata,
+                        color = colors.secondaryText,
+                    )
+                }
+                Spacer(modifier = Modifier.width(spacing.compact))
+                Switch(
+                    checked = hasAllFilesAccess,
+                    onCheckedChange = { onOpenAllFilesSettings() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.onAccent,
+                        checkedTrackColor = colors.accent,
+                        uncheckedThumbColor = colors.secondaryText,
+                        uncheckedTrackColor = colors.secondarySurface,
+                        uncheckedBorderColor = colors.divider,
+                    ),
+                )
+            }
+        }
+
+        Surface(
+            shape = shapes.card,
+            color = colors.primarySurface,
+        ) {
+            Column {
+                Text(
+                    text = "Sources and priority order",
+                    style = typography.supportingLabel,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.secondaryText,
+                    modifier = Modifier.padding(
+                        horizontal = spacing.component,
+                        vertical = spacing.standard,
+                    ),
+                )
+                providers.forEachIndexed { index, provider ->
+                    HorizontalDivider(color = colors.divider)
+                    LyricsProviderRow(
+                        provider = provider,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < providers.lastIndex,
+                        onMoveUp = { onMoveProvider(provider.id, -1) },
+                        onMoveDown = { onMoveProvider(provider.id, 1) },
+                        onToggle = { enabled -> onToggleProvider(provider.id, enabled) },
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = shapes.card,
+            color = colors.primarySurface,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .clickable(onClick = onClearCacheClick)
+                    .padding(spacing.component),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Clear lyrics cache",
+                        style = typography.trackTitle,
+                        color = colors.primaryText,
+                    )
+                    Text(
+                        text = cacheStatusMessage
+                            ?: "Remove cached lookups and negative misses (keeps imported & pasted lyrics)",
+                        style = typography.artistMetadata,
+                        color = if (cacheStatusMessage != null) colors.accent else colors.secondaryText,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Clear lyrics cache",
+                    tint = colors.secondaryText,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsProviderRow(
+    provider: LyricsProviderInfo,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable { onToggle(!provider.isEnabled) }
+            .padding(start = spacing.component, end = spacing.compact, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = provider.displayName,
+                    style = typography.trackTitle,
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (provider.isUnofficial) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "unofficial, may break",
+                        style = typography.supportingLabel,
+                        color = colors.accent,
+                    )
+                }
+            }
+            Text(
+                text = provider.description,
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        IconButton(
+            onClick = onMoveUp,
+            enabled = canMoveUp,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowUpward,
+                contentDescription = "Move ${provider.displayName} up",
+                tint = if (canMoveUp) colors.secondaryText else colors.divider,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        IconButton(
+            onClick = onMoveDown,
+            enabled = canMoveDown,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowDownward,
+                contentDescription = "Move ${provider.displayName} down",
+                tint = if (canMoveDown) colors.secondaryText else colors.divider,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        Switch(
+            checked = provider.isEnabled,
+            onCheckedChange = onToggle,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onAccent,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.secondaryText,
+                uncheckedTrackColor = colors.secondarySurface,
+                uncheckedBorderColor = colors.divider,
+            ),
         )
     }
 }

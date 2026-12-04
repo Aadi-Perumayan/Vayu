@@ -3,6 +3,7 @@ package com.example.vayu.playback
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Environment
 import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
@@ -29,6 +30,8 @@ data class TrackArtworkRequest(
     val albumArtUri: String?,
     val contentUri: String,
     val format: AudioFormat,
+    val relativePath: String = "",
+    val displayName: String = "",
     val maxDimensionPx: Int = THUMBNAIL_DIM_PX,
 ) {
     companion object {
@@ -45,6 +48,7 @@ class TrackArtworkKeyer : Keyer<TrackArtworkRequest> {
             dateModifiedSec = data.dateModifiedSec,
             albumArtUri = data.albumArtUri,
             maxDimensionPx = data.maxDimensionPx,
+            allFilesGranted = Environment.isExternalStorageManager(),
         )
 
     companion object {
@@ -53,8 +57,11 @@ class TrackArtworkKeyer : Keyer<TrackArtworkRequest> {
             dateModifiedSec: Long,
             albumArtUri: String?,
             maxDimensionPx: Int,
-        ): String =
-            "track_art_${mediaStoreId}_${dateModifiedSec}_${maxDimensionPx}_${albumArtUri ?: "embedded"}"
+            allFilesGranted: Boolean = false,
+        ): String {
+            val base = "track_art_${mediaStoreId}_${dateModifiedSec}_${maxDimensionPx}_${albumArtUri ?: "embedded"}"
+            return if (allFilesGranted) "${base}_af" else base
+        }
     }
 }
 
@@ -66,6 +73,7 @@ internal object ArtworkExtractionDispatcher {
 class TrackArtworkFetcher(
     private val context: Context,
     private val embeddedArtworkLoader: EmbeddedArtworkLoader,
+    private val sidecarCoverLoader: SidecarCoverLoader?,
     private val data: TrackArtworkRequest,
     private val options: Options,
 ) : Fetcher {
@@ -116,7 +124,16 @@ class TrackArtworkFetcher(
             }
         }
         coroutineContext.ensureActive()
-        return embeddedArtworkLoader.extractArtBytes(Uri.parse(data.contentUri), data.format)
+        val embedded = embeddedArtworkLoader.extractArtBytes(Uri.parse(data.contentUri), data.format)
+        if (embedded != null && embedded.isNotEmpty()) {
+            return embedded
+        }
+        coroutineContext.ensureActive()
+        return sidecarCoverLoader?.loadCoverBytes(
+            contentUri = data.contentUri,
+            relativePath = data.relativePath,
+            displayName = data.displayName,
+        )
     }
 
     private fun downscaleIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
@@ -131,12 +148,13 @@ class TrackArtworkFetcher(
     class Factory(
         private val context: Context,
         private val embeddedArtworkLoader: EmbeddedArtworkLoader,
+        private val sidecarCoverLoader: SidecarCoverLoader? = null,
     ) : Fetcher.Factory<TrackArtworkRequest> {
         override fun create(
             data: TrackArtworkRequest,
             options: Options,
             imageLoader: ImageLoader,
-        ): Fetcher = TrackArtworkFetcher(context, embeddedArtworkLoader, data, options)
+        ): Fetcher = TrackArtworkFetcher(context, embeddedArtworkLoader, sidecarCoverLoader, data, options)
     }
 
     private companion object {

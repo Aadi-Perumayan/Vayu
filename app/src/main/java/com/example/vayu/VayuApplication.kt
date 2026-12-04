@@ -9,6 +9,7 @@ import coil3.memory.MemoryCache
 import com.example.vayu.playback.CollageArtworkFetcher
 import com.example.vayu.playback.CollageArtworkKeyer
 import com.example.vayu.playback.EmbeddedArtworkLoader
+import com.example.vayu.playback.SidecarCoverLoader
 import com.example.vayu.playback.TrackArtworkFetcher
 import com.example.vayu.playback.TrackArtworkKeyer
 import dagger.hilt.android.HiltAndroidApp
@@ -21,11 +22,14 @@ class VayuApplication : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var embeddedArtworkLoader: EmbeddedArtworkLoader
 
+    @Inject
+    lateinit var sidecarCoverLoader: SidecarCoverLoader
+
     override fun newImageLoader(context: Context): ImageLoader =
         ImageLoader.Builder(context)
             .components {
                 add(TrackArtworkKeyer())
-                add(TrackArtworkFetcher.Factory(context, embeddedArtworkLoader))
+                add(TrackArtworkFetcher.Factory(context, embeddedArtworkLoader, sidecarCoverLoader))
                 add(CollageArtworkKeyer())
                 add(CollageArtworkFetcher.Factory(embeddedArtworkLoader))
             }

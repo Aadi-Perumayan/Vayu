@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -56,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +85,7 @@ import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AudioInfoFormatter
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.Track
+import com.example.vayu.lyrics.model.LyricsUiState
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.PlayPauseMorphIcon
 import com.example.vayu.ui.components.SHARED_ARTWORK_KEY
@@ -94,6 +97,7 @@ import java.util.Locale
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
+    lyricsState: LyricsUiState,
     dynamicVisuals: DynamicNowPlayingVisuals,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -112,9 +116,23 @@ fun NowPlayingScreen(
     onGoToArtist: (Track) -> Unit,
     onShowTrackInfo: (Track) -> Unit,
     onShowAudioInfo: (Track) -> Unit,
+    onRetryLyrics: () -> Unit,
+    onChooseLyricsResult: () -> Unit,
+    onImportLrcFile: () -> Unit,
+    onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onCollapse)
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(
+        onBack = {
+            if (showLyrics) {
+                showLyrics = false
+            } else {
+                onCollapse()
+            }
+        },
+    )
 
     val track = playbackState.currentTrack
     if (track == null) {
@@ -228,20 +246,22 @@ fun NowPlayingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragStart = { dragDownAccumulated = 0f },
-                        onVerticalDrag = { _, dragAmount ->
-                            if (dragAmount > 0f) dragDownAccumulated += dragAmount
-                        },
-                        onDragEnd = {
-                            if (dragDownAccumulated > DISMISS_DRAG_THRESHOLD_PX) {
-                                onCollapse()
-                            }
-                            dragDownAccumulated = 0f
-                        },
-                        onDragCancel = { dragDownAccumulated = 0f },
-                    )
+                .pointerInput(showLyrics) {
+                    if (!showLyrics) {
+                        detectVerticalDragGestures(
+                            onDragStart = { dragDownAccumulated = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                if (dragAmount > 0f) dragDownAccumulated += dragAmount
+                            },
+                            onDragEnd = {
+                                if (dragDownAccumulated > DISMISS_DRAG_THRESHOLD_PX) {
+                                    onCollapse()
+                                }
+                                dragDownAccumulated = 0f
+                            },
+                            onDragCancel = { dragDownAccumulated = 0f },
+                        )
+                    }
                 }
                 .padding(horizontal = spacing.screenHorizontal),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -272,6 +292,17 @@ fun NowPlayingScreen(
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showLyrics = !showLyrics },
+                        modifier = Modifier.size(spacing.minTouchTarget),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lyrics,
+                            contentDescription = if (showLyrics) "Show artwork" else "Show lyrics",
+                            tint = if (showLyrics) tints.accent else colors.primaryText,
+                        )
+                    }
+
                     IconButton(
                         onClick = onOpenQueue,
                         modifier = Modifier
@@ -354,109 +385,139 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(0.45f))
-
-            with(sharedTransitionScope) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.84f)
-                        .widthIn(max = 360.dp)
-                        .aspectRatio(1f)
-                        .sharedBounds(
-                            sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
-                            clipInOverlayDuringTransition = OverlayClip(shapes.artwork),
-                        )
-                        .shadow(
-                            elevation = 16.dp,
-                            shape = shapes.artwork,
-                            ambientColor = Color.Black.copy(alpha = 0.18f),
-                            spotColor = Color.Black.copy(alpha = 0.22f),
-                        ),
-                ) {
-                    AnimatedContent(
-                        targetState = track,
-                        contentKey = { it.mediaStoreId },
-                        transitionSpec = {
-                            fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
-                        },
-                        label = "nowPlayingArtworkCrossfade",
-                    ) { targetTrack ->
-                        TrackArtworkBox(
-                            track = targetTrack,
-                            fallbackSeed = targetTrack.album + targetTrack.artist,
-                            shape = shapes.artwork,
-                            largePlaceholder = true,
-                            badgeLabel = targetTrack.format.label,
-                            contentDescription = "${targetTrack.album} artwork",
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.weight(0.55f))
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = track.title,
-                    style = typography.nowPlayingTitle,
-                    color = colors.primaryText,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(spacing.iconGap))
-                Text(
-                    text = track.artist,
-                    style = typography.trackTitle,
-                    color = colors.secondaryText,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = track.album,
-                    style = typography.artistMetadata,
-                    color = colors.secondaryText,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Spacer(modifier = Modifier.height(spacing.compact))
-
-                val badgeText = remember(track.format, playbackState.currentTrackAudioInfo) {
-                    AudioInfoFormatter.formatBadge(track.format, playbackState.currentTrackAudioInfo)
-                }
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = spacing.minTouchTarget)
-                        .clip(shapes.pill)
-                        .clickable { onShowAudioInfo(track) }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Audio information: $badgeText"
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = shapes.pill,
-                        color = tints.accentContainer,
-                        contentColor = tints.onAccentContainer,
+            AnimatedContent(
+                targetState = showLyrics,
+                transitionSpec = {
+                    fadeIn(motion.shortTween(200)) togetherWith fadeOut(motion.shortTween(160))
+                },
+                label = "nowPlayingCenterMode",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { lyricsVisible ->
+                if (lyricsVisible) {
+                    NowPlayingLyricsPanel(
+                        track = track,
+                        lyricsState = lyricsState,
+                        positionMs = displayPositionMs,
+                        tints = tints,
+                        onSeekTo = onSeekTo,
+                        onRetry = onRetryLyrics,
+                        onChooseAnotherResult = onChooseLyricsResult,
+                        onImportLrc = onImportLrcFile,
+                        onPasteLyrics = onPasteLyrics,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = badgeText,
-                            style = typography.supportingLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = spacing.standard, vertical = 6.dp),
-                        )
+                        Spacer(modifier = Modifier.weight(0.45f))
+
+                        with(sharedTransitionScope) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.84f)
+                                    .widthIn(max = 360.dp)
+                                    .aspectRatio(1f)
+                                    .sharedBounds(
+                                        sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
+                                        animatedVisibilityScope = animatedVisibilityScope,
+                                        boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
+                                        clipInOverlayDuringTransition = OverlayClip(shapes.artwork),
+                                    )
+                                    .shadow(
+                                        elevation = 16.dp,
+                                        shape = shapes.artwork,
+                                        ambientColor = Color.Black.copy(alpha = 0.18f),
+                                        spotColor = Color.Black.copy(alpha = 0.22f),
+                                    ),
+                            ) {
+                                AnimatedContent(
+                                    targetState = track,
+                                    contentKey = { it.mediaStoreId },
+                                    transitionSpec = {
+                                        fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
+                                    },
+                                    label = "nowPlayingArtworkCrossfade",
+                                ) { targetTrack ->
+                                    TrackArtworkBox(
+                                        track = targetTrack,
+                                        fallbackSeed = targetTrack.album + targetTrack.artist,
+                                        shape = shapes.artwork,
+                                        largePlaceholder = true,
+                                        badgeLabel = targetTrack.format.label,
+                                        contentDescription = "${targetTrack.album} artwork",
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.weight(0.55f))
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = track.title,
+                                style = typography.nowPlayingTitle,
+                                color = colors.primaryText,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(spacing.iconGap))
+                            Text(
+                                text = track.artist,
+                                style = typography.trackTitle,
+                                color = colors.secondaryText,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = track.album,
+                                style = typography.artistMetadata,
+                                color = colors.secondaryText,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+
+                            Spacer(modifier = Modifier.height(spacing.compact))
+
+                            val badgeText = remember(track.format, playbackState.currentTrackAudioInfo) {
+                                AudioInfoFormatter.formatBadge(track.format, playbackState.currentTrackAudioInfo)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = spacing.minTouchTarget)
+                                    .clip(shapes.pill)
+                                    .clickable { onShowAudioInfo(track) }
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = "Audio information: $badgeText"
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Surface(
+                                    shape = shapes.pill,
+                                    color = tints.accentContainer,
+                                    contentColor = tints.onAccentContainer,
+                                ) {
+                                    Text(
+                                        text = badgeText,
+                                        style = typography.supportingLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = spacing.standard, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -605,7 +666,6 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(0.65f))
             Spacer(modifier = Modifier.height(spacing.component))
         }
     }

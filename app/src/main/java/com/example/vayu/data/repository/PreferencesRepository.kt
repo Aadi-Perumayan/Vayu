@@ -21,6 +21,8 @@ interface PreferencesRepository {
     val libraryScopeConfig: Flow<LibraryScopeConfig>
     val hasSeenScopeExplanation: Flow<Boolean>
     val libraryBannerState: Flow<LibraryFilterBannerState>
+    val lyricsProviderOrder: Flow<List<String>>
+    val disabledLyricsProviders: Flow<Set<String>>
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setHasSeenWelcome(seen: Boolean)
     suspend fun setHasPromptedNotificationPermission(prompted: Boolean)
@@ -33,6 +35,8 @@ interface PreferencesRepository {
     suspend fun setDisabledDefaultExclusions(disabled: Set<String>)
     suspend fun resetLibraryScopeDefaults()
     suspend fun setHasSeenScopeExplanation(seen: Boolean)
+    suspend fun setLyricsProviderOrder(order: List<String>)
+    suspend fun setLyricsProviderEnabled(providerId: String, enabled: Boolean)
 }
 
 @Singleton
@@ -55,6 +59,8 @@ class PreferencesRepositoryImpl @Inject constructor(
             isDismissed = isDismissed,
         )
     }
+    override val lyricsProviderOrder: Flow<List<String>> = dataStore.lyricsProviderOrder
+    override val disabledLyricsProviders: Flow<Set<String>> = dataStore.disabledLyricsProviders
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.setThemeMode(mode)
@@ -101,5 +107,13 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setHasSeenScopeExplanation(seen: Boolean) {
         dataStore.setHasSeenScopeExplanation(seen)
+    }
+
+    override suspend fun setLyricsProviderOrder(order: List<String>) {
+        dataStore.setLyricsProviderOrder(order)
+    }
+
+    override suspend fun setLyricsProviderEnabled(providerId: String, enabled: Boolean) {
+        dataStore.setLyricsProviderEnabled(providerId, enabled)
     }
 }

@@ -9,6 +9,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PlaylistRepository
 import com.example.vayu.data.repository.PreferencesRepository
+import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
@@ -33,6 +34,7 @@ class MainViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     val playbackController: PlaybackController,
     val embeddedArtworkLoader: EmbeddedArtworkLoader,
+    val lyricsSessionCoordinator: LyricsSessionCoordinator,
 ) : ViewModel() {
 
     private var syncTriggeredForSession = false

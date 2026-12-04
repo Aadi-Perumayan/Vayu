@@ -3,6 +3,9 @@
 package com.example.vayu.ui.navigation
 
 import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -37,7 +40,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -51,9 +56,12 @@ import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.albumGroupingKey
+import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.components.LyricsCandidatesSheet
+import com.example.vayu.ui.components.PasteLyricsSheet
 import com.example.vayu.ui.theme.rememberDynamicNowPlayingVisuals
 import com.example.vayu.ui.components.AddToPlaylistSheet
 import com.example.vayu.ui.components.AudioInfoSheet
@@ -87,6 +95,7 @@ fun VayuAppScaffold(
     playbackState: PlaybackUiState,
     playbackController: PlaybackController,
     embeddedArtworkLoader: EmbeddedArtworkLoader,
+    lyricsCoordinator: LyricsSessionCoordinator,
     playlists: List<Playlist>,
     scopeConfig: LibraryScopeConfig,
     onAddTrackToPlaylist: (playlistId: Long, Track) -> Unit,
@@ -119,6 +128,45 @@ fun VayuAppScaffold(
     var trackForPlaylist by remember { mutableStateOf<Track?>(null) }
     var trackForInfo by remember { mutableStateOf<Track?>(null) }
     var trackForAudioInfo by remember { mutableStateOf<Track?>(null) }
+    var showLyricsCandidates by remember { mutableStateOf(false) }
+    var showPasteLyrics by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val lyricsState by lyricsCoordinator.uiState.collectAsStateWithLifecycle()
+
+    val lrcFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val imported = runCatching {
+            val fileName = context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+            val text = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.size > 512 * 1024) {
+                    null
+                } else {
+                    String(bytes, Charsets.UTF_8).trimStart('\uFEFF')
+                }
+            }
+            fileName to text
+        }.getOrNull()
+
+        val text = imported?.second?.takeIf { it.isNotBlank() }
+        if (text != null) {
+            lyricsCoordinator.importLyricsText(text, imported.first)
+            playbackController.showMessage("Imported lyrics")
+        } else {
+            playbackController.showMessage("Could not read lyrics file")
+        }
+    }
 
     val navigateToAlbum: (Track) -> Unit = { track ->
         isNowPlayingOpen = false
@@ -403,6 +451,7 @@ fun VayuAppScaffold(
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
+                lyricsState = lyricsState,
                 dynamicVisuals = dynamicVisuals,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 animatedVisibilityScope = this@AnimatedVisibility,
@@ -424,6 +473,15 @@ fun VayuAppScaffold(
                 onGoToArtist = { track -> navigateToArtist(track.artist) },
                 onShowTrackInfo = { track -> trackForInfo = track },
                 onShowAudioInfo = { track -> trackForAudioInfo = track },
+                onRetryLyrics = lyricsCoordinator::retryCurrentTrack,
+                onChooseLyricsResult = {
+                    lyricsCoordinator.loadCandidatesForCurrentTrack()
+                    showLyricsCandidates = true
+                },
+                onImportLrcFile = {
+                    lrcFilePickerLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                },
+                onPasteLyrics = { showPasteLyrics = true },
             )
         }
 
@@ -511,6 +569,51 @@ fun VayuAppScaffold(
             initialInfo = initialInfo,
             onLoadTechnicalInfo = playbackController::loadDetailedAudioInfo,
             onDismiss = { trackForAudioInfo = null },
+        )
+    }
+
+    if (showLyricsCandidates) {
+        val currentTitle = playbackState.currentTrack?.title.orEmpty()
+        LyricsCandidatesSheet(
+            trackTitle = currentTitle,
+            isLoading = lyricsState.isLoadingCandidates,
+            candidates = lyricsState.candidates,
+            errorMessage = lyricsState.candidatesError,
+            onSelectCandidate = { candidate ->
+                lyricsCoordinator.selectCandidate(candidate)
+                playbackController.showMessage("Lyrics updated")
+            },
+            onRetrySearch = lyricsCoordinator::loadCandidatesForCurrentTrack,
+            onDismiss = {
+                showLyricsCandidates = false
+                lyricsCoordinator.clearCandidates()
+            },
+        )
+    }
+
+    if (showPasteLyrics) {
+        val currentTitle = playbackState.currentTrack?.title.orEmpty()
+        val existingText = remember(lyricsState.trackId, lyricsState.syncedLines, lyricsState.plainLines) {
+            if (lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty()) {
+                lyricsState.syncedLines.joinToString("\n") { line ->
+                    val totalSec = line.timeMs / 1000L
+                    val min = totalSec / 60L
+                    val sec = totalSec % 60L
+                    val centi = (line.timeMs % 1000L) / 10L
+                    String.format(java.util.Locale.US, "[%02d:%02d.%02d]%s", min, sec, centi, line.text)
+                }
+            } else {
+                lyricsState.plainLines.joinToString("\n")
+            }
+        }
+        PasteLyricsSheet(
+            trackTitle = currentTitle,
+            initialText = existingText,
+            onSave = { raw ->
+                lyricsCoordinator.savePastedLyrics(raw)
+                playbackController.showMessage("Saved lyrics")
+            },
+            onDismiss = { showPasteLyrics = false },
         )
     }
 }

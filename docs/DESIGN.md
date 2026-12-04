@@ -279,15 +279,12 @@ Speed and overhead
     Store identical lyrics once, with source info retained.
     No background lyrics work when nothing is playing.
 
-Display
+**NetEase Cloud Music** (unofficial, undocumented, may break at any
+   time; enabled by default, user can disable in Settings): large catalog
+   with synced lyrics. Isolated in its own adapter.
 
-    Synced lyrics highlight the current line and auto-scroll, tap-a-line-to-seek. Plain lyrics scroll normally.
-    Source name shown quietly.
-    Offline with no cache: "Lyrics not available offline". Not found: "No lyrics found" with Retry, Choose another, Import, and Paste options.
-
-Legal
-
-Documented APIs by default; one clearly labeled opt-in unofficial integration (NetEase) by owner decision. No bypassing access controls. Respect terms, attribution, and rate limits. Do not assume lyrics are redistributable.
+6. **lyrics.ovh** (plain text only, last-resort fallback; verify it is
+   still available before implementing).
 9. Interaction and animation reference
    Interaction	Animation
    Open/close Now Playing	Shared artwork expand/collapse (Stage 5), simple slide before then

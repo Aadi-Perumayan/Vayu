@@ -2,6 +2,7 @@ package com.example.vayu.di
 
 import android.content.Context
 import androidx.room.Room
+import com.example.vayu.data.local.db.LyricsDao
 import com.example.vayu.data.local.db.PlaylistDao
 import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.local.db.RecentPlayDao
@@ -31,6 +32,7 @@ object DatabaseModule {
             VayuDatabase.MIGRATION_1_2,
             VayuDatabase.MIGRATION_2_3,
             VayuDatabase.MIGRATION_3_4,
+            VayuDatabase.MIGRATION_4_5,
         )
         .build()
 
@@ -45,4 +47,7 @@ object DatabaseModule {
 
     @Provides
     fun providePlaylistDao(database: VayuDatabase): PlaylistDao = database.playlistDao()
+
+    @Provides
+    fun provideLyricsDao(database: VayuDatabase): LyricsDao = database.lyricsDao()
 }

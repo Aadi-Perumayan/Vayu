@@ -132,6 +132,8 @@ fun TrackArtworkBox(
                     albumArtUri = track.albumArtUri,
                     contentUri = track.contentUri,
                     format = track.format,
+                    relativePath = track.relativePath,
+                    displayName = track.displayName,
                     maxDimensionPx = maxDimensionPx,
                 )
                 ImageRequest.Builder(context)
@@ -257,6 +259,8 @@ fun AlbumArtworkBox(
                 albumArtUri = track.albumArtUri,
                 contentUri = track.contentUri,
                 format = track.format,
+                relativePath = track.relativePath,
+                displayName = track.displayName,
                 maxDimensionPx = maxDimensionPx,
             )
             ImageRequest.Builder(context)

@@ -79,6 +79,15 @@ class AppPreferencesDataStore internal constructor(
         prefs[KEY_HAS_SEEN_SCOPE_EXPLANATION] ?: false
     }
 
+    val lyricsProviderOrder: Flow<List<String>> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_LYRICS_PROVIDER_ORDER]
+        normalizeProviderOrder(raw?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty())
+    }
+
+    val disabledLyricsProviders: Flow<Set<String>> = dataStore.data.map { prefs ->
+        prefs[KEY_DISABLED_LYRICS_PROVIDERS] ?: emptySet()
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = mode.name
@@ -150,6 +159,37 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    suspend fun setLyricsProviderOrder(order: List<String>) {
+        val normalized = normalizeProviderOrder(order)
+        dataStore.edit { prefs ->
+            prefs[KEY_LYRICS_PROVIDER_ORDER] = normalized.joinToString(",")
+        }
+    }
+
+    suspend fun setLyricsProviderEnabled(providerId: String, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_DISABLED_LYRICS_PROVIDERS]?.toMutableSet() ?: mutableSetOf()
+            if (enabled) {
+                current.remove(providerId)
+            } else {
+                current.add(providerId)
+            }
+            prefs[KEY_DISABLED_LYRICS_PROVIDERS] = current
+        }
+    }
+
+    private fun normalizeProviderOrder(rawOrder: List<String>): List<String> {
+        val known = DEFAULT_LYRICS_PROVIDER_ORDER.toSet()
+        val seen = LinkedHashSet<String>()
+        rawOrder.forEach { id ->
+            if (id in known) seen.add(id)
+        }
+        DEFAULT_LYRICS_PROVIDER_ORDER.forEach { id ->
+            seen.add(id)
+        }
+        return seen.toList()
+    }
+
     suspend fun getPersistedPlaybackState(): PersistedPlaybackState {
         val prefs = dataStore.data.first()
         val repeatRaw = prefs[KEY_REPEAT_MODE]
@@ -190,5 +230,14 @@ class AppPreferencesDataStore internal constructor(
         val KEY_BLACKLIST_FOLDERS = stringPreferencesKey("library_blacklist_folders")
         val KEY_DISABLED_DEFAULT_EXCLUSIONS = stringSetPreferencesKey("disabled_default_exclusions")
         val KEY_HAS_SEEN_SCOPE_EXPLANATION = booleanPreferencesKey("has_seen_scope_explanation")
+        val KEY_LYRICS_PROVIDER_ORDER = stringPreferencesKey("lyrics_provider_order")
+        val KEY_DISABLED_LYRICS_PROVIDERS = stringSetPreferencesKey("disabled_lyrics_providers")
+        val DEFAULT_LYRICS_PROVIDER_ORDER = listOf(
+            "embedded",
+            "sidecar",
+            "lrclib",
+            "netease",
+            "lyrics_ovh",
+        )
     }
 }

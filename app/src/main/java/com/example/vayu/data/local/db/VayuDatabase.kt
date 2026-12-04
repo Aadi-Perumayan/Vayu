@@ -12,8 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecentPlayEntity::class,
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
+        LyricsContentEntity::class,
+        TrackLyricsEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class VayuDatabase : RoomDatabase() {
@@ -21,6 +23,7 @@ abstract class VayuDatabase : RoomDatabase() {
     abstract fun queueDao(): QueueDao
     abstract fun recentPlayDao(): RecentPlayDao
     abstract fun playlistDao(): PlaylistDao
+    abstract fun lyricsDao(): LyricsDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -123,6 +126,45 @@ abstract class VayuDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_normalizedPath` ON `tracks` (`normalizedPath`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_isVisible` ON `tracks` (`isVisible`)")
                 db.execSQL("ALTER TABLE `playlists` ADD COLUMN `customCoverPath` TEXT DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lyrics_content` (
+                        `contentId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `contentHash` TEXT NOT NULL,
+                        `plainText` TEXT,
+                        `syncedLrc` TEXT,
+                        `isInstrumental` INTEGER NOT NULL DEFAULT 0,
+                        `sourceId` TEXT NOT NULL,
+                        `sourceLabel` TEXT NOT NULL,
+                        `isUserProvided` INTEGER NOT NULL DEFAULT 0,
+                        `createdAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_lyrics_content_contentHash` ON `lyrics_content` (`contentHash`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `track_lyrics` (
+                        `mediaStoreId` INTEGER NOT NULL,
+                        `contentId` INTEGER,
+                        `status` TEXT NOT NULL,
+                        `lastCheckedAtMs` INTEGER NOT NULL,
+                        `matchQuality` TEXT,
+                        PRIMARY KEY(`mediaStoreId`),
+                        FOREIGN KEY(`contentId`) REFERENCES `lyrics_content`(`contentId`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_track_lyrics_contentId` ON `track_lyrics` (`contentId`)",
+                )
             }
         }
     }

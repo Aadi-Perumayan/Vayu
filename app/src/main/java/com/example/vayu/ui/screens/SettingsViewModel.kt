@@ -13,6 +13,9 @@ import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.data.mediastore.NonMusicAudioFilter
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
+import com.example.vayu.lyrics.model.LyricsProviderInfo
+import com.example.vayu.lyrics.repository.LyricsRepository
+import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +37,8 @@ data class SettingsUiState(
     val hasSeenScopeExplanation: Boolean = true,
     val folderStats: Map<String, Int> = emptyMap(),
     val isLoadingFolders: Boolean = false,
+    val lyricsProviders: List<LyricsProviderInfo> = emptyList(),
+    val lyricsCacheStatusMessage: String? = null,
 )
 
 private data class BaseSettingsSnapshot(
@@ -56,10 +61,13 @@ private data class ScopeSettingsSnapshot(
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val libraryRepository: LibraryRepository,
+    private val lyricsRepository: LyricsRepository,
+    private val lyricsSessionCoordinator: LyricsSessionCoordinator,
 ) : ViewModel() {
 
     private val folderStats = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val isLoadingFolders = MutableStateFlow(false)
+    private val lyricsCacheStatusMessage = MutableStateFlow<String?>(null)
 
     private val baseFlow = combine(
         preferencesRepository.themeMode,
@@ -93,7 +101,14 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<SettingsUiState> = combine(baseFlow, scopeFlow) { base, scope ->
+    private val lyricsFlow = combine(
+        lyricsRepository.providerInfos,
+        lyricsCacheStatusMessage,
+    ) { providers, cacheMsg ->
+        providers to cacheMsg
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(baseFlow, scopeFlow, lyricsFlow) { base, scope, lyrics ->
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
                 name = name,
@@ -114,6 +129,8 @@ class SettingsViewModel @Inject constructor(
             hasSeenScopeExplanation = scope.hasSeenScopeExplanation,
             folderStats = scope.folderStats,
             isLoadingFolders = scope.isLoadingFolders,
+            lyricsProviders = lyrics.first,
+            lyricsCacheStatusMessage = lyrics.second,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -262,6 +279,30 @@ class SettingsViewModel @Inject constructor(
     fun setShowFilterBanner(show: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setHasSeenScopeExplanation(!show)
+        }
+    }
+
+    fun setLyricsProviderEnabled(providerId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            lyricsRepository.setProviderEnabled(providerId, enabled)
+        }
+    }
+
+    fun moveLyricsProvider(providerId: String, delta: Int) {
+        viewModelScope.launch {
+            lyricsRepository.moveProvider(providerId, delta)
+        }
+    }
+
+    fun clearLyricsCache() {
+        viewModelScope.launch {
+            val removed = lyricsRepository.clearCache()
+            lyricsSessionCoordinator.onCacheCleared()
+            lyricsCacheStatusMessage.value = if (removed > 0) {
+                "Cleared $removed cached ${if (removed == 1) "entry" else "entries"}"
+            } else {
+                "Lyrics cache is empty"
+            }
         }
     }
 }

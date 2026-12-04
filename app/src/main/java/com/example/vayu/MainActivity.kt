@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
                             playbackState = playbackState,
                             playbackController = mainViewModel.playbackController,
                             embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
+                            lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
                             playlists = playlists,
                             scopeConfig = scopeConfig,
                             onAddTrackToPlaylist = mainViewModel::addTrackToPlaylist,
