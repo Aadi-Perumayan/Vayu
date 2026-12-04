@@ -1,11 +1,14 @@
 package com.example.vayu.data.repository
 
+import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.data.preferences.AppPreferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -23,6 +26,10 @@ interface PreferencesRepository {
     val libraryBannerState: Flow<LibraryFilterBannerState>
     val lyricsProviderOrder: Flow<List<String>>
     val disabledLyricsProviders: Flow<Set<String>>
+    val albumsSortSpec: Flow<AlbumSortSpec>
+    fun observeTrackSortSpec(screen: SortScreen): Flow<TrackSortSpec>
+    suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec)
+    suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setHasSeenWelcome(seen: Boolean)
     suspend fun setHasPromptedNotificationPermission(prompted: Boolean)
@@ -61,6 +68,18 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
     override val lyricsProviderOrder: Flow<List<String>> = dataStore.lyricsProviderOrder
     override val disabledLyricsProviders: Flow<Set<String>> = dataStore.disabledLyricsProviders
+    override val albumsSortSpec: Flow<AlbumSortSpec> = dataStore.albumsSortSpec
+
+    override fun observeTrackSortSpec(screen: SortScreen): Flow<TrackSortSpec> =
+        dataStore.observeTrackSortSpec(screen)
+
+    override suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec) {
+        dataStore.setTrackSortSpec(screen, spec)
+    }
+
+    override suspend fun setAlbumsSortSpec(spec: AlbumSortSpec) {
+        dataStore.setAlbumsSortSpec(spec)
+    }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.setThemeMode(mode)

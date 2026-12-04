@@ -6,6 +6,7 @@ import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
+import com.example.vayu.data.repository.DeviceDeleteResult
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PlaylistRepository
 import com.example.vayu.data.repository.PreferencesRepository
@@ -14,17 +15,22 @@ import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class SingleDuplicateState(
+data class PendingPlaylistDuplicateState(
     val playlistId: Long,
-    val track: Track,
+    val selectedTracks: List<Track>,
+    val duplicateCount: Int,
+    val existingIds: Set<Long>,
 )
 
 @HiltViewModel
@@ -39,8 +45,14 @@ class MainViewModel @Inject constructor(
 
     private var syncTriggeredForSession = false
 
-    private val _pendingDuplicate = MutableStateFlow<SingleDuplicateState?>(null)
-    val pendingDuplicate: StateFlow<SingleDuplicateState?> = _pendingDuplicate.asStateFlow()
+    private val _pendingDuplicate = MutableStateFlow<PendingPlaylistDuplicateState?>(null)
+    val pendingDuplicate: StateFlow<PendingPlaylistDuplicateState?> = _pendingDuplicate.asStateFlow()
+
+    private val _pendingDeleteConfirmation = MutableStateFlow<List<Track>?>(null)
+    val pendingDeleteConfirmation: StateFlow<List<Track>?> = _pendingDeleteConfirmation.asStateFlow()
+
+    private val _mediaStoreDeleteRequest = MutableSharedFlow<List<Track>>(extraBufferCapacity = 1)
+    val mediaStoreDeleteRequest: SharedFlow<List<Track>> = _mediaStoreDeleteRequest.asSharedFlow()
 
     val themeMode: StateFlow<ThemeMode> = preferencesRepository.themeMode
         .stateIn(
@@ -71,6 +83,13 @@ class MainViewModel @Inject constructor(
             initialValue = LibraryScopeConfig(),
         )
 
+    val favoriteIds: StateFlow<Set<Long>> = libraryRepository.favoriteIds
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptySet(),
+        )
+
     val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState
 
     fun onAudioPermissionGranted() {
@@ -89,22 +108,81 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun addTrackToPlaylist(playlistId: Long, track: Track) {
+    fun toggleFavorite(track: Track) {
         viewModelScope.launch {
-            val existingIds = playlistRepository.getPlaylistTrackIds(playlistId)
-            if (track.mediaStoreId in existingIds) {
-                _pendingDuplicate.value = SingleDuplicateState(playlistId, track)
+            val isNowFavorite = libraryRepository.toggleFavorite(track)
+            playbackController.showMessage(
+                if (isNowFavorite) "Added to favorites" else "Removed from favorites",
+            )
+        }
+    }
+
+    fun setFavorites(tracks: List<Track>, favorite: Boolean) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            libraryRepository.setFavorites(tracks, favorite)
+            val label = if (tracks.size == 1) "1 track" else "${tracks.size} tracks"
+            playbackController.showMessage(
+                if (favorite) "Added $label to favorites" else "Removed $label from favorites",
+            )
+        }
+    }
+
+    fun addTrackToPlaylist(playlistId: Long, track: Track) {
+        addTracksToPlaylist(playlistId, listOf(track))
+    }
+
+    fun addTracksToPlaylist(playlistId: Long, tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            val existingIds = playlistRepository.getPlaylistTrackIds(playlistId).toSet()
+            val duplicates = tracks.filter { it.mediaStoreId in existingIds }
+            if (duplicates.isNotEmpty()) {
+                _pendingDuplicate.value = PendingPlaylistDuplicateState(
+                    playlistId = playlistId,
+                    selectedTracks = tracks,
+                    duplicateCount = duplicates.size,
+                    existingIds = existingIds,
+                )
             } else {
-                playlistRepository.addTracksToPlaylist(playlistId, listOf(track))
+                playlistRepository.addTracksToPlaylist(playlistId, tracks)
+                playbackController.showMessage(
+                    if (tracks.size == 1) "Added to playlist" else "Added ${tracks.size} tracks to playlist",
+                )
             }
         }
     }
 
-    fun confirmAddDuplicate() {
+    fun confirmAddAllDuplicates() {
         val pending = _pendingDuplicate.value ?: return
         _pendingDuplicate.value = null
         viewModelScope.launch {
-            playlistRepository.addTracksToPlaylist(pending.playlistId, listOf(pending.track))
+            playlistRepository.addTracksToPlaylist(pending.playlistId, pending.selectedTracks)
+            playbackController.showMessage(
+                if (pending.selectedTracks.size == 1) {
+                    "Added to playlist"
+                } else {
+                    "Added ${pending.selectedTracks.size} tracks to playlist"
+                },
+            )
+        }
+    }
+
+    fun confirmSkipDuplicates() {
+        val pending = _pendingDuplicate.value ?: return
+        _pendingDuplicate.value = null
+        val nonDuplicates = pending.selectedTracks.filter { it.mediaStoreId !in pending.existingIds }
+        if (nonDuplicates.isNotEmpty()) {
+            viewModelScope.launch {
+                playlistRepository.addTracksToPlaylist(pending.playlistId, nonDuplicates)
+                playbackController.showMessage(
+                    if (nonDuplicates.size == 1) {
+                        "Added 1 new track to playlist"
+                    } else {
+                        "Added ${nonDuplicates.size} new tracks to playlist"
+                    },
+                )
+            }
         }
     }
 
@@ -112,11 +190,74 @@ class MainViewModel @Inject constructor(
         _pendingDuplicate.value = null
     }
 
-    fun createPlaylistWithTrack(name: String, description: String?, track: Track) {
-        if (name.isBlank()) return
+    fun createPlaylistWithTracks(name: String, description: String?, tracks: List<Track>) {
+        if (name.isBlank() || tracks.isEmpty()) return
         viewModelScope.launch {
             val id = playlistRepository.createPlaylist(name, description)
-            playlistRepository.addTracksToPlaylist(id, listOf(track))
+            playlistRepository.addTracksToPlaylist(id, tracks)
+            playbackController.showMessage("Created playlist \"$name\"")
+        }
+    }
+
+    fun requestDeleteTracks(tracks: List<Track>) {
+        val distinct = tracks.distinctBy { it.mediaStoreId }
+        if (distinct.isEmpty()) return
+        _pendingDeleteConfirmation.value = distinct
+    }
+
+    fun dismissDeleteConfirmation() {
+        _pendingDeleteConfirmation.value = null
+    }
+
+    fun confirmDeleteTracks() {
+        val target = _pendingDeleteConfirmation.value ?: return
+        _pendingDeleteConfirmation.value = null
+
+        if (libraryRepository.hasAllFilesAccess()) {
+            viewModelScope.launch {
+                val result = libraryRepository.deleteTracksDirectly(target)
+                handleDeleteResult(result)
+            }
+        } else {
+            _mediaStoreDeleteRequest.tryEmit(target)
+        }
+    }
+
+    fun onMediaStoreDeleteConfirmed(requestedTracks: List<Track>) {
+        viewModelScope.launch {
+            val result = libraryRepository.verifyAndCleanupMediaStoreDeletion(requestedTracks)
+            handleDeleteResult(result)
+        }
+    }
+
+    fun onMediaStoreDeleteCancelled() {
+        playbackController.showMessage("Deletion cancelled")
+    }
+
+    fun onMediaStoreDeleteUnavailable(message: String) {
+        playbackController.showMessage(message)
+    }
+
+    private fun handleDeleteResult(result: DeviceDeleteResult) {
+        if (result.deletedTracks.isNotEmpty()) {
+            playbackController.removeTracksByMediaStoreIds(
+                result.deletedTracks.map { it.mediaStoreId }.toSet(),
+            )
+        }
+
+        val deletedCount = result.deletedTracks.size
+        val failedCount = result.failedTracks.size
+        val message = when {
+            deletedCount > 0 && failedCount == 0 ->
+                if (deletedCount == 1) "Deleted 1 file" else "Deleted $deletedCount files"
+            deletedCount > 0 && failedCount > 0 ->
+                "Deleted $deletedCount file(s); $failedCount could not be deleted"
+            failedCount > 0 ->
+                if (failedCount == 1) "Could not delete file" else "Could not delete $failedCount files"
+            else -> null
+        }
+        if (message != null) {
+            playbackController.showMessage(message)
         }
     }
 }

@@ -2,9 +2,9 @@ package com.example.vayu.playback
 
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.Track
+import com.example.vayu.data.local.db.PlaybackHistoryDao
 import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.local.db.RecentPlayDao
-import com.example.vayu.data.local.db.RecentPlayEntity
 import com.example.vayu.data.local.db.toDomainTrack
 import com.example.vayu.data.local.db.toQueueItemEntity
 import com.example.vayu.data.preferences.AppPreferencesDataStore
@@ -21,6 +21,7 @@ import javax.inject.Singleton
 class PlaybackPersistenceManager @Inject constructor(
     private val queueDao: QueueDao,
     private val recentPlayDao: RecentPlayDao,
+    private val playbackHistoryDao: PlaybackHistoryDao,
     private val preferencesDataStore: AppPreferencesDataStore,
 ) {
     private val _quietMessage = MutableStateFlow<String?>(null)
@@ -63,13 +64,21 @@ class PlaybackPersistenceManager @Inject constructor(
     }
 
     suspend fun recordRecentPlay(mediaStoreId: Long) {
+        recordQualifiedPlay(mediaStoreId)
+    }
+
+    suspend fun recordQualifiedPlay(mediaStoreId: Long) {
         if (mediaStoreId <= 0L) return
+        val now = System.currentTimeMillis()
         withContext(Dispatchers.IO) {
-            recentPlayDao.upsert(
-                RecentPlayEntity(
-                    mediaStoreId = mediaStoreId,
-                    playedAtMs = System.currentTimeMillis(),
-                ),
+            recentPlayDao.recordQualifiedPlay(
+                mediaStoreId = mediaStoreId,
+                playedAtMs = now,
+            )
+            playbackHistoryDao.recordAndTrim(
+                mediaStoreId = mediaStoreId,
+                playedAtMs = now,
+                maxEntries = PlaybackHistoryDao.MAX_HISTORY_ENTRIES,
             )
         }
     }

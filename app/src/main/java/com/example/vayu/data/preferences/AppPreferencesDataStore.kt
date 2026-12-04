@@ -10,13 +10,18 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.vayu.core.model.AlbumSortOption
+import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.FolderScopeRuleCodec
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.model.TrackSortOption
+import com.example.vayu.core.model.TrackSortSpec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -86,6 +91,61 @@ class AppPreferencesDataStore internal constructor(
 
     val disabledLyricsProviders: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_DISABLED_LYRICS_PROVIDERS] ?: emptySet()
+    }
+
+    val albumsSortSpec: Flow<AlbumSortSpec> = dataStore.data.map { prefs ->
+        val rawOpt = prefs[KEY_ALBUMS_SORT_OPTION]
+        val option = AlbumSortOption.entries.firstOrNull { it.name == rawOpt } ?: AlbumSortOption.TITLE
+        val asc = prefs[KEY_ALBUMS_SORT_ASC] ?: option.defaultAscending
+        AlbumSortSpec(option = option, ascending = asc)
+    }
+
+    fun observeTrackSortSpec(screen: SortScreen): Flow<TrackSortSpec> {
+        val defaultSpec = TrackSortOption.defaultForScreen(screen)
+        val allowed = TrackSortOption.optionsForScreen(screen).toSet()
+        val optKey = sortOptionKey(screen)
+        val ascKey = sortAscKey(screen)
+        return dataStore.data.map { prefs ->
+            val rawOpt = prefs[optKey]
+            val parsed = TrackSortOption.entries.firstOrNull { it.name == rawOpt && it in allowed }
+                ?: defaultSpec.option
+            val asc = prefs[ascKey] ?: parsed.defaultAscending
+            TrackSortSpec(option = parsed, ascending = asc)
+        }
+    }
+
+    suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec) {
+        val allowed = TrackSortOption.optionsForScreen(screen).toSet()
+        val option = if (spec.option in allowed) spec.option else TrackSortOption.defaultForScreen(screen).option
+        val optKey = sortOptionKey(screen)
+        val ascKey = sortAscKey(screen)
+        dataStore.edit { prefs ->
+            prefs[optKey] = option.name
+            prefs[ascKey] = spec.ascending
+        }
+    }
+
+    suspend fun setAlbumsSortSpec(spec: AlbumSortSpec) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ALBUMS_SORT_OPTION] = spec.option.name
+            prefs[KEY_ALBUMS_SORT_ASC] = spec.ascending
+        }
+    }
+
+    private fun sortOptionKey(screen: SortScreen): Preferences.Key<String> = when (screen) {
+        SortScreen.TRACKS -> KEY_TRACKS_SORT_OPTION
+        SortScreen.ALBUM_DETAIL -> KEY_ALBUM_DETAIL_SORT_OPTION
+        SortScreen.FOLDER_DETAIL -> KEY_FOLDER_DETAIL_SORT_OPTION
+        SortScreen.PLAYLIST_DETAIL -> KEY_PLAYLIST_DETAIL_SORT_OPTION
+        SortScreen.ALBUMS -> KEY_ALBUMS_SORT_OPTION
+    }
+
+    private fun sortAscKey(screen: SortScreen): Preferences.Key<Boolean> = when (screen) {
+        SortScreen.TRACKS -> KEY_TRACKS_SORT_ASC
+        SortScreen.ALBUM_DETAIL -> KEY_ALBUM_DETAIL_SORT_ASC
+        SortScreen.FOLDER_DETAIL -> KEY_FOLDER_DETAIL_SORT_ASC
+        SortScreen.PLAYLIST_DETAIL -> KEY_PLAYLIST_DETAIL_SORT_ASC
+        SortScreen.ALBUMS -> KEY_ALBUMS_SORT_ASC
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -232,6 +292,16 @@ class AppPreferencesDataStore internal constructor(
         val KEY_HAS_SEEN_SCOPE_EXPLANATION = booleanPreferencesKey("has_seen_scope_explanation")
         val KEY_LYRICS_PROVIDER_ORDER = stringPreferencesKey("lyrics_provider_order")
         val KEY_DISABLED_LYRICS_PROVIDERS = stringSetPreferencesKey("disabled_lyrics_providers")
+        val KEY_TRACKS_SORT_OPTION = stringPreferencesKey("sort_tracks_option")
+        val KEY_TRACKS_SORT_ASC = booleanPreferencesKey("sort_tracks_asc")
+        val KEY_ALBUMS_SORT_OPTION = stringPreferencesKey("sort_albums_option")
+        val KEY_ALBUMS_SORT_ASC = booleanPreferencesKey("sort_albums_asc")
+        val KEY_ALBUM_DETAIL_SORT_OPTION = stringPreferencesKey("sort_album_detail_option")
+        val KEY_ALBUM_DETAIL_SORT_ASC = booleanPreferencesKey("sort_album_detail_asc")
+        val KEY_FOLDER_DETAIL_SORT_OPTION = stringPreferencesKey("sort_folder_detail_option")
+        val KEY_FOLDER_DETAIL_SORT_ASC = booleanPreferencesKey("sort_folder_detail_asc")
+        val KEY_PLAYLIST_DETAIL_SORT_OPTION = stringPreferencesKey("sort_playlist_detail_option")
+        val KEY_PLAYLIST_DETAIL_SORT_ASC = booleanPreferencesKey("sort_playlist_detail_asc")
         val DEFAULT_LYRICS_PROVIDER_ORDER = listOf(
             "embedded",
             "sidecar",

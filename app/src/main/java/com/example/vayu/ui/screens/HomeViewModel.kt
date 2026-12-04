@@ -20,11 +20,21 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class HomeUiState(
+    val trackCount: Int = 0,
     val allTracks: List<Track> = emptyList(),
     val recentTracks: List<Track> = emptyList(),
+    val recentlyAddedTracks: List<Track> = emptyList(),
+    val favoriteCount: Int = 0,
     val syncState: SyncState = SyncState(),
     val bannerState: LibraryFilterBannerState = LibraryFilterBannerState(),
     val activeTrackId: Long? = null,
+)
+
+private data class HomeTracksSnapshot(
+    val allTracks: List<Track>,
+    val recentTracks: List<Track>,
+    val recentlyAddedTracks: List<Track>,
+    val favoriteCount: Int,
 )
 
 @HiltViewModel
@@ -34,16 +44,32 @@ class HomeViewModel @Inject constructor(
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val librarySnapshotFlow = combine(
         libraryRepository.tracks,
         libraryRepository.observeRecentlyPlayed(limit = 10),
+        libraryRepository.observeRecentlyAdded(limit = 12),
+        libraryRepository.favoriteCount,
+    ) { allTracks, recentTracks, recentlyAddedTracks, favoriteCount ->
+        HomeTracksSnapshot(
+            allTracks = allTracks,
+            recentTracks = recentTracks,
+            recentlyAddedTracks = recentlyAddedTracks,
+            favoriteCount = favoriteCount,
+        )
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        librarySnapshotFlow,
         libraryRepository.syncState,
         preferencesRepository.libraryBannerState,
         playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
-    ) { allTracks, recentTracks, syncState, bannerState, activeTrackId ->
+    ) { snapshot, syncState, bannerState, activeTrackId ->
         HomeUiState(
-            allTracks = allTracks,
-            recentTracks = recentTracks,
+            trackCount = snapshot.allTracks.size,
+            allTracks = snapshot.allTracks,
+            recentTracks = snapshot.recentTracks,
+            recentlyAddedTracks = snapshot.recentlyAddedTracks,
+            favoriteCount = snapshot.favoriteCount,
             syncState = syncState,
             bannerState = bannerState,
             activeTrackId = activeTrackId,
@@ -65,6 +91,13 @@ class HomeViewModel @Inject constructor(
         val recents = uiState.value.recentTracks
         if (index in recents.indices) {
             playbackController.playTracks(recents, index)
+        }
+    }
+
+    fun playRecentlyAddedAt(index: Int) {
+        val added = uiState.value.recentlyAddedTracks
+        if (index in added.indices) {
+            playbackController.playTracks(added, index)
         }
     }
 

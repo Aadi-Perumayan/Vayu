@@ -3,6 +3,7 @@ package com.example.vayu.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.media.audiofx.LoudnessEnhancer
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -52,8 +53,10 @@ class VayuPlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
     private var positionCheckpointJob: Job? = null
+    private var playThresholdJob: Job? = null
     private var replayGainJob: Job? = null
     private var consecutiveErrorSkips = 0
+    private val playSessionTracker = PlaySessionTracker { SystemClock.elapsedRealtime() }
 
     private var replayGainEnabled = false
     private var replayGainMode = ReplayGainMode.TRACK
@@ -119,6 +122,7 @@ class VayuPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        playThresholdJob?.cancel()
         replayGainJob?.cancel()
         releaseLoudnessEnhancer()
         mediaSession?.player?.let { player ->
@@ -266,9 +270,16 @@ class VayuPlaybackService : MediaSessionService() {
             val player = mediaSession?.player ?: return
             if (isPlaying) {
                 consecutiveErrorSkips = 0
-                recordCurrentTrackPlayed(player)
+                syncTrackerTrackIfNeeded(player)
+                playSessionTracker.onIsPlayingChanged(true)
+                schedulePlayThresholdTimer(player)
                 startPositionCheckpointLoop(player)
             } else {
+                playThresholdJob?.cancel()
+                val qualifiedId = playSessionTracker.onIsPlayingChanged(false)
+                if (qualifiedId != null) {
+                    persistQualifiedPlayAsync(qualifiedId)
+                }
                 positionCheckpointJob?.cancel()
                 if (!isRestoringState) {
                     persistStateAsync(player)
@@ -280,14 +291,37 @@ class VayuPlaybackService : MediaSessionService() {
             val player = mediaSession?.player ?: return
             if (playbackState == Player.STATE_READY) {
                 consecutiveErrorSkips = 0
+                val durationMs = resolvePlayerDurationMs(player)
+                if (durationMs > 0L) {
+                    playSessionTracker.onDurationKnown(durationMs)
+                    if (player.isPlaying) {
+                        schedulePlayThresholdTimer(player)
+                    }
+                }
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val player = mediaSession?.player ?: return
             updateReplayGainForCurrentItem(player)
-            if (player.playWhenReady) {
-                recordCurrentTrackPlayed(player)
+            playThresholdJob?.cancel()
+            val track = mediaItem?.let(MediaItemMapper::toTrack)
+            val durationMs = resolvePlayerDurationMs(player, track)
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && track != null) {
+                playSessionTracker.onRepeatRestart(
+                    durationMs = durationMs,
+                    isPlaying = player.isPlaying,
+                )
+            } else {
+                playSessionTracker.onTrackChanged(
+                    mediaStoreId = track?.mediaStoreId ?: -1L,
+                    sessionKey = sessionKeyFor(mediaItem, track),
+                    durationMs = durationMs,
+                    isPlaying = player.isPlaying,
+                )
+            }
+            if (player.isPlaying) {
+                schedulePlayThresholdTimer(player)
             }
             if (!isRestoringState) {
                 persistStateAsync(player)
@@ -360,14 +394,67 @@ class VayuPlaybackService : MediaSessionService() {
         }
     }
 
-    private fun recordCurrentTrackPlayed(player: Player) {
-        val item = player.currentMediaItem ?: return
-        val track = MediaItemMapper.toTrack(item)
-        if (track.mediaStoreId > 0L) {
-            serviceScope.launch(Dispatchers.IO) {
-                persistenceManager.recordRecentPlay(track.mediaStoreId)
+    private fun syncTrackerTrackIfNeeded(player: Player) {
+        val item = player.currentMediaItem
+        val track = item?.let(MediaItemMapper::toTrack)
+        val key = sessionKeyFor(item, track)
+        if (key != playSessionTracker.currentSessionKey()) {
+            playSessionTracker.onTrackChanged(
+                mediaStoreId = track?.mediaStoreId ?: -1L,
+                sessionKey = key,
+                durationMs = resolvePlayerDurationMs(player, track),
+                isPlaying = player.isPlaying,
+            )
+        } else {
+            val dur = resolvePlayerDurationMs(player, track)
+            if (dur > 0L) {
+                playSessionTracker.onDurationKnown(dur)
             }
         }
+    }
+
+    private fun schedulePlayThresholdTimer(player: Player) {
+        playThresholdJob?.cancel()
+        val remainingMs = playSessionTracker.remainingDelayMs() ?: return
+        val expectedKey = playSessionTracker.currentSessionKey()
+        playThresholdJob = serviceScope.launch {
+            if (remainingMs > 0L) {
+                delay(remainingMs)
+            }
+            if (!player.isPlaying) return@launch
+            if (playSessionTracker.currentSessionKey() != expectedKey) return@launch
+            val qualifiedId = playSessionTracker.onTimerFired()
+            if (qualifiedId != null) {
+                persistQualifiedPlayAsync(qualifiedId)
+            }
+        }
+    }
+
+    private fun persistQualifiedPlayAsync(mediaStoreId: Long) {
+        if (mediaStoreId <= 0L) return
+        serviceScope.launch(Dispatchers.IO) {
+            persistenceManager.recordQualifiedPlay(mediaStoreId)
+        }
+    }
+
+    private fun resolvePlayerDurationMs(
+        player: Player,
+        track: com.example.vayu.core.model.Track? = player.currentMediaItem?.let(MediaItemMapper::toTrack),
+    ): Long {
+        val playerDur = player.duration
+        return if (playerDur != C.TIME_UNSET && playerDur > 0L) {
+            playerDur
+        } else {
+            track?.durationMs ?: 0L
+        }
+    }
+
+    private fun sessionKeyFor(
+        item: MediaItem?,
+        track: com.example.vayu.core.model.Track?,
+    ): String? {
+        if (item == null || track == null || track.mediaStoreId <= 0L) return null
+        return "${track.mediaStoreId}_${item.mediaId}_${track.contentUri}"
     }
 
     private fun startPositionCheckpointLoop(player: Player) {

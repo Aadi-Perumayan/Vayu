@@ -76,6 +76,49 @@ interface PlaylistDao {
         touchPlaylist(playlistId, updatedAtMs)
     }
 
+    @Query("SELECT DISTINCT playlistId FROM playlist_tracks WHERE mediaStoreId IN (:mediaStoreIds)")
+    suspend fun getPlaylistIdsForTracks(mediaStoreIds: List<Long>): List<Long>
+
+    @Query("DELETE FROM playlist_tracks WHERE mediaStoreId IN (:mediaStoreIds)")
+    suspend fun deleteTracksByMediaStoreIds(mediaStoreIds: List<Long>)
+
+    @Transaction
+    suspend fun removeTracksByMediaStoreIds(mediaStoreIds: List<Long>, updatedAtMs: Long) {
+        if (mediaStoreIds.isEmpty()) return
+        val affectedPlaylists = linkedSetOf<Long>()
+        mediaStoreIds.chunked(500).forEach { chunk ->
+            affectedPlaylists.addAll(getPlaylistIdsForTracks(chunk))
+            deleteTracksByMediaStoreIds(chunk)
+        }
+        for (playlistId in affectedPlaylists) {
+            val remaining = getPlaylistTracksSync(playlistId)
+            remaining.forEachIndexed { idx, entity ->
+                if (entity.positionOrder != idx) {
+                    updateTrackPosition(entity.id, idx)
+                }
+            }
+            touchPlaylist(playlistId, updatedAtMs)
+        }
+    }
+
+    @Query("DELETE FROM playlist_tracks WHERE id IN (:entryIds)")
+    suspend fun deletePlaylistTracksByIds(entryIds: List<Long>)
+
+    @Transaction
+    suspend fun removeTracksAndReindex(playlistId: Long, entryIds: Set<Long>, updatedAtMs: Long) {
+        if (entryIds.isEmpty()) return
+        entryIds.toList().chunked(500).forEach { chunk ->
+            deletePlaylistTracksByIds(chunk)
+        }
+        val remaining = getPlaylistTracksSync(playlistId)
+        remaining.forEachIndexed { idx, entity ->
+            if (entity.positionOrder != idx) {
+                updateTrackPosition(entity.id, idx)
+            }
+        }
+        touchPlaylist(playlistId, updatedAtMs)
+    }
+
     @Transaction
     suspend fun removeTrackAndReindex(playlistId: Long, entryId: Long, updatedAtMs: Long) {
         deletePlaylistTrackById(entryId)

@@ -74,8 +74,10 @@ import com.example.vayu.ui.player.QueueScreen
 import com.example.vayu.ui.screens.AlbumDetailScreen
 import com.example.vayu.ui.screens.AlbumsScreen
 import com.example.vayu.ui.screens.ArtistDetailScreen
+import com.example.vayu.ui.screens.FavoritesScreen
 import com.example.vayu.ui.screens.FolderDetailScreen
 import com.example.vayu.ui.screens.FoldersScreen
+import com.example.vayu.ui.screens.HistoryScreen
 import com.example.vayu.ui.screens.HomeScreen
 import com.example.vayu.ui.screens.PlaylistDetailScreen
 import com.example.vayu.ui.screens.PlaylistsScreen
@@ -85,6 +87,8 @@ import com.example.vayu.ui.screens.TracksScreen
 private const val ROUTE_SETTINGS = "settings?focusLibrary={focusLibrary}"
 private const val ROUTE_SETTINGS_DEFAULT = "settings?focusLibrary=false"
 private const val ROUTE_SETTINGS_LIBRARY = "settings?focusLibrary=true"
+private const val ROUTE_FAVORITES = "favorites"
+private const val ROUTE_HISTORY = "history"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumKey}"
 private const val ROUTE_ARTIST_DETAIL = "artist/{artistName}"
 private const val ROUTE_FOLDER_DETAIL = "folder?path={path}"
@@ -98,8 +102,12 @@ fun VayuAppScaffold(
     lyricsCoordinator: LyricsSessionCoordinator,
     playlists: List<Playlist>,
     scopeConfig: LibraryScopeConfig,
-    onAddTrackToPlaylist: (playlistId: Long, Track) -> Unit,
-    onCreatePlaylistWithTrack: (name: String, description: String?, Track) -> Unit,
+    favoriteIds: Set<Long>,
+    onToggleFavorite: (Track) -> Unit,
+    onSetFavorites: (List<Track>, Boolean) -> Unit,
+    onAddTracksToPlaylist: (playlistId: Long, List<Track>) -> Unit,
+    onCreatePlaylistWithTracks: (name: String, description: String?, List<Track>) -> Unit,
+    onRequestDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
@@ -107,7 +115,10 @@ fun VayuAppScaffold(
     val currentRoute = navBackStackEntry?.destination?.route
 
     val currentDestination = when {
-        currentRoute == VayuDestination.HOME.route || currentRoute?.startsWith("settings") == true -> VayuDestination.HOME
+        currentRoute == VayuDestination.HOME.route ||
+            currentRoute == ROUTE_FAVORITES ||
+            currentRoute == ROUTE_HISTORY ||
+            currentRoute?.startsWith("settings") == true -> VayuDestination.HOME
         currentRoute == VayuDestination.TRACKS.route -> VayuDestination.TRACKS
         currentRoute == VayuDestination.ALBUMS.route ||
             currentRoute?.startsWith("album/") == true ||
@@ -125,7 +136,7 @@ fun VayuAppScaffold(
     var queuePulseTick by remember { mutableIntStateOf(0) }
 
     var trackForOptionsPayload by remember { mutableStateOf<Pair<Track, List<Track>>?>(null) }
-    var trackForPlaylist by remember { mutableStateOf<Track?>(null) }
+    var tracksForPlaylist by remember { mutableStateOf<List<Track>?>(null) }
     var trackForInfo by remember { mutableStateOf<Track?>(null) }
     var trackForAudioInfo by remember { mutableStateOf<Track?>(null) }
     var showLyricsCandidates by remember { mutableStateOf(false) }
@@ -239,7 +250,46 @@ fun VayuAppScaffold(
                     contentPadding = dockClearancePadding,
                     onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
                     onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
+                    onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
+                    onOpenHistory = { navController.navigate(ROUTE_HISTORY) },
                     onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                )
+            }
+            composable(
+                route = ROUTE_FAVORITES,
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) {
+                FavoritesScreen(
+                    contentPadding = dockClearancePadding,
+                    favoriteIds = favoriteIds,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                    onSetFavorites = onSetFavorites,
+                    onDeleteTracks = onRequestDeleteTracks,
+                )
+            }
+            composable(
+                route = ROUTE_HISTORY,
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) {
+                HistoryScreen(
+                    contentPadding = dockClearancePadding,
+                    favoriteIds = favoriteIds,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenAlbum = { albumKey ->
+                        navController.navigate("album/${Uri.encode(albumKey)}")
+                    },
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                    onSetFavorites = onSetFavorites,
+                    onDeleteTracks = onRequestDeleteTracks,
                 )
             }
             composable(
@@ -265,8 +315,12 @@ fun VayuAppScaffold(
             composable(VayuDestination.TRACKS.route) {
                 TracksScreen(
                     contentPadding = dockClearancePadding,
+                    favoriteIds = favoriteIds,
                     onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                     onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
+                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                    onSetFavorites = onSetFavorites,
+                    onDeleteTracks = onRequestDeleteTracks,
                 )
             }
             composable(VayuDestination.ALBUMS.route) {
@@ -290,9 +344,13 @@ fun VayuAppScaffold(
                 AlbumDetailScreen(
                     albumKey = albumKey,
                     contentPadding = dockClearancePadding,
+                    favoriteIds = favoriteIds,
                     onNavigateBack = { navController.popBackStack() },
                     onOpenArtist = navigateToArtist,
                     onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                    onSetFavorites = onSetFavorites,
+                    onDeleteTracks = onRequestDeleteTracks,
                 )
             }
             composable(
@@ -338,11 +396,15 @@ fun VayuAppScaffold(
                 FolderDetailScreen(
                     folderPath = folderPath,
                     contentPadding = dockClearancePadding,
+                    favoriteIds = favoriteIds,
                     onNavigateBack = { navController.popBackStack() },
                     onOpenFolder = { path ->
                         navController.navigate("folder?path=${Uri.encode(path)}")
                     },
                     onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                    onSetFavorites = onSetFavorites,
+                    onDeleteTracks = onRequestDeleteTracks,
                 )
             }
             composable(VayuDestination.PLAYLISTS.route) {
@@ -365,7 +427,11 @@ fun VayuAppScaffold(
                 PlaylistDetailScreen(
                     playlistId = playlistId,
                     contentPadding = dockClearancePadding,
+                    favoriteIds = favoriteIds,
                     onNavigateBack = { navController.popBackStack() },
+                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                    onSetFavorites = onSetFavorites,
+                    onDeleteTracks = onRequestDeleteTracks,
                 )
             }
         }
@@ -456,6 +522,7 @@ fun VayuAppScaffold(
                 sharedTransitionScope = this@SharedTransitionLayout,
                 animatedVisibilityScope = this@AnimatedVisibility,
                 queuePulseTick = queuePulseTick,
+                isFavorite = playbackState.currentTrack?.mediaStoreId in favoriteIds,
                 onCollapse = { isNowPlayingOpen = false },
                 onOpenQueue = { isQueueOpen = true },
                 onTogglePlayPause = playbackController::togglePlayPause,
@@ -464,15 +531,17 @@ fun VayuAppScaffold(
                 onSeekTo = playbackController::seekTo,
                 onToggleShuffle = playbackController::toggleShuffle,
                 onCycleRepeat = playbackController::cycleRepeatMode,
+                onToggleFavorite = onToggleFavorite,
                 onAddToQueue = { track ->
                     playbackController.addToQueue(track)
                     queuePulseTick++
                 },
-                onAddToPlaylist = { track -> trackForPlaylist = track },
+                onAddToPlaylist = { track -> tracksForPlaylist = listOf(track) },
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = { track -> navigateToArtist(track.artist) },
                 onShowTrackInfo = { track -> trackForInfo = track },
                 onShowAudioInfo = { track -> trackForAudioInfo = track },
+                onDeleteTrack = { track -> onRequestDeleteTracks(listOf(track)) },
                 onRetryLyrics = lyricsCoordinator::retryCurrentTrack,
                 onChooseLyricsResult = {
                     lyricsCoordinator.loadCandidatesForCurrentTrack()
@@ -493,6 +562,7 @@ fun VayuAppScaffold(
             QueueScreen(
                 playbackState = playbackState,
                 scopeConfig = scopeConfig,
+                favoriteIds = favoriteIds,
                 onClose = { isQueueOpen = false },
                 onTapTrack = { index ->
                     playbackController.jumpToQueueIndex(index) { track ->
@@ -507,6 +577,13 @@ fun VayuAppScaffold(
                     playbackController.showMessage("Track unavailable · folder hidden")
                 },
                 onRemoveTrack = playbackController::removeFromQueue,
+                onRemoveIndices = playbackController::removeQueueIndices,
+                onPlayTracks = { tracks -> playbackController.playTracks(tracks, 0) },
+                onPlayNextTracks = playbackController::playNextTracks,
+                onAddTracksToQueue = playbackController::addTracksToQueue,
+                onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                onSetFavorites = onSetFavorites,
+                onDeleteTracks = onRequestDeleteTracks,
                 onMoveTrack = playbackController::moveQueueItem,
                 onClearQueue = {
                     playbackController.clearQueue()
@@ -521,6 +598,7 @@ fun VayuAppScaffold(
     trackForOptionsPayload?.let { (track, contextList) ->
         TrackOptionsSheet(
             track = track,
+            isFavorite = track.mediaStoreId in favoriteIds,
             onDismiss = { trackForOptionsPayload = null },
             onPlay = {
                 val listToPlay = if (contextList.isNotEmpty()) contextList else listOf(track)
@@ -535,19 +613,21 @@ fun VayuAppScaffold(
                 playbackController.addToQueue(track)
                 queuePulseTick++
             },
-            onAddToPlaylist = { trackForPlaylist = track },
+            onAddToPlaylist = { tracksForPlaylist = listOf(track) },
+            onToggleFavorite = { onToggleFavorite(track) },
             onGoToAlbum = { navigateToAlbum(track) },
             onGoToArtist = { navigateToArtist(track.artist) },
             onViewInfo = { trackForInfo = track },
+            onDeleteFromDevice = { onRequestDeleteTracks(listOf(track)) },
         )
     }
 
-    trackForPlaylist?.let { track ->
+    tracksForPlaylist?.let { tracks ->
         AddToPlaylistSheet(
             playlists = playlists,
-            onDismiss = { trackForPlaylist = null },
-            onSelectPlaylist = { playlist -> onAddTrackToPlaylist(playlist.id, track) },
-            onCreatePlaylistAndAdd = { name, desc -> onCreatePlaylistWithTrack(name, desc, track) },
+            onDismiss = { tracksForPlaylist = null },
+            onSelectPlaylist = { playlist -> onAddTracksToPlaylist(playlist.id, tracks) },
+            onCreatePlaylistAndAdd = { name, desc -> onCreatePlaylistWithTracks(name, desc, tracks) },
         )
     }
 

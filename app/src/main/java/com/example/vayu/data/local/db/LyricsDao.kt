@@ -60,6 +60,18 @@ interface LyricsDao {
     )
     suspend fun deleteOrphanedContent(): Int
 
+    @Query("DELETE FROM track_lyrics WHERE mediaStoreId IN (:mediaStoreIds)")
+    suspend fun deleteTrackLyricsByIds(mediaStoreIds: List<Long>)
+
+    @Transaction
+    suspend fun deleteTracksLyricsAndOrphans(mediaStoreIds: List<Long>) {
+        if (mediaStoreIds.isEmpty()) return
+        mediaStoreIds.chunked(500).forEach { chunk ->
+            deleteTrackLyricsByIds(chunk)
+        }
+        deleteOrphanedContent()
+    }
+
     @Transaction
     suspend fun clearAutomaticCache(): Int {
         val removedLinks = deleteAutoCachedTrackLinks()

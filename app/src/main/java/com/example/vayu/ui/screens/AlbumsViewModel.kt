@@ -2,12 +2,17 @@ package com.example.vayu.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.FolderHierarchyBuilder
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.TrackAndAlbumSorter
+import com.example.vayu.core.model.TrackPlayStats
+import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
@@ -27,27 +32,54 @@ import javax.inject.Inject
 data class AlbumsUiState(
     val albums: List<AlbumSummary> = emptyList(),
     val allTracks: List<Track> = emptyList(),
+    val albumSortSpec: AlbumSortSpec = AlbumSortSpec(),
+    val detailSortSpec: TrackSortSpec = TrackSortSpec(),
+    val playStats: Map<Long, TrackPlayStats> = emptyMap(),
     val syncState: SyncState = SyncState(),
     val bannerState: LibraryFilterBannerState = LibraryFilterBannerState(),
     val activeTrackId: Long? = null,
 )
 
+private data class AlbumsSortSnapshot(
+    val albumSort: AlbumSortSpec,
+    val detailSort: TrackSortSpec,
+    val playStats: Map<Long, TrackPlayStats>,
+)
+
 @HiltViewModel
 class AlbumsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
-    preferencesRepository: PreferencesRepository,
+    private val preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
+    private val sortAndStatsFlow = combine(
+        preferencesRepository.albumsSortSpec,
+        preferencesRepository.observeTrackSortSpec(SortScreen.ALBUM_DETAIL),
+        libraryRepository.observePlayStats(),
+    ) { albumSort, detailSort, playStats ->
+        AlbumsSortSnapshot(
+            albumSort = albumSort,
+            detailSort = detailSort,
+            playStats = playStats,
+        )
+    }
+
     val uiState: StateFlow<AlbumsUiState> = combine(
         libraryRepository.tracks,
+        sortAndStatsFlow,
         libraryRepository.syncState,
         preferencesRepository.libraryBannerState,
         playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
-    ) { tracks, syncState, bannerState, activeTrackId ->
+    ) { tracks, sortAndStats, syncState, bannerState, activeTrackId ->
+        val rawAlbums = FolderHierarchyBuilder.buildAlbums(tracks)
+        val sortedAlbums = TrackAndAlbumSorter.sortAlbums(rawAlbums, sortAndStats.albumSort)
         AlbumsUiState(
-            albums = FolderHierarchyBuilder.buildAlbums(tracks),
+            albums = sortedAlbums,
             allTracks = tracks,
+            albumSortSpec = sortAndStats.albumSort,
+            detailSortSpec = sortAndStats.detailSort,
+            playStats = sortAndStats.playStats,
             syncState = syncState,
             bannerState = bannerState,
             activeTrackId = activeTrackId,
@@ -58,13 +90,11 @@ class AlbumsViewModel @Inject constructor(
         initialValue = AlbumsUiState(),
     )
 
-    fun tracksForAlbum(albumKey: String): List<Track> =
-        uiState.value.allTracks
-            .filter { it.albumGroupingKey() == albumKey }
-            .sortedWith(
-                compareBy<Track> { it.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }
-                    .thenBy { it.title.lowercase() },
-            )
+    fun tracksForAlbum(albumKey: String): List<Track> {
+        val state = uiState.value
+        val filtered = state.allTracks.filter { it.albumGroupingKey() == albumKey }
+        return TrackAndAlbumSorter.sortTracks(filtered, state.detailSortSpec, state.playStats)
+    }
 
     fun tracksForArtist(artistName: String): List<Track> =
         uiState.value.allTracks
@@ -78,12 +108,32 @@ class AlbumsViewModel @Inject constructor(
                     .thenBy { it.title.lowercase() },
             )
 
+    fun setAlbumSortSpec(spec: AlbumSortSpec) {
+        viewModelScope.launch {
+            preferencesRepository.setAlbumsSortSpec(spec)
+        }
+    }
+
+    fun setDetailSortSpec(spec: TrackSortSpec) {
+        viewModelScope.launch {
+            preferencesRepository.setTrackSortSpec(SortScreen.ALBUM_DETAIL, spec)
+        }
+    }
+
     fun playTracks(tracks: List<Track>, startIndex: Int = 0) {
         playbackController.playTracks(tracks, startIndex)
     }
 
     fun shuffleTracks(tracks: List<Track>) {
         playbackController.playShuffled(tracks)
+    }
+
+    fun playNextTracks(tracks: List<Track>) {
+        playbackController.playNextTracks(tracks)
+    }
+
+    fun addTracksToQueue(tracks: List<Track>) {
+        playbackController.addTracksToQueue(tracks)
     }
 
     fun scanLibrary() {

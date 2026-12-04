@@ -7,7 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.TrackPlayStats
+import com.example.vayu.core.model.TrackSortOption
+import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PlaylistCoverUpdate
 import com.example.vayu.data.repository.PlaylistDetails
@@ -37,6 +41,8 @@ data class PlaylistsUiState(
     val playlists: List<Playlist> = emptyList(),
     val allTracks: List<Track> = emptyList(),
     val scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
+    val detailSortSpec: TrackSortSpec = TrackSortOption.defaultForScreen(SortScreen.PLAYLIST_DETAIL),
+    val playStats: Map<Long, TrackPlayStats> = emptyMap(),
     val activeTrackId: Long? = null,
     val pendingMultiDuplicate: MultiDuplicateState? = null,
 )
@@ -45,23 +51,34 @@ data class PlaylistsUiState(
 class PlaylistsViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     libraryRepository: LibraryRepository,
-    preferencesRepository: PreferencesRepository,
+    private val preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
     private val _pendingMultiDuplicate = MutableStateFlow<MultiDuplicateState?>(null)
 
-    val uiState: StateFlow<PlaylistsUiState> = combine(
+    private val baseFlow = combine(
         playlistRepository.observePlaylists(),
         libraryRepository.tracks,
         preferencesRepository.libraryScopeConfig,
-        playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
-        _pendingMultiDuplicate,
-    ) { playlists, allTracks, scopeConfig, activeTrackId, pendingDuplicate ->
+        preferencesRepository.observeTrackSortSpec(SortScreen.PLAYLIST_DETAIL),
+        libraryRepository.observePlayStats(),
+    ) { playlists, allTracks, scopeConfig, detailSort, playStats ->
         PlaylistsUiState(
             playlists = playlists,
             allTracks = allTracks,
             scopeConfig = scopeConfig,
+            detailSortSpec = detailSort,
+            playStats = playStats,
+        )
+    }
+
+    val uiState: StateFlow<PlaylistsUiState> = combine(
+        baseFlow,
+        playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
+        _pendingMultiDuplicate,
+    ) { base, activeTrackId, pendingDuplicate ->
+        base.copy(
             activeTrackId = activeTrackId,
             pendingMultiDuplicate = pendingDuplicate,
         )
@@ -70,6 +87,12 @@ class PlaylistsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = PlaylistsUiState(),
     )
+
+    fun setDetailSortSpec(spec: TrackSortSpec) {
+        viewModelScope.launch {
+            preferencesRepository.setTrackSortSpec(SortScreen.PLAYLIST_DETAIL, spec)
+        }
+    }
 
     fun observePlaylistDetails(playlistId: Long): Flow<PlaylistDetails?> =
         playlistRepository.observePlaylistDetails(playlistId)
@@ -152,6 +175,37 @@ class PlaylistsViewModel @Inject constructor(
     fun removeTrack(playlistId: Long, entryId: Long) {
         viewModelScope.launch {
             playlistRepository.removeTrack(playlistId, entryId)
+        }
+    }
+
+    fun removeTracks(playlistId: Long, entryIds: Set<Long>) {
+        if (entryIds.isEmpty()) return
+        viewModelScope.launch {
+            playlistRepository.removeTracks(playlistId, entryIds)
+        }
+    }
+
+    fun playNextTracks(tracks: List<Track>) {
+        val scope = uiState.value.scopeConfig
+        val available = tracks.filter {
+            LibraryScopeFilter.isTrackVisible(it.relativePath, it.displayName, scope)
+        }
+        if (available.isNotEmpty()) {
+            playbackController.playNextTracks(available)
+        } else {
+            playbackController.showMessage("No available tracks")
+        }
+    }
+
+    fun addTracksToQueue(tracks: List<Track>) {
+        val scope = uiState.value.scopeConfig
+        val available = tracks.filter {
+            LibraryScopeFilter.isTrackVisible(it.relativePath, it.displayName, scope)
+        }
+        if (available.isNotEmpty()) {
+            playbackController.addTracksToQueue(available)
+        } else {
+            playbackController.showMessage("No available tracks")
         }
     }
 

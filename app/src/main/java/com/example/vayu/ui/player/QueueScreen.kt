@@ -1,8 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.vayu.ui.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,12 +29,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,23 +60,49 @@ import androidx.compose.ui.zIndex
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
+import com.example.vayu.core.model.Track
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.QueueEntry
+import com.example.vayu.ui.components.SelectionActionBar
+import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackThumbnail
+import com.example.vayu.ui.components.rememberTrackSelectionState
 
 @Composable
 fun QueueScreen(
     playbackState: PlaybackUiState,
     scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
+    favoriteIds: Set<Long> = emptySet(),
     onClose: () -> Unit,
     onTapTrack: (Int) -> Unit,
     onUnavailableTap: () -> Unit = {},
     onRemoveTrack: (Int) -> Unit,
+    onRemoveIndices: (Set<Int>) -> Unit = {},
+    onPlayTracks: (List<Track>) -> Unit = {},
+    onPlayNextTracks: (List<Track>) -> Unit = {},
+    onAddTracksToQueue: (List<Track>) -> Unit = {},
+    onAddTracksToPlaylist: (List<Track>) -> Unit = {},
+    onSetFavorites: (List<Track>, Boolean) -> Unit = { _, _ -> },
+    onDeleteTracks: (List<Track>) -> Unit = {},
     onMoveTrack: (Int, Int) -> Unit,
     onClearQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onClose)
+    val selection = rememberTrackSelectionState()
+    val validUids = remember(playbackState.queue) {
+        playbackState.queue.map { it.queueUid }.toSet()
+    }
+    LaunchedEffect(validUids) {
+        selection.retainValid(validUids)
+    }
+
+    BackHandler {
+        if (selection.isActive) {
+            selection.clear()
+        } else {
+            onClose()
+        }
+    }
 
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -91,55 +123,67 @@ fun QueueScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = spacing.compact,
-                    end = spacing.compact,
-                    top = spacing.compact,
-                    bottom = spacing.compact,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.size(spacing.minTouchTarget),
+        if (selection.isActive) {
+            SelectionTopBar(
+                selectedCount = selection.count,
+                allSelected = playbackState.queue.isNotEmpty() &&
+                    playbackState.queue.all { selection.isSelected(it.queueUid) },
+                onExitSelection = { selection.clear() },
+                onToggleSelectAll = {
+                    selection.toggleSelectAll(playbackState.queue.map { it.queueUid })
+                },
+            )
+        } else {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = spacing.compact,
+                        end = spacing.compact,
+                        top = spacing.compact,
+                        bottom = spacing.compact,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Close queue",
-                    tint = colors.primaryText,
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Queue",
-                    style = typography.sectionHeading,
-                    color = colors.primaryText,
-                    modifier = Modifier.semantics { heading() },
-                )
-                val countText = if (playbackState.queue.size == 1) "1 track" else "${playbackState.queue.size} tracks"
-                Text(
-                    text = countText,
-                    style = typography.supportingLabel,
-                    color = colors.secondaryText,
-                )
-            }
-
-            if (playbackState.queue.isNotEmpty()) {
-                TextButton(
-                    onClick = onClearQueue,
-                    modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
-                    Text(
-                        text = "Clear",
-                        style = typography.trackTitle,
-                        color = colors.accent,
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Close queue",
+                        tint = colors.primaryText,
                     )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Queue",
+                        style = typography.sectionHeading,
+                        color = colors.primaryText,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    val countText = if (playbackState.queue.size == 1) "1 track" else "${playbackState.queue.size} tracks"
+                    Text(
+                        text = countText,
+                        style = typography.supportingLabel,
+                        color = colors.secondaryText,
+                    )
+                }
+
+                if (playbackState.queue.isNotEmpty()) {
+                    TextButton(
+                        onClick = onClearQueue,
+                        modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                    ) {
+                        Text(
+                            text = "Clear",
+                            style = typography.trackTitle,
+                            color = colors.accent,
+                        )
+                    }
                 }
             }
         }
@@ -187,7 +231,9 @@ fun QueueScreen(
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = spacing.section),
             ) {
                 if (currentEntry != null) {
@@ -204,11 +250,20 @@ fun QueueScreen(
                             entry = currentEntry,
                             isCurrent = true,
                             isAvailable = isCurrentAvailable,
+                            selectionMode = selection.isActive,
+                            isSelected = selection.isSelected(currentEntry.queueUid),
                             dragTranslationY = 0f,
                             showDragHandle = false,
                             onTap = {
-                                if (isCurrentAvailable) onTapTrack(currentIdx) else onUnavailableTap()
+                                if (selection.isActive) {
+                                    selection.toggle(currentEntry.queueUid)
+                                } else if (isCurrentAvailable) {
+                                    onTapTrack(currentIdx)
+                                } else {
+                                    onUnavailableTap()
+                                }
                             },
+                            onLongClick = { selection.enter(currentEntry.queueUid) },
                             onRemove = { onRemoveTrack(currentIdx) },
                             onDragStart = {},
                             onDragDelta = {},
@@ -236,11 +291,20 @@ fun QueueScreen(
                             entry = entry,
                             isCurrent = false,
                             isAvailable = isAvailable,
+                            selectionMode = selection.isActive,
+                            isSelected = selection.isSelected(entry.queueUid),
                             dragTranslationY = if (isDragging) dragOffsetY else 0f,
-                            showDragHandle = true,
+                            showDragHandle = !selection.isActive,
                             onTap = {
-                                if (isAvailable) onTapTrack(actualIndex) else onUnavailableTap()
+                                if (selection.isActive) {
+                                    selection.toggle(entry.queueUid)
+                                } else if (isAvailable) {
+                                    onTapTrack(actualIndex)
+                                } else {
+                                    onUnavailableTap()
+                                }
                             },
+                            onLongClick = { selection.enter(entry.queueUid) },
                             onRemove = { onRemoveTrack(actualIndex) },
                             onDragStart = {
                                 draggingUid = entry.queueUid
@@ -289,11 +353,20 @@ fun QueueScreen(
                             entry = entry,
                             isCurrent = false,
                             isAvailable = isAvailable,
+                            selectionMode = selection.isActive,
+                            isSelected = selection.isSelected(entry.queueUid),
                             dragTranslationY = if (isDragging) dragOffsetY else 0f,
-                            showDragHandle = true,
+                            showDragHandle = !selection.isActive,
                             onTap = {
-                                if (isAvailable) onTapTrack(index) else onUnavailableTap()
+                                if (selection.isActive) {
+                                    selection.toggle(entry.queueUid)
+                                } else if (isAvailable) {
+                                    onTapTrack(index)
+                                } else {
+                                    onUnavailableTap()
+                                }
                             },
+                            onLongClick = { selection.enter(entry.queueUid) },
                             onRemove = { onRemoveTrack(index) },
                             onDragStart = {
                                 draggingUid = entry.queueUid
@@ -323,6 +396,47 @@ fun QueueScreen(
                         )
                     }
                 }
+            }
+
+            if (selection.isActive) {
+                val selectedIndices = playbackState.queue.mapIndexedNotNull { idx, item ->
+                    if (selection.isSelected(item.queueUid)) idx else null
+                }.toSet()
+                val selectedTracks = selectedIndices.sorted().map { playbackState.queue[it].track }
+                val allFav = selectedTracks.isNotEmpty() && selectedTracks.all { it.mediaStoreId in favoriteIds }
+
+                SelectionActionBar(
+                    allSelectedFavorited = allFav,
+                    onPlay = {
+                        onPlayTracks(selectedTracks)
+                        selection.clear()
+                    },
+                    onPlayNext = {
+                        onPlayNextTracks(selectedTracks)
+                        selection.clear()
+                    },
+                    onAddToQueue = {
+                        onAddTracksToQueue(selectedTracks)
+                        selection.clear()
+                    },
+                    onAddToPlaylist = {
+                        onAddTracksToPlaylist(selectedTracks)
+                        selection.clear()
+                    },
+                    onToggleFavorite = {
+                        onSetFavorites(selectedTracks, !allFav)
+                        selection.clear()
+                    },
+                    removeLabel = "Remove from queue",
+                    onRemoveFromContainer = {
+                        onRemoveIndices(selectedIndices)
+                        selection.clear()
+                    },
+                    onDeleteFromDevice = {
+                        onDeleteTracks(selectedTracks)
+                        selection.clear()
+                    },
+                )
             }
         }
     }
@@ -354,9 +468,12 @@ private fun QueueRow(
     entry: QueueEntry,
     isCurrent: Boolean,
     isAvailable: Boolean,
+    selectionMode: Boolean,
+    isSelected: Boolean,
     dragTranslationY: Float,
     showDragHandle: Boolean,
     onTap: () -> Unit,
+    onLongClick: () -> Unit,
     onRemove: () -> Unit,
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
@@ -368,8 +485,14 @@ private fun QueueRow(
     val shapes = VayuThemeTokens.shapes
     val track = entry.track
 
+    val bgColor = when {
+        isSelected -> colors.accentContainer.copy(alpha = 0.45f)
+        isCurrent -> colors.accentContainer.copy(alpha = 0.5f)
+        else -> colors.background
+    }
+
     Surface(
-        color = if (isCurrent) colors.accentContainer.copy(alpha = 0.5f) else colors.background,
+        color = bgColor,
         modifier = Modifier
             .fillMaxWidth()
             .zIndex(if (dragTranslationY != 0f) 1f else 0f)
@@ -379,7 +502,10 @@ private fun QueueRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
-                .clickable(onClick = onTap)
+                .combinedClickable(
+                    onClick = onTap,
+                    onLongClick = onLongClick,
+                )
                 .padding(
                     start = spacing.screenHorizontal,
                     end = spacing.compact,
@@ -424,16 +550,33 @@ private fun QueueRow(
                 )
             }
 
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier.size(spacing.minTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Remove ${track.title} from queue",
-                    tint = colors.secondaryText,
-                    modifier = Modifier.size(20.dp),
-                )
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier.size(spacing.minTouchTarget),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onTap() },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = colors.accent,
+                            uncheckedColor = colors.secondaryText,
+                            checkmarkColor = colors.onAccent,
+                        ),
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(spacing.minTouchTarget),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Remove ${track.title} from queue",
+                        tint = colors.secondaryText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
 
             if (showDragHandle) {

@@ -93,6 +93,7 @@ object FolderHierarchyBuilder {
                     totalDurationMs = albumTracks.sumOf { it.durationMs.coerceAtLeast(0L) },
                     representativeTrack = rep,
                     coverTracks = albumTracks.take(12),
+                    latestDateAddedSec = albumTracks.maxOfOrNull { it.dateAddedSec } ?: 0L,
                 )
             }
             .sortedBy { it.title.lowercase() }

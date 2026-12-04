@@ -2,8 +2,10 @@ package com.example.vayu.data.local.db
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.LibraryScopeMode
@@ -14,14 +16,32 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE isVisible = 1 ORDER BY title COLLATE NOCASE ASC, artist COLLATE NOCASE ASC")
     fun observeAllTracks(): Flow<List<TrackEntity>>
 
+    @RawQuery(observedEntities = [TrackEntity::class, RecentPlayEntity::class, FavoriteEntity::class])
+    fun observeTracksRaw(query: SupportSQLiteQuery): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM tracks WHERE isVisible = 1 ORDER BY dateAddedSec DESC, mediaStoreId DESC LIMIT :limit")
+    fun observeRecentlyAddedTracks(limit: Int): Flow<List<TrackEntity>>
+
+    @Query("SELECT DISTINCT TRIM(genre) FROM tracks WHERE isVisible = 1 AND genre IS NOT NULL AND TRIM(genre) != '' ORDER BY TRIM(genre) COLLATE NOCASE ASC")
+    fun observeAvailableGenres(): Flow<List<String>>
+
+    @Query("SELECT DISTINCT normalizedPath FROM tracks WHERE isVisible = 1 ORDER BY normalizedPath COLLATE NOCASE ASC")
+    fun observeAvailableFolders(): Flow<List<String>>
+
     @Query("SELECT COUNT(*) FROM tracks WHERE isVisible = 1")
     fun observeTrackCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM tracks")
     fun observeTotalTrackCount(): Flow<Int>
 
-    @Query("SELECT mediaStoreId, dateModifiedSec, sizeBytes, isTagFallbackChecked FROM tracks")
+    @Query("SELECT mediaStoreId, dateModifiedSec, sizeBytes, isTagFallbackChecked, verifiedCodec FROM tracks")
     suspend fun getSyncSnapshots(): List<TrackSyncSnapshot>
+
+    @Query("SELECT * FROM tracks WHERE mediaStoreId IN (:ids)")
+    suspend fun getTracksByIdsSync(ids: List<Long>): List<TrackEntity>
+
+    @Query("UPDATE tracks SET verifiedCodec = :verifiedCodec WHERE mediaStoreId = :mediaStoreId")
+    suspend fun updateVerifiedCodec(mediaStoreId: Long, verifiedCodec: String)
 
     @Query("SELECT * FROM tracks WHERE isTagFallbackChecked = 0 ORDER BY CASE WHEN format = 'FLAC' THEN 0 ELSE 1 END, title COLLATE NOCASE ASC LIMIT :limit")
     suspend fun getTracksNeedingTagFallback(limit: Int): List<TrackEntity>

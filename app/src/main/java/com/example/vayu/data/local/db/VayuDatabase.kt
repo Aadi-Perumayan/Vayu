@@ -10,18 +10,22 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TrackEntity::class,
         QueueItemEntity::class,
         RecentPlayEntity::class,
+        FavoriteEntity::class,
+        PlaybackHistoryEntity::class,
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
         LyricsContentEntity::class,
         TrackLyricsEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class VayuDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun queueDao(): QueueDao
     abstract fun recentPlayDao(): RecentPlayDao
+    abstract fun favoriteDao(): FavoriteDao
+    abstract fun playbackHistoryDao(): PlaybackHistoryDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun lyricsDao(): LyricsDao
 
@@ -165,6 +169,48 @@ abstract class VayuDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_track_lyrics_contentId` ON `track_lyrics` (`contentId`)",
                 )
+            }
+        }
+
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `verifiedCodec` TEXT DEFAULT NULL")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_album` ON `tracks` (`album`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_dateAddedSec` ON `tracks` (`dateAddedSec`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_durationMs` ON `tracks` (`durationMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_sizeBytes` ON `tracks` (`sizeBytes`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_format` ON `tracks` (`format`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_genre` ON `tracks` (`genre`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_isVisible_dateAddedSec` ON `tracks` (`isVisible`, `dateAddedSec`)")
+
+                db.execSQL("ALTER TABLE `recent_plays` ADD COLUMN `playCount` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recent_plays_playCount` ON `recent_plays` (`playCount`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorites` (
+                        `mediaStoreId` INTEGER NOT NULL,
+                        `normalizedPath` TEXT NOT NULL DEFAULT '',
+                        `displayName` TEXT NOT NULL DEFAULT '',
+                        `favoritedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`mediaStoreId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_favorites_favoritedAtMs` ON `favorites` (`favoritedAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_favorites_normalizedPath_displayName` ON `favorites` (`normalizedPath`, `displayName`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `playback_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `mediaStoreId` INTEGER NOT NULL,
+                        `playedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playback_history_playedAtMs` ON `playback_history` (`playedAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playback_history_mediaStoreId` ON `playback_history` (`mediaStoreId`)")
             }
         }
     }

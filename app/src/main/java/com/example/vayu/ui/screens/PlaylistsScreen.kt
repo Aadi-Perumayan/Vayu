@@ -1,7 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.vayu.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
@@ -48,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -75,14 +82,22 @@ import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.PlaylistTrackEntry
+import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.TrackAndAlbumSorter
+import com.example.vayu.core.model.TrackFilterState
+import com.example.vayu.core.model.TrackSortOption
 import com.example.vayu.ui.components.EditPlaylistDialog
 import com.example.vayu.ui.components.MultiDuplicateDialog
 import com.example.vayu.ui.components.PlaylistCoverBox
 import com.example.vayu.ui.components.PlaylistEditorDialog
+import com.example.vayu.ui.components.SelectionActionBar
+import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.SingleDuplicateDialog
+import com.example.vayu.ui.components.TrackSortBottomSheet
 import com.example.vayu.ui.components.TrackThumbnail
 import com.example.vayu.ui.components.VayuModalBottomSheet
+import com.example.vayu.ui.components.rememberTrackSelectionState
 import com.example.vayu.ui.player.formatTime
 
 @Composable
@@ -364,7 +379,11 @@ private fun PlaylistRowCard(
 fun PlaylistDetailScreen(
     playlistId: Long,
     contentPadding: PaddingValues,
+    favoriteIds: Set<Long>,
     onNavigateBack: () -> Unit,
+    onAddTracksToPlaylist: (List<Track>) -> Unit,
+    onSetFavorites: (List<Track>, Boolean) -> Unit,
+    onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlaylistsViewModel = hiltViewModel(),
 ) {
@@ -378,6 +397,7 @@ fun PlaylistDetailScreen(
     val shapes = VayuThemeTokens.shapes
 
     var menuExpanded by remember { mutableStateOf(false) }
+    var showSortSheet by remember { mutableStateOf(false) }
     var showAddTracksSheet by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -385,10 +405,43 @@ fun PlaylistDetailScreen(
     val density = LocalDensity.current
     val rowHeightPx = with(density) { 68.dp.toPx() }
 
+    val isCustomOrder = uiState.detailSortSpec.option == TrackSortOption.CUSTOM_ORDER &&
+        uiState.detailSortSpec.ascending
+
     var isDragging by remember { mutableStateOf(false) }
     var localEntries by remember { mutableStateOf<List<PlaylistTrackEntry>>(emptyList()) }
     val remoteEntries = details?.entries.orEmpty()
-    val displayedEntries = if (isDragging) localEntries else remoteEntries
+    val sortedRemoteEntries = remember(remoteEntries, uiState.detailSortSpec, uiState.playStats) {
+        if (uiState.detailSortSpec.option == TrackSortOption.CUSTOM_ORDER) {
+            if (uiState.detailSortSpec.ascending) remoteEntries else remoteEntries.asReversed()
+        } else {
+            val trackOrder = TrackAndAlbumSorter.sortTracks(
+                tracks = remoteEntries.map { it.track },
+                sortSpec = uiState.detailSortSpec,
+                playStats = uiState.playStats,
+            )
+            val remaining = remoteEntries.toMutableList()
+            buildList(remoteEntries.size) {
+                for (t in trackOrder) {
+                    val idx = remaining.indexOfFirst { it.track.mediaStoreId == t.mediaStoreId }
+                    if (idx >= 0) {
+                        add(remaining.removeAt(idx))
+                    }
+                }
+                addAll(remaining)
+            }
+        }
+    }
+    val displayedEntries = if (isDragging && isCustomOrder) localEntries else sortedRemoteEntries
+
+    val selection = rememberTrackSelectionState()
+    val validEntryIds = remember(displayedEntries) { displayedEntries.map { it.entryId }.toSet() }
+    LaunchedEffect(validEntryIds) {
+        selection.retainValid(validEntryIds)
+    }
+    BackHandler(enabled = selection.isActive) {
+        selection.clear()
+    }
 
     var draggingEntryId by remember { mutableStateOf<Long?>(null) }
     var dragStartIndex by remember { mutableIntStateOf(-1) }
@@ -401,62 +454,86 @@ fun PlaylistDetailScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.compact, vertical = spacing.compact),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IconButton(
-                onClick = onNavigateBack,
-                modifier = Modifier.size(spacing.minTouchTarget),
+        if (selection.isActive) {
+            SelectionTopBar(
+                selectedCount = selection.count,
+                allSelected = displayedEntries.isNotEmpty() &&
+                    displayedEntries.all { selection.isSelected(it.entryId) },
+                onExitSelection = { selection.clear() },
+                onToggleSelectAll = {
+                    selection.toggleSelectAll(displayedEntries.map { it.entryId })
+                },
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.compact, vertical = spacing.compact),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = colors.primaryText,
-                )
-            }
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.size(spacing.minTouchTarget),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = colors.primaryText,
+                    )
+                }
 
-            if (details != null) {
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(spacing.minTouchTarget),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Playlist options",
-                            tint = colors.primaryText,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        containerColor = colors.primarySurface,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Add tracks", color = colors.primaryText) },
-                            onClick = {
-                                menuExpanded = false
-                                showAddTracksSheet = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Edit playlist", color = colors.primaryText) },
-                            onClick = {
-                                menuExpanded = false
-                                showEditDialog = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete playlist", color = colors.error) },
-                            onClick = {
-                                menuExpanded = false
-                                showDeleteDialog = true
-                            },
-                        )
+                if (details != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { showSortSheet = true },
+                            modifier = Modifier.size(spacing.minTouchTarget),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                contentDescription = "Sort playlist tracks",
+                                tint = colors.primaryText,
+                            )
+                        }
+                        Box {
+                            IconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier.size(spacing.minTouchTarget),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "Playlist options",
+                                    tint = colors.primaryText,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                                containerColor = colors.primarySurface,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Add tracks", color = colors.primaryText) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showAddTracksSheet = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Edit playlist", color = colors.primaryText) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showEditDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Delete playlist", color = colors.error) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showDeleteDialog = true
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -485,12 +562,15 @@ fun PlaylistDetailScreen(
             val unavailableCount = tracksList.size - availableTracks.size
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(
-                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                    bottom = if (selection.isActive) spacing.component else contentPadding.calculateBottomPadding() + spacing.component,
                 ),
             ) {
-                item(key = "playlist_header") {
+                if (!selection.isActive) {
+                    item(key = "playlist_header") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -589,6 +669,7 @@ fun PlaylistDetailScreen(
                         Spacer(modifier = Modifier.height(spacing.component))
                     }
                 }
+                }
 
                 if (displayedEntries.isEmpty()) {
                     item(key = "playlist_empty_tracks") {
@@ -628,14 +709,20 @@ fun PlaylistDetailScreen(
                             entry = entry,
                             isCurrent = entry.track.mediaStoreId == uiState.activeTrackId,
                             isAvailable = isAvailable,
+                            selectionMode = selection.isActive,
+                            isSelected = selection.isSelected(entry.entryId),
+                            showDragHandle = isCustomOrder && !selection.isActive,
                             dragTranslationY = if (isRowDragging) dragOffsetY else 0f,
                             onTap = {
-                                if (isAvailable) {
+                                if (selection.isActive) {
+                                    selection.toggle(entry.entryId)
+                                } else if (isAvailable) {
                                     viewModel.playTracks(tracksList, index)
                                 } else {
                                     viewModel.notifyUnavailableTrack()
                                 }
                             },
+                            onLongClick = { selection.enter(entry.entryId) },
                             onRemove = { viewModel.removeTrack(playlistId, entry.entryId) },
                             onDragStart = {
                                 isDragging = true
@@ -680,6 +767,57 @@ fun PlaylistDetailScreen(
                         )
                     }
                 }
+            }
+
+            if (selection.isActive) {
+                val selectedEntries = displayedEntries.filter { selection.isSelected(it.entryId) }
+                val selectedTracks = selectedEntries.map { it.track }
+                val distinctTracks = selectedTracks.distinctBy { it.mediaStoreId }
+                val allFav = distinctTracks.isNotEmpty() && distinctTracks.all { it.mediaStoreId in favoriteIds }
+                val selectedEntryIds = selectedEntries.map { it.entryId }.toSet()
+
+                SelectionActionBar(
+                    allSelectedFavorited = allFav,
+                    onPlay = {
+                        viewModel.playTracks(selectedTracks, 0)
+                        selection.clear()
+                    },
+                    onPlayNext = {
+                        viewModel.playNextTracks(selectedTracks)
+                        selection.clear()
+                    },
+                    onAddToQueue = {
+                        viewModel.addTracksToQueue(selectedTracks)
+                        selection.clear()
+                    },
+                    onAddToPlaylist = {
+                        onAddTracksToPlaylist(distinctTracks)
+                        selection.clear()
+                    },
+                    onToggleFavorite = {
+                        onSetFavorites(distinctTracks, !allFav)
+                        selection.clear()
+                    },
+                    removeLabel = "Remove from playlist",
+                    onRemoveFromContainer = {
+                        viewModel.removeTracks(playlistId, selectedEntryIds)
+                        selection.clear()
+                    },
+                    onDeleteFromDevice = {
+                        onDeleteTracks(distinctTracks)
+                        selection.clear()
+                    },
+                    modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
+                )
+            }
+
+            if (showSortSheet) {
+                TrackSortBottomSheet(
+                    screen = SortScreen.PLAYLIST_DETAIL,
+                    currentSort = uiState.detailSortSpec,
+                    onSelectSort = viewModel::setDetailSortSpec,
+                    onDismiss = { showSortSheet = false },
+                )
             }
 
             if (showEditDialog) {
@@ -743,8 +881,12 @@ private fun PlaylistTrackRow(
     entry: PlaylistTrackEntry,
     isCurrent: Boolean,
     isAvailable: Boolean,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    showDragHandle: Boolean,
     dragTranslationY: Float,
     onTap: () -> Unit,
+    onLongClick: () -> Unit,
     onRemove: () -> Unit,
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
@@ -761,7 +903,7 @@ private fun PlaylistTrackRow(
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
 
     Surface(
-        color = colors.background,
+        color = if (isSelected) colors.accentContainer.copy(alpha = 0.35f) else colors.background,
         modifier = Modifier
             .fillMaxWidth()
             .zIndex(if (dragTranslationY != 0f) 1f else 0f)
@@ -771,7 +913,10 @@ private fun PlaylistTrackRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 68.dp)
-                .clickable(onClick = onTap)
+                .combinedClickable(
+                    onClick = onTap,
+                    onLongClick = onLongClick,
+                )
                 .padding(
                     start = spacing.screenHorizontal,
                     end = spacing.compact,
@@ -813,38 +958,57 @@ private fun PlaylistTrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier.size(spacing.minTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Remove ${track.title}",
-                    tint = colors.secondaryText,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(spacing.minTouchTarget)
-                    .pointerInput(entry.entryId) {
-                        detectDragGestures(
-                            onDragStart = { latestOnDragStart() },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                latestOnDragDelta(dragAmount.y)
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier.size(spacing.minTouchTarget),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onTap() },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = colors.accent,
+                            uncheckedColor = colors.secondaryText,
+                            checkmarkColor = colors.onAccent,
+                        ),
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(spacing.minTouchTarget),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Remove ${track.title}",
+                        tint = colors.secondaryText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (showDragHandle) {
+                    Box(
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .pointerInput(entry.entryId) {
+                                detectDragGestures(
+                                    onDragStart = { latestOnDragStart() },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        latestOnDragDelta(dragAmount.y)
+                                    },
+                                    onDragEnd = { latestOnDragEnd() },
+                                    onDragCancel = { latestOnDragEnd() },
+                                )
                             },
-                            onDragEnd = { latestOnDragEnd() },
-                            onDragCancel = { latestOnDragEnd() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DragHandle,
+                            contentDescription = "Reorder ${track.title}",
+                            tint = colors.secondaryText,
                         )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DragHandle,
-                    contentDescription = "Reorder ${track.title}",
-                    tint = colors.secondaryText,
-                )
+                    }
+                }
             }
         }
     }
@@ -865,7 +1029,7 @@ private fun AddTracksPickerSheet(
     var query by remember { mutableStateOf("") }
     val selectedIds = remember { mutableStateListOf<Long>() }
     val filteredTracks = remember(allTracks, query) {
-        filterTracksByQuery(allTracks, query)
+        TrackAndAlbumSorter.filterTracks(allTracks, TrackFilterState(), emptySet(), query)
     }
 
     VayuModalBottomSheet(

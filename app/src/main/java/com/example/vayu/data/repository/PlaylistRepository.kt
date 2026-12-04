@@ -45,6 +45,7 @@ interface PlaylistRepository {
     suspend fun getPlaylistTrackIds(playlistId: Long): List<Long>
     suspend fun moveTrack(playlistId: Long, fromIndex: Int, toIndex: Int)
     suspend fun removeTrack(playlistId: Long, entryId: Long)
+    suspend fun removeTracks(playlistId: Long, entryIds: Set<Long>)
 }
 
 @Singleton
@@ -171,6 +172,17 @@ class PlaylistRepositoryImpl @Inject constructor(
             playlistDao.removeTrackAndReindex(
                 playlistId = playlistId,
                 entryId = entryId,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    override suspend fun removeTracks(playlistId: Long, entryIds: Set<Long>) {
+        if (entryIds.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            playlistDao.removeTracksAndReindex(
+                playlistId = playlistId,
+                entryIds = entryIds,
                 updatedAtMs = System.currentTimeMillis(),
             )
         }

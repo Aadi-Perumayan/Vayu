@@ -17,6 +17,9 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -27,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,14 +41,17 @@ import com.example.vayu.core.model.Track
 @Composable
 fun TrackOptionsSheet(
     track: Track,
+    isFavorite: Boolean = false,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onToggleFavorite: () -> Unit = {},
     onGoToAlbum: () -> Unit,
     onGoToArtist: () -> Unit,
     onViewInfo: () -> Unit,
+    onDeleteFromDevice: (() -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -128,6 +135,15 @@ fun TrackOptionsSheet(
                 },
             )
             SheetActionItem(
+                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                label = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                tint = if (isFavorite) colors.accent else colors.primaryText,
+                onClick = {
+                    onDismiss()
+                    onToggleFavorite()
+                },
+            )
+            SheetActionItem(
                 icon = Icons.Rounded.Album,
                 label = "Go to album",
                 onClick = {
@@ -151,6 +167,18 @@ fun TrackOptionsSheet(
                     onViewInfo()
                 },
             )
+            if (onDeleteFromDevice != null) {
+                HorizontalDivider(color = colors.divider)
+                SheetActionItem(
+                    icon = Icons.Rounded.DeleteOutline,
+                    label = "Delete from device",
+                    tint = colors.error,
+                    onClick = {
+                        onDismiss()
+                        onDeleteFromDevice()
+                    },
+                )
+            }
         }
     }
 }
@@ -160,8 +188,8 @@ private fun SheetActionItem(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    tint: Color = VayuThemeTokens.colors.primaryText,
 ) {
-    val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
 
@@ -176,14 +204,14 @@ private fun SheetActionItem(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = colors.primaryText,
+            tint = tint,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(spacing.component))
         Text(
             text = label,
             style = typography.body,
-            color = colors.primaryText,
+            color = tint,
         )
     }
 }

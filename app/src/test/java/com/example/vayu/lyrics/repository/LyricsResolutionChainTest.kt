@@ -1,12 +1,16 @@
 package com.example.vayu.lyrics.repository
 
+import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.model.TrackSortOption
+import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.data.local.db.LyricsContentEntity
 import com.example.vayu.data.local.db.LyricsDao
 import com.example.vayu.data.local.db.TrackLyricsEntity
@@ -291,6 +295,10 @@ class LyricsResolutionChainTest {
             return toRemove.size
         }
 
+        override suspend fun deleteTrackLyricsByIds(mediaStoreIds: List<Long>) {
+            mediaStoreIds.forEach { tracks.remove(it) }
+        }
+
         override suspend fun deleteOrphanedContent(): Int {
             val referenced = tracks.values.mapNotNull { it.contentId }.toSet()
             val orphaned = contents.keys.filter { it !in referenced }
@@ -316,6 +324,13 @@ class LyricsResolutionChainTest {
         private val _disabled = MutableStateFlow(disabled)
         override val lyricsProviderOrder: Flow<List<String>> = _order
         override val disabledLyricsProviders: Flow<Set<String>> = _disabled
+        override val albumsSortSpec: Flow<AlbumSortSpec> = MutableStateFlow(AlbumSortSpec())
+
+        override fun observeTrackSortSpec(screen: SortScreen): Flow<TrackSortSpec> =
+            MutableStateFlow(TrackSortOption.defaultForScreen(screen))
+
+        override suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec) = Unit
+        override suspend fun setAlbumsSortSpec(spec: AlbumSortSpec) = Unit
 
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun setHasSeenWelcome(seen: Boolean) = Unit

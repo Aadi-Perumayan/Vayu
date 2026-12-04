@@ -12,10 +12,17 @@ import com.example.vayu.core.model.Track
     indices = [
         Index(value = ["title"]),
         Index(value = ["artist"]),
+        Index(value = ["album"]),
         Index(value = ["albumId"]),
         Index(value = ["relativePath"]),
         Index(value = ["normalizedPath"]),
         Index(value = ["isVisible"]),
+        Index(value = ["dateAddedSec"]),
+        Index(value = ["durationMs"]),
+        Index(value = ["sizeBytes"]),
+        Index(value = ["format"]),
+        Index(value = ["genre"]),
+        Index(value = ["isVisible", "dateAddedSec"]),
     ],
 )
 data class TrackEntity(
@@ -44,6 +51,7 @@ data class TrackEntity(
     val dateAddedSec: Long,
     val dateModifiedSec: Long,
     val isTagFallbackChecked: Boolean,
+    val verifiedCodec: String? = null,
 )
 
 data class TrackSyncSnapshot(
@@ -51,6 +59,7 @@ data class TrackSyncSnapshot(
     val dateModifiedSec: Long,
     val sizeBytes: Long,
     val isTagFallbackChecked: Boolean,
+    val verifiedCodec: String? = null,
 )
 
 fun TrackEntity.toDomain(): Track = Track(
@@ -74,4 +83,5 @@ fun TrackEntity.toDomain(): Track = Track(
     dateAddedSec = dateAddedSec,
     dateModifiedSec = dateModifiedSec,
     isTagFallbackChecked = isTagFallbackChecked,
+    verifiedCodec = verifiedCodec,
 )

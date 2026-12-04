@@ -13,6 +13,9 @@ interface QueueDao {
     @Insert
     suspend fun insertAll(items: List<QueueItemEntity>): List<Long>
 
+    @Query("DELETE FROM queue_items WHERE mediaStoreId IN (:mediaStoreIds)")
+    suspend fun deleteByMediaStoreIds(mediaStoreIds: List<Long>)
+
     @Query("DELETE FROM queue_items")
     suspend fun clearAll()
 

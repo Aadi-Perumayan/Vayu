@@ -13,6 +13,7 @@ import androidx.media3.session.SessionToken
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
+import com.example.vayu.data.local.db.TrackDao
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ class PlaybackController @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val persistenceManager: PlaybackPersistenceManager,
     private val audioTechnicalInfoReader: AudioTechnicalInfoReader,
+    private val trackDao: TrackDao,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectMutex = Mutex()
@@ -100,18 +102,28 @@ class PlaybackController @Inject constructor(
     }
 
     fun playNext(track: Track) {
+        playNextTracks(listOf(track))
+    }
+
+    fun playNextTracks(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
-            val item = MediaItemMapper.toMediaItem(track)
+            val items = tracks.map { MediaItemMapper.toMediaItem(it) }
             if (controller.mediaItemCount == 0) {
-                controller.setMediaItem(item)
+                controller.setMediaItems(items, 0, 0L)
                 controller.prepare()
                 controller.play()
             } else {
                 val insertIndex = (controller.currentMediaItemIndex + 1)
                     .coerceIn(0, controller.mediaItemCount)
-                controller.addMediaItem(insertIndex, item)
-                showTransientMessage("Playing next: ${track.title}")
+                controller.addMediaItems(insertIndex, items)
+                val msg = if (tracks.size == 1) {
+                    "Playing next: ${tracks.first().title}"
+                } else {
+                    "Playing ${tracks.size} tracks next"
+                }
+                showTransientMessage(msg)
             }
             syncFromController(controller)
             persistQueueSnapshot(controller)
@@ -119,16 +131,26 @@ class PlaybackController @Inject constructor(
     }
 
     fun addToQueue(track: Track) {
+        addTracksToQueue(listOf(track))
+    }
+
+    fun addTracksToQueue(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
-            val item = MediaItemMapper.toMediaItem(track)
+            val items = tracks.map { MediaItemMapper.toMediaItem(it) }
             if (controller.mediaItemCount == 0) {
-                controller.setMediaItem(item)
+                controller.setMediaItems(items, 0, 0L)
                 controller.prepare()
                 controller.play()
             } else {
-                controller.addMediaItem(item)
-                showTransientMessage("Added to queue: ${track.title}")
+                controller.addMediaItems(items)
+                val msg = if (tracks.size == 1) {
+                    "Added to queue: ${tracks.first().title}"
+                } else {
+                    "Added ${tracks.size} tracks to queue"
+                }
+                showTransientMessage(msg)
             }
             syncFromController(controller)
             persistQueueSnapshot(controller)
@@ -136,16 +158,81 @@ class PlaybackController @Inject constructor(
     }
 
     fun removeFromQueue(index: Int) {
+        removeQueueIndices(setOf(index))
+    }
+
+    fun removeQueueIndices(indices: Set<Int>) {
+        if (indices.isEmpty()) return
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
-            if (index !in 0 until controller.mediaItemCount) return@launch
-            controller.removeMediaItem(index)
-            if (controller.mediaItemCount == 0) {
-                controller.stop()
-            }
-            syncFromController(controller)
-            persistQueueSnapshot(controller)
+            removeQueueIndicesInternal(controller, indices)
         }
+    }
+
+    fun removeTracksByMediaStoreIds(mediaStoreIds: Set<Long>) {
+        if (mediaStoreIds.isEmpty()) return
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val indices = buildSet {
+                for (i in 0 until controller.mediaItemCount) {
+                    val track = MediaItemMapper.toTrack(controller.getMediaItemAt(i))
+                    if (track.mediaStoreId in mediaStoreIds) {
+                        add(i)
+                    }
+                }
+            }
+            if (indices.isNotEmpty()) {
+                removeQueueIndicesInternal(controller, indices)
+            }
+        }
+    }
+
+    private fun removeQueueIndicesInternal(
+        controller: MediaController,
+        indicesToRemove: Set<Int>,
+    ) {
+        val count = controller.mediaItemCount
+        if (count == 0 || indicesToRemove.isEmpty()) return
+        val validRemove = indicesToRemove.filter { it in 0 until count }.toSet()
+        if (validRemove.isEmpty()) return
+
+        val currentIdx = controller.currentMediaItemIndex
+        val isCurrentRemoved = currentIdx in validRemove
+        val wasPlaying = controller.isPlaying || controller.playWhenReady
+
+        var targetOldIndexAfterCurrent: Int? = null
+        if (isCurrentRemoved) {
+            for (i in (currentIdx + 1) until count) {
+                if (i !in validRemove) {
+                    targetOldIndexAfterCurrent = i
+                    break
+                }
+            }
+        }
+
+        for (idx in validRemove.sortedDescending()) {
+            controller.removeMediaItem(idx)
+        }
+
+        if (controller.mediaItemCount == 0) {
+            controller.stop()
+        } else if (isCurrentRemoved) {
+            if (targetOldIndexAfterCurrent != null) {
+                val removedBeforeTarget = validRemove.count { it < targetOldIndexAfterCurrent }
+                val newIndex = (targetOldIndexAfterCurrent - removedBeforeTarget)
+                    .coerceIn(0, controller.mediaItemCount - 1)
+                controller.seekToDefaultPosition(newIndex)
+                controller.prepare()
+                if (wasPlaying) controller.play() else controller.pause()
+            } else {
+                controller.pause()
+                controller.stop()
+                controller.seekToDefaultPosition(0)
+            }
+        }
+
+        syncFromController(controller)
+        persistQueueSnapshot(controller)
     }
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
@@ -446,6 +533,12 @@ class PlaybackController @Inject constructor(
                 playerHint = hint,
                 includeOutputRoute = false,
             )
+            val codec = info.codec
+            if (!codec.isNullOrBlank() && track.verifiedCodec != codec && track.mediaStoreId > 0L) {
+                scope.launch(Dispatchers.IO) {
+                    runCatching { trackDao.updateVerifiedCodec(track.mediaStoreId, codec) }
+                }
+            }
             _uiState.update { state ->
                 if (state.currentTrack?.mediaStoreId == track.mediaStoreId &&
                     state.currentTrack?.contentUri == track.contentUri

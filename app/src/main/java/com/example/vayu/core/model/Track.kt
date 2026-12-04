@@ -24,6 +24,7 @@ data class Track(
     val dateAddedSec: Long,
     val dateModifiedSec: Long,
     val isTagFallbackChecked: Boolean,
+    val verifiedCodec: String? = null,
 ) {
     val albumArtUri: String?
         get() = if (albumId > 0L) {

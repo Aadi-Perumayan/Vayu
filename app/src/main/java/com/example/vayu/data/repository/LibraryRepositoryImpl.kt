@@ -1,19 +1,34 @@
 package com.example.vayu.data.repository
 
+import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.FolderHierarchyBuilder
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.PlaybackHistoryEntry
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.TrackFilterState
+import com.example.vayu.core.model.TrackPlayStats
+import com.example.vayu.core.model.TrackSortSpec
+import com.example.vayu.data.local.db.FavoriteDao
+import com.example.vayu.data.local.db.FavoriteEntity
+import com.example.vayu.data.local.db.LyricsDao
+import com.example.vayu.data.local.db.PlaybackHistoryDao
+import com.example.vayu.data.local.db.PlaylistDao
+import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.local.db.RecentPlayDao
-import com.example.vayu.data.local.db.RecentPlayEntity
 import com.example.vayu.data.local.db.TrackDao
 import com.example.vayu.data.local.db.TrackEntity
+import com.example.vayu.data.local.db.TrackQueryBuilder
 import com.example.vayu.data.local.db.toDomain
 import com.example.vayu.data.mediastore.FlacTagReader
 import com.example.vayu.data.mediastore.MediaStoreAudioSource
 import com.example.vayu.data.mediastore.NonMusicAudioFilter
+import com.example.vayu.lyrics.sidecar.TrackFileLocator
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,10 +49,17 @@ import javax.inject.Singleton
 
 @Singleton
 class LibraryRepositoryImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val trackDao: TrackDao,
     private val recentPlayDao: RecentPlayDao,
+    private val favoriteDao: FavoriteDao,
+    private val playbackHistoryDao: PlaybackHistoryDao,
+    private val playlistDao: PlaylistDao,
+    private val queueDao: QueueDao,
+    private val lyricsDao: LyricsDao,
     private val mediaStoreSource: MediaStoreAudioSource,
     private val flacTagReader: FlacTagReader,
+    private val trackFileLocator: TrackFileLocator,
     private val preferencesRepository: PreferencesRepository,
 ) : LibraryRepository {
 
@@ -57,6 +79,56 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override val totalTrackCount: Flow<Int> = trackDao.observeTotalTrackCount()
 
+    override val favoriteIds: Flow<Set<Long>> = favoriteDao.observeAllFavoriteIds().map { it.toSet() }
+
+    override val favoriteCount: Flow<Int> = favoriteDao.observeVisibleFavoriteCount()
+
+    override fun observeTracks(
+        sortSpec: TrackSortSpec,
+        filterState: TrackFilterState,
+        searchQuery: String,
+    ): Flow<List<Track>> = trackDao
+        .observeTracksRaw(TrackQueryBuilder.buildTracksQuery(sortSpec, filterState, searchQuery))
+        .map { entities -> entities.map { it.toDomain() } }
+
+    override fun observeRecentlyAdded(limit: Int): Flow<List<Track>> =
+        trackDao.observeRecentlyAddedTracks(limit).map { entities ->
+            entities.map { it.toDomain() }
+        }
+
+    override fun observeAvailableGenres(): Flow<List<String>> =
+        trackDao.observeAvailableGenres()
+
+    override fun observeAvailableFolders(): Flow<List<String>> =
+        trackDao.observeAvailableFolders()
+
+    override fun observeFavoriteTracks(): Flow<List<Track>> =
+        favoriteDao.observeVisibleFavoriteTracks().map { entities ->
+            entities.map { it.toDomain() }
+        }
+
+    override fun observePlayStats(): Flow<Map<Long, TrackPlayStats>> =
+        recentPlayDao.observeAllPlayStats().map { rows ->
+            rows.associate { row ->
+                row.mediaStoreId to TrackPlayStats(
+                    mediaStoreId = row.mediaStoreId,
+                    lastPlayedAtMs = row.playedAtMs,
+                    playCount = row.playCount,
+                )
+            }
+        }
+
+    override fun observePlaybackHistory(limit: Int): Flow<List<PlaybackHistoryEntry>> =
+        playbackHistoryDao.observeHistory(limit).map { rows ->
+            rows.map { row ->
+                PlaybackHistoryEntry(
+                    historyId = row.historyId,
+                    track = row.track.toDomain(),
+                    playedAtMs = row.playedAtMs,
+                )
+            }
+        }
+
     override fun observeRecentlyPlayed(limit: Int): Flow<List<Track>> =
         recentPlayDao.observeRecentTracks(limit).map { entities ->
             entities.map { it.toDomain() }
@@ -64,14 +136,187 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun recordTrackPlayed(mediaStoreId: Long) {
         if (mediaStoreId <= 0L) return
+        val now = System.currentTimeMillis()
         withContext(Dispatchers.IO) {
-            recentPlayDao.upsert(
-                RecentPlayEntity(
-                    mediaStoreId = mediaStoreId,
-                    playedAtMs = System.currentTimeMillis(),
-                ),
+            recentPlayDao.recordQualifiedPlay(
+                mediaStoreId = mediaStoreId,
+                playedAtMs = now,
+            )
+            playbackHistoryDao.recordAndTrim(
+                mediaStoreId = mediaStoreId,
+                playedAtMs = now,
+                maxEntries = PlaybackHistoryDao.MAX_HISTORY_ENTRIES,
             )
         }
+    }
+
+    override suspend fun toggleFavorite(track: Track): Boolean {
+        if (track.mediaStoreId <= 0L) return false
+        return withContext(Dispatchers.IO) {
+            val currentlyFav = favoriteDao.isFavoriteSync(track.mediaStoreId)
+            if (currentlyFav) {
+                favoriteDao.deleteByIds(listOf(track.mediaStoreId))
+                false
+            } else {
+                favoriteDao.upsertAll(
+                    listOf(
+                        FavoriteEntity(
+                            mediaStoreId = track.mediaStoreId,
+                            normalizedPath = FolderHierarchyBuilder.normalizePath(track.relativePath),
+                            displayName = track.displayName,
+                            favoritedAtMs = System.currentTimeMillis(),
+                        ),
+                    ),
+                )
+                true
+            }
+        }
+    }
+
+    override suspend fun setFavorites(tracks: List<Track>, favorite: Boolean) {
+        val valid = tracks.filter { it.mediaStoreId > 0L }
+        if (valid.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            if (favorite) {
+                val now = System.currentTimeMillis()
+                val entities = valid.mapIndexed { idx, track ->
+                    FavoriteEntity(
+                        mediaStoreId = track.mediaStoreId,
+                        normalizedPath = FolderHierarchyBuilder.normalizePath(track.relativePath),
+                        displayName = track.displayName,
+                        favoritedAtMs = now + idx,
+                    )
+                }
+                favoriteDao.upsertAll(entities)
+            } else {
+                valid.map { it.mediaStoreId }.chunked(500).forEach { chunk ->
+                    favoriteDao.deleteByIds(chunk)
+                }
+            }
+        }
+    }
+
+    override suspend fun clearPlaybackHistory() {
+        withContext(Dispatchers.IO) {
+            playbackHistoryDao.clearAll()
+            recentPlayDao.clearAll()
+        }
+    }
+
+    override suspend fun updateVerifiedCodec(mediaStoreId: Long, codec: String) {
+        if (mediaStoreId <= 0L || codec.isBlank()) return
+        withContext(Dispatchers.IO) {
+            trackDao.updateVerifiedCodec(mediaStoreId, codec)
+        }
+    }
+
+    override fun hasAllFilesAccess(): Boolean = trackFileLocator.hasAllFilesAccess()
+
+    override suspend fun deleteTracksDirectly(tracks: List<Track>): DeviceDeleteResult {
+        if (tracks.isEmpty()) return DeviceDeleteResult()
+        return withContext(Dispatchers.IO) {
+            val deleted = mutableListOf<Track>()
+            val failed = mutableListOf<Track>()
+
+            for (track in tracks) {
+                val uri = runCatching { Uri.parse(track.contentUri) }.getOrNull()
+                val resolvedFile = trackFileLocator.resolveAudioFile(
+                    contentUri = track.contentUri,
+                    relativePath = track.relativePath,
+                    displayName = track.displayName,
+                )
+
+                var fileDeleted = false
+                if (resolvedFile != null && resolvedFile.exists()) {
+                    fileDeleted = runCatching { resolvedFile.delete() }.getOrDefault(false)
+                }
+
+                val mediaStoreDeleted = if (uri != null) {
+                    runCatching {
+                        context.contentResolver.delete(uri, null, null) > 0
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
+
+                val stillExistsInMediaStore = uri != null && mediaStoreEntryExists(uri)
+                val stillExistsOnDisk = resolvedFile != null && resolvedFile.exists()
+
+                if ((fileDeleted || mediaStoreDeleted) && !stillExistsOnDisk && !stillExistsInMediaStore) {
+                    deleted += track
+                } else if (!stillExistsOnDisk && !stillExistsInMediaStore) {
+                    // File was already absent on disk and MediaStore
+                    deleted += track
+                } else {
+                    failed += track
+                }
+            }
+
+            if (deleted.isNotEmpty()) {
+                cleanupDeletedTracks(deleted)
+            }
+
+            DeviceDeleteResult(
+                deletedTracks = deleted,
+                failedTracks = failed,
+            )
+        }
+    }
+
+    override suspend fun verifyAndCleanupMediaStoreDeletion(
+        requestedTracks: List<Track>,
+    ): DeviceDeleteResult {
+        if (requestedTracks.isEmpty()) return DeviceDeleteResult()
+        return withContext(Dispatchers.IO) {
+            val deleted = mutableListOf<Track>()
+            val failed = mutableListOf<Track>()
+
+            for (track in requestedTracks) {
+                val uri = runCatching { Uri.parse(track.contentUri) }.getOrNull()
+                val exists = uri != null && mediaStoreEntryExists(uri)
+                if (exists) {
+                    failed += track
+                } else {
+                    deleted += track
+                }
+            }
+
+            if (deleted.isNotEmpty()) {
+                cleanupDeletedTracks(deleted)
+            }
+
+            DeviceDeleteResult(
+                deletedTracks = deleted,
+                failedTracks = failed,
+            )
+        }
+    }
+
+    private fun mediaStoreEntryExists(uri: Uri): Boolean = runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(MediaStore.MediaColumns._ID),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            cursor.moveToFirst()
+        } ?: false
+    }.getOrDefault(false)
+
+    private suspend fun cleanupDeletedTracks(deletedTracks: List<Track>) {
+        val ids = deletedTracks.map { it.mediaStoreId }.distinct()
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        ids.chunked(500).forEach { chunk ->
+            queueDao.deleteByMediaStoreIds(chunk)
+            favoriteDao.deleteByIds(chunk)
+            recentPlayDao.deleteByIds(chunk)
+            playbackHistoryDao.deleteByIds(chunk)
+            trackDao.deleteByIds(chunk)
+        }
+        playlistDao.removeTracksByMediaStoreIds(ids, now)
+        lyricsDao.deleteTracksLyricsAndOrphans(ids)
     }
 
     override suspend fun syncLibrary() {
@@ -190,6 +435,10 @@ class LibraryRepositoryImpl @Inject constructor(
                     }
                 }
 
+                withContext(Dispatchers.IO) {
+                    reconcileFavoritesIfNeeded(scanResult.tracks)
+                }
+
                 // Reconcile visibility in case scope rules were updated while MediaStore query ran.
                 scopeUpdateMutex.withLock {
                     val latestScope = preferencesRepository.getLibraryScopeConfig()
@@ -225,6 +474,42 @@ class LibraryRepositoryImpl @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun reconcileFavoritesIfNeeded(scannedTracks: List<TrackEntity>) {
+        if (scannedTracks.isEmpty()) return
+        val existingFavorites = favoriteDao.getAllFavoritesSync()
+        if (existingFavorites.isEmpty()) return
+
+        val currentIds = HashSet<Long>(scannedTracks.size)
+        val byPathAndName = HashMap<Pair<String, String>, TrackEntity>(scannedTracks.size)
+        for (track in scannedTracks) {
+            currentIds.add(track.mediaStoreId)
+            val key = track.normalizedPath.lowercase() to track.displayName.lowercase()
+            byPathAndName.putIfAbsent(key, track)
+        }
+
+        val toDeleteOld = mutableListOf<Long>()
+        val toInsertUpdated = mutableListOf<FavoriteEntity>()
+        for (fav in existingFavorites) {
+            if (fav.mediaStoreId in currentIds) continue
+            if (fav.displayName.isBlank()) continue
+            val key = fav.normalizedPath.lowercase() to fav.displayName.lowercase()
+            val match = byPathAndName[key]
+            if (match != null && existingFavorites.none { it.mediaStoreId == match.mediaStoreId }) {
+                toDeleteOld += fav.mediaStoreId
+                toInsertUpdated += FavoriteEntity(
+                    mediaStoreId = match.mediaStoreId,
+                    normalizedPath = match.normalizedPath,
+                    displayName = match.displayName,
+                    favoritedAtMs = fav.favoritedAtMs,
+                )
+            }
+        }
+
+        if (toDeleteOld.isNotEmpty() && toInsertUpdated.isNotEmpty()) {
+            favoriteDao.reconcileIds(toDeleteOld, toInsertUpdated)
         }
     }
 

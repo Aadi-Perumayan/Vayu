@@ -1,5 +1,6 @@
 package com.example.vayu.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,16 +60,27 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.ActiveFilterChipRow
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
+import com.example.vayu.ui.components.SelectionActionBar
+import com.example.vayu.ui.components.SelectionTopBar
+import com.example.vayu.ui.components.TrackFilterBottomSheet
 import com.example.vayu.ui.components.TrackRow
+import com.example.vayu.ui.components.TrackSortBottomSheet
+import com.example.vayu.ui.components.rememberTrackSelectionState
 
 @Composable
 fun TracksScreen(
     contentPadding: PaddingValues,
+    favoriteIds: Set<Long>,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     onOpenLibrarySettings: () -> Unit,
+    onAddTracksToPlaylist: (List<Track>) -> Unit,
+    onSetFavorites: (List<Track>, Boolean) -> Unit,
+    onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TracksViewModel = hiltViewModel(),
 ) {
@@ -75,7 +91,21 @@ fun TracksScreen(
     val shapes = VayuThemeTokens.shapes
 
     var headerMenuExpanded by remember { mutableStateOf(false) }
+    var showSortSheet by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+
+    val selection = rememberTrackSelectionState()
+    val validIds = remember(uiState.displayedTracks) {
+        uiState.displayedTracks.map { it.mediaStoreId }.toSet()
+    }
+    LaunchedEffect(validIds) {
+        selection.retainValid(validIds)
+    }
+
+    BackHandler(enabled = selection.isActive) {
+        selection.clear()
+    }
 
     LaunchedEffect(uiState.isSearchExpanded) {
         if (uiState.isSearchExpanded) {
@@ -89,92 +119,145 @@ fun TracksScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = spacing.screenHorizontal,
-                    end = spacing.compact,
-                    top = spacing.component,
-                    bottom = spacing.compact,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Tracks",
-                    style = typography.screenTitle,
-                    color = colors.primaryText,
-                    modifier = Modifier.semantics { heading() },
-                )
-                val countLabel = when {
-                    uiState.searchQuery.isNotBlank() ->
-                        "${uiState.filteredTracks.size} of ${uiState.allTracks.size} tracks"
-                    uiState.allTracks.isNotEmpty() -> {
-                        val suffix = if (uiState.allTracks.size == 1) "track" else "tracks"
-                        "${uiState.allTracks.size} $suffix"
-                    }
-                    uiState.syncState.isScanning -> "Scanning library…"
-                    else -> "0 tracks"
-                }
-                Text(
-                    text = countLabel,
-                    style = typography.artistMetadata,
-                    color = colors.secondaryText,
-                )
-            }
-
-            IconButton(
-                onClick = { viewModel.setSearchExpanded(!uiState.isSearchExpanded) },
-                modifier = Modifier.size(spacing.minTouchTarget),
+        if (selection.isActive) {
+            SelectionTopBar(
+                selectedCount = selection.count,
+                allSelected = uiState.displayedTracks.isNotEmpty() &&
+                    uiState.displayedTracks.all { selection.isSelected(it.mediaStoreId) },
+                onExitSelection = { selection.clear() },
+                onToggleSelectAll = {
+                    selection.toggleSelectAll(uiState.displayedTracks.map { it.mediaStoreId })
+                },
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = spacing.screenHorizontal,
+                        end = spacing.compact,
+                        top = spacing.component,
+                        bottom = spacing.compact,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = if (uiState.isSearchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                    contentDescription = if (uiState.isSearchExpanded) "Close search" else "Search tracks",
-                    tint = colors.primaryText,
-                )
-            }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tracks",
+                        style = typography.screenTitle,
+                        color = colors.primaryText,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    val countLabel = when {
+                        uiState.searchQuery.isNotBlank() || uiState.filterState.isActive ->
+                            "${uiState.displayedTracks.size} of ${uiState.totalVisibleTracks} tracks"
+                        uiState.totalVisibleTracks > 0 -> {
+                            val suffix = if (uiState.totalVisibleTracks == 1) "track" else "tracks"
+                            "${uiState.totalVisibleTracks} $suffix"
+                        }
+                        uiState.syncState.isScanning -> "Scanning library…"
+                        else -> "0 tracks"
+                    }
+                    Text(
+                        text = countLabel,
+                        style = typography.artistMetadata,
+                        color = colors.secondaryText,
+                    )
+                }
 
-            Box {
                 IconButton(
-                    onClick = { headerMenuExpanded = true },
+                    onClick = { showSortSheet = true },
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = "More track options",
+                        imageVector = Icons.AutoMirrored.Rounded.Sort,
+                        contentDescription = "Sort tracks",
                         tint = colors.primaryText,
                     )
                 }
 
-                DropdownMenu(
-                    expanded = headerMenuExpanded,
-                    onDismissRequest = { headerMenuExpanded = false },
-                    containerColor = colors.primarySurface,
+                IconButton(
+                    onClick = { showFilterSheet = true },
+                    modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
-                    if (uiState.allTracks.isNotEmpty()) {
+                    if (uiState.filterState.isActive) {
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    containerColor = colors.accent,
+                                    contentColor = colors.onAccent,
+                                ) {
+                                    Text(uiState.filterState.activeCount.toString())
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FilterList,
+                                contentDescription = "Filter tracks (${uiState.filterState.activeCount} active)",
+                                tint = colors.accent,
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.FilterList,
+                            contentDescription = "Filter tracks",
+                            tint = colors.primaryText,
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = { viewModel.setSearchExpanded(!uiState.isSearchExpanded) },
+                    modifier = Modifier.size(spacing.minTouchTarget),
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isSearchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = if (uiState.isSearchExpanded) "Close search" else "Search tracks",
+                        tint = colors.primaryText,
+                    )
+                }
+
+                Box {
+                    IconButton(
+                        onClick = { headerMenuExpanded = true },
+                        modifier = Modifier.size(spacing.minTouchTarget),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More track options",
+                            tint = colors.primaryText,
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = headerMenuExpanded,
+                        onDismissRequest = { headerMenuExpanded = false },
+                        containerColor = colors.primarySurface,
+                    ) {
+                        if (uiState.displayedTracks.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Shuffle all", color = colors.primaryText) },
+                                onClick = {
+                                    headerMenuExpanded = false
+                                    viewModel.shuffleAll()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text("Shuffle all", color = colors.primaryText) },
+                            text = { Text("Scan library", color = colors.primaryText) },
+                            enabled = !uiState.syncState.isScanning,
                             onClick = {
                                 headerMenuExpanded = false
-                                viewModel.shuffleAll()
+                                viewModel.scanLibrary()
                             },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text("Scan library", color = colors.primaryText) },
-                        enabled = !uiState.syncState.isScanning,
-                        onClick = {
-                            headerMenuExpanded = false
-                            viewModel.scanLibrary()
-                        },
-                    )
                 }
             }
         }
 
-        AnimatedVisibility(visible = uiState.isSearchExpanded) {
+        AnimatedVisibility(visible = uiState.isSearchExpanded && !selection.isActive) {
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::onSearchQueryChanged,
@@ -213,7 +296,17 @@ fun TracksScreen(
             )
         }
 
-        AnimatedVisibility(visible = uiState.syncState.isScanning && uiState.allTracks.isNotEmpty()) {
+        ActiveFilterChipRow(
+            filterState = uiState.filterState,
+            onRemoveFormat = viewModel::toggleFormatFilter,
+            onRemoveGenre = viewModel::toggleGenreFilter,
+            onRemoveFolder = viewModel::toggleFolderFilter,
+            onClearFavorites = { viewModel.setFavoritesOnly(false) },
+            onClearLossless = { viewModel.setLosslessOnly(false) },
+            onClearAll = viewModel::clearAllFilters,
+        )
+
+        AnimatedVisibility(visible = uiState.syncState.isScanning && uiState.totalVisibleTracks > 0) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -239,7 +332,7 @@ fun TracksScreen(
         }
 
         when {
-            uiState.allTracks.isEmpty() -> {
+            uiState.totalVisibleTracks == 0 -> {
                 if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
                     EmptyFilteredLibraryContent(
                         scopeConfig = uiState.bannerState.scopeConfig,
@@ -259,10 +352,11 @@ fun TracksScreen(
                     )
                 }
             }
-            uiState.filteredTracks.isEmpty() && uiState.searchQuery.isNotBlank() -> {
-                NoSearchResultsContent(
+            uiState.displayedTracks.isEmpty() && (uiState.searchQuery.isNotBlank() || uiState.filterState.isActive) -> {
+                NoMatchingTracksContent(
                     query = uiState.searchQuery,
-                    onClearSearch = viewModel::clearSearch,
+                    hasFilters = uiState.filterState.isActive,
+                    onClear = viewModel::clearSearchAndFilters,
                     bottomPadding = contentPadding.calculateBottomPadding(),
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -271,34 +365,103 @@ fun TracksScreen(
                 val listState = rememberLazyListState()
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                     contentPadding = PaddingValues(
                         top = spacing.compact,
-                        bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                        bottom = if (selection.isActive) spacing.component else contentPadding.calculateBottomPadding() + spacing.component,
                     ),
                 ) {
                     itemsIndexed(
-                        items = uiState.filteredTracks,
+                        items = uiState.displayedTracks,
                         key = { _, track -> track.mediaStoreId },
                         contentType = { _, _ -> "track" },
                     ) { index, track ->
                         TrackRow(
                             track = track,
                             isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
-                            onClick = { viewModel.playTrackAt(index) },
-                            onMoreClick = { onOpenTrackOptions(track, uiState.filteredTracks) },
+                            selectionMode = selection.isActive,
+                            isSelected = selection.isSelected(track.mediaStoreId),
+                            onClick = {
+                                if (selection.isActive) {
+                                    selection.toggle(track.mediaStoreId)
+                                } else {
+                                    viewModel.playTrackAt(index)
+                                }
+                            },
+                            onLongClick = { selection.enter(track.mediaStoreId) },
+                            onMoreClick = { onOpenTrackOptions(track, uiState.displayedTracks) },
                         )
                     }
+                }
+
+                if (selection.isActive) {
+                    val selectedTracks = uiState.displayedTracks.filter { selection.isSelected(it.mediaStoreId) }
+                    val allFav = selectedTracks.isNotEmpty() && selectedTracks.all { it.mediaStoreId in favoriteIds }
+                    SelectionActionBar(
+                        allSelectedFavorited = allFav,
+                        onPlay = {
+                            viewModel.playTracks(selectedTracks, 0)
+                            selection.clear()
+                        },
+                        onPlayNext = {
+                            viewModel.playNextTracks(selectedTracks)
+                            selection.clear()
+                        },
+                        onAddToQueue = {
+                            viewModel.addTracksToQueue(selectedTracks)
+                            selection.clear()
+                        },
+                        onAddToPlaylist = {
+                            onAddTracksToPlaylist(selectedTracks)
+                            selection.clear()
+                        },
+                        onToggleFavorite = {
+                            onSetFavorites(selectedTracks, !allFav)
+                            selection.clear()
+                        },
+                        onDeleteFromDevice = {
+                            onDeleteTracks(selectedTracks)
+                            selection.clear()
+                        },
+                        modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
+                    )
                 }
             }
         }
     }
+
+    if (showSortSheet) {
+        TrackSortBottomSheet(
+            screen = SortScreen.TRACKS,
+            currentSort = uiState.sortSpec,
+            onSelectSort = viewModel::setSortSpec,
+            onDismiss = { showSortSheet = false },
+        )
+    }
+
+    if (showFilterSheet) {
+        TrackFilterBottomSheet(
+            filterState = uiState.filterState,
+            availableGenres = uiState.availableGenres,
+            availableFolders = uiState.availableFolders,
+            onToggleFormat = viewModel::toggleFormatFilter,
+            onToggleGenre = viewModel::toggleGenreFilter,
+            onToggleFolder = viewModel::toggleFolderFilter,
+            onSetFavoritesOnly = viewModel::setFavoritesOnly,
+            onSetLosslessOnly = viewModel::setLosslessOnly,
+            onClearAll = viewModel::clearAllFilters,
+            onDismiss = { showFilterSheet = false },
+        )
+    }
 }
 
 @Composable
-private fun NoSearchResultsContent(
+private fun NoMatchingTracksContent(
     query: String,
-    onClearSearch: () -> Unit,
+    hasFilters: Boolean,
+    onClear: () -> Unit,
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -306,6 +469,17 @@ private fun NoSearchResultsContent(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+
+    val titleText = when {
+        query.isNotBlank() && hasFilters -> "No tracks match \"$query\" with current filters"
+        query.isNotBlank() -> "No results for \"$query\""
+        else -> "No tracks match your filters"
+    }
+    val actionLabel = when {
+        query.isNotBlank() && hasFilters -> "Clear search & filters"
+        query.isNotBlank() -> "Clear search"
+        else -> "Clear filters"
+    }
 
     Box(
         modifier = modifier.padding(
@@ -324,25 +498,25 @@ private fun NoSearchResultsContent(
             )
             Spacer(modifier = Modifier.height(spacing.component))
             Text(
-                text = "No results for \"$query\"",
+                text = titleText,
                 style = typography.sectionHeading,
                 color = colors.primaryText,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(spacing.compact))
             Text(
-                text = "Try searching a different title, artist, album, folder, or genre.",
+                text = "Try adjusting your active filters or search terms.",
                 style = typography.body,
                 color = colors.secondaryText,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(spacing.section))
             OutlinedButton(
-                onClick = onClearSearch,
+                onClick = onClear,
                 shape = shapes.smallButton,
                 modifier = Modifier.heightIn(min = spacing.minTouchTarget),
             ) {
-                Text("Clear search", style = typography.trackTitle, color = colors.primaryText)
+                Text(actionLabel, style = typography.trackTitle, color = colors.primaryText)
             }
         }
     }

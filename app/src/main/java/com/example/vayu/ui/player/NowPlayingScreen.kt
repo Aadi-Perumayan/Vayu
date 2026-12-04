@@ -87,6 +87,7 @@ import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.Track
 import com.example.vayu.lyrics.model.LyricsUiState
 import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.components.FavoriteHeartButton
 import com.example.vayu.ui.components.PlayPauseMorphIcon
 import com.example.vayu.ui.components.SHARED_ARTWORK_KEY
 import com.example.vayu.ui.components.SquigglySeekBar
@@ -102,6 +103,7 @@ fun NowPlayingScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     queuePulseTick: Int,
+    isFavorite: Boolean = false,
     onCollapse: () -> Unit,
     onOpenQueue: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -110,12 +112,14 @@ fun NowPlayingScreen(
     onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onToggleFavorite: (Track) -> Unit = {},
     onAddToQueue: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onGoToAlbum: (Track) -> Unit,
     onGoToArtist: (Track) -> Unit,
     onShowTrackInfo: (Track) -> Unit,
     onShowAudioInfo: (Track) -> Unit,
+    onDeleteTrack: (Track) -> Unit = {},
     onRetryLyrics: () -> Unit,
     onChooseLyricsResult: () -> Unit,
     onImportLrcFile: () -> Unit,
@@ -380,6 +384,13 @@ fun NowPlayingScreen(
                                     onShowTrackInfo(track)
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text("Delete from device", color = colors.error) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDeleteTrack(track)
+                                },
+                            )
                         }
                     }
                 }
@@ -460,23 +471,40 @@ fun NowPlayingScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text(
-                                text = track.title,
-                                style = typography.nowPlayingTitle,
-                                color = colors.primaryText,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.iconGap))
-                            Text(
-                                text = track.artist,
-                                style = typography.trackTitle,
-                                color = colors.secondaryText,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(modifier = Modifier.size(spacing.minTouchTarget))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = track.title,
+                                        style = typography.nowPlayingTitle,
+                                        color = colors.primaryText,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.height(spacing.iconGap))
+                                    Text(
+                                        text = track.artist,
+                                        style = typography.trackTitle,
+                                        color = colors.secondaryText,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                FavoriteHeartButton(
+                                    isFavorite = isFavorite,
+                                    onToggle = { onToggleFavorite(track) },
+                                    activeTint = tints.accent,
+                                    inactiveTint = colors.secondaryText,
+                                )
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = track.album,

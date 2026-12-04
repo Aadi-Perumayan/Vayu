@@ -1,16 +1,19 @@
 package com.example.vayu
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +28,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuTheme
+import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.DeleteTracksConfirmationDialog
+import com.example.vayu.ui.components.MultiDuplicateDialog
 import com.example.vayu.ui.components.SingleDuplicateDialog
 import com.example.vayu.ui.navigation.VayuAppScaffold
 import com.example.vayu.ui.onboarding.PermissionViewModel
@@ -46,13 +52,16 @@ class MainActivity : ComponentActivity() {
             val hasPromptedNotification by mainViewModel.hasPromptedNotificationPermission.collectAsStateWithLifecycle()
             val playlists by mainViewModel.playlists.collectAsStateWithLifecycle()
             val scopeConfig by mainViewModel.scopeConfig.collectAsStateWithLifecycle()
+            val favoriteIds by mainViewModel.favoriteIds.collectAsStateWithLifecycle()
             val pendingDuplicate by mainViewModel.pendingDuplicate.collectAsStateWithLifecycle()
+            val pendingDeleteTracks by mainViewModel.pendingDeleteConfirmation.collectAsStateWithLifecycle()
 
             val context = LocalContext.current
             var hasAudioPermission by remember {
                 mutableStateOf(hasPermission(context, Manifest.permission.READ_MEDIA_AUDIO))
             }
             var hasAttemptedPermissionInSession by remember { mutableStateOf(false) }
+            var activeMediaStoreDeleteBatch by remember { mutableStateOf<List<Track>>(emptyList()) }
 
             val audioPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
@@ -69,6 +78,42 @@ class MainActivity : ComponentActivity() {
                 contract = ActivityResultContracts.RequestPermission(),
             ) { _ ->
                 mainViewModel.markNotificationPermissionPrompted()
+            }
+
+            val mediaStoreDeleteLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult(),
+            ) { activityResult ->
+                val batch = activeMediaStoreDeleteBatch
+                activeMediaStoreDeleteBatch = emptyList()
+                if (batch.isEmpty()) return@rememberLauncherForActivityResult
+                if (activityResult.resultCode == Activity.RESULT_OK) {
+                    mainViewModel.onMediaStoreDeleteConfirmed(batch)
+                } else {
+                    mainViewModel.onMediaStoreDeleteCancelled()
+                }
+            }
+
+            LaunchedEffect(mainViewModel) {
+                mainViewModel.mediaStoreDeleteRequest.collect { tracks ->
+                    val uris = tracks.mapNotNull { track ->
+                        runCatching { Uri.parse(track.contentUri) }.getOrNull()
+                    }
+                    if (uris.isEmpty()) {
+                        mainViewModel.onMediaStoreDeleteUnavailable("Could not prepare files for deletion")
+                        return@collect
+                    }
+                    runCatching {
+                        val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
+                        activeMediaStoreDeleteBatch = tracks
+                        mediaStoreDeleteLauncher.launch(
+                            IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+                        )
+                    }.onFailure {
+                        activeMediaStoreDeleteBatch = emptyList()
+                        // If a file is already gone from MediaStore, verify & clean up stale cache.
+                        mainViewModel.onMediaStoreDeleteConfirmed(tracks)
+                    }
+                }
             }
 
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -105,15 +150,37 @@ class MainActivity : ComponentActivity() {
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
                             playlists = playlists,
                             scopeConfig = scopeConfig,
-                            onAddTrackToPlaylist = mainViewModel::addTrackToPlaylist,
-                            onCreatePlaylistWithTrack = mainViewModel::createPlaylistWithTrack,
+                            favoriteIds = favoriteIds,
+                            onToggleFavorite = mainViewModel::toggleFavorite,
+                            onSetFavorites = mainViewModel::setFavorites,
+                            onAddTracksToPlaylist = mainViewModel::addTracksToPlaylist,
+                            onCreatePlaylistWithTracks = mainViewModel::createPlaylistWithTracks,
+                            onRequestDeleteTracks = mainViewModel::requestDeleteTracks,
                         )
 
                         pendingDuplicate?.let { pending ->
-                            SingleDuplicateDialog(
-                                trackTitle = pending.track.title,
-                                onDismiss = mainViewModel::dismissDuplicatePrompt,
-                                onAddAnyway = mainViewModel::confirmAddDuplicate,
+                            if (pending.duplicateCount == 1 && pending.selectedTracks.size == 1) {
+                                SingleDuplicateDialog(
+                                    trackTitle = pending.selectedTracks.first().title,
+                                    onDismiss = mainViewModel::dismissDuplicatePrompt,
+                                    onAddAnyway = mainViewModel::confirmAddAllDuplicates,
+                                )
+                            } else {
+                                MultiDuplicateDialog(
+                                    duplicateCount = pending.duplicateCount,
+                                    totalCount = pending.selectedTracks.size,
+                                    onDismiss = mainViewModel::dismissDuplicatePrompt,
+                                    onAddAll = mainViewModel::confirmAddAllDuplicates,
+                                    onSkipDuplicates = mainViewModel::confirmSkipDuplicates,
+                                )
+                            }
+                        }
+
+                        pendingDeleteTracks?.let { tracksToDelete ->
+                            DeleteTracksConfirmationDialog(
+                                tracks = tracksToDelete,
+                                onDismiss = mainViewModel::dismissDeleteConfirmation,
+                                onConfirm = mainViewModel::confirmDeleteTracks,
                             )
                         }
                     }

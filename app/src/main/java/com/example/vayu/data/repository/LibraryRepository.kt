@@ -2,19 +2,52 @@ package com.example.vayu.data.repository
 
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.PlaybackHistoryEntry
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.TrackFilterState
+import com.example.vayu.core.model.TrackPlayStats
+import com.example.vayu.core.model.TrackSortSpec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+
+data class DeviceDeleteResult(
+    val deletedTracks: List<Track> = emptyList(),
+    val failedTracks: List<Track> = emptyList(),
+)
 
 interface LibraryRepository {
     val tracks: Flow<List<Track>>
     val trackCount: Flow<Int>
     val totalTrackCount: Flow<Int>
     val syncState: StateFlow<SyncState>
+    val favoriteIds: Flow<Set<Long>>
+    val favoriteCount: Flow<Int>
 
+    fun observeTracks(
+        sortSpec: TrackSortSpec,
+        filterState: TrackFilterState,
+        searchQuery: String,
+    ): Flow<List<Track>>
+
+    fun observeRecentlyAdded(limit: Int = 12): Flow<List<Track>>
+    fun observeAvailableGenres(): Flow<List<String>>
+    fun observeAvailableFolders(): Flow<List<String>>
+    fun observeFavoriteTracks(): Flow<List<Track>>
+    fun observePlayStats(): Flow<Map<Long, TrackPlayStats>>
+    fun observePlaybackHistory(limit: Int = 500): Flow<List<PlaybackHistoryEntry>>
     fun observeRecentlyPlayed(limit: Int = 12): Flow<List<Track>>
+
     suspend fun recordTrackPlayed(mediaStoreId: Long)
+    suspend fun toggleFavorite(track: Track): Boolean
+    suspend fun setFavorites(tracks: List<Track>, favorite: Boolean)
+    suspend fun clearPlaybackHistory()
+    suspend fun updateVerifiedCodec(mediaStoreId: Long, codec: String)
+
+    fun hasAllFilesAccess(): Boolean
+    suspend fun deleteTracksDirectly(tracks: List<Track>): DeviceDeleteResult
+    suspend fun verifyAndCleanupMediaStoreDeletion(requestedTracks: List<Track>): DeviceDeleteResult
+
     suspend fun syncLibrary()
     suspend fun rebuildLibrary()
     suspend fun queryDeviceFolderStats(): Map<String, Int>

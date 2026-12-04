@@ -13,6 +13,7 @@ data class AlbumSummary(
     val totalDurationMs: Long,
     val representativeTrack: Track,
     val coverTracks: List<Track> = emptyList(),
+    val latestDateAddedSec: Long = 0L,
 )
 
 @Immutable
