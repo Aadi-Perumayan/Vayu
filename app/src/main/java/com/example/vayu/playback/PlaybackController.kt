@@ -9,11 +9,22 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.example.vayu.core.model.EqualizerCustomPreset
+import com.example.vayu.core.model.EqualizerDeviceCapabilities
+import com.example.vayu.core.model.EqualizerMapper
+import com.example.vayu.core.model.EqualizerPresetSelection
+import com.example.vayu.core.model.EqualizerPresetType
+import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SleepTimerMath
+import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.local.db.TrackDao
+import com.example.vayu.data.repository.PreferencesRepository
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -22,15 +33,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -42,6 +56,8 @@ class PlaybackController @Inject constructor(
     private val persistenceManager: PlaybackPersistenceManager,
     private val audioTechnicalInfoReader: AudioTechnicalInfoReader,
     private val trackDao: TrackDao,
+    private val audioToolsBridge: PlaybackAudioToolsBridge,
+    private val preferencesRepository: PreferencesRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectMutex = Mutex()
@@ -54,6 +70,65 @@ class PlaybackController @Inject constructor(
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
+
+    val sleepTimerState: StateFlow<SleepTimerState> = audioToolsBridge.sleepTimerState
+    val equalizerCapabilities: StateFlow<EqualizerDeviceCapabilities> = audioToolsBridge.equalizerCapabilities
+
+    val equalizerSettings: StateFlow<EqualizerSettingsState> =
+        preferencesRepository.equalizerSettings.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = EqualizerSettingsState(),
+        )
+
+    val sleepTimerDefaultMinutes: StateFlow<Int> =
+        preferencesRepository.sleepTimerDefaultMinutes.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = SleepTimerState.DEFAULT_TIMER_MINUTES,
+        )
+
+    val sleepTimerDefaultEndOfTrack: StateFlow<Boolean> =
+        preferencesRepository.sleepTimerDefaultEndOfTrack.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = false,
+        )
+
+    val sleepTimerFadeEnabled: StateFlow<Boolean> =
+        preferencesRepository.sleepTimerFadeEnabled.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = true,
+        )
+
+    val sleepTimerFadeDurationSec: StateFlow<Int> =
+        preferencesRepository.sleepTimerFadeDurationSec.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = SleepTimerState.DEFAULT_FADE_DURATION_SEC,
+        )
+
+    val replayGainEnabled: StateFlow<Boolean> =
+        preferencesRepository.replayGainEnabled.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = false,
+        )
+
+    val replayGainMode: StateFlow<ReplayGainMode> =
+        preferencesRepository.replayGainMode.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = ReplayGainMode.TRACK,
+        )
+
+    val resumePlaybackEnabled: StateFlow<Boolean> =
+        preferencesRepository.resumePlaybackEnabled.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = true,
+        )
 
     init {
         scope.launch {
@@ -359,6 +434,298 @@ class PlaybackController @Inject constructor(
     fun dismissMessage() {
         messageClearJob?.cancel()
         _uiState.update { it.copy(quietMessage = null) }
+    }
+
+    fun startTimedSleepTimer(minutes: Int) {
+        val safeMinutes = SleepTimerMath.clampTimerMinutes(minutes)
+        val durationMs = safeMinutes * 60_000L
+        val fadeEnabled = sleepTimerFadeEnabled.value
+        val fadeSec = sleepTimerFadeDurationSec.value
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            controller.sendCustomCommand(
+                SessionCommand(PlaybackAudioToolsBridge.ACTION_START_TIMED_SLEEP_TIMER, android.os.Bundle.EMPTY),
+                PlaybackAudioToolsBridge.timedTimerBundle(
+                    durationMs = durationMs,
+                    fadeEnabled = fadeEnabled,
+                    fadeDurationSec = fadeSec,
+                ),
+            ).awaitOnMain(context)
+        }
+    }
+
+    fun startEndOfTrackSleepTimer() {
+        val fadeEnabled = sleepTimerFadeEnabled.value
+        val fadeSec = sleepTimerFadeDurationSec.value
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            controller.sendCustomCommand(
+                SessionCommand(PlaybackAudioToolsBridge.ACTION_START_END_OF_TRACK_SLEEP_TIMER, android.os.Bundle.EMPTY),
+                PlaybackAudioToolsBridge.endOfTrackBundle(
+                    fadeEnabled = fadeEnabled,
+                    fadeDurationSec = fadeSec,
+                ),
+            ).awaitOnMain(context)
+        }
+    }
+
+    fun extendSleepTimer(minutes: Int) {
+        if (minutes <= 0) return
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            controller.sendCustomCommand(
+                SessionCommand(PlaybackAudioToolsBridge.ACTION_EXTEND_SLEEP_TIMER, android.os.Bundle.EMPTY),
+                PlaybackAudioToolsBridge.extendTimerBundle(minutes * 60_000L),
+            ).awaitOnMain(context)
+        }
+    }
+
+    fun cancelSleepTimer() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            controller.sendCustomCommand(
+                SessionCommand(PlaybackAudioToolsBridge.ACTION_CANCEL_SLEEP_TIMER, android.os.Bundle.EMPTY),
+                android.os.Bundle.EMPTY,
+            ).awaitOnMain(context)
+        }
+    }
+
+    fun setSleepTimerFadeEnabled(enabled: Boolean) {
+        scope.launch {
+            preferencesRepository.setSleepTimerFadeEnabled(enabled)
+            if (sleepTimerState.value.isActive) {
+                val controller = getOrConnectController() ?: return@launch
+                controller.sendCustomCommand(
+                    SessionCommand(PlaybackAudioToolsBridge.ACTION_SET_SLEEP_TIMER_FADE, android.os.Bundle.EMPTY),
+                    PlaybackAudioToolsBridge.fadeBundle(
+                        fadeEnabled = enabled,
+                        fadeDurationSec = sleepTimerFadeDurationSec.value,
+                    ),
+                ).awaitOnMain(context)
+            }
+        }
+    }
+
+    fun setSleepTimerFadeDurationSec(seconds: Int) {
+        val clamped = SleepTimerMath.clampFadeDurationSec(seconds)
+        scope.launch {
+            preferencesRepository.setSleepTimerFadeDurationSec(clamped)
+            if (sleepTimerState.value.isActive) {
+                val controller = getOrConnectController() ?: return@launch
+                controller.sendCustomCommand(
+                    SessionCommand(PlaybackAudioToolsBridge.ACTION_SET_SLEEP_TIMER_FADE, android.os.Bundle.EMPTY),
+                    PlaybackAudioToolsBridge.fadeBundle(
+                        fadeEnabled = sleepTimerFadeEnabled.value,
+                        fadeDurationSec = clamped,
+                    ),
+                ).awaitOnMain(context)
+            }
+        }
+    }
+
+    fun setEqualizerSheetOpen(open: Boolean) {
+        audioToolsBridge.setEqualizerSheetOpen(open)
+        if (open) {
+            scope.launch {
+                val controller = getOrConnectController() ?: return@launch
+                runCatching {
+                    controller.sendCustomCommand(
+                        SessionCommand(PlaybackAudioToolsBridge.ACTION_SYNC_EQUALIZER, android.os.Bundle.EMPTY),
+                        android.os.Bundle.EMPTY,
+                    ).awaitOnMain(context)
+                }
+            }
+        }
+    }
+
+    fun setEqualizerEnabled(enabled: Boolean) {
+        scope.launch {
+            preferencesRepository.setEqualizerEnabled(enabled)
+            if (enabled) {
+                getOrConnectController()
+            }
+        }
+    }
+
+    fun setEqualizerBandLevel(bandIndex: Int, levelMb: Int) {
+        val caps = equalizerCapabilities.value
+        val current = equalizerSettings.value
+        val bandCount = maxOf(caps.bands.size, current.bandLevelsMb.size)
+        if (bandIndex !in 0 until bandCount) return
+        val base = EqualizerMapper.mapSavedBandsToDevice(
+            savedLevelsMb = current.bandLevelsMb,
+            bandCount = bandCount,
+            minMb = caps.minLevelMb,
+            maxMb = caps.maxLevelMb,
+        ).toMutableList()
+        base[bandIndex] = EqualizerMapper.clampBandLevel(levelMb, caps.minLevelMb, caps.maxLevelMb)
+        scope.launch {
+            preferencesRepository.setEqualizerBandsAndPreset(
+                bandLevelsMb = base,
+                selection = EqualizerPresetSelection(type = EqualizerPresetType.CUSTOM_UNSAVED),
+            )
+        }
+    }
+
+    fun selectFlatEqualizerPreset() {
+        val caps = equalizerCapabilities.value
+        val bandCount = maxOf(caps.bands.size, equalizerSettings.value.bandLevelsMb.size)
+        val zero = EqualizerMapper.clampBandLevel(0, caps.minLevelMb, caps.maxLevelMb)
+        val flatBands = List(bandCount) { zero }
+        scope.launch {
+            preferencesRepository.setEqualizerBandsAndPreset(
+                bandLevelsMb = flatBands,
+                selection = EqualizerPresetSelection(type = EqualizerPresetType.FLAT),
+            )
+        }
+    }
+
+    fun selectBuiltInEqualizerPreset(presetIndex: Int) {
+        val caps = equalizerCapabilities.value
+        val levels = audioToolsBridge.readBuiltInPresetLevels(presetIndex)
+            ?: EqualizerMapper.mapSavedBandsToDevice(
+                savedLevelsMb = equalizerSettings.value.bandLevelsMb,
+                bandCount = caps.bands.size,
+                minMb = caps.minLevelMb,
+                maxMb = caps.maxLevelMb,
+            )
+        scope.launch {
+            preferencesRepository.setEqualizerBandsAndPreset(
+                bandLevelsMb = levels,
+                selection = EqualizerPresetSelection(
+                    type = EqualizerPresetType.BUILT_IN,
+                    builtInIndex = presetIndex,
+                ),
+            )
+        }
+    }
+
+    fun selectSavedCustomEqualizerPreset(presetId: String) {
+        val current = equalizerSettings.value
+        val preset = current.customPresets.firstOrNull { it.id == presetId } ?: return
+        val caps = equalizerCapabilities.value
+        val bandCount = maxOf(caps.bands.size, preset.bandLevelsMb.size)
+        val mapped = EqualizerMapper.mapSavedBandsToDevice(
+            savedLevelsMb = preset.bandLevelsMb,
+            bandCount = bandCount,
+            minMb = caps.minLevelMb,
+            maxMb = caps.maxLevelMb,
+        )
+        scope.launch {
+            preferencesRepository.setEqualizerState(
+                current.copy(
+                    bandLevelsMb = mapped,
+                    presetSelection = EqualizerPresetSelection(
+                        type = EqualizerPresetType.SAVED_CUSTOM,
+                        savedCustomId = preset.id,
+                    ),
+                    bassBoostStrength = preset.bassBoostStrength,
+                    virtualizerStrength = preset.virtualizerStrength,
+                ),
+            )
+        }
+    }
+
+    fun saveCustomEqualizerPreset(name: String) {
+        val trimmed = name.trim().take(40)
+        if (trimmed.isEmpty()) return
+        val caps = equalizerCapabilities.value
+        val current = equalizerSettings.value
+        val bandCount = maxOf(caps.bands.size, current.bandLevelsMb.size)
+        val mapped = EqualizerMapper.mapSavedBandsToDevice(
+            savedLevelsMb = current.bandLevelsMb,
+            bandCount = bandCount,
+            minMb = caps.minLevelMb,
+            maxMb = caps.maxLevelMb,
+        )
+        val newPreset = EqualizerCustomPreset(
+            id = UUID.randomUUID().toString(),
+            name = trimmed,
+            bandLevelsMb = mapped,
+            bassBoostStrength = current.bassBoostStrength,
+            virtualizerStrength = current.virtualizerStrength,
+        )
+        val updatedPresets = current.customPresets
+            .filterNot { it.name.equals(trimmed, ignoreCase = true) } + newPreset
+        scope.launch {
+            preferencesRepository.setEqualizerState(
+                current.copy(
+                    bandLevelsMb = mapped,
+                    customPresets = updatedPresets,
+                    presetSelection = EqualizerPresetSelection(
+                        type = EqualizerPresetType.SAVED_CUSTOM,
+                        savedCustomId = newPreset.id,
+                    ),
+                ),
+            )
+        }
+    }
+
+    fun deleteCustomEqualizerPreset(presetId: String) {
+        val current = equalizerSettings.value
+        val updatedPresets = current.customPresets.filterNot { it.id == presetId }
+        val updatedSelection = if (current.presetSelection.type == EqualizerPresetType.SAVED_CUSTOM &&
+            current.presetSelection.savedCustomId == presetId
+        ) {
+            EqualizerPresetSelection(type = EqualizerPresetType.CUSTOM_UNSAVED)
+        } else {
+            current.presetSelection
+        }
+        scope.launch {
+            preferencesRepository.setEqualizerState(
+                current.copy(
+                    customPresets = updatedPresets,
+                    presetSelection = updatedSelection,
+                ),
+            )
+        }
+    }
+
+    fun resetEqualizer() {
+        val caps = equalizerCapabilities.value
+        val current = equalizerSettings.value
+        val bandCount = maxOf(caps.bands.size, current.bandLevelsMb.size)
+        val zero = EqualizerMapper.clampBandLevel(0, caps.minLevelMb, caps.maxLevelMb)
+        scope.launch {
+            preferencesRepository.setEqualizerState(
+                current.copy(
+                    bandLevelsMb = List(bandCount) { zero },
+                    presetSelection = EqualizerPresetSelection(type = EqualizerPresetType.FLAT),
+                    bassBoostStrength = 0,
+                    virtualizerStrength = 0,
+                ),
+            )
+        }
+    }
+
+    fun setBassBoostStrength(strength: Int) {
+        scope.launch {
+            preferencesRepository.setEqualizerBassBoostStrength(strength)
+        }
+    }
+
+    fun setVirtualizerStrength(strength: Int) {
+        scope.launch {
+            preferencesRepository.setEqualizerVirtualizerStrength(strength)
+        }
+    }
+
+    fun setReplayGainEnabled(enabled: Boolean) {
+        scope.launch {
+            preferencesRepository.setReplayGainEnabled(enabled)
+        }
+    }
+
+    fun setReplayGainMode(mode: ReplayGainMode) {
+        scope.launch {
+            preferencesRepository.setReplayGainMode(mode)
+        }
+    }
+
+    fun setResumePlaybackEnabled(enabled: Boolean) {
+        scope.launch {
+            preferencesRepository.setResumePlaybackEnabled(enabled)
+        }
     }
 
     suspend fun loadDetailedAudioInfo(track: Track): TechnicalAudioInfo {

@@ -1,14 +1,20 @@
 package com.example.vayu.ui.screens
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
 import android.provider.Settings
+import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,31 +28,40 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -66,24 +81,35 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.BuildConfig
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SleepTimerMode
+import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.ui.components.FolderPickerSheet
+import com.example.vayu.ui.components.VayuModalBottomSheet
+import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     contentPadding: PaddingValues,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     focusLibrary: Boolean = false,
+    onOpenEqualizer: () -> Unit = {},
+    onOpenSleepTimer: () -> Unit = {},
+    onOpenPlaybackSettings: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -99,17 +125,48 @@ fun SettingsScreen(
     var showModeHelp by remember { mutableStateOf(false) }
     var showRebuildConfirm by remember { mutableStateOf(false) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showClearQueueConfirm by remember { mutableStateOf(false) }
+    var showClearArtworkConfirm by remember { mutableStateOf(false) }
     var showClearLyricsConfirm by remember { mutableStateOf(false) }
+    var showLicensesSheet by remember { mutableStateOf(false) }
+
+    var hasAudioPermission by remember {
+        mutableStateOf(hasPermission(context, Manifest.permission.READ_MEDIA_AUDIO))
+    }
+    var hasNotificationPermission by remember {
+        mutableStateOf(hasPermission(context, Manifest.permission.POST_NOTIFICATIONS))
+    }
     var hasAllFilesAccess by remember { mutableStateOf(Environment.isExternalStorageManager()) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasAudioPermission = hasPermission(context, Manifest.permission.READ_MEDIA_AUDIO)
+        hasNotificationPermission = hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)
         hasAllFilesAccess = Environment.isExternalStorageManager()
+        viewModel.refreshCacheStats()
     }
 
     LaunchedEffect(focusLibrary) {
         if (focusLibrary) {
-            listState.animateScrollToItem(2)
+            listState.animateScrollToItem(4)
         }
+    }
+
+    val openAppSettings: () -> Unit = {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        )
+        runCatching { context.startActivity(intent) }
+    }
+
+    val openAllFilesSettings: () -> Unit = {
+        val appSpecific = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.fromParts("package", context.packageName, null),
+        )
+        val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+        runCatching { context.startActivity(appSpecific) }
+            .onFailure { runCatching { context.startActivity(fallback) } }
     }
 
     Column(
@@ -150,32 +207,35 @@ fun SettingsScreen(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
                 top = spacing.compact,
-                bottom = contentPadding.calculateBottomPadding() + spacing.section,
+                bottom = contentPadding.calculateBottomPadding() + spacing.largeSection,
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.section),
         ) {
-            item(key = "settings_theme") {
-                Column {
-                    SettingsSectionTitle("Theme")
-                    Spacer(modifier = Modifier.height(spacing.compact))
+            // 1. Appearance
+            item(key = "settings_appearance") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "Appearance",
+                        description = "Choose light, dark, or follow your device setting.",
+                    )
                     Surface(
                         shape = shapes.card,
                         color = colors.primarySurface,
                     ) {
                         Column {
-                            ThemeOptionRow(
+                            SettingsRadioRow(
                                 label = "System default",
                                 selected = uiState.themeMode == ThemeMode.SYSTEM,
                                 onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
                             )
                             HorizontalDivider(color = colors.divider)
-                            ThemeOptionRow(
+                            SettingsRadioRow(
                                 label = "Light",
                                 selected = uiState.themeMode == ThemeMode.LIGHT,
                                 onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
                             )
                             HorizontalDivider(color = colors.divider)
-                            ThemeOptionRow(
+                            SettingsRadioRow(
                                 label = "Dark",
                                 selected = uiState.themeMode == ThemeMode.DARK,
                                 onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
@@ -185,10 +245,141 @@ fun SettingsScreen(
                 }
             }
 
+            // 2. Theme
+            item(key = "settings_theme") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "Theme",
+                        description = "Pick Vayu's warm neutral palette or tint Now Playing from album art.",
+                    )
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            SettingsRadioWithSubtitleRow(
+                                label = "Default",
+                                subtitle = "Consistent warm neutral surfaces with no artwork tinting",
+                                selected = !uiState.dynamicArtworkEnabled,
+                                onClick = { viewModel.setDynamicArtworkEnabled(false) },
+                            )
+                            HorizontalDivider(color = colors.divider)
+                            SettingsRadioWithSubtitleRow(
+                                label = "Dynamic artwork",
+                                subtitle = "Tint Now Playing accents and backdrop from the current cover",
+                                selected = uiState.dynamicArtworkEnabled,
+                                onClick = { viewModel.setDynamicArtworkEnabled(true) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Playback
+            item(key = "settings_playback") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.standard)) {
+                    SettingsSectionHeader(
+                        title = "Playback",
+                        description = "Launch restoration, quick playback controls, and background reliability.",
+                    )
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            SettingsSwitchRow(
+                                title = "Resume playback",
+                                subtitle = "Restore queue and position at launch without auto-playing",
+                                checked = uiState.resumePlaybackEnabled,
+                                onCheckedChange = viewModel::setResumePlaybackEnabled,
+                            )
+                            HorizontalDivider(color = colors.divider)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 60.dp)
+                                    .clickable(onClick = onOpenPlaybackSettings)
+                                    .padding(horizontal = spacing.component, vertical = spacing.compact),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(spacing.standard))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Playback settings sheet",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    Text(
+                                        text = "Quick access to ReplayGain and resume playback",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.secondaryText,
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column(modifier = Modifier.padding(spacing.component)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BatteryChargingFull,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Text(
+                                    text = "Background playback tip",
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(spacing.compact))
+                            Text(
+                                text = "If playback stops with the screen off, set Vayu's battery usage to Unrestricted in Android settings",
+                                style = typography.artistMetadata,
+                                color = colors.secondaryText,
+                            )
+                            Spacer(modifier = Modifier.height(spacing.compact))
+                            TextButton(
+                                onClick = openAppSettings,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                            ) {
+                                Text(
+                                    text = "Open Android app settings",
+                                    style = typography.trackTitle,
+                                    color = colors.accent,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Audio
             item(key = "settings_audio") {
-                Column {
-                    SettingsSectionTitle("Audio")
-                    Spacer(modifier = Modifier.height(spacing.compact))
+                val eqSummary = buildEqualizerSummary(uiState)
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "Audio",
+                        description = "Equalizer shaping and ReplayGain loudness normalization.",
+                    )
                     Surface(
                         shape = shapes.card,
                         color = colors.primarySurface,
@@ -198,49 +389,56 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 64.dp)
-                                    .clickable {
-                                        viewModel.setReplayGainEnabled(!uiState.replayGainEnabled)
-                                    }
+                                    .clickable(onClick = onOpenEqualizer)
                                     .padding(horizontal = spacing.component, vertical = spacing.compact),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Equalizer,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(spacing.standard))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "ReplayGain",
+                                        text = "Equalizer",
                                         style = typography.trackTitle,
                                         color = colors.primaryText,
                                     )
                                     Text(
-                                        text = "Normalize loudness using embedded tags",
+                                        text = eqSummary,
                                         style = typography.artistMetadata,
                                         color = colors.secondaryText,
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(spacing.compact))
-                                Switch(
-                                    checked = uiState.replayGainEnabled,
-                                    onCheckedChange = viewModel::setReplayGainEnabled,
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = colors.onAccent,
-                                        checkedTrackColor = colors.accent,
-                                        uncheckedThumbColor = colors.secondaryText,
-                                        uncheckedTrackColor = colors.secondarySurface,
-                                        uncheckedBorderColor = colors.divider,
-                                    ),
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.secondaryText,
                                 )
                             }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            SettingsSwitchRow(
+                                title = "ReplayGain",
+                                subtitle = "Normalize loudness using embedded tags",
+                                checked = uiState.replayGainEnabled,
+                                onCheckedChange = viewModel::setReplayGainEnabled,
+                            )
 
                             AnimatedVisibility(visible = uiState.replayGainEnabled) {
                                 Column {
                                     HorizontalDivider(color = colors.divider)
-                                    ReplayGainModeRow(
+                                    SettingsRadioWithSubtitleRow(
                                         label = "Track",
                                         subtitle = "Normalize each track independently",
                                         selected = uiState.replayGainMode == ReplayGainMode.TRACK,
                                         onClick = { viewModel.setReplayGainMode(ReplayGainMode.TRACK) },
                                     )
                                     HorizontalDivider(color = colors.divider)
-                                    ReplayGainModeRow(
+                                    SettingsRadioWithSubtitleRow(
                                         label = "Album",
                                         subtitle = "Preserve relative loudness across an album",
                                         selected = uiState.replayGainMode == ReplayGainMode.ALBUM,
@@ -253,6 +451,7 @@ fun SettingsScreen(
                 }
             }
 
+            // 5. Library
             item(key = "settings_library") {
                 val scopeConfig = uiState.scopeConfig
                 val activeMode = scopeConfig.mode
@@ -264,7 +463,12 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        SettingsSectionTitle("Library")
+                        Column(modifier = Modifier.weight(1f)) {
+                            SettingsSectionHeader(
+                                title = "Library",
+                                description = "Folder scope, default non-music exclusions, and incremental scans.",
+                            )
+                        }
                         IconButton(
                             onClick = { showModeHelp = !showModeHelp },
                             modifier = Modifier.size(spacing.minTouchTarget),
@@ -335,21 +539,21 @@ fun SettingsScreen(
                                     ),
                             )
                             HorizontalDivider(color = colors.divider)
-                            ScopeModeOptionRow(
+                            SettingsRadioWithSubtitleRow(
                                 label = "All music",
                                 subtitle = "Show all indexed music on your device",
                                 selected = activeMode == LibraryScopeMode.ALL,
                                 onClick = { viewModel.setScopeMode(LibraryScopeMode.ALL) },
                             )
                             HorizontalDivider(color = colors.divider)
-                            ScopeModeOptionRow(
+                            SettingsRadioWithSubtitleRow(
                                 label = "Only selected folders",
                                 subtitle = "Whitelist only the folders you choose",
                                 selected = activeMode == LibraryScopeMode.WHITELIST,
                                 onClick = { viewModel.setScopeMode(LibraryScopeMode.WHITELIST) },
                             )
                             HorizontalDivider(color = colors.divider)
-                            ScopeModeOptionRow(
+                            SettingsRadioWithSubtitleRow(
                                 label = "Exclude folders",
                                 subtitle = "Hide specific folders from your library",
                                 selected = activeMode == LibraryScopeMode.BLACKLIST,
@@ -430,41 +634,12 @@ fun SettingsScreen(
                             }
 
                             HorizontalDivider(color = colors.divider)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 64.dp)
-                                    .clickable {
-                                        viewModel.setShowFilterBanner(uiState.hasSeenScopeExplanation)
-                                    }
-                                    .padding(horizontal = spacing.component, vertical = spacing.compact),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Show filter banner",
-                                        style = typography.trackTitle,
-                                        color = colors.primaryText,
-                                    )
-                                    Text(
-                                        text = "Show active-filter banner and mode guide",
-                                        style = typography.artistMetadata,
-                                        color = colors.secondaryText,
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(spacing.compact))
-                                Switch(
-                                    checked = !uiState.hasSeenScopeExplanation,
-                                    onCheckedChange = viewModel::setShowFilterBanner,
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = colors.onAccent,
-                                        checkedTrackColor = colors.accent,
-                                        uncheckedThumbColor = colors.secondaryText,
-                                        uncheckedTrackColor = colors.secondarySurface,
-                                        uncheckedBorderColor = colors.divider,
-                                    ),
-                                )
-                            }
+                            SettingsSwitchRow(
+                                title = "Show filter banner",
+                                subtitle = "Show active-filter banner and mode guide",
+                                checked = !uiState.hasSeenScopeExplanation,
+                                onCheckedChange = viewModel::setShowFilterBanner,
+                            )
                         }
                     }
 
@@ -680,71 +855,316 @@ fun SettingsScreen(
                 }
             }
 
-            item(key = "settings_lyrics") {
-                LyricsSettingsSection(
-                    providers = uiState.lyricsProviders,
-                    hasAllFilesAccess = hasAllFilesAccess,
-                    cacheStatusMessage = uiState.lyricsCacheStatusMessage,
-                    onOpenAllFilesSettings = {
-                        val appSpecific = Intent(
-                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                            Uri.fromParts("package", context.packageName, null),
-                        )
-                        val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                        runCatching { context.startActivity(appSpecific) }
-                            .onFailure { runCatching { context.startActivity(fallback) } }
-                    },
-                    onToggleProvider = viewModel::setLyricsProviderEnabled,
-                    onMoveProvider = viewModel::moveLyricsProvider,
-                    onClearCacheClick = { showClearLyricsConfirm = true },
-                )
-            }
-
-            item(key = "settings_battery") {
-                Column {
-                    SettingsSectionTitle("Background playback")
-                    Spacer(modifier = Modifier.height(spacing.compact))
+            // 6. Queue
+            item(key = "settings_queue") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "Queue",
+                        description = "Your queue order, track position, shuffle, and repeat stay saved on device.",
+                    )
                     Surface(
                         shape = shapes.card,
                         color = colors.primarySurface,
                     ) {
-                        Column(modifier = Modifier.padding(spacing.component)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(spacing.component),
+                            ) {
+                                val count = uiState.persistedQueueCount
+                                val countText = when (count) {
+                                    0 -> "Saved queue is empty"
+                                    1 -> "1 track saved in queue"
+                                    else -> "$count tracks saved in queue"
+                                }
+                                Text(
+                                    text = countText,
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (uiState.resumePlaybackEnabled) {
+                                        "Restored at launch (paused) because Resume playback is on."
+                                    } else {
+                                        "Launch restore is off in Playback settings."
+                                    },
+                                    style = typography.artistMetadata,
+                                    color = colors.secondaryText,
+                                )
+                            }
+                            if (uiState.persistedQueueCount > 0) {
+                                HorizontalDivider(color = colors.divider)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .clickable { showClearQueueConfirm = true }
+                                        .padding(spacing.component),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Clear saved queue",
+                                            style = typography.trackTitle,
+                                            color = colors.error,
+                                        )
+                                        Text(
+                                            text = "Remove all tracks from the active and saved queue",
+                                            style = typography.artistMetadata,
+                                            color = colors.secondaryText,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Clear saved queue",
+                                        tint = colors.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. Lyrics
+            item(key = "settings_lyrics") {
+                LyricsSettingsSection(
+                    providers = uiState.lyricsProviders,
+                    hasAllFilesAccess = hasAllFilesAccess,
+                    onOpenAllFilesSettings = openAllFilesSettings,
+                    onToggleProvider = viewModel::setLyricsProviderEnabled,
+                    onMoveProvider = viewModel::moveLyricsProvider,
+                )
+            }
+
+            // 8. Timer
+            item(key = "settings_timer") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "Timer",
+                        description = "Default sleep timer length and gradual volume fade-out.",
+                    )
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clickable(onClick = onOpenSleepTimer)
+                                    .padding(horizontal = spacing.component, vertical = spacing.compact),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.BatteryChargingFull,
+                                    imageVector = Icons.Rounded.Bedtime,
                                     contentDescription = null,
                                     tint = colors.accent,
                                     modifier = Modifier.size(20.dp),
                                 )
-                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Spacer(modifier = Modifier.width(spacing.standard))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Sleep timer",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    val timerSubtitle = if (uiState.sleepTimerState.isActive) {
+                                        if (uiState.sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
+                                            "Active · End of current track"
+                                        } else {
+                                            "Active · tap to view or adjust"
+                                        }
+                                    } else {
+                                        "Start, extend, or cancel the sleep timer"
+                                    }
+                                    Text(
+                                        text = timerSubtitle,
+                                        style = typography.artistMetadata,
+                                        color = if (uiState.sleepTimerState.isActive) colors.accent else colors.secondaryText,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.secondaryText,
+                                )
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            Column(modifier = Modifier.padding(spacing.component)) {
                                 Text(
-                                    text = "Keep screen-off playback uninterrupted",
+                                    text = "Default timer length",
                                     style = typography.trackTitle,
                                     color = colors.primaryText,
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(spacing.compact))
-                            Text(
-                                text = "On Samsung One UI, set Vayu's battery usage to Unrestricted in App info if playback stops while the screen is off.",
-                                style = typography.artistMetadata,
-                                color = colors.secondaryText,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.compact))
-                            TextButton(
-                                onClick = {
-                                    val intent = Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.fromParts("package", context.packageName, null),
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.compact),
+                                ) {
+                                    listOf(15, 30, 45, 60).forEach { mins ->
+                                        val selected = !uiState.sleepTimerDefaultEndOfTrack &&
+                                            uiState.sleepTimerDefaultMinutes == mins
+                                        TimerDefaultChip(
+                                            label = "$mins min",
+                                            selected = selected,
+                                            onClick = { viewModel.setSleepTimerDefaultMinutes(mins) },
+                                        )
+                                    }
+                                    TimerDefaultChip(
+                                        label = "End of track",
+                                        selected = uiState.sleepTimerDefaultEndOfTrack,
+                                        onClick = { viewModel.setSleepTimerDefaultEndOfTrack() },
                                     )
-                                    context.startActivity(intent)
+                                }
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            SettingsSwitchRow(
+                                title = "Default fade-out",
+                                subtitle = if (uiState.sleepTimerFadeEnabled) {
+                                    "Fade volume over the last ${uiState.sleepTimerFadeDurationSec}s"
+                                } else {
+                                    "Pause immediately without fading volume"
                                 },
-                                contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                                checked = uiState.sleepTimerFadeEnabled,
+                                onCheckedChange = viewModel::setSleepTimerFadeEnabled,
+                            )
+
+                            AnimatedVisibility(visible = uiState.sleepTimerFadeEnabled) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = spacing.component,
+                                            end = spacing.component,
+                                            bottom = spacing.compact,
+                                        ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Default fade duration",
+                                            style = typography.artistMetadata,
+                                            color = colors.secondaryText,
+                                        )
+                                        Text(
+                                            text = "${uiState.sleepTimerFadeDurationSec}s",
+                                            style = typography.supportingLabel.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.accent,
+                                        )
+                                    }
+                                    Slider(
+                                        value = uiState.sleepTimerFadeDurationSec.toFloat(),
+                                        onValueChange = { raw ->
+                                            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(
+                                                SleepTimerState.MIN_FADE_DURATION_SEC,
+                                                SleepTimerState.MAX_FADE_DURATION_SEC,
+                                            )
+                                            viewModel.setSleepTimerFadeDurationSec(snapped)
+                                        },
+                                        valueRange = SleepTimerState.MIN_FADE_DURATION_SEC.toFloat()..
+                                            SleepTimerState.MAX_FADE_DURATION_SEC.toFloat(),
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = colors.accent,
+                                            activeTrackColor = colors.accent,
+                                            inactiveTrackColor = colors.secondarySurface,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 9. Storage and cache
+            item(key = "settings_storage") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "Storage and cache",
+                        description = "Clear temporary artwork or lyrics caches. Playlists, favorites, history, and your library index are never deleted.",
+                    )
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clickable { showClearArtworkConfirm = true }
+                                    .padding(spacing.component),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = "Open app battery settings",
-                                    style = typography.trackTitle,
-                                    color = colors.accent,
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Artwork cache",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    val sizeLabel = Formatter.formatFileSize(context, uiState.artworkCacheBytes)
+                                    Text(
+                                        text = uiState.artworkCacheStatusMessage
+                                            ?: "$sizeLabel · cached cover thumbnails",
+                                        style = typography.artistMetadata,
+                                        color = if (uiState.artworkCacheStatusMessage != null) {
+                                            colors.accent
+                                        } else {
+                                            colors.secondaryText
+                                        },
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Clear artwork cache",
+                                    tint = colors.secondaryText,
+                                )
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clickable { showClearLyricsConfirm = true }
+                                    .padding(spacing.component),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Lyrics cache",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    val lyricsSize = Formatter.formatFileSize(context, uiState.lyricsCacheBytes)
+                                    val entryLabel = if (uiState.lyricsCacheEntryCount == 1) "entry" else "entries"
+                                    Text(
+                                        text = uiState.lyricsCacheStatusMessage
+                                            ?: "$lyricsSize · ${uiState.lyricsCacheEntryCount} cached $entryLabel (keeps imported & pasted)",
+                                        style = typography.artistMetadata,
+                                        color = if (uiState.lyricsCacheStatusMessage != null) {
+                                            colors.accent
+                                        } else {
+                                            colors.secondaryText
+                                        },
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Clear lyrics cache",
+                                    tint = colors.secondaryText,
                                 )
                             }
                         }
@@ -752,29 +1172,120 @@ fun SettingsScreen(
                 }
             }
 
-            item(key = "settings_about") {
-                Column {
-                    SettingsSectionTitle("About")
-                    Spacer(modifier = Modifier.height(spacing.compact))
+            // 10. Privacy
+            item(key = "settings_privacy") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.standard)) {
+                    SettingsSectionHeader(
+                        title = "Privacy",
+                        description = "All playback, library indexing, playlists, and artwork stay on your device.",
+                    )
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.accentContainer,
+                    ) {
+                        Text(
+                            text = "The only network use in Vayu is lyrics lookup when online lyrics sources are enabled. There are no accounts, analytics, tracking, ads, or cloud sync.",
+                            style = typography.artistMetadata,
+                            color = colors.onAccentContainer,
+                            modifier = Modifier.padding(spacing.component),
+                        )
+                    }
                     Surface(
                         shape = shapes.card,
                         color = colors.primarySurface,
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(spacing.component),
-                        ) {
-                            Text(
-                                text = "Vayu",
-                                style = typography.trackTitle,
-                                color = colors.primaryText,
+                        Column {
+                            PrivacyPermissionRow(
+                                title = "Music and audio",
+                                status = if (hasAudioPermission) "Granted" else "Not granted",
+                                granted = hasAudioPermission,
+                                explanation = "Required to scan and play audio files stored on your device.",
+                                onClick = openAppSettings,
                             )
-                            Text(
-                                text = "Offline local audio player · FLAC, MP3, M4A, OGG, OPUS, WAV",
-                                style = typography.artistMetadata,
-                                color = colors.secondaryText,
+                            HorizontalDivider(color = colors.divider)
+                            PrivacyPermissionRow(
+                                title = "Notifications",
+                                status = if (hasNotificationPermission) "Granted" else "Optional · off",
+                                granted = hasNotificationPermission,
+                                explanation = "Shows playback controls in your notification shade and lock screen.",
+                                onClick = openAppSettings,
                             )
+                            HorizontalDivider(color = colors.divider)
+                            PrivacyPermissionRow(
+                                title = "All files access",
+                                status = if (hasAllFilesAccess) "Granted" else "Optional · off",
+                                granted = hasAllFilesAccess,
+                                explanation = "Used only to read sidecar .lrc/.txt lyrics, folder artwork, and delete files you confirm.",
+                                onClick = openAllFilesSettings,
+                            )
+                            HorizontalDivider(color = colors.divider)
+                            PrivacyPermissionRow(
+                                title = "Network access",
+                                status = "Lyrics lookup only",
+                                granted = true,
+                                explanation = "Used strictly when fetching lyrics from enabled online sources.",
+                                onClick = null,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 11. About
+            item(key = "settings_about") {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
+                    SettingsSectionHeader(
+                        title = "About",
+                        description = "App version and open-source software notices.",
+                    )
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(spacing.component),
+                            ) {
+                                Text(
+                                    text = "Vayu",
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                                Text(
+                                    text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · FLAC, MP3, M4A, OGG, OPUS, WAV",
+                                    style = typography.artistMetadata,
+                                    color = colors.secondaryText,
+                                )
+                            }
+                            HorizontalDivider(color = colors.divider)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .clickable { showLicensesSheet = true }
+                                    .padding(horizontal = spacing.component, vertical = spacing.compact),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Open-source licenses",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    Text(
+                                        text = "Libraries used in Vayu",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.secondaryText,
+                                )
+                            }
                         }
                     }
                 }
@@ -802,126 +1313,185 @@ fun SettingsScreen(
     }
 
     if (showRebuildConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRebuildConfirm = false },
-            containerColor = colors.primarySurface,
-            title = {
-                Text(
-                    text = "Rebuild library?",
-                    style = typography.sectionHeading,
-                    color = colors.primaryText,
-                )
+        ConfirmSettingsDialog(
+            title = "Rebuild library?",
+            body = "This clears the cached track index and re-reads all audio files and tags from MediaStore. Playlists and queue stay intact.",
+            confirmLabel = "Rebuild",
+            onConfirm = {
+                showRebuildConfirm = false
+                viewModel.rebuildLibrary()
             },
-            text = {
-                Text(
-                    text = "This clears the cached track index and re-reads all audio files and tags from MediaStore. Playlists and queue stay intact.",
-                    style = typography.body,
-                    color = colors.secondaryText,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showRebuildConfirm = false
-                        viewModel.rebuildLibrary()
-                    },
-                    shape = shapes.smallButton,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                ) {
-                    Text("Rebuild")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRebuildConfirm = false }) {
-                    Text("Cancel", color = colors.secondaryText)
-                }
-            },
+            onDismiss = { showRebuildConfirm = false },
         )
     }
 
     if (showRestoreConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRestoreConfirm = false },
-            containerColor = colors.primarySurface,
-            title = {
-                Text(
-                    text = "Restore library defaults?",
-                    style = typography.sectionHeading,
-                    color = colors.primaryText,
-                )
+        ConfirmSettingsDialog(
+            title = "Restore library defaults?",
+            body = "This sets Library scope to All music, clears custom folder rules, and re-enables all default non-music exclusions.",
+            confirmLabel = "Restore",
+            onConfirm = {
+                showRestoreConfirm = false
+                viewModel.restoreLibraryDefaults()
             },
-            text = {
-                Text(
-                    text = "This sets Library scope to All music, clears custom folder rules, and re-enables all default non-music exclusions.",
-                    style = typography.body,
-                    color = colors.secondaryText,
-                )
+            onDismiss = { showRestoreConfirm = false },
+        )
+    }
+
+    if (showClearQueueConfirm) {
+        ConfirmSettingsDialog(
+            title = "Clear saved queue?",
+            body = "This removes all tracks from the current and saved queue. Your playlists, favorites, and library stay untouched.",
+            confirmLabel = "Clear",
+            onConfirm = {
+                showClearQueueConfirm = false
+                viewModel.clearSavedQueue()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showRestoreConfirm = false
-                        viewModel.restoreLibraryDefaults()
-                    },
-                    shape = shapes.smallButton,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                ) {
-                    Text("Restore")
-                }
+            onDismiss = { showClearQueueConfirm = false },
+        )
+    }
+
+    if (showClearArtworkConfirm) {
+        ConfirmSettingsDialog(
+            title = "Clear artwork cache?",
+            body = "This clears cached cover thumbnails. Embedded artwork, custom playlist covers, playlists, favorites, history, and your library index are not affected.",
+            confirmLabel = "Clear",
+            onConfirm = {
+                showClearArtworkConfirm = false
+                viewModel.clearArtworkCache()
             },
-            dismissButton = {
-                TextButton(onClick = { showRestoreConfirm = false }) {
-                    Text("Cancel", color = colors.secondaryText)
-                }
-            },
+            onDismiss = { showClearArtworkConfirm = false },
         )
     }
 
     if (showClearLyricsConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearLyricsConfirm = false },
-            containerColor = colors.primarySurface,
-            title = {
-                Text(
-                    text = "Clear lyrics cache?",
-                    style = typography.sectionHeading,
-                    color = colors.primaryText,
-                )
+        ConfirmSettingsDialog(
+            title = "Clear lyrics cache?",
+            body = "This removes cached online and local lookups so tracks will be searched again when played. Lyrics you imported or pasted manually stay saved.",
+            confirmLabel = "Clear",
+            onConfirm = {
+                showClearLyricsConfirm = false
+                viewModel.clearLyricsCache()
             },
-            text = {
-                Text(
-                    text = "This removes cached online and local lookups so tracks will be searched again when played. Lyrics you imported or pasted manually stay saved.",
-                    style = typography.body,
-                    color = colors.secondaryText,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showClearLyricsConfirm = false
-                        viewModel.clearLyricsCache()
-                    },
-                    shape = shapes.smallButton,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                ) {
-                    Text("Clear")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearLyricsConfirm = false }) {
-                    Text("Cancel", color = colors.secondaryText)
-                }
-            },
+            onDismiss = { showClearLyricsConfirm = false },
         )
+    }
+
+    if (showLicensesSheet) {
+        OpenSourceLicensesSheet(onDismiss = { showLicensesSheet = false })
+    }
+}
+
+@Composable
+private fun ConfirmSettingsDialog(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val shapes = VayuThemeTokens.shapes
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.primarySurface,
+        title = {
+            Text(
+                text = title,
+                style = typography.sectionHeading,
+                color = colors.primaryText,
+            )
+        },
+        text = {
+            Text(
+                text = body,
+                style = typography.body,
+                color = colors.secondaryText,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = shapes.smallButton,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                ),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = colors.secondaryText)
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpenSourceLicensesSheet(
+    onDismiss: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    val libraries = remember {
+        listOf(
+            "Kotlin Standard Library & Coroutines" to "JetBrains · Apache License 2.0",
+            "Jetpack Compose & Material 3" to "Google AndroidX · Apache License 2.0",
+            "AndroidX Core, Lifecycle, Navigation, Room, DataStore, Palette" to "Google AndroidX · Apache License 2.0",
+            "AndroidX Media3 (ExoPlayer & MediaSession)" to "Google AndroidX · Apache License 2.0",
+            "Dagger Hilt" to "Google · Apache License 2.0",
+            "Coil (Image Loading)" to "Coil Contributors · Apache License 2.0",
+            "OkHttp" to "Square · Apache License 2.0",
+        )
+    }
+
+    VayuModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.screenHorizontal)
+                .padding(bottom = spacing.largeSection),
+        ) {
+            Text(
+                text = "Open-source licenses",
+                style = typography.sectionHeading,
+                color = colors.primaryText,
+            )
+            Spacer(modifier = Modifier.height(spacing.compact))
+            Text(
+                text = "Vayu is built with the following open-source libraries:",
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+            )
+            Spacer(modifier = Modifier.height(spacing.component))
+
+            libraries.forEachIndexed { index, (name, license) ->
+                if (index > 0) {
+                    HorizontalDivider(color = colors.divider)
+                }
+                Column(modifier = Modifier.padding(vertical = spacing.standard)) {
+                    Text(
+                        text = name,
+                        style = typography.trackTitle,
+                        color = colors.primaryText,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = license,
+                        style = typography.artistMetadata,
+                        color = colors.secondaryText,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -929,11 +1499,9 @@ fun SettingsScreen(
 private fun LyricsSettingsSection(
     providers: List<LyricsProviderInfo>,
     hasAllFilesAccess: Boolean,
-    cacheStatusMessage: String?,
     onOpenAllFilesSettings: () -> Unit,
     onToggleProvider: (String, Boolean) -> Unit,
     onMoveProvider: (String, Int) -> Unit,
-    onClearCacheClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -941,7 +1509,10 @@ private fun LyricsSettingsSection(
     val shapes = VayuThemeTokens.shapes
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.standard)) {
-        SettingsSectionTitle("Lyrics")
+        SettingsSectionHeader(
+            title = "Lyrics",
+            description = "Sidecar file access and ordered lyrics sources.",
+        )
 
         Surface(
             shape = shapes.card,
@@ -1011,39 +1582,6 @@ private fun LyricsSettingsSection(
                 }
             }
         }
-
-        Surface(
-            shape = shapes.card,
-            color = colors.primarySurface,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 60.dp)
-                    .clickable(onClick = onClearCacheClick)
-                    .padding(spacing.component),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Clear lyrics cache",
-                        style = typography.trackTitle,
-                        color = colors.primaryText,
-                    )
-                    Text(
-                        text = cacheStatusMessage
-                            ?: "Remove cached lookups and negative misses (keeps imported & pasted lyrics)",
-                        style = typography.artistMetadata,
-                        color = if (cacheStatusMessage != null) colors.accent else colors.secondaryText,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Clear lyrics cache",
-                    tint = colors.secondaryText,
-                )
-            }
-        }
     }
 }
 
@@ -1098,7 +1636,7 @@ private fun LyricsProviderRow(
         IconButton(
             onClick = onMoveUp,
             enabled = canMoveUp,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.ArrowUpward,
@@ -1111,7 +1649,7 @@ private fun LyricsProviderRow(
         IconButton(
             onClick = onMoveDown,
             enabled = canMoveDown,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.ArrowDownward,
@@ -1221,17 +1759,75 @@ private fun FolderRuleRow(
 }
 
 @Composable
-private fun SettingsSectionTitle(text: String) {
-    Text(
-        text = text,
-        style = VayuThemeTokens.typography.supportingLabel,
-        color = VayuThemeTokens.colors.secondaryText,
-        modifier = Modifier.semantics { heading() },
-    )
+private fun SettingsSectionHeader(
+    title: String,
+    description: String,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            style = typography.sectionHeading,
+            color = colors.primaryText,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = description,
+            style = typography.artistMetadata,
+            color = colors.secondaryText,
+        )
+    }
 }
 
 @Composable
-private fun ThemeOptionRow(
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = spacing.component, vertical = spacing.compact),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = typography.trackTitle,
+                color = colors.primaryText,
+            )
+            Text(
+                text = subtitle,
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+            )
+        }
+        Spacer(modifier = Modifier.width(spacing.compact))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onAccent,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.secondaryText,
+                uncheckedTrackColor = colors.secondarySurface,
+                uncheckedBorderColor = colors.divider,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SettingsRadioRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1266,7 +1862,7 @@ private fun ThemeOptionRow(
 }
 
 @Composable
-private fun ScopeModeOptionRow(
+private fun SettingsRadioWithSubtitleRow(
     label: String,
     subtitle: String,
     selected: Boolean,
@@ -1309,44 +1905,101 @@ private fun ScopeModeOptionRow(
 }
 
 @Composable
-private fun ReplayGainModeRow(
+private fun TimerDefaultChip(
     label: String,
-    subtitle: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = spacing.minTouchTarget)
-            .clickable(onClick = onClick)
-            .padding(horizontal = spacing.component, vertical = spacing.compact),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        onClick = onClick,
+        shape = shapes.pill,
+        color = if (selected) colors.accentContainer else colors.secondarySurface,
+        modifier = Modifier.heightIn(min = 48.dp),
     ) {
-        RadioButton(
-            selected = selected,
-            onClick = onClick,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = colors.accent,
-                unselectedColor = colors.secondaryText,
-            ),
-        )
-        Spacer(modifier = Modifier.width(spacing.compact))
-        Column {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = label,
-                style = typography.body,
-                color = colors.primaryText,
-            )
-            Text(
-                text = subtitle,
                 style = typography.supportingLabel,
-                color = colors.secondaryText,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) colors.onAccentContainer else colors.primaryText,
             )
         }
     }
 }
+
+@Composable
+private fun PrivacyPermissionRow(
+    title: String,
+    status: String,
+    granted: Boolean,
+    explanation: String,
+    onClick: (() -> Unit)?,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(spacing.component),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = typography.trackTitle,
+                color = colors.primaryText,
+            )
+            Text(
+                text = status,
+                style = typography.supportingLabel,
+                color = if (granted) colors.accent else colors.secondaryText,
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = explanation,
+            style = typography.artistMetadata,
+            color = colors.secondaryText,
+        )
+    }
+}
+
+private fun buildEqualizerSummary(uiState: SettingsUiState): String {
+    val eq = uiState.equalizerSettings
+    val caps = uiState.equalizerCapabilities
+    if (caps.unavailableMessage != null && !caps.isAvailable) {
+        return caps.unavailableMessage
+    }
+    if (!eq.enabled) return "Off · tap to adjust bands and presets"
+    val presetLabel = when (eq.presetSelection.type) {
+        EqualizerPresetType.FLAT -> "Flat"
+        EqualizerPresetType.BUILT_IN ->
+            caps.builtInPresets.firstOrNull { it.index == eq.presetSelection.builtInIndex }?.name ?: "Built-in"
+        EqualizerPresetType.SAVED_CUSTOM ->
+            eq.customPresets.firstOrNull { it.id == eq.presetSelection.savedCustomId }?.name ?: "Custom"
+        EqualizerPresetType.CUSTOM_UNSAVED -> "Custom"
+    }
+    return "On · $presetLabel"
+}
+
+private fun hasPermission(context: Context, permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED

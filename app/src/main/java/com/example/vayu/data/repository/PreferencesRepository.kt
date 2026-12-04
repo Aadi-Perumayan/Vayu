@@ -1,6 +1,9 @@
 package com.example.vayu.data.repository
 
 import com.example.vayu.core.model.AlbumSortSpec
+import com.example.vayu.core.model.EqualizerCustomPreset
+import com.example.vayu.core.model.EqualizerPresetSelection
+import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
@@ -17,6 +20,13 @@ import javax.inject.Singleton
 
 interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
+    val dynamicArtworkEnabled: Flow<Boolean>
+    val resumePlaybackEnabled: Flow<Boolean>
+    val sleepTimerDefaultMinutes: Flow<Int>
+    val sleepTimerDefaultEndOfTrack: Flow<Boolean>
+    val sleepTimerFadeEnabled: Flow<Boolean>
+    val sleepTimerFadeDurationSec: Flow<Int>
+    val equalizerSettings: Flow<EqualizerSettingsState>
     val hasSeenWelcome: Flow<Boolean>
     val hasPromptedNotificationPermission: Flow<Boolean>
     val replayGainEnabled: Flow<Boolean>
@@ -31,6 +41,19 @@ interface PreferencesRepository {
     suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec)
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setDynamicArtworkEnabled(enabled: Boolean)
+    suspend fun setResumePlaybackEnabled(enabled: Boolean)
+    suspend fun isResumePlaybackEnabled(): Boolean
+    suspend fun setSleepTimerDefaultMinutes(minutes: Int)
+    suspend fun setSleepTimerDefaultEndOfTrack(endOfTrack: Boolean)
+    suspend fun setSleepTimerFadeEnabled(enabled: Boolean)
+    suspend fun setSleepTimerFadeDurationSec(seconds: Int)
+    suspend fun setEqualizerEnabled(enabled: Boolean)
+    suspend fun setEqualizerBandsAndPreset(bandLevelsMb: List<Int>, selection: EqualizerPresetSelection)
+    suspend fun setEqualizerCustomPresets(presets: List<EqualizerCustomPreset>)
+    suspend fun setEqualizerBassBoostStrength(strength: Int)
+    suspend fun setEqualizerVirtualizerStrength(strength: Int)
+    suspend fun setEqualizerState(state: EqualizerSettingsState)
     suspend fun setHasSeenWelcome(seen: Boolean)
     suspend fun setHasPromptedNotificationPermission(prompted: Boolean)
     suspend fun setReplayGainEnabled(enabled: Boolean)
@@ -51,6 +74,13 @@ class PreferencesRepositoryImpl @Inject constructor(
     private val dataStore: AppPreferencesDataStore,
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
+    override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
+    override val resumePlaybackEnabled: Flow<Boolean> = dataStore.resumePlaybackEnabled
+    override val sleepTimerDefaultMinutes: Flow<Int> = dataStore.sleepTimerDefaultMinutes
+    override val sleepTimerDefaultEndOfTrack: Flow<Boolean> = dataStore.sleepTimerDefaultEndOfTrack
+    override val sleepTimerFadeEnabled: Flow<Boolean> = dataStore.sleepTimerFadeEnabled
+    override val sleepTimerFadeDurationSec: Flow<Int> = dataStore.sleepTimerFadeDurationSec
+    override val equalizerSettings: Flow<EqualizerSettingsState> = dataStore.equalizerSettings
     override val hasSeenWelcome: Flow<Boolean> = dataStore.hasSeenWelcome
     override val hasPromptedNotificationPermission: Flow<Boolean> = dataStore.hasPromptedNotificationPermission
     override val replayGainEnabled: Flow<Boolean> = dataStore.replayGainEnabled
@@ -83,6 +113,60 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.setThemeMode(mode)
+    }
+
+    override suspend fun setDynamicArtworkEnabled(enabled: Boolean) {
+        dataStore.setDynamicArtworkEnabled(enabled)
+    }
+
+    override suspend fun setResumePlaybackEnabled(enabled: Boolean) {
+        dataStore.setResumePlaybackEnabled(enabled)
+    }
+
+    override suspend fun isResumePlaybackEnabled(): Boolean =
+        dataStore.isResumePlaybackEnabled()
+
+    override suspend fun setSleepTimerDefaultMinutes(minutes: Int) {
+        dataStore.setSleepTimerDefaultMinutes(minutes)
+    }
+
+    override suspend fun setSleepTimerDefaultEndOfTrack(endOfTrack: Boolean) {
+        dataStore.setSleepTimerDefaultEndOfTrack(endOfTrack)
+    }
+
+    override suspend fun setSleepTimerFadeEnabled(enabled: Boolean) {
+        dataStore.setSleepTimerFadeEnabled(enabled)
+    }
+
+    override suspend fun setSleepTimerFadeDurationSec(seconds: Int) {
+        dataStore.setSleepTimerFadeDurationSec(seconds)
+    }
+
+    override suspend fun setEqualizerEnabled(enabled: Boolean) {
+        dataStore.setEqualizerEnabled(enabled)
+    }
+
+    override suspend fun setEqualizerBandsAndPreset(
+        bandLevelsMb: List<Int>,
+        selection: EqualizerPresetSelection,
+    ) {
+        dataStore.setEqualizerBandsAndPreset(bandLevelsMb, selection)
+    }
+
+    override suspend fun setEqualizerCustomPresets(presets: List<EqualizerCustomPreset>) {
+        dataStore.setEqualizerCustomPresets(presets)
+    }
+
+    override suspend fun setEqualizerBassBoostStrength(strength: Int) {
+        dataStore.setEqualizerBassBoostStrength(strength)
+    }
+
+    override suspend fun setEqualizerVirtualizerStrength(strength: Int) {
+        dataStore.setEqualizerVirtualizerStrength(strength)
+    }
+
+    override suspend fun setEqualizerState(state: EqualizerSettingsState) {
+        dataStore.setEqualizerState(state)
     }
 
     override suspend fun setHasSeenWelcome(seen: Boolean) {

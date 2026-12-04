@@ -6,6 +6,11 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 
+data class LyricsCacheTextProjection(
+    val plainText: String?,
+    val syncedLrc: String?,
+)
+
 @Dao
 interface LyricsDao {
 
@@ -78,6 +83,18 @@ interface LyricsDao {
         deleteOrphanedContent()
         return removedLinks
     }
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM track_lyrics
+        WHERE contentId IS NULL
+           OR contentId IN (SELECT contentId FROM lyrics_content WHERE isUserProvided = 0)
+        """,
+    )
+    suspend fun countAutoCachedEntries(): Int
+
+    @Query("SELECT plainText, syncedLrc FROM lyrics_content WHERE isUserProvided = 0")
+    suspend fun getAutoCachedContentTexts(): List<LyricsCacheTextProjection>
 
     @Transaction
     suspend fun saveTrackLyrics(

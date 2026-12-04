@@ -4,9 +4,13 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface QueueDao {
+    @Query("SELECT COUNT(*) FROM queue_items")
+    fun observeQueueCount(): Flow<Int>
+
     @Query("SELECT * FROM queue_items ORDER BY positionOrder ASC")
     suspend fun getQueueItems(): List<QueueItemEntity>
 

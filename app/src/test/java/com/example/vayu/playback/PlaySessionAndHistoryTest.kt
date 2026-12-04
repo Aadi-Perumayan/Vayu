@@ -130,6 +130,7 @@ class PlaySessionAndHistoryTest {
     }
 
     private class FakeQueueDao : QueueDao {
+        override fun observeQueueCount(): Flow<Int> = flowOf(0)
         override suspend fun getQueueItems(): List<QueueItemEntity> = emptyList()
         override suspend fun insertAll(items: List<QueueItemEntity>): List<Long> = emptyList()
         override suspend fun deleteByMediaStoreIds(mediaStoreIds: List<Long>) = Unit

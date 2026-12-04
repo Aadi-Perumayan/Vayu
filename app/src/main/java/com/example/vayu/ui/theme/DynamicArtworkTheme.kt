@@ -224,22 +224,29 @@ object ArtworkPaletteCache {
     fun put(mediaStoreId: Long, visuals: CachedArtworkVisuals) {
         cache.put(mediaStoreId, visuals)
     }
+
+    fun clear() {
+        cache.evictAll()
+    }
 }
 
 @Composable
 fun rememberDynamicNowPlayingVisuals(
     track: Track?,
     embeddedArtworkLoader: EmbeddedArtworkLoader,
+    enabled: Boolean = true,
 ): DynamicNowPlayingVisuals {
     val baseColors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
 
-    var cachedVisuals by remember(track?.mediaStoreId) {
-        mutableStateOf(track?.let { ArtworkPaletteCache.get(it.mediaStoreId) })
+    var cachedVisuals by remember(track?.mediaStoreId, enabled) {
+        mutableStateOf(
+            if (enabled) track?.let { ArtworkPaletteCache.get(it.mediaStoreId) } else null,
+        )
     }
 
-    LaunchedEffect(track?.mediaStoreId, track?.contentUri, track?.albumArtUri) {
-        if (track == null) {
+    LaunchedEffect(track?.mediaStoreId, track?.contentUri, track?.albumArtUri, enabled) {
+        if (!enabled || track == null) {
             cachedVisuals = null
             return@LaunchedEffect
         }

@@ -12,12 +12,18 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.vayu.core.model.AlbumSortOption
 import com.example.vayu.core.model.AlbumSortSpec
+import com.example.vayu.core.model.EqualizerMapper
+import com.example.vayu.core.model.EqualizerPresetSelection
+import com.example.vayu.core.model.EqualizerPresetType
+import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.FolderScopeRuleCodec
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SleepTimerMath
+import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.TrackSortOption
@@ -50,6 +56,54 @@ class AppPreferencesDataStore internal constructor(
     val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
         val raw = prefs[KEY_THEME_MODE]
         ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+    }
+
+    val dynamicArtworkEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_DYNAMIC_ARTWORK_ENABLED] ?: true
+    }
+
+    val resumePlaybackEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_RESUME_PLAYBACK_ENABLED] ?: true
+    }
+
+    val sleepTimerDefaultMinutes: Flow<Int> = dataStore.data.map { prefs ->
+        SleepTimerMath.clampTimerMinutes(
+            prefs[KEY_SLEEP_TIMER_DEFAULT_MINUTES] ?: SleepTimerState.DEFAULT_TIMER_MINUTES,
+        )
+    }
+
+    val sleepTimerDefaultEndOfTrack: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SLEEP_TIMER_DEFAULT_END_OF_TRACK] ?: false
+    }
+
+    val sleepTimerFadeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SLEEP_TIMER_FADE_ENABLED] ?: true
+    }
+
+    val sleepTimerFadeDurationSec: Flow<Int> = dataStore.data.map { prefs ->
+        SleepTimerMath.clampFadeDurationSec(
+            prefs[KEY_SLEEP_TIMER_FADE_DURATION_SEC] ?: SleepTimerState.DEFAULT_FADE_DURATION_SEC,
+        )
+    }
+
+    val equalizerSettings: Flow<EqualizerSettingsState> = dataStore.data.map { prefs ->
+        val type = EqualizerPresetType.entries.firstOrNull {
+            it.name == prefs[KEY_EQ_PRESET_TYPE]
+        } ?: EqualizerPresetType.FLAT
+        val builtInIdx = prefs[KEY_EQ_BUILTIN_PRESET_INDEX]?.takeIf { it >= 0 }
+        val customId = prefs[KEY_EQ_SAVED_PRESET_ID]?.takeIf { it.isNotBlank() }
+        EqualizerSettingsState(
+            enabled = prefs[KEY_EQ_ENABLED] ?: false,
+            bandLevelsMb = EqualizerMapper.decodeBandLevels(prefs[KEY_EQ_BAND_LEVELS]),
+            presetSelection = EqualizerPresetSelection(
+                type = type,
+                builtInIndex = builtInIdx,
+                savedCustomId = customId,
+            ),
+            customPresets = EqualizerMapper.decodeCustomPresets(prefs[KEY_EQ_CUSTOM_PRESETS]),
+            bassBoostStrength = EqualizerMapper.clampStrength(prefs[KEY_EQ_BASS_BOOST_STRENGTH] ?: 0),
+            virtualizerStrength = EqualizerMapper.clampStrength(prefs[KEY_EQ_VIRTUALIZER_STRENGTH] ?: 0),
+        )
     }
 
     val hasSeenWelcome: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -151,6 +205,109 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setDynamicArtworkEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DYNAMIC_ARTWORK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setResumePlaybackEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_RESUME_PLAYBACK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun isResumePlaybackEnabled(): Boolean = resumePlaybackEnabled.first()
+
+    suspend fun setSleepTimerDefaultMinutes(minutes: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SLEEP_TIMER_DEFAULT_MINUTES] = SleepTimerMath.clampTimerMinutes(minutes)
+        }
+    }
+
+    suspend fun setSleepTimerDefaultEndOfTrack(endOfTrack: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SLEEP_TIMER_DEFAULT_END_OF_TRACK] = endOfTrack
+        }
+    }
+
+    suspend fun setSleepTimerFadeEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SLEEP_TIMER_FADE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setSleepTimerFadeDurationSec(seconds: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SLEEP_TIMER_FADE_DURATION_SEC] = SleepTimerMath.clampFadeDurationSec(seconds)
+        }
+    }
+
+    suspend fun setEqualizerEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setEqualizerBandsAndPreset(
+        bandLevelsMb: List<Int>,
+        selection: EqualizerPresetSelection,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_BAND_LEVELS] = EqualizerMapper.encodeBandLevels(bandLevelsMb)
+            prefs[KEY_EQ_PRESET_TYPE] = selection.type.name
+            if (selection.builtInIndex != null) {
+                prefs[KEY_EQ_BUILTIN_PRESET_INDEX] = selection.builtInIndex
+            } else {
+                prefs.remove(KEY_EQ_BUILTIN_PRESET_INDEX)
+            }
+            if (!selection.savedCustomId.isNullOrBlank()) {
+                prefs[KEY_EQ_SAVED_PRESET_ID] = selection.savedCustomId
+            } else {
+                prefs.remove(KEY_EQ_SAVED_PRESET_ID)
+            }
+        }
+    }
+
+    suspend fun setEqualizerCustomPresets(presets: List<com.example.vayu.core.model.EqualizerCustomPreset>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_CUSTOM_PRESETS] = EqualizerMapper.encodeCustomPresets(presets)
+        }
+    }
+
+    suspend fun setEqualizerBassBoostStrength(strength: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_BASS_BOOST_STRENGTH] = EqualizerMapper.clampStrength(strength)
+        }
+    }
+
+    suspend fun setEqualizerVirtualizerStrength(strength: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_VIRTUALIZER_STRENGTH] = EqualizerMapper.clampStrength(strength)
+        }
+    }
+
+    suspend fun setEqualizerState(state: EqualizerSettingsState) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_ENABLED] = state.enabled
+            prefs[KEY_EQ_BAND_LEVELS] = EqualizerMapper.encodeBandLevels(state.bandLevelsMb)
+            prefs[KEY_EQ_PRESET_TYPE] = state.presetSelection.type.name
+            if (state.presetSelection.builtInIndex != null) {
+                prefs[KEY_EQ_BUILTIN_PRESET_INDEX] = state.presetSelection.builtInIndex
+            } else {
+                prefs.remove(KEY_EQ_BUILTIN_PRESET_INDEX)
+            }
+            if (!state.presetSelection.savedCustomId.isNullOrBlank()) {
+                prefs[KEY_EQ_SAVED_PRESET_ID] = state.presetSelection.savedCustomId
+            } else {
+                prefs.remove(KEY_EQ_SAVED_PRESET_ID)
+            }
+            prefs[KEY_EQ_CUSTOM_PRESETS] = EqualizerMapper.encodeCustomPresets(state.customPresets)
+            prefs[KEY_EQ_BASS_BOOST_STRENGTH] = EqualizerMapper.clampStrength(state.bassBoostStrength)
+            prefs[KEY_EQ_VIRTUALIZER_STRENGTH] = EqualizerMapper.clampStrength(state.virtualizerStrength)
         }
     }
 
@@ -277,6 +434,20 @@ class AppPreferencesDataStore internal constructor(
 
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_DYNAMIC_ARTWORK_ENABLED = booleanPreferencesKey("dynamic_artwork_enabled")
+        val KEY_RESUME_PLAYBACK_ENABLED = booleanPreferencesKey("resume_playback_enabled")
+        val KEY_SLEEP_TIMER_DEFAULT_MINUTES = intPreferencesKey("sleep_timer_default_minutes")
+        val KEY_SLEEP_TIMER_DEFAULT_END_OF_TRACK = booleanPreferencesKey("sleep_timer_default_end_of_track")
+        val KEY_SLEEP_TIMER_FADE_ENABLED = booleanPreferencesKey("sleep_timer_fade_enabled")
+        val KEY_SLEEP_TIMER_FADE_DURATION_SEC = intPreferencesKey("sleep_timer_fade_duration_sec")
+        val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        val KEY_EQ_BAND_LEVELS = stringPreferencesKey("eq_band_levels")
+        val KEY_EQ_PRESET_TYPE = stringPreferencesKey("eq_preset_type")
+        val KEY_EQ_BUILTIN_PRESET_INDEX = intPreferencesKey("eq_builtin_preset_index")
+        val KEY_EQ_SAVED_PRESET_ID = stringPreferencesKey("eq_saved_preset_id")
+        val KEY_EQ_CUSTOM_PRESETS = stringPreferencesKey("eq_custom_presets")
+        val KEY_EQ_BASS_BOOST_STRENGTH = intPreferencesKey("eq_bass_boost_strength")
+        val KEY_EQ_VIRTUALIZER_STRENGTH = intPreferencesKey("eq_virtualizer_strength")
         val KEY_HAS_SEEN_WELCOME = booleanPreferencesKey("has_seen_welcome")
         val KEY_HAS_PROMPTED_NOTIFICATIONS = booleanPreferencesKey("has_prompted_notifications")
         val KEY_QUEUE_INDEX = intPreferencesKey("queue_current_index")

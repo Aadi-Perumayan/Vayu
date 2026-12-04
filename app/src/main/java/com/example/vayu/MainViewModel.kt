@@ -61,6 +61,13 @@ class MainViewModel @Inject constructor(
             initialValue = ThemeMode.SYSTEM,
         )
 
+    val dynamicArtworkEnabled: StateFlow<Boolean> = preferencesRepository.dynamicArtworkEnabled
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
     val hasPromptedNotificationPermission: StateFlow<Boolean> =
         preferencesRepository.hasPromptedNotificationPermission
             .stateIn(

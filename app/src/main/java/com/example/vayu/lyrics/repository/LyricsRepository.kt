@@ -14,6 +14,11 @@ sealed interface LyricsResolutionOutcome {
     data object Offline : LyricsResolutionOutcome
 }
 
+data class LyricsCacheStats(
+    val entryCount: Int = 0,
+    val sizeBytes: Long = 0L,
+)
+
 interface LyricsRepository {
     val providerInfos: Flow<List<LyricsProviderInfo>>
 
@@ -38,4 +43,6 @@ interface LyricsRepository {
     suspend fun moveProvider(providerId: String, delta: Int)
 
     suspend fun clearCache(): Int
+
+    suspend fun getCacheStats(): LyricsCacheStats
 }

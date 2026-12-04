@@ -66,7 +66,10 @@ import com.example.vayu.ui.theme.rememberDynamicNowPlayingVisuals
 import com.example.vayu.ui.components.AddToPlaylistSheet
 import com.example.vayu.ui.components.AudioInfoSheet
 import com.example.vayu.ui.components.BasicTrackInfoSheet
+import com.example.vayu.ui.components.EqualizerSheet
 import com.example.vayu.ui.components.MiniPlayer
+import com.example.vayu.ui.components.PlaybackSettingsSheet
+import com.example.vayu.ui.components.SleepTimerSheet
 import com.example.vayu.ui.components.TrackOptionsSheet
 import com.example.vayu.ui.components.VayuNavigationDock
 import com.example.vayu.ui.player.NowPlayingScreen
@@ -100,6 +103,7 @@ fun VayuAppScaffold(
     playbackController: PlaybackController,
     embeddedArtworkLoader: EmbeddedArtworkLoader,
     lyricsCoordinator: LyricsSessionCoordinator,
+    dynamicArtworkEnabled: Boolean,
     playlists: List<Playlist>,
     scopeConfig: LibraryScopeConfig,
     favoriteIds: Set<Long>,
@@ -141,9 +145,22 @@ fun VayuAppScaffold(
     var trackForAudioInfo by remember { mutableStateOf<Track?>(null) }
     var showLyricsCandidates by remember { mutableStateOf(false) }
     var showPasteLyrics by remember { mutableStateOf(false) }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
+    var showEqualizerSheet by remember { mutableStateOf(false) }
+    var showPlaybackSettingsSheet by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val lyricsState by lyricsCoordinator.uiState.collectAsStateWithLifecycle()
+    val sleepTimerState by playbackController.sleepTimerState.collectAsStateWithLifecycle()
+    val sleepTimerDefaultMinutes by playbackController.sleepTimerDefaultMinutes.collectAsStateWithLifecycle()
+    val sleepTimerDefaultEndOfTrack by playbackController.sleepTimerDefaultEndOfTrack.collectAsStateWithLifecycle()
+    val sleepTimerFadeEnabled by playbackController.sleepTimerFadeEnabled.collectAsStateWithLifecycle()
+    val sleepTimerFadeDurationSec by playbackController.sleepTimerFadeDurationSec.collectAsStateWithLifecycle()
+    val equalizerSettings by playbackController.equalizerSettings.collectAsStateWithLifecycle()
+    val equalizerCapabilities by playbackController.equalizerCapabilities.collectAsStateWithLifecycle()
+    val replayGainEnabled by playbackController.replayGainEnabled.collectAsStateWithLifecycle()
+    val replayGainMode by playbackController.replayGainMode.collectAsStateWithLifecycle()
+    val resumePlaybackEnabled by playbackController.resumePlaybackEnabled.collectAsStateWithLifecycle()
 
     val lrcFilePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -200,6 +217,7 @@ fun VayuAppScaffold(
     val dynamicVisuals = rememberDynamicNowPlayingVisuals(
         track = playbackState.currentTrack,
         embeddedArtworkLoader = embeddedArtworkLoader,
+        enabled = dynamicArtworkEnabled,
     )
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -310,6 +328,9 @@ fun VayuAppScaffold(
                     contentPadding = dockClearancePadding,
                     onNavigateBack = { navController.popBackStack() },
                     focusLibrary = focusLibrary,
+                    onOpenEqualizer = { showEqualizerSheet = true },
+                    onOpenSleepTimer = { showSleepTimerSheet = true },
+                    onOpenPlaybackSettings = { showPlaybackSettingsSheet = true },
                 )
             }
             composable(VayuDestination.TRACKS.route) {
@@ -518,6 +539,7 @@ fun VayuAppScaffold(
             NowPlayingScreen(
                 playbackState = playbackState,
                 lyricsState = lyricsState,
+                sleepTimerState = sleepTimerState,
                 dynamicVisuals = dynamicVisuals,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 animatedVisibilityScope = this@AnimatedVisibility,
@@ -525,6 +547,9 @@ fun VayuAppScaffold(
                 isFavorite = playbackState.currentTrack?.mediaStoreId in favoriteIds,
                 onCollapse = { isNowPlayingOpen = false },
                 onOpenQueue = { isQueueOpen = true },
+                onOpenSleepTimer = { showSleepTimerSheet = true },
+                onOpenEqualizer = { showEqualizerSheet = true },
+                onOpenPlaybackSettings = { showPlaybackSettingsSheet = true },
                 onTogglePlayPause = playbackController::togglePlayPause,
                 onSkipNext = playbackController::skipNext,
                 onSkipPrevious = playbackController::skipPrevious,
@@ -694,6 +719,54 @@ fun VayuAppScaffold(
                 playbackController.showMessage("Saved lyrics")
             },
             onDismiss = { showPasteLyrics = false },
+        )
+    }
+
+    if (showSleepTimerSheet) {
+        SleepTimerSheet(
+            timerState = sleepTimerState,
+            defaultMinutes = sleepTimerDefaultMinutes,
+            defaultEndOfTrack = sleepTimerDefaultEndOfTrack,
+            fadeEnabled = sleepTimerFadeEnabled,
+            fadeDurationSec = sleepTimerFadeDurationSec,
+            onStartTimed = { minutes -> playbackController.startTimedSleepTimer(minutes) },
+            onStartEndOfTrack = { playbackController.startEndOfTrackSleepTimer() },
+            onExtend = { minutes -> playbackController.extendSleepTimer(minutes) },
+            onCancel = { playbackController.cancelSleepTimer() },
+            onToggleFade = playbackController::setSleepTimerFadeEnabled,
+            onChangeFadeDurationSec = playbackController::setSleepTimerFadeDurationSec,
+            onDismiss = { showSleepTimerSheet = false },
+        )
+    }
+
+    if (showEqualizerSheet) {
+        EqualizerSheet(
+            settings = equalizerSettings,
+            capabilities = equalizerCapabilities,
+            onSheetVisibilityChanged = playbackController::setEqualizerSheetOpen,
+            onToggleEnabled = playbackController::setEqualizerEnabled,
+            onBandLevelChanged = playbackController::setEqualizerBandLevel,
+            onSelectFlat = playbackController::selectFlatEqualizerPreset,
+            onSelectBuiltInPreset = playbackController::selectBuiltInEqualizerPreset,
+            onSelectSavedPreset = playbackController::selectSavedCustomEqualizerPreset,
+            onSaveCustomPreset = playbackController::saveCustomEqualizerPreset,
+            onDeleteCustomPreset = playbackController::deleteCustomEqualizerPreset,
+            onReset = playbackController::resetEqualizer,
+            onBassBoostChanged = playbackController::setBassBoostStrength,
+            onVirtualizerChanged = playbackController::setVirtualizerStrength,
+            onDismiss = { showEqualizerSheet = false },
+        )
+    }
+
+    if (showPlaybackSettingsSheet) {
+        PlaybackSettingsSheet(
+            replayGainEnabled = replayGainEnabled,
+            replayGainMode = replayGainMode,
+            resumePlaybackEnabled = resumePlaybackEnabled,
+            onSetReplayGainEnabled = playbackController::setReplayGainEnabled,
+            onSetReplayGainMode = playbackController::setReplayGainMode,
+            onSetResumePlaybackEnabled = playbackController::setResumePlaybackEnabled,
+            onDismiss = { showPlaybackSettingsSheet = false },
         )
     }
 }

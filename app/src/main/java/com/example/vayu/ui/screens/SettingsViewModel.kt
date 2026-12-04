@@ -1,34 +1,57 @@
 package com.example.vayu.ui.screens
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import coil3.SingletonImageLoader
 import com.example.vayu.core.model.DefaultExclusionItem
+import com.example.vayu.core.model.EqualizerDeviceCapabilities
+import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.mediastore.NonMusicAudioFilter
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.lyrics.repository.LyricsRepository
 import com.example.vayu.lyrics.session.LyricsSessionCoordinator
+import com.example.vayu.playback.PlaybackAudioToolsBridge
+import com.example.vayu.playback.PlaybackController
+import com.example.vayu.ui.theme.ArtworkPaletteCache
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicArtworkEnabled: Boolean = true,
+    val resumePlaybackEnabled: Boolean = true,
     val replayGainEnabled: Boolean = false,
     val replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
+    val equalizerSettings: EqualizerSettingsState = EqualizerSettingsState(),
+    val equalizerCapabilities: EqualizerDeviceCapabilities = EqualizerDeviceCapabilities(),
+    val sleepTimerState: SleepTimerState = SleepTimerState(),
+    val sleepTimerDefaultMinutes: Int = SleepTimerState.DEFAULT_TIMER_MINUTES,
+    val sleepTimerDefaultEndOfTrack: Boolean = false,
+    val sleepTimerFadeEnabled: Boolean = true,
+    val sleepTimerFadeDurationSec: Int = SleepTimerState.DEFAULT_FADE_DURATION_SEC,
+    val persistedQueueCount: Int = 0,
     val trackCount: Int = 0,
     val totalTrackCount: Int = 0,
     val syncState: SyncState = SyncState(),
@@ -38,15 +61,25 @@ data class SettingsUiState(
     val folderStats: Map<String, Int> = emptyMap(),
     val isLoadingFolders: Boolean = false,
     val lyricsProviders: List<LyricsProviderInfo> = emptyList(),
+    val artworkCacheBytes: Long = 0L,
+    val lyricsCacheBytes: Long = 0L,
+    val lyricsCacheEntryCount: Int = 0,
+    val artworkCacheStatusMessage: String? = null,
     val lyricsCacheStatusMessage: String? = null,
 )
 
 private data class BaseSettingsSnapshot(
     val themeMode: ThemeMode,
+    val dynamicArtworkEnabled: Boolean,
+    val resumePlaybackEnabled: Boolean,
     val replayGainEnabled: Boolean,
     val replayGainMode: ReplayGainMode,
+)
+
+private data class LibraryCountsSnapshot(
     val trackCount: Int,
     val totalTrackCount: Int,
+    val persistedQueueCount: Int,
 )
 
 private data class ScopeSettingsSnapshot(
@@ -57,31 +90,73 @@ private data class ScopeSettingsSnapshot(
     val isLoadingFolders: Boolean,
 )
 
+private data class AudioToolsSnapshot(
+    val equalizerSettings: EqualizerSettingsState,
+    val equalizerCapabilities: EqualizerDeviceCapabilities,
+    val sleepTimerState: SleepTimerState,
+    val sleepTimerDefaultMinutes: Int,
+    val sleepTimerDefaultEndOfTrack: Boolean,
+    val sleepTimerFadeEnabled: Boolean,
+    val sleepTimerFadeDurationSec: Int,
+)
+
+private data class CacheSnapshot(
+    val artworkCacheBytes: Long,
+    val lyricsCacheBytes: Long,
+    val lyricsCacheEntryCount: Int,
+    val artworkStatusMessage: String?,
+    val lyricsStatusMessage: String?,
+)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val preferencesRepository: PreferencesRepository,
     private val libraryRepository: LibraryRepository,
     private val lyricsRepository: LyricsRepository,
     private val lyricsSessionCoordinator: LyricsSessionCoordinator,
+    private val queueDao: QueueDao,
+    private val playbackController: PlaybackController,
+    private val audioToolsBridge: PlaybackAudioToolsBridge,
 ) : ViewModel() {
 
     private val folderStats = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val isLoadingFolders = MutableStateFlow(false)
+    private val artworkCacheBytes = MutableStateFlow(0L)
+    private val lyricsCacheBytes = MutableStateFlow(0L)
+    private val lyricsCacheEntryCount = MutableStateFlow(0)
+    private val artworkCacheStatusMessage = MutableStateFlow<String?>(null)
     private val lyricsCacheStatusMessage = MutableStateFlow<String?>(null)
+
+    init {
+        refreshCacheStats()
+    }
 
     private val baseFlow = combine(
         preferencesRepository.themeMode,
+        preferencesRepository.dynamicArtworkEnabled,
+        preferencesRepository.resumePlaybackEnabled,
         preferencesRepository.replayGainEnabled,
         preferencesRepository.replayGainMode,
-        libraryRepository.trackCount,
-        libraryRepository.totalTrackCount,
-    ) { themeMode, replayGainEnabled, replayGainMode, trackCount, totalTrackCount ->
+    ) { themeMode, dynamicArtwork, resumePlayback, replayGainEnabled, replayGainMode ->
         BaseSettingsSnapshot(
             themeMode = themeMode,
+            dynamicArtworkEnabled = dynamicArtwork,
+            resumePlaybackEnabled = resumePlayback,
             replayGainEnabled = replayGainEnabled,
             replayGainMode = replayGainMode,
+        )
+    }
+
+    private val countsFlow = combine(
+        libraryRepository.trackCount,
+        libraryRepository.totalTrackCount,
+        queueDao.observeQueueCount(),
+    ) { trackCount, totalTrackCount, queueCount ->
+        LibraryCountsSnapshot(
             trackCount = trackCount,
             totalTrackCount = totalTrackCount,
+            persistedQueueCount = queueCount,
         )
     }
 
@@ -101,14 +176,63 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    private val lyricsFlow = combine(
-        lyricsRepository.providerInfos,
-        lyricsCacheStatusMessage,
-    ) { providers, cacheMsg ->
-        providers to cacheMsg
+    private val timerConfigFlow = combine(
+        preferencesRepository.sleepTimerDefaultMinutes,
+        preferencesRepository.sleepTimerDefaultEndOfTrack,
+        preferencesRepository.sleepTimerFadeEnabled,
+        preferencesRepository.sleepTimerFadeDurationSec,
+    ) { defaultMinutes, defaultEndOfTrack, fadeEnabled, fadeDurationSec ->
+        TimerConfigTuple(defaultMinutes, defaultEndOfTrack, fadeEnabled, fadeDurationSec)
     }
 
-    val uiState: StateFlow<SettingsUiState> = combine(baseFlow, scopeFlow, lyricsFlow) { base, scope, lyrics ->
+    private val audioToolsFlow = combine(
+        preferencesRepository.equalizerSettings,
+        audioToolsBridge.equalizerCapabilities,
+        audioToolsBridge.sleepTimerState,
+        timerConfigFlow,
+    ) { eqSettings, eqCaps, timerState, timerCfg ->
+        AudioToolsSnapshot(
+            equalizerSettings = eqSettings,
+            equalizerCapabilities = eqCaps,
+            sleepTimerState = timerState,
+            sleepTimerDefaultMinutes = timerCfg.defaultMinutes,
+            sleepTimerDefaultEndOfTrack = timerCfg.defaultEndOfTrack,
+            sleepTimerFadeEnabled = timerCfg.fadeEnabled,
+            sleepTimerFadeDurationSec = timerCfg.fadeDurationSec,
+        )
+    }
+
+    private val cacheFlow = combine(
+        artworkCacheBytes,
+        lyricsCacheBytes,
+        lyricsCacheEntryCount,
+        artworkCacheStatusMessage,
+        lyricsCacheStatusMessage,
+    ) { artBytes, lyrBytes, lyrCount, artMsg, lyrMsg ->
+        CacheSnapshot(
+            artworkCacheBytes = artBytes,
+            lyricsCacheBytes = lyrBytes,
+            lyricsCacheEntryCount = lyrCount,
+            artworkStatusMessage = artMsg,
+            lyricsStatusMessage = lyrMsg,
+        )
+    }
+
+    private val topGroupFlow = combine(baseFlow, countsFlow, scopeFlow) { base, counts, scope ->
+        Triple(base, counts, scope)
+    }
+
+    private val bottomGroupFlow = combine(
+        audioToolsFlow,
+        lyricsRepository.providerInfos,
+        cacheFlow,
+    ) { audioTools, providers, cache ->
+        Triple(audioTools, providers, cache)
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(topGroupFlow, bottomGroupFlow) { top, bottom ->
+        val (base, counts, scope) = top
+        val (audioTools, providers, cache) = bottom
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
                 name = name,
@@ -119,18 +243,32 @@ class SettingsViewModel @Inject constructor(
         }
         SettingsUiState(
             themeMode = base.themeMode,
+            dynamicArtworkEnabled = base.dynamicArtworkEnabled,
+            resumePlaybackEnabled = base.resumePlaybackEnabled,
             replayGainEnabled = base.replayGainEnabled,
             replayGainMode = base.replayGainMode,
-            trackCount = base.trackCount,
-            totalTrackCount = base.totalTrackCount,
+            equalizerSettings = audioTools.equalizerSettings,
+            equalizerCapabilities = audioTools.equalizerCapabilities,
+            sleepTimerState = audioTools.sleepTimerState,
+            sleepTimerDefaultMinutes = audioTools.sleepTimerDefaultMinutes,
+            sleepTimerDefaultEndOfTrack = audioTools.sleepTimerDefaultEndOfTrack,
+            sleepTimerFadeEnabled = audioTools.sleepTimerFadeEnabled,
+            sleepTimerFadeDurationSec = audioTools.sleepTimerFadeDurationSec,
+            persistedQueueCount = counts.persistedQueueCount,
+            trackCount = counts.trackCount,
+            totalTrackCount = counts.totalTrackCount,
             syncState = scope.syncState,
             scopeConfig = scope.scopeConfig,
             defaultExclusions = exclusions,
             hasSeenScopeExplanation = scope.hasSeenScopeExplanation,
             folderStats = scope.folderStats,
             isLoadingFolders = scope.isLoadingFolders,
-            lyricsProviders = lyrics.first,
-            lyricsCacheStatusMessage = lyrics.second,
+            lyricsProviders = providers,
+            artworkCacheBytes = cache.artworkCacheBytes,
+            lyricsCacheBytes = cache.lyricsCacheBytes,
+            lyricsCacheEntryCount = cache.lyricsCacheEntryCount,
+            artworkCacheStatusMessage = cache.artworkStatusMessage,
+            lyricsCacheStatusMessage = cache.lyricsStatusMessage,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -138,9 +276,33 @@ class SettingsViewModel @Inject constructor(
         initialValue = SettingsUiState(),
     )
 
+    fun refreshCacheStats() {
+        viewModelScope.launch {
+            val artSize = withContext(Dispatchers.IO) {
+                computeDirectorySizeBytes(File(context.cacheDir, ARTWORK_CACHE_DIR))
+            }
+            val lyricsStats = lyricsRepository.getCacheStats()
+            artworkCacheBytes.value = artSize
+            lyricsCacheBytes.value = lyricsStats.sizeBytes
+            lyricsCacheEntryCount.value = lyricsStats.entryCount
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             preferencesRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setDynamicArtworkEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setDynamicArtworkEnabled(enabled)
+        }
+    }
+
+    fun setResumePlaybackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setResumePlaybackEnabled(enabled)
         }
     }
 
@@ -154,6 +316,31 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.setReplayGainMode(mode)
         }
+    }
+
+    fun setSleepTimerDefaultMinutes(minutes: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setSleepTimerDefaultEndOfTrack(false)
+            preferencesRepository.setSleepTimerDefaultMinutes(minutes)
+        }
+    }
+
+    fun setSleepTimerDefaultEndOfTrack() {
+        viewModelScope.launch {
+            preferencesRepository.setSleepTimerDefaultEndOfTrack(true)
+        }
+    }
+
+    fun setSleepTimerFadeEnabled(enabled: Boolean) {
+        playbackController.setSleepTimerFadeEnabled(enabled)
+    }
+
+    fun setSleepTimerFadeDurationSec(seconds: Int) {
+        playbackController.setSleepTimerFadeDurationSec(seconds)
+    }
+
+    fun clearSavedQueue() {
+        playbackController.clearQueue()
     }
 
     fun rescanLibrary() {
@@ -294,15 +481,61 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun clearArtworkCache() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val loader = SingletonImageLoader.get(context)
+                    loader.memoryCache?.clear()
+                    loader.diskCache?.clear()
+                }
+                ArtworkPaletteCache.clear()
+                deleteDirectoryContents(File(context.cacheDir, ARTWORK_CACHE_DIR))
+            }
+            refreshCacheStats()
+            artworkCacheStatusMessage.value = "Artwork cache cleared"
+        }
+    }
+
     fun clearLyricsCache() {
         viewModelScope.launch {
             val removed = lyricsRepository.clearCache()
             lyricsSessionCoordinator.onCacheCleared()
+            refreshCacheStats()
             lyricsCacheStatusMessage.value = if (removed > 0) {
                 "Cleared $removed cached ${if (removed == 1) "entry" else "entries"}"
             } else {
                 "Lyrics cache is empty"
             }
         }
+    }
+
+    private fun computeDirectorySizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        var total = 0L
+        dir.walkTopDown().forEach { file ->
+            if (file.isFile) {
+                total += file.length()
+            }
+        }
+        return total
+    }
+
+    private fun deleteDirectoryContents(dir: File) {
+        if (!dir.exists() || !dir.isDirectory) return
+        dir.listFiles()?.forEach { child ->
+            runCatching { child.deleteRecursively() }
+        }
+    }
+
+    private data class TimerConfigTuple(
+        val defaultMinutes: Int,
+        val defaultEndOfTrack: Boolean,
+        val fadeEnabled: Boolean,
+        val fadeDurationSec: Int,
+    )
+
+    private companion object {
+        const val ARTWORK_CACHE_DIR = "artwork_cache"
     }
 }

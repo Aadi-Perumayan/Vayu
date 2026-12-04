@@ -18,11 +18,23 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.vayu.MainActivity
+import com.example.vayu.core.model.EndOfTrackTimerEvaluator
+import com.example.vayu.core.model.EndOfTrackTransitionAction
+import com.example.vayu.core.model.EndOfTrackTransitionReason
+import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainAdjustment
 import com.example.vayu.core.model.ReplayGainCalculator
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SleepTimerMath
+import com.example.vayu.core.model.SleepTimerMode
+import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.data.repository.PreferencesRepository
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import android.os.Bundle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,19 +62,27 @@ class VayuPlaybackService : MediaSessionService() {
     @Inject
     lateinit var replayGainReader: ReplayGainReader
 
+    @Inject
+    lateinit var audioToolsBridge: PlaybackAudioToolsBridge
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
     private var positionCheckpointJob: Job? = null
     private var playThresholdJob: Job? = null
     private var replayGainJob: Job? = null
+    private var sleepTimerJob: Job? = null
     private var consecutiveErrorSkips = 0
     private val playSessionTracker = PlaySessionTracker { SystemClock.elapsedRealtime() }
 
     private var replayGainEnabled = false
     private var replayGainMode = ReplayGainMode.TRACK
     private var currentAdjustment = ReplayGainAdjustment()
+    private var sleepFadeMultiplier = 1f
+    private var sleepTimerState = SleepTimerState()
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var latestEqSettings = EqualizerSettingsState()
+    private lateinit var sessionAudioEffectsController: SessionAudioEffectsController
 
     private var isRestoringState = false
     private var hasClientModifiedRepeatMode = false
@@ -71,6 +91,11 @@ class VayuPlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+
+        sessionAudioEffectsController = SessionAudioEffectsController(this)
+        audioToolsBridge.registerPresetReader { presetIndex ->
+            sessionAudioEffectsController.readBuiltInPresetLevels(presetIndex)
+        }
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -105,10 +130,12 @@ class VayuPlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivity)
             .setBitmapLoader(VayuBitmapLoader(embeddedArtworkLoader, serviceScope))
+            .setCallback(mediaSessionCallback)
             .build()
 
         restoreSavedStateAndQueue(player)
         observeReplayGainPreferences(player)
+        observeEqualizerPreferences(player)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -124,6 +151,11 @@ class VayuPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         playThresholdJob?.cancel()
         replayGainJob?.cancel()
+        sleepTimerJob?.cancel()
+        sleepFadeMultiplier = 1f
+        audioToolsBridge.updateSleepTimerState(SleepTimerState())
+        audioToolsBridge.registerPresetReader(null)
+        sessionAudioEffectsController.release()
         releaseLoudnessEnhancer()
         mediaSession?.player?.let { player ->
             val index = player.currentMediaItemIndex
@@ -150,12 +182,13 @@ class VayuPlaybackService : MediaSessionService() {
 
     private fun restoreSavedStateAndQueue(player: ExoPlayer) {
         serviceScope.launch {
+            val resumeEnabled = preferencesRepository.isResumePlaybackEnabled()
             val savedState = persistenceManager.loadPlaybackState()
-            val savedQueue = persistenceManager.loadQueue()
+            val savedQueue = if (resumeEnabled) persistenceManager.loadQueue() else emptyList()
 
             isRestoringState = true
             try {
-                if (savedQueue.isNotEmpty() && player.mediaItemCount == 0) {
+                if (resumeEnabled && savedQueue.isNotEmpty() && player.mediaItemCount == 0) {
                     val safeIndex = savedState.currentIndex.coerceIn(0, savedQueue.lastIndex)
                     val mediaItems = savedQueue.map { MediaItemMapper.toMediaItem(it) }
                     player.setMediaItems(mediaItems, safeIndex, savedState.positionMs)
@@ -187,6 +220,33 @@ class VayuPlaybackService : MediaSessionService() {
                     updateReplayGainForCurrentItem(player)
                 }
         }
+    }
+
+    private fun observeEqualizerPreferences(player: ExoPlayer) {
+        serviceScope.launch {
+            combine(
+                preferencesRepository.equalizerSettings,
+                audioToolsBridge.isEqualizerSheetOpen,
+            ) { settings, sheetOpen -> settings to sheetOpen }
+                .collect { (settings, sheetOpen) ->
+                    latestEqSettings = settings
+                    syncEqualizerEffects(player, settings, sheetOpen)
+                }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun syncEqualizerEffects(
+        player: ExoPlayer,
+        settings: EqualizerSettingsState = latestEqSettings,
+        sheetOpen: Boolean = audioToolsBridge.isEqualizerSheetOpen.value,
+    ) {
+        val capabilities = sessionAudioEffectsController.sync(
+            playerSessionId = player.audioSessionId,
+            settings = settings,
+            isSheetOpen = sheetOpen,
+        )
+        audioToolsBridge.updateEqualizerCapabilities(capabilities)
     }
 
     private fun updateReplayGainForCurrentItem(player: Player) {
@@ -226,11 +286,14 @@ class VayuPlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     private fun applyReplayGainAdjustment(player: Player, adjustment: ReplayGainAdjustment) {
         currentAdjustment = adjustment
-        player.volume = adjustment.volumeMultiplier
+        applyEffectiveVolume(player)
 
         val exoPlayer = player as? ExoPlayer ?: return
         val sessionId = exoPlayer.audioSessionId
-        if (adjustment.loudnessGainMillibels > 0 && sessionId != C.AUDIO_SESSION_ID_UNSET) {
+        if (loudnessEnhancerSessionId != C.AUDIO_SESSION_ID_UNSET && loudnessEnhancerSessionId != sessionId) {
+            releaseLoudnessEnhancer()
+        }
+        if (adjustment.loudnessGainMillibels > 0 && sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0) {
             runCatching {
                 val enhancer = ensureLoudnessEnhancer(sessionId)
                 enhancer?.setTargetGain(adjustment.loudnessGainMillibels)
@@ -241,6 +304,13 @@ class VayuPlaybackService : MediaSessionService() {
                 loudnessEnhancer?.enabled = false
             }
         }
+    }
+
+    private fun applyEffectiveVolume(player: Player) {
+        player.volume = SleepTimerMath.effectiveVolume(
+            replayGainMultiplier = currentAdjustment.volumeMultiplier,
+            sleepFadeMultiplier = sleepFadeMultiplier,
+        )
     }
 
     private fun ensureLoudnessEnhancer(sessionId: Int): LoudnessEnhancer? {
@@ -265,9 +335,285 @@ class VayuPlaybackService : MediaSessionService() {
         loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
+    @OptIn(UnstableApi::class)
+    private val mediaSessionCallback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_START_TIMED_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_START_END_OF_TRACK_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_EXTEND_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_SET_SLEEP_TIMER_FADE, Bundle.EMPTY))
+                .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_SYNC_EQUALIZER, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            val player = session.player
+            when (customCommand.customAction) {
+                PlaybackAudioToolsBridge.ACTION_START_TIMED_SLEEP_TIMER -> {
+                    val durationMs = args.getLong(PlaybackAudioToolsBridge.EXTRA_DURATION_MS, 0L)
+                    val fadeEnabled = args.getBoolean(PlaybackAudioToolsBridge.EXTRA_FADE_ENABLED, true)
+                    val fadeDurationSec = args.getInt(
+                        PlaybackAudioToolsBridge.EXTRA_FADE_DURATION_SEC,
+                        SleepTimerState.DEFAULT_FADE_DURATION_SEC,
+                    )
+                    if (durationMs > 0L) {
+                        startTimedSleepTimer(player, durationMs, fadeEnabled, fadeDurationSec)
+                    }
+                }
+                PlaybackAudioToolsBridge.ACTION_START_END_OF_TRACK_SLEEP_TIMER -> {
+                    val fadeEnabled = args.getBoolean(PlaybackAudioToolsBridge.EXTRA_FADE_ENABLED, true)
+                    val fadeDurationSec = args.getInt(
+                        PlaybackAudioToolsBridge.EXTRA_FADE_DURATION_SEC,
+                        SleepTimerState.DEFAULT_FADE_DURATION_SEC,
+                    )
+                    startEndOfTrackSleepTimer(player, fadeEnabled, fadeDurationSec)
+                }
+                PlaybackAudioToolsBridge.ACTION_EXTEND_SLEEP_TIMER -> {
+                    val addMs = args.getLong(PlaybackAudioToolsBridge.EXTRA_ADD_MS, 0L)
+                    if (addMs > 0L) {
+                        extendSleepTimer(player, addMs)
+                    }
+                }
+                PlaybackAudioToolsBridge.ACTION_CANCEL_SLEEP_TIMER -> {
+                    cancelSleepTimer(player)
+                }
+                PlaybackAudioToolsBridge.ACTION_SET_SLEEP_TIMER_FADE -> {
+                    val fadeEnabled = args.getBoolean(PlaybackAudioToolsBridge.EXTRA_FADE_ENABLED, true)
+                    val fadeDurationSec = args.getInt(
+                        PlaybackAudioToolsBridge.EXTRA_FADE_DURATION_SEC,
+                        SleepTimerState.DEFAULT_FADE_DURATION_SEC,
+                    )
+                    updateActiveSleepTimerFade(player, fadeEnabled, fadeDurationSec)
+                }
+                PlaybackAudioToolsBridge.ACTION_SYNC_EQUALIZER -> {
+                    (player as? ExoPlayer)?.let { syncEqualizerEffects(it) }
+                }
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    private fun startTimedSleepTimer(
+        player: Player,
+        durationMs: Long,
+        fadeEnabled: Boolean,
+        fadeDurationSec: Int,
+    ) {
+        sleepTimerJob?.cancel()
+        (player as? ExoPlayer)?.pauseAtEndOfMediaItems = false
+        sleepFadeMultiplier = 1f
+        applyEffectiveVolume(player)
+        sleepTimerState = SleepTimerMath.startTimed(
+            durationMs = durationMs,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            fadeEnabled = fadeEnabled,
+            fadeDurationSec = fadeDurationSec,
+        )
+        publishSleepTimerState()
+        launchTimedSleepTimerLoop(player)
+    }
+
+    private fun startEndOfTrackSleepTimer(
+        player: Player,
+        fadeEnabled: Boolean,
+        fadeDurationSec: Int,
+    ) {
+        sleepTimerJob?.cancel()
+        sleepFadeMultiplier = 1f
+        applyEffectiveVolume(player)
+        (player as? ExoPlayer)?.pauseAtEndOfMediaItems = true
+        sleepTimerState = SleepTimerMath.startEndOfTrack(
+            currentMediaId = player.currentMediaItem?.mediaId,
+            fadeEnabled = fadeEnabled,
+            fadeDurationSec = fadeDurationSec,
+        )
+        publishSleepTimerState()
+        rescheduleEndOfTrackFade(player)
+    }
+
+    private fun extendSleepTimer(player: Player, addMs: Long) {
+        if (!sleepTimerState.isActive || addMs <= 0L) return
+        sleepTimerJob?.cancel()
+        (player as? ExoPlayer)?.pauseAtEndOfMediaItems = false
+        val now = SystemClock.elapsedRealtime()
+        sleepTimerState = SleepTimerMath.extend(
+            state = sleepTimerState,
+            addMs = addMs,
+            nowElapsedMs = now,
+        )
+        val rem = SleepTimerMath.remainingMs(sleepTimerState, now)
+        sleepFadeMultiplier = SleepTimerMath.fadeMultiplier(
+            remainingMs = rem,
+            fadeDurationMs = sleepTimerState.fadeDurationMs,
+            fadeEnabled = sleepTimerState.fadeEnabled,
+        )
+        applyEffectiveVolume(player)
+        publishSleepTimerState()
+        launchTimedSleepTimerLoop(player)
+    }
+
+    private fun updateActiveSleepTimerFade(
+        player: Player,
+        fadeEnabled: Boolean,
+        fadeDurationSec: Int,
+    ) {
+        if (!sleepTimerState.isActive) return
+        val fadeMs = if (fadeEnabled) SleepTimerMath.clampFadeDurationSec(fadeDurationSec) * 1_000L else 0L
+        sleepTimerState = sleepTimerState.copy(
+            fadeEnabled = fadeEnabled,
+            fadeDurationMs = fadeMs,
+        )
+        if (!fadeEnabled || fadeMs <= 0L) {
+            sleepFadeMultiplier = 1f
+            sleepTimerState = sleepTimerState.copy(isFading = false)
+            applyEffectiveVolume(player)
+        }
+        publishSleepTimerState()
+        when (sleepTimerState.mode) {
+            SleepTimerMode.TIMED -> {
+                sleepTimerJob?.cancel()
+                launchTimedSleepTimerLoop(player)
+            }
+            SleepTimerMode.END_OF_TRACK -> rescheduleEndOfTrackFade(player)
+        }
+    }
+
+    private fun launchTimedSleepTimerLoop(player: Player) {
+        sleepTimerJob = serviceScope.launch {
+            while (isActive && sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.TIMED) {
+                val now = SystemClock.elapsedRealtime()
+                val remaining = SleepTimerMath.remainingMs(sleepTimerState, now)
+                if (remaining <= 0L) {
+                    fireSleepTimer(player)
+                    break
+                }
+                val newMultiplier = SleepTimerMath.fadeMultiplier(
+                    remainingMs = remaining,
+                    fadeDurationMs = sleepTimerState.fadeDurationMs,
+                    fadeEnabled = sleepTimerState.fadeEnabled,
+                )
+                val nowFading = sleepTimerState.fadeEnabled &&
+                    sleepTimerState.fadeDurationMs > 0L &&
+                    remaining <= sleepTimerState.fadeDurationMs
+                if (sleepFadeMultiplier != newMultiplier || sleepTimerState.isFading != nowFading) {
+                    sleepFadeMultiplier = newMultiplier
+                    sleepTimerState = sleepTimerState.copy(isFading = nowFading)
+                    applyEffectiveVolume(player)
+                    publishSleepTimerState()
+                }
+                val nextDelay = SleepTimerMath.nextDelayMs(sleepTimerState, now) ?: break
+                if (nextDelay > 0L) {
+                    delay(nextDelay)
+                }
+            }
+        }
+    }
+
+    private fun rescheduleEndOfTrackFade(player: Player) {
+        if (!sleepTimerState.isActive || sleepTimerState.mode != SleepTimerMode.END_OF_TRACK) return
+        sleepTimerJob?.cancel()
+        if (!sleepTimerState.fadeEnabled || sleepTimerState.fadeDurationMs <= 0L || !player.isPlaying) {
+            if (sleepFadeMultiplier != 1f || sleepTimerState.isFading) {
+                sleepFadeMultiplier = 1f
+                sleepTimerState = sleepTimerState.copy(isFading = false)
+                applyEffectiveVolume(player)
+                publishSleepTimerState()
+            }
+            return
+        }
+        val durationMs = resolvePlayerDurationMs(player)
+        if (durationMs <= 0L) return
+
+        sleepTimerJob = serviceScope.launch {
+            while (isActive && sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK && player.isPlaying) {
+                val totalDur = resolvePlayerDurationMs(player)
+                if (totalDur <= 0L) break
+                val rem = (totalDur - player.currentPosition).coerceAtLeast(0L)
+                val fadeDur = sleepTimerState.fadeDurationMs
+                if (rem > fadeDur) {
+                    if (sleepFadeMultiplier != 1f || sleepTimerState.isFading) {
+                        sleepFadeMultiplier = 1f
+                        sleepTimerState = sleepTimerState.copy(isFading = false)
+                        applyEffectiveVolume(player)
+                        publishSleepTimerState()
+                    }
+                    delay(rem - fadeDur)
+                } else {
+                    val mult = SleepTimerMath.fadeMultiplier(
+                        remainingMs = rem,
+                        fadeDurationMs = fadeDur,
+                        fadeEnabled = true,
+                    )
+                    if (sleepFadeMultiplier != mult || !sleepTimerState.isFading) {
+                        sleepFadeMultiplier = mult
+                        sleepTimerState = sleepTimerState.copy(isFading = true)
+                        applyEffectiveVolume(player)
+                        publishSleepTimerState()
+                    }
+                    if (rem <= 0L) break
+                    delay(minOf(rem, SleepTimerMath.FADE_STEP_INTERVAL_MS))
+                }
+            }
+        }
+    }
+
+    private fun fireSleepTimer(player: Player) {
+        sleepTimerJob?.cancel()
+        (player as? ExoPlayer)?.pauseAtEndOfMediaItems = false
+        player.pause()
+        sleepFadeMultiplier = 1f
+        applyEffectiveVolume(player)
+        sleepTimerState = SleepTimerState()
+        publishSleepTimerState()
+    }
+
+    private fun cancelSleepTimer(player: Player) {
+        sleepTimerJob?.cancel()
+        (player as? ExoPlayer)?.pauseAtEndOfMediaItems = false
+        sleepFadeMultiplier = 1f
+        applyEffectiveVolume(player)
+        sleepTimerState = SleepTimerState()
+        publishSleepTimerState()
+    }
+
+    private fun restoreFadeImmediatelyOnSkip(player: Player, reason: Int) {
+        if (!sleepTimerState.isActive) return
+        if (sleepTimerState.mode == SleepTimerMode.TIMED &&
+            reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
+            sleepTimerState.isFading
+        ) {
+            sleepTimerJob?.cancel()
+            sleepFadeMultiplier = 1f
+            sleepTimerState = sleepTimerState.copy(fadeEnabled = false, fadeDurationMs = 0L, isFading = false)
+            applyEffectiveVolume(player)
+            publishSleepTimerState()
+            launchTimedSleepTimerLoop(player)
+        }
+    }
+
+    private fun publishSleepTimerState() {
+        audioToolsBridge.updateSleepTimerState(sleepTimerState)
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val player = mediaSession?.player ?: return
+            if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
+                rescheduleEndOfTrackFade(player)
+            }
             if (isPlaying) {
                 consecutiveErrorSkips = 0
                 syncTrackerTrackIfNeeded(player)
@@ -287,15 +633,34 @@ class VayuPlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val player = mediaSession?.player ?: return
+            if (!playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                sleepTimerState.isActive &&
+                sleepTimerState.mode == SleepTimerMode.END_OF_TRACK
+            ) {
+                fireSleepTimer(player)
+            }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             val player = mediaSession?.player ?: return
-            if (playbackState == Player.STATE_READY) {
+            if (playbackState == Player.STATE_ENDED &&
+                sleepTimerState.isActive &&
+                sleepTimerState.mode == SleepTimerMode.END_OF_TRACK
+            ) {
+                fireSleepTimer(player)
+            } else if (playbackState == Player.STATE_READY) {
                 consecutiveErrorSkips = 0
                 val durationMs = resolvePlayerDurationMs(player)
                 if (durationMs > 0L) {
                     playSessionTracker.onDurationKnown(durationMs)
                     if (player.isPlaying) {
                         schedulePlayThresholdTimer(player)
+                        if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
+                            rescheduleEndOfTrackFade(player)
+                        }
                     }
                 }
             }
@@ -303,6 +668,47 @@ class VayuPlaybackService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val player = mediaSession?.player ?: return
+            if (sleepTimerState.isActive) {
+                when (sleepTimerState.mode) {
+                    SleepTimerMode.END_OF_TRACK -> {
+                        val domainReason = when (reason) {
+                            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> EndOfTrackTransitionReason.AUTO
+                            Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> EndOfTrackTransitionReason.REPEAT
+                            Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> EndOfTrackTransitionReason.SEEK
+                            else -> EndOfTrackTransitionReason.PLAYLIST_CHANGED
+                        }
+                        when (
+                            EndOfTrackTimerEvaluator.evaluateTransition(
+                                state = sleepTimerState,
+                                reason = domainReason,
+                                newMediaId = mediaItem?.mediaId,
+                            )
+                        ) {
+                            EndOfTrackTransitionAction.FIRE_AND_PAUSE -> {
+                                fireSleepTimer(player)
+                            }
+                            EndOfTrackTransitionAction.RESTORE_FADE_AND_KEEP_ARMED -> {
+                                sleepTimerJob?.cancel()
+                                sleepFadeMultiplier = 1f
+                                sleepTimerState = sleepTimerState.copy(
+                                    targetTrackMediaId = mediaItem?.mediaId,
+                                    isFading = false,
+                                )
+                                applyEffectiveVolume(player)
+                                publishSleepTimerState()
+                                rescheduleEndOfTrackFade(player)
+                            }
+                            EndOfTrackTransitionAction.RESTORE_FADE_AND_CLEAR -> {
+                                cancelSleepTimer(player)
+                            }
+                            EndOfTrackTransitionAction.NONE -> Unit
+                        }
+                    }
+                    SleepTimerMode.TIMED -> {
+                        restoreFadeImmediatelyOnSkip(player, reason)
+                    }
+                }
+            }
             updateReplayGainForCurrentItem(player)
             playThresholdJob?.cancel()
             val track = mediaItem?.let(MediaItemMapper::toTrack)
@@ -335,11 +741,16 @@ class VayuPlaybackService : MediaSessionService() {
             }
         }
 
+        @OptIn(UnstableApi::class)
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             val player = mediaSession?.player ?: return
+            if (loudnessEnhancerSessionId != C.AUDIO_SESSION_ID_UNSET && loudnessEnhancerSessionId != audioSessionId) {
+                releaseLoudnessEnhancer()
+            }
             if (currentAdjustment.loudnessGainMillibels > 0) {
                 applyReplayGainAdjustment(player, currentAdjustment)
             }
+            (player as? ExoPlayer)?.let { syncEqualizerEffects(it) }
         }
 
         override fun onPositionDiscontinuity(
@@ -347,8 +758,12 @@ class VayuPlaybackService : MediaSessionService() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
-            if (!isRestoringState && reason == Player.DISCONTINUITY_REASON_SEEK) {
-                mediaSession?.player?.let(::persistStateAsync)
+            val player = mediaSession?.player
+            if (!isRestoringState && reason == Player.DISCONTINUITY_REASON_SEEK && player != null) {
+                persistStateAsync(player)
+                if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
+                    rescheduleEndOfTrackFade(player)
+                }
             }
         }
 

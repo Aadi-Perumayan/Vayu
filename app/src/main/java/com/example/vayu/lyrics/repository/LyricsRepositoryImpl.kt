@@ -252,6 +252,15 @@ class LyricsRepositoryImpl internal constructor(
         lyricsDao.clearAutomaticCache()
     }
 
+    override suspend fun getCacheStats(): LyricsCacheStats = withContext(Dispatchers.IO) {
+        val count = lyricsDao.countAutoCachedEntries()
+        val bytes = lyricsDao.getAutoCachedContentTexts().sumOf { row ->
+            (row.plainText?.toByteArray(Charsets.UTF_8)?.size ?: 0).toLong() +
+                (row.syncedLrc?.toByteArray(Charsets.UTF_8)?.size ?: 0).toLong()
+        }
+        LyricsCacheStats(entryCount = count, sizeBytes = bytes)
+    }
+
     private suspend fun resolveOrderedEnabledProviders(): List<LyricsProvider> {
         val order = preferencesRepository.lyricsProviderOrder.first()
         val disabled = preferencesRepository.disabledLyricsProviders.first()

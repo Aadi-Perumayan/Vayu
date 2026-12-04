@@ -2,6 +2,9 @@ package com.example.vayu.lyrics.repository
 
 import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.EqualizerCustomPreset
+import com.example.vayu.core.model.EqualizerPresetSelection
+import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
@@ -11,6 +14,7 @@ import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.TrackSortOption
 import com.example.vayu.core.model.TrackSortSpec
+import com.example.vayu.data.local.db.LyricsCacheTextProjection
 import com.example.vayu.data.local.db.LyricsContentEntity
 import com.example.vayu.data.local.db.LyricsDao
 import com.example.vayu.data.local.db.TrackLyricsEntity
@@ -305,6 +309,17 @@ class LyricsResolutionChainTest {
             orphaned.forEach { contents.remove(it) }
             return orphaned.size
         }
+
+        override suspend fun countAutoCachedEntries(): Int =
+            tracks.values.count { link ->
+                val c = link.contentId?.let { contents[it] }
+                c == null || !c.isUserProvided
+            }
+
+        override suspend fun getAutoCachedContentTexts(): List<LyricsCacheTextProjection> =
+            contents.values.filter { !it.isUserProvided }.map {
+                LyricsCacheTextProjection(plainText = it.plainText, syncedLrc = it.syncedLrc)
+            }
     }
 
     private class FakePreferencesRepository(
@@ -312,6 +327,13 @@ class LyricsResolutionChainTest {
         disabled: Set<String> = emptySet(),
     ) : PreferencesRepository {
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.SYSTEM)
+        override val dynamicArtworkEnabled: Flow<Boolean> = MutableStateFlow(true)
+        override val resumePlaybackEnabled: Flow<Boolean> = MutableStateFlow(true)
+        override val sleepTimerDefaultMinutes: Flow<Int> = MutableStateFlow(30)
+        override val sleepTimerDefaultEndOfTrack: Flow<Boolean> = MutableStateFlow(false)
+        override val sleepTimerFadeEnabled: Flow<Boolean> = MutableStateFlow(true)
+        override val sleepTimerFadeDurationSec: Flow<Int> = MutableStateFlow(30)
+        override val equalizerSettings: Flow<EqualizerSettingsState> = MutableStateFlow(EqualizerSettingsState())
         override val hasSeenWelcome: Flow<Boolean> = MutableStateFlow(true)
         override val hasPromptedNotificationPermission: Flow<Boolean> = MutableStateFlow(true)
         override val replayGainEnabled: Flow<Boolean> = MutableStateFlow(false)
@@ -333,6 +355,19 @@ class LyricsResolutionChainTest {
         override suspend fun setAlbumsSortSpec(spec: AlbumSortSpec) = Unit
 
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
+        override suspend fun setDynamicArtworkEnabled(enabled: Boolean) = Unit
+        override suspend fun setResumePlaybackEnabled(enabled: Boolean) = Unit
+        override suspend fun isResumePlaybackEnabled(): Boolean = true
+        override suspend fun setSleepTimerDefaultMinutes(minutes: Int) = Unit
+        override suspend fun setSleepTimerDefaultEndOfTrack(endOfTrack: Boolean) = Unit
+        override suspend fun setSleepTimerFadeEnabled(enabled: Boolean) = Unit
+        override suspend fun setSleepTimerFadeDurationSec(seconds: Int) = Unit
+        override suspend fun setEqualizerEnabled(enabled: Boolean) = Unit
+        override suspend fun setEqualizerBandsAndPreset(bandLevelsMb: List<Int>, selection: EqualizerPresetSelection) = Unit
+        override suspend fun setEqualizerCustomPresets(presets: List<EqualizerCustomPreset>) = Unit
+        override suspend fun setEqualizerBassBoostStrength(strength: Int) = Unit
+        override suspend fun setEqualizerVirtualizerStrength(strength: Int) = Unit
+        override suspend fun setEqualizerState(state: EqualizerSettingsState) = Unit
         override suspend fun setHasSeenWelcome(seen: Boolean) = Unit
         override suspend fun setHasPromptedNotificationPermission(prompted: Boolean) = Unit
         override suspend fun setReplayGainEnabled(enabled: Boolean) = Unit

@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
             val mainViewModel: MainViewModel = hiltViewModel()
             val permissionViewModel: PermissionViewModel = hiltViewModel()
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
+            val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
             val hasSeenWelcome by permissionViewModel.hasSeenWelcome.collectAsStateWithLifecycle()
             val playbackState by mainViewModel.playbackState.collectAsStateWithLifecycle()
             val hasPromptedNotification by mainViewModel.hasPromptedNotificationPermission.collectAsStateWithLifecycle()
@@ -148,6 +149,7 @@ class MainActivity : ComponentActivity() {
                             playbackController = mainViewModel.playbackController,
                             embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
+                            dynamicArtworkEnabled = dynamicArtworkEnabled,
                             playlists = playlists,
                             scopeConfig = scopeConfig,
                             favoriteIds = favoriteIds,

@@ -4,6 +4,7 @@ package com.example.vayu.ui.player
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
@@ -55,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,6 +87,9 @@ import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AudioInfoFormatter
 import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.SleepTimerMath
+import com.example.vayu.core.model.SleepTimerMode
+import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.Track
 import com.example.vayu.lyrics.model.LyricsUiState
 import com.example.vayu.playback.PlaybackUiState
@@ -93,12 +99,15 @@ import com.example.vayu.ui.components.SHARED_ARTWORK_KEY
 import com.example.vayu.ui.components.SquigglySeekBar
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.util.Locale
 
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
     lyricsState: LyricsUiState,
+    sleepTimerState: SleepTimerState = SleepTimerState(),
     dynamicVisuals: DynamicNowPlayingVisuals,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -106,6 +115,9 @@ fun NowPlayingScreen(
     isFavorite: Boolean = false,
     onCollapse: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenSleepTimer: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {},
+    onOpenPlaybackSettings: () -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -385,11 +397,96 @@ fun NowPlayingScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = {
+                                    val timerText = if (sleepTimerState.isActive) {
+                                        if (sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
+                                            "Sleep timer · End of track"
+                                        } else {
+                                            "Sleep timer · ${formatTime(SleepTimerMath.remainingMs(sleepTimerState, SystemClock.elapsedRealtime()))}"
+                                        }
+                                    } else {
+                                        "Sleep timer"
+                                    }
+                                    Text(timerText, color = colors.primaryText)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenSleepTimer()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Equalizer", color = colors.primaryText) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenEqualizer()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Playback settings", color = colors.primaryText) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenPlaybackSettings()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Delete from device", color = colors.error) },
                                 onClick = {
                                     menuExpanded = false
                                     onDeleteTrack(track)
                                 },
+                            )
+                        }
+                    }
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(visible = sleepTimerState.isActive) {
+                var timerTickMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+                LaunchedEffect(sleepTimerState.isActive, sleepTimerState.mode, sleepTimerState.endElapsedMs) {
+                    if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.TIMED) {
+                        while (isActive) {
+                            timerTickMs = SystemClock.elapsedRealtime()
+                            delay(1_000L)
+                        }
+                    }
+                }
+                val label = if (sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
+                    "End of track"
+                } else {
+                    formatTime(SleepTimerMath.remainingMs(sleepTimerState, timerTickMs))
+                }
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .padding(bottom = 4.dp)
+                        .clip(shapes.pill)
+                        .clickable(onClick = onOpenSleepTimer)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Sleep timer active: $label"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = shapes.pill,
+                        color = tints.accentContainer.copy(alpha = 0.85f),
+                        contentColor = tints.onAccentContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = spacing.standard, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bedtime,
+                                contentDescription = null,
+                                tint = tints.accent,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = label,
+                                style = typography.supportingLabel.copy(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
                             )
                         }
                     }
