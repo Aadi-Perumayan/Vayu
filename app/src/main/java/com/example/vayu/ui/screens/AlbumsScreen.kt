@@ -1,0 +1,532 @@
+package com.example.vayu.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.AlbumSummary
+import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.components.TrackRow
+import com.example.vayu.ui.player.formatTime
+
+@Composable
+fun AlbumsScreen(
+    contentPadding: PaddingValues,
+    onOpenAlbum: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AlbumsViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = spacing.screenHorizontal,
+                    end = spacing.screenHorizontal,
+                    top = spacing.component,
+                    bottom = spacing.compact,
+                ),
+        ) {
+            Text(
+                text = "Albums",
+                style = typography.screenTitle,
+                color = colors.primaryText,
+                modifier = Modifier.semantics { heading() },
+            )
+            val countLabel = if (uiState.albums.size == 1) "1 album" else "${uiState.albums.size} albums"
+            Text(
+                text = if (uiState.syncState.isScanning && uiState.albums.isEmpty()) "Scanning library…" else countLabel,
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+            )
+        }
+
+        if (uiState.albums.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = spacing.screenHorizontal,
+                        end = spacing.screenHorizontal,
+                        bottom = contentPadding.calculateBottomPadding(),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        shape = shapes.artwork,
+                        color = colors.secondarySurface,
+                        modifier = Modifier.size(72.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (uiState.syncState.isScanning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = colors.accent,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Album,
+                                    contentDescription = null,
+                                    tint = colors.secondaryText,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(spacing.section))
+                    Text(
+                        text = if (uiState.syncState.isScanning) "Scanning albums" else "No albums found",
+                        style = typography.sectionHeading,
+                        color = colors.primaryText,
+                    )
+                    if (!uiState.syncState.isScanning) {
+                        Spacer(modifier = Modifier.height(spacing.compact))
+                        Text(
+                            text = "Scan your device audio to browse by album.",
+                            style = typography.body,
+                            color = colors.secondaryText,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(spacing.section))
+                        Button(
+                            onClick = viewModel::scanLibrary,
+                            shape = shapes.smallButton,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent,
+                            ),
+                            modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                        ) {
+                            Text("Scan library", style = typography.trackTitle)
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = spacing.screenHorizontal,
+                    end = spacing.screenHorizontal,
+                    top = spacing.standard,
+                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(spacing.component),
+                verticalArrangement = Arrangement.spacedBy(spacing.section),
+            ) {
+                items(
+                    items = uiState.albums,
+                    key = { it.albumKey },
+                ) { album ->
+                    AlbumGridCard(
+                        album = album,
+                        onClick = { onOpenAlbum(album.albumKey) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumGridCard(
+    album: AlbumSummary,
+    onClick: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        TrackArtworkBox(
+            track = album.representativeTrack,
+            fallbackSeed = album.title + album.artist,
+            shape = shapes.card,
+            largePlaceholder = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+        )
+        Spacer(modifier = Modifier.height(spacing.compact))
+        Text(
+            text = album.title,
+            style = typography.trackTitle,
+            color = colors.primaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = album.artist,
+            style = typography.artistMetadata,
+            color = colors.secondaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun AlbumDetailScreen(
+    albumKey: String,
+    contentPadding: PaddingValues,
+    onNavigateBack: () -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenTrackOptions: (Track, List<Track>) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AlbumsViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val albumSummary = remember(uiState.albums, albumKey) {
+        uiState.albums.firstOrNull { it.albumKey == albumKey }
+    }
+    val albumTracks = remember(uiState.allTracks, albumKey) {
+        viewModel.tracksForAlbum(albumKey)
+    }
+
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.compact, vertical = spacing.compact),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onNavigateBack,
+                modifier = Modifier.size(spacing.minTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = colors.primaryText,
+                )
+            }
+        }
+
+        if (albumTracks.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = contentPadding.calculateBottomPadding()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Album not found",
+                    style = typography.sectionHeading,
+                    color = colors.secondaryText,
+                )
+            }
+        } else {
+            val rep = albumSummary?.representativeTrack ?: albumTracks.first()
+            val title = albumSummary?.title ?: rep.album
+            val artist = albumSummary?.artist ?: rep.artist
+            val year = albumSummary?.year ?: albumTracks.maxOfOrNull { it.year } ?: 0
+            val totalDurationMs = albumSummary?.totalDurationMs ?: albumTracks.sumOf { it.durationMs }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                ),
+            ) {
+                item(key = "album_header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.screenHorizontal),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        TrackArtworkBox(
+                            track = rep,
+                            fallbackSeed = title + artist,
+                            shape = shapes.artwork,
+                            largePlaceholder = true,
+                            modifier = Modifier.size(220.dp),
+                        )
+                        Spacer(modifier = Modifier.height(spacing.section))
+                        Text(
+                            text = title,
+                            style = typography.nowPlayingTitle,
+                            color = colors.primaryText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Spacer(modifier = Modifier.height(spacing.iconGap))
+                        Text(
+                            text = artist,
+                            style = typography.trackTitle,
+                            color = colors.accent,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.clickable { onOpenArtist(artist) },
+                        )
+                        Spacer(modifier = Modifier.height(spacing.iconGap))
+                        val metaParts = buildList {
+                            if (year > 0) add(year.toString())
+                            add(if (albumTracks.size == 1) "1 track" else "${albumTracks.size} tracks")
+                            add(formatTime(totalDurationMs))
+                        }
+                        Text(
+                            text = metaParts.joinToString(" · "),
+                            style = typography.artistMetadata,
+                            color = colors.secondaryText,
+                        )
+                        Spacer(modifier = Modifier.height(spacing.section))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+                        ) {
+                            Button(
+                                onClick = { viewModel.playTracks(albumTracks, 0) },
+                                shape = shapes.smallButton,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accent,
+                                    contentColor = colors.onAccent,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = spacing.minTouchTarget),
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Text("Play all", style = typography.trackTitle)
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.shuffleTracks(albumTracks) },
+                                shape = shapes.smallButton,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = spacing.minTouchTarget),
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Text("Shuffle", style = typography.trackTitle, color = colors.primaryText)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(spacing.section))
+                    }
+                }
+
+                itemsIndexed(
+                    items = albumTracks,
+                    key = { _, track -> track.mediaStoreId },
+                ) { index, track ->
+                    TrackRow(
+                        track = track,
+                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
+                        onClick = { viewModel.playTracks(albumTracks, index) },
+                        onMoreClick = { onOpenTrackOptions(track, albumTracks) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ArtistDetailScreen(
+    artistName: String,
+    contentPadding: PaddingValues,
+    onNavigateBack: () -> Unit,
+    onOpenTrackOptions: (Track, List<Track>) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AlbumsViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val artistTracks = remember(uiState.allTracks, artistName) {
+        viewModel.tracksForArtist(artistName)
+    }
+
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.compact, vertical = spacing.compact),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onNavigateBack,
+                modifier = Modifier.size(spacing.minTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = colors.primaryText,
+                )
+            }
+        }
+
+        if (artistTracks.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = contentPadding.calculateBottomPadding()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "No tracks found for $artistName",
+                    style = typography.sectionHeading,
+                    color = colors.secondaryText,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                ),
+            ) {
+                item(key = "artist_header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.screenHorizontal),
+                    ) {
+                        Text(
+                            text = artistName,
+                            style = typography.screenTitle,
+                            color = colors.primaryText,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Spacer(modifier = Modifier.height(spacing.iconGap))
+                        val totalDurationMs = artistTracks.sumOf { it.durationMs }
+                        val trackLabel = if (artistTracks.size == 1) "1 track" else "${artistTracks.size} tracks"
+                        Text(
+                            text = "$trackLabel · ${formatTime(totalDurationMs)}",
+                            style = typography.artistMetadata,
+                            color = colors.secondaryText,
+                        )
+                        Spacer(modifier = Modifier.height(spacing.section))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+                        ) {
+                            Button(
+                                onClick = { viewModel.playTracks(artistTracks, 0) },
+                                shape = shapes.smallButton,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accent,
+                                    contentColor = colors.onAccent,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = spacing.minTouchTarget),
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Text("Play all", style = typography.trackTitle)
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.shuffleTracks(artistTracks) },
+                                shape = shapes.smallButton,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = spacing.minTouchTarget),
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Text("Shuffle", style = typography.trackTitle, color = colors.primaryText)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(spacing.section))
+                    }
+                }
+
+                itemsIndexed(
+                    items = artistTracks,
+                    key = { _, track -> track.mediaStoreId },
+                ) { index, track ->
+                    TrackRow(
+                        track = track,
+                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
+                        onClick = { viewModel.playTracks(artistTracks, index) },
+                        onMoreClick = { onOpenTrackOptions(track, artistTracks) },
+                    )
+                }
+            }
+        }
+    }
+}

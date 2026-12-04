@@ -1,0 +1,129 @@
+package com.example.vayu.data.repository
+
+import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.PlaylistTrackEntry
+import com.example.vayu.core.model.Track
+import com.example.vayu.data.local.db.PlaylistDao
+import com.example.vayu.data.local.db.PlaylistEntity
+import com.example.vayu.data.local.db.toDomainEntry
+import com.example.vayu.data.local.db.toDomainPlaylist
+import com.example.vayu.data.local.db.toPlaylistTrackEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class PlaylistDetails(
+    val playlist: Playlist,
+    val entries: List<PlaylistTrackEntry>,
+)
+
+interface PlaylistRepository {
+    fun observePlaylists(): Flow<List<Playlist>>
+    fun observePlaylistDetails(playlistId: Long): Flow<PlaylistDetails?>
+    suspend fun createPlaylist(name: String, description: String?): Long
+    suspend fun renamePlaylist(playlistId: Long, name: String, description: String?)
+    suspend fun deletePlaylist(playlistId: Long)
+    suspend fun addTracksToPlaylist(playlistId: Long, tracks: List<Track>)
+    suspend fun getPlaylistTrackIds(playlistId: Long): List<Long>
+    suspend fun moveTrack(playlistId: Long, fromIndex: Int, toIndex: Int)
+    suspend fun removeTrack(playlistId: Long, entryId: Long)
+}
+
+@Singleton
+class PlaylistRepositoryImpl @Inject constructor(
+    private val playlistDao: PlaylistDao,
+) : PlaylistRepository {
+
+    override fun observePlaylists(): Flow<List<Playlist>> =
+        playlistDao.observePlaylistsWithTracks().map { list ->
+            list.map { it.toDomainPlaylist() }
+        }
+
+    override fun observePlaylistDetails(playlistId: Long): Flow<PlaylistDetails?> =
+        playlistDao.observePlaylistWithTracks(playlistId).map { relation ->
+            relation?.let {
+                val sorted = it.tracks.sortedBy { entry -> entry.positionOrder }
+                PlaylistDetails(
+                    playlist = it.toDomainPlaylist(),
+                    entries = sorted.map { entry -> entry.toDomainEntry() },
+                )
+            }
+        }
+
+    override suspend fun createPlaylist(name: String, description: String?): Long =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            playlistDao.insertPlaylist(
+                PlaylistEntity(
+                    name = name.trim(),
+                    description = description?.trim()?.takeIf { it.isNotEmpty() },
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+            )
+        }
+
+    override suspend fun renamePlaylist(playlistId: Long, name: String, description: String?) {
+        withContext(Dispatchers.IO) {
+            playlistDao.renamePlaylist(
+                playlistId = playlistId,
+                name = name.trim(),
+                description = description?.trim()?.takeIf { it.isNotEmpty() },
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    override suspend fun deletePlaylist(playlistId: Long) {
+        withContext(Dispatchers.IO) {
+            playlistDao.deletePlaylist(playlistId)
+        }
+    }
+
+    override suspend fun addTracksToPlaylist(playlistId: Long, tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            playlistDao.appendTracksToPlaylist(
+                playlistId = playlistId,
+                itemsBuilder = { startOrder ->
+                    tracks.mapIndexed { offset, track ->
+                        track.toPlaylistTrackEntity(
+                            playlistId = playlistId,
+                            positionOrder = startOrder + offset,
+                        )
+                    }
+                },
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    override suspend fun getPlaylistTrackIds(playlistId: Long): List<Long> =
+        withContext(Dispatchers.IO) {
+            playlistDao.getPlaylistTrackIds(playlistId)
+        }
+
+    override suspend fun moveTrack(playlistId: Long, fromIndex: Int, toIndex: Int) {
+        withContext(Dispatchers.IO) {
+            playlistDao.moveTrackInPlaylist(
+                playlistId = playlistId,
+                fromIndex = fromIndex,
+                toIndex = toIndex,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    override suspend fun removeTrack(playlistId: Long, entryId: Long) {
+        withContext(Dispatchers.IO) {
+            playlistDao.removeTrackAndReindex(
+                playlistId = playlistId,
+                entryId = entryId,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+}

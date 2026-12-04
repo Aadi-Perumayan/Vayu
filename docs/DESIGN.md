@@ -146,6 +146,13 @@ Playback
     Queue: play now, play next, add to queue, remove, tap to play, reorder by drag, clear. The queue and playback position persist across app restarts.
     Shuffle (off/on) and repeat (off/all/one).
 
+Library
+    **Non-music audio is never indexed.** Exclude ringtones, notifications,
+    alarms, podcasts, and recordings (by MediaStore flags), plus a built-in
+    list of non-music folders (messaging-app voice notes such as WhatsApp,
+    Telegram, and Signal; voice recorders; call recordings). Do not rely on
+    IS_MUSIC alone, since legitimate music can have it unset.
+
 Mini-player and Now Playing (basic)
 
     Layout, top to bottom: top bar (collapse, "NOW PLAYING", more menu), large rounded square artwork (80-88% of width, max about 380dp, 28-32dp corners, soft shadow), title (large, semibold), artist, album (secondary), a standard seek bar with elapsed and remaining time (for example 01:24 and -03:46), and controls.
@@ -210,6 +217,7 @@ Stage 3: Library power features
     Recently Added on Home (if not done in Stage 0).
     Playback history (recent songs and albums, clear history).
     Delete from device: own confirmation dialog, then direct deletion via All files access if granted, otherwise the system delete request (MediaStore). Afterward, remove the track from queue, playlists, and cache.
+    The built-in default exclusions from Stage 0 are shown in Settings →Library as a list the user can review and remove from (for example, if they keep real music in a folder named "Recordings").
 
 Stage 4: Audio tools
 

@@ -1,0 +1,461 @@
+package com.example.vayu.playback
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.Track
+import com.google.common.util.concurrent.ListenableFuture
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+@Singleton
+class PlaybackController @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val persistenceManager: PlaybackPersistenceManager,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val connectMutex = Mutex()
+
+    private var mediaController: MediaController? = null
+    private var positionTickerJob: Job? = null
+    private var messageClearJob: Job? = null
+
+    private val _uiState = MutableStateFlow(PlaybackUiState())
+    val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
+
+    init {
+        scope.launch {
+            persistenceManager.quietMessage.collectLatest { message ->
+                if (message != null) {
+                    showTransientMessage(message)
+                    persistenceManager.clearQuietMessage()
+                }
+            }
+        }
+    }
+
+    fun ensureConnected() {
+        scope.launch {
+            getOrConnectController()
+        }
+    }
+
+    fun playTracks(tracks: List<Track>, startIndex: Int) {
+        if (tracks.isEmpty()) return
+        val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
+            controller.setMediaItems(mediaItems, safeIndex, 0L)
+            controller.prepare()
+            controller.play()
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+        }
+    }
+
+    fun playShuffled(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val randomStart = tracks.indices.random()
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
+            controller.shuffleModeEnabled = true
+            controller.setMediaItems(mediaItems, randomStart, 0L)
+            controller.prepare()
+            controller.play()
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+        }
+    }
+
+    fun playNext(track: Track) {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val item = MediaItemMapper.toMediaItem(track)
+            if (controller.mediaItemCount == 0) {
+                controller.setMediaItem(item)
+                controller.prepare()
+                controller.play()
+            } else {
+                val insertIndex = (controller.currentMediaItemIndex + 1)
+                    .coerceIn(0, controller.mediaItemCount)
+                controller.addMediaItem(insertIndex, item)
+                showTransientMessage("Playing next: ${track.title}")
+            }
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+        }
+    }
+
+    fun addToQueue(track: Track) {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val item = MediaItemMapper.toMediaItem(track)
+            if (controller.mediaItemCount == 0) {
+                controller.setMediaItem(item)
+                controller.prepare()
+                controller.play()
+            } else {
+                controller.addMediaItem(item)
+                showTransientMessage("Added to queue: ${track.title}")
+            }
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            if (index !in 0 until controller.mediaItemCount) return@launch
+            controller.removeMediaItem(index)
+            if (controller.mediaItemCount == 0) {
+                controller.stop()
+            }
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+        }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex) return
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val count = controller.mediaItemCount
+            if (fromIndex !in 0 until count || toIndex !in 0 until count) return@launch
+            controller.moveMediaItem(fromIndex, toIndex)
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+        }
+    }
+
+    fun jumpToQueueIndex(index: Int) {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            if (index !in 0 until controller.mediaItemCount) return@launch
+            controller.seekToDefaultPosition(index)
+            controller.prepare()
+            controller.play()
+            syncFromController(controller)
+            persistPlaybackStateSnapshot(controller)
+        }
+    }
+
+    fun clearQueue() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            controller.clearMediaItems()
+            controller.stop()
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+            persistenceManager.savePlaybackState(
+                currentIndex = 0,
+                positionMs = 0L,
+                shuffleEnabled = controller.shuffleModeEnabled,
+                repeatMode = controller.repeatMode.toDomainRepeatMode(),
+            )
+        }
+    }
+
+    fun togglePlayPause() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            if (controller.mediaItemCount == 0) return@launch
+            if (controller.isPlaying) {
+                controller.pause()
+            } else {
+                if (controller.playbackState == Player.STATE_IDLE) {
+                    controller.prepare()
+                }
+                controller.play()
+            }
+            syncFromController(controller)
+        }
+    }
+
+    fun skipNext() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            if (controller.hasNextMediaItem()) {
+                controller.seekToNextMediaItem()
+                controller.prepare()
+                controller.play()
+            } else if (controller.mediaItemCount > 0 && controller.repeatMode == Player.REPEAT_MODE_ALL) {
+                controller.seekToDefaultPosition(0)
+                controller.prepare()
+                controller.play()
+            }
+            syncFromController(controller)
+        }
+    }
+
+    fun skipPrevious() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            if (controller.currentPosition > PREVIOUS_RESTART_THRESHOLD_MS || !controller.hasPreviousMediaItem()) {
+                controller.seekTo(0L)
+            } else {
+                controller.seekToPreviousMediaItem()
+                controller.prepare()
+                controller.play()
+            }
+            syncFromController(controller)
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val clamped = positionMs.coerceAtLeast(0L)
+            controller.seekTo(clamped)
+            _uiState.update { it.copy(positionMs = clamped) }
+            persistPlaybackStateSnapshot(controller)
+        }
+    }
+
+    fun toggleShuffle() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+            syncFromController(controller)
+            persistPlaybackStateSnapshot(controller)
+        }
+    }
+
+    fun cycleRepeatMode() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val next = when (controller.repeatMode.toDomainRepeatMode()) {
+                RepeatMode.OFF -> RepeatMode.ALL
+                RepeatMode.ALL -> RepeatMode.ONE
+                RepeatMode.ONE -> RepeatMode.OFF
+            }
+            controller.repeatMode = next.toMedia3RepeatMode()
+            syncFromController(controller)
+            persistPlaybackStateSnapshot(controller)
+        }
+    }
+
+    fun dismissMessage() {
+        messageClearJob?.cancel()
+        _uiState.update { it.copy(quietMessage = null) }
+    }
+
+    private fun showTransientMessage(message: String) {
+        messageClearJob?.cancel()
+        _uiState.update { it.copy(quietMessage = message) }
+        messageClearJob = scope.launch {
+            delay(MESSAGE_AUTO_DISMISS_MS)
+            _uiState.update { state ->
+                if (state.quietMessage == message) state.copy(quietMessage = null) else state
+            }
+        }
+    }
+
+    private suspend fun getOrConnectController(): MediaController? {
+        mediaController?.let { if (it.isConnected) return it }
+        return connectMutex.withLock {
+            mediaController?.let { if (it.isConnected) return@withLock it }
+            runCatching {
+                val token = SessionToken(
+                    context,
+                    ComponentName(context, VayuPlaybackService::class.java),
+                )
+                val controller = MediaController.Builder(context, token)
+                    .buildAsync()
+                    .awaitOnMain(context)
+                controller.addListener(controllerListener)
+                mediaController = controller
+                syncFromController(controller)
+                controller
+            }.getOrNull()
+        }
+    }
+
+    private val controllerListener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            mediaController?.let(::syncFromController)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            mediaController?.let(::syncFromController)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val controller = mediaController ?: return
+            syncFromController(controller)
+            if (isPlaying) {
+                startPositionTicker(controller)
+            } else {
+                positionTickerJob?.cancel()
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            mediaController?.let(::syncFromController)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            mediaController?.let(::syncFromController)
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            mediaController?.let(::syncFromController)
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            mediaController?.let(::syncFromController)
+        }
+    }
+
+    private fun startPositionTicker(controller: MediaController) {
+        positionTickerJob?.cancel()
+        positionTickerJob = scope.launch {
+            while (isActive && controller.isPlaying) {
+                _uiState.update { state ->
+                    val dur = resolveDurationMs(controller, state.currentTrack)
+                    state.copy(
+                        positionMs = controller.currentPosition.coerceAtLeast(0L),
+                        durationMs = dur,
+                    )
+                }
+                delay(POSITION_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun syncFromController(controller: MediaController) {
+        val count = controller.mediaItemCount
+        val entries = buildList(count) {
+            for (i in 0 until count) {
+                val item = controller.getMediaItemAt(i)
+                add(
+                    QueueEntry(
+                        queueUid = MediaItemMapper.queueUidOf(item),
+                        track = MediaItemMapper.toTrack(item),
+                    ),
+                )
+            }
+        }
+        val currentIdx = if (entries.isEmpty()) -1 else controller.currentMediaItemIndex.coerceIn(0, entries.lastIndex)
+        val currentTrack = entries.getOrNull(currentIdx)?.track
+        val durationMs = resolveDurationMs(controller, currentTrack)
+        val positionMs = if (entries.isEmpty()) 0L else controller.currentPosition.coerceAtLeast(0L)
+
+        _uiState.update { state ->
+            state.copy(
+                queue = entries,
+                currentIndex = currentIdx,
+                isPlaying = controller.isPlaying,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                shuffleEnabled = controller.shuffleModeEnabled,
+                repeatMode = controller.repeatMode.toDomainRepeatMode(),
+            )
+        }
+
+        if (controller.isPlaying && positionTickerJob?.isActive != true) {
+            startPositionTicker(controller)
+        } else if (!controller.isPlaying) {
+            positionTickerJob?.cancel()
+        }
+    }
+
+    private fun resolveDurationMs(controller: MediaController, track: Track?): Long {
+        val playerDur = controller.duration
+        return if (playerDur != C.TIME_UNSET && playerDur > 0L) {
+            playerDur
+        } else {
+            track?.durationMs ?: 0L
+        }
+    }
+
+    private fun persistQueueSnapshot(controller: MediaController) {
+        val tracks = buildList(controller.mediaItemCount) {
+            for (i in 0 until controller.mediaItemCount) {
+                add(MediaItemMapper.toTrack(controller.getMediaItemAt(i)))
+            }
+        }
+        val index = controller.currentMediaItemIndex.coerceAtLeast(0)
+        val pos = controller.currentPosition.coerceAtLeast(0L)
+        val shuffle = controller.shuffleModeEnabled
+        val repeat = controller.repeatMode.toDomainRepeatMode()
+        scope.launch(Dispatchers.IO) {
+            persistenceManager.saveQueue(tracks)
+            persistenceManager.savePlaybackState(
+                currentIndex = index,
+                positionMs = pos,
+                shuffleEnabled = shuffle,
+                repeatMode = repeat,
+            )
+        }
+    }
+
+    private fun persistPlaybackStateSnapshot(controller: MediaController) {
+        val index = controller.currentMediaItemIndex.coerceAtLeast(0)
+        val pos = controller.currentPosition.coerceAtLeast(0L)
+        val shuffle = controller.shuffleModeEnabled
+        val repeat = controller.repeatMode.toDomainRepeatMode()
+        scope.launch(Dispatchers.IO) {
+            persistenceManager.savePlaybackState(
+                currentIndex = index,
+                positionMs = pos,
+                shuffleEnabled = shuffle,
+                repeatMode = repeat,
+            )
+        }
+    }
+
+    private companion object {
+        const val POSITION_POLL_INTERVAL_MS = 300L
+        const val PREVIOUS_RESTART_THRESHOLD_MS = 3_000L
+        const val MESSAGE_AUTO_DISMISS_MS = 3_500L
+    }
+}
+
+private suspend fun <T> ListenableFuture<T>.awaitOnMain(context: Context): T =
+    suspendCancellableCoroutine { continuation ->
+        addListener(
+            {
+                try {
+                    continuation.resume(get())
+                } catch (t: Throwable) {
+                    continuation.resumeWithException(t.cause ?: t)
+                }
+            },
+            ContextCompat.getMainExecutor(context),
+        )
+        continuation.invokeOnCancellation {
+            cancel(false)
+        }
+    }

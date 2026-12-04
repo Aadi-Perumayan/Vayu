@@ -1,0 +1,44 @@
+package com.example.vayu.di
+
+import android.content.Context
+import androidx.room.Room
+import com.example.vayu.data.local.db.PlaylistDao
+import com.example.vayu.data.local.db.QueueDao
+import com.example.vayu.data.local.db.RecentPlayDao
+import com.example.vayu.data.local.db.TrackDao
+import com.example.vayu.data.local.db.VayuDatabase
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideVayuDatabase(
+        @ApplicationContext context: Context,
+    ): VayuDatabase = Room.databaseBuilder(
+        context,
+        VayuDatabase::class.java,
+        "vayu_library.db",
+    )
+        .addMigrations(VayuDatabase.MIGRATION_1_2, VayuDatabase.MIGRATION_2_3)
+        .build()
+
+    @Provides
+    fun provideTrackDao(database: VayuDatabase): TrackDao = database.trackDao()
+
+    @Provides
+    fun provideQueueDao(database: VayuDatabase): QueueDao = database.queueDao()
+
+    @Provides
+    fun provideRecentPlayDao(database: VayuDatabase): RecentPlayDao = database.recentPlayDao()
+
+    @Provides
+    fun providePlaylistDao(database: VayuDatabase): PlaylistDao = database.playlistDao()
+}

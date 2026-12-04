@@ -1,0 +1,420 @@
+package com.example.vayu.ui.navigation
+
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.albumGroupingKey
+import com.example.vayu.playback.PlaybackController
+import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.components.AddToPlaylistSheet
+import com.example.vayu.ui.components.BasicTrackInfoSheet
+import com.example.vayu.ui.components.MiniPlayer
+import com.example.vayu.ui.components.TrackOptionsSheet
+import com.example.vayu.ui.components.VayuNavigationDock
+import com.example.vayu.ui.player.NowPlayingScreen
+import com.example.vayu.ui.player.QueueScreen
+import com.example.vayu.ui.screens.AlbumDetailScreen
+import com.example.vayu.ui.screens.AlbumsScreen
+import com.example.vayu.ui.screens.ArtistDetailScreen
+import com.example.vayu.ui.screens.FolderDetailScreen
+import com.example.vayu.ui.screens.FoldersScreen
+import com.example.vayu.ui.screens.HomeScreen
+import com.example.vayu.ui.screens.PlaylistDetailScreen
+import com.example.vayu.ui.screens.PlaylistsScreen
+import com.example.vayu.ui.screens.SettingsScreen
+import com.example.vayu.ui.screens.TracksScreen
+
+private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_ALBUM_DETAIL = "album/{albumKey}"
+private const val ROUTE_ARTIST_DETAIL = "artist/{artistName}"
+private const val ROUTE_FOLDER_DETAIL = "folder?path={path}"
+private const val ROUTE_PLAYLIST_DETAIL = "playlist/{playlistId}"
+
+@Composable
+fun VayuAppScaffold(
+    playbackState: PlaybackUiState,
+    playbackController: PlaybackController,
+    playlists: List<Playlist>,
+    onAddTrackToPlaylist: (playlistId: Long, Track) -> Unit,
+    onCreatePlaylistWithTrack: (name: String, description: String?, Track) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    val currentDestination = when {
+        currentRoute == VayuDestination.HOME.route || currentRoute == ROUTE_SETTINGS -> VayuDestination.HOME
+        currentRoute == VayuDestination.TRACKS.route -> VayuDestination.TRACKS
+        currentRoute == VayuDestination.ALBUMS.route ||
+            currentRoute?.startsWith("album/") == true ||
+            currentRoute?.startsWith("artist/") == true -> VayuDestination.ALBUMS
+        currentRoute == VayuDestination.FOLDERS.route ||
+            currentRoute?.startsWith("folder?") == true -> VayuDestination.FOLDERS
+        currentRoute == VayuDestination.PLAYLISTS.route ||
+            currentRoute?.startsWith("playlist/") == true -> VayuDestination.PLAYLISTS
+        else -> VayuDestination.HOME
+    }
+
+    val showDock = currentRoute != ROUTE_SETTINGS
+    var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var isQueueOpen by rememberSaveable { mutableStateOf(false) }
+
+    var trackForOptionsPayload by remember { mutableStateOf<Pair<Track, List<Track>>?>(null) }
+    var trackForPlaylist by remember { mutableStateOf<Track?>(null) }
+    var trackForInfo by remember { mutableStateOf<Track?>(null) }
+
+    val navigateToAlbum: (Track) -> Unit = { track ->
+        isNowPlayingOpen = false
+        isQueueOpen = false
+        navController.navigate("album/${Uri.encode(track.albumGroupingKey())}")
+    }
+
+    val navigateToArtist: (String) -> Unit = { artistName ->
+        isNowPlayingOpen = false
+        isQueueOpen = false
+        navController.navigate("artist/${Uri.encode(artistName)}")
+    }
+
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
+
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomOverlayHeight = when {
+        showDock && playbackState.isLoaded -> 172.dp
+        showDock -> 96.dp
+        playbackState.isLoaded -> 88.dp
+        else -> 16.dp
+    }
+    val dockClearancePadding = PaddingValues(bottom = navBarBottom + bottomOverlayHeight)
+
+    val detailEnterSpec = slideInHorizontally(
+        initialOffsetX = { (it * 0.12f).toInt() },
+        animationSpec = motion.shortTween(180),
+    ) + fadeIn(animationSpec = motion.shortTween(180))
+    val detailExitSpec = fadeOut(animationSpec = motion.shortTween(150))
+    val detailPopEnterSpec = fadeIn(animationSpec = motion.shortTween(180))
+    val detailPopExitSpec = slideOutHorizontally(
+        targetOffsetX = { (it * 0.12f).toInt() },
+        animationSpec = motion.shortTween(150),
+    ) + fadeOut(animationSpec = motion.shortTween(150))
+
+    Box(modifier = modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = VayuDestination.HOME.route,
+            enterTransition = { fadeIn(animationSpec = motion.shortTween(150)) },
+            exitTransition = { fadeOut(animationSpec = motion.shortTween(150)) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            composable(VayuDestination.HOME.route) {
+                HomeScreen(
+                    contentPadding = dockClearancePadding,
+                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                )
+            }
+            composable(
+                route = ROUTE_SETTINGS,
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) {
+                SettingsScreen(
+                    contentPadding = dockClearancePadding,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+            composable(VayuDestination.TRACKS.route) {
+                TracksScreen(
+                    contentPadding = dockClearancePadding,
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                )
+            }
+            composable(VayuDestination.ALBUMS.route) {
+                AlbumsScreen(
+                    contentPadding = dockClearancePadding,
+                    onOpenAlbum = { albumKey ->
+                        navController.navigate("album/${Uri.encode(albumKey)}")
+                    },
+                )
+            }
+            composable(
+                route = ROUTE_ALBUM_DETAIL,
+                arguments = listOf(navArgument("albumKey") { type = NavType.StringType }),
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) { entry ->
+                val albumKey = Uri.decode(entry.arguments?.getString("albumKey").orEmpty())
+                AlbumDetailScreen(
+                    albumKey = albumKey,
+                    contentPadding = dockClearancePadding,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenArtist = navigateToArtist,
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                )
+            }
+            composable(
+                route = ROUTE_ARTIST_DETAIL,
+                arguments = listOf(navArgument("artistName") { type = NavType.StringType }),
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) { entry ->
+                val artistName = Uri.decode(entry.arguments?.getString("artistName").orEmpty())
+                ArtistDetailScreen(
+                    artistName = artistName,
+                    contentPadding = dockClearancePadding,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                )
+            }
+            composable(VayuDestination.FOLDERS.route) {
+                FoldersScreen(
+                    contentPadding = dockClearancePadding,
+                    onOpenFolder = { path ->
+                        navController.navigate("folder?path=${Uri.encode(path)}")
+                    },
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                )
+            }
+            composable(
+                route = ROUTE_FOLDER_DETAIL,
+                arguments = listOf(
+                    navArgument("path") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) { entry ->
+                val folderPath = Uri.decode(entry.arguments?.getString("path").orEmpty())
+                FolderDetailScreen(
+                    folderPath = folderPath,
+                    contentPadding = dockClearancePadding,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenFolder = { path ->
+                        navController.navigate("folder?path=${Uri.encode(path)}")
+                    },
+                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                )
+            }
+            composable(VayuDestination.PLAYLISTS.route) {
+                PlaylistsScreen(
+                    contentPadding = dockClearancePadding,
+                    onOpenPlaylist = { id ->
+                        navController.navigate("playlist/$id")
+                    },
+                )
+            }
+            composable(
+                route = ROUTE_PLAYLIST_DETAIL,
+                arguments = listOf(navArgument("playlistId") { type = NavType.LongType }),
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) { entry ->
+                val playlistId = entry.arguments?.getLong("playlistId") ?: 0L
+                PlaylistDetailScreen(
+                    playlistId = playlistId,
+                    contentPadding = dockClearancePadding,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.Bottom,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedVisibility(
+                visible = playbackState.quietMessage != null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+            ) {
+                val msg = playbackState.quietMessage.orEmpty()
+                Surface(
+                    shape = shapes.pill,
+                    color = colors.primaryText,
+                    contentColor = colors.background,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.padding(
+                        horizontal = spacing.screenHorizontal,
+                        vertical = spacing.compact,
+                    ),
+                ) {
+                    Text(
+                        text = msg,
+                        style = typography.supportingLabel,
+                        modifier = Modifier.padding(
+                            horizontal = spacing.component,
+                            vertical = spacing.compact,
+                        ),
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = playbackState.isLoaded,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+            ) {
+                Column {
+                    MiniPlayer(
+                        playbackState = playbackState,
+                        onExpandNowPlaying = { isNowPlayingOpen = true },
+                        onTogglePlayPause = playbackController::togglePlayPause,
+                        onSkipNext = playbackController::skipNext,
+                        onSkipPrevious = playbackController::skipPrevious,
+                    )
+                    Spacer(modifier = Modifier.height(if (showDock) spacing.compact else navBarBottom + spacing.standard))
+                }
+            }
+
+            AnimatedVisibility(visible = showDock) {
+                VayuNavigationDock(
+                    currentDestination = currentDestination,
+                    onSelectDestination = { destination ->
+                        if (destination != currentDestination || currentRoute != destination.route) {
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = isNowPlayingOpen && playbackState.isLoaded,
+            enter = slideInVertically(animationSpec = motion.shortTween(220)) { it } + fadeIn(animationSpec = motion.shortTween(180)),
+            exit = slideOutVertically(animationSpec = motion.shortTween(200)) { it } + fadeOut(animationSpec = motion.shortTween(180)),
+        ) {
+            NowPlayingScreen(
+                playbackState = playbackState,
+                onCollapse = { isNowPlayingOpen = false },
+                onOpenQueue = { isQueueOpen = true },
+                onTogglePlayPause = playbackController::togglePlayPause,
+                onSkipNext = playbackController::skipNext,
+                onSkipPrevious = playbackController::skipPrevious,
+                onSeekTo = playbackController::seekTo,
+                onToggleShuffle = playbackController::toggleShuffle,
+                onCycleRepeat = playbackController::cycleRepeatMode,
+                onAddToQueue = playbackController::addToQueue,
+                onAddToPlaylist = { track -> trackForPlaylist = track },
+                onGoToAlbum = navigateToAlbum,
+                onGoToArtist = { track -> navigateToArtist(track.artist) },
+                onShowTrackInfo = { track -> trackForInfo = track },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isQueueOpen,
+            enter = slideInVertically(animationSpec = motion.shortTween(220)) { it } + fadeIn(animationSpec = motion.shortTween(180)),
+            exit = slideOutVertically(animationSpec = motion.shortTween(200)) { it } + fadeOut(animationSpec = motion.shortTween(180)),
+        ) {
+            QueueScreen(
+                playbackState = playbackState,
+                onClose = { isQueueOpen = false },
+                onTapTrack = playbackController::jumpToQueueIndex,
+                onRemoveTrack = playbackController::removeFromQueue,
+                onMoveTrack = playbackController::moveQueueItem,
+                onClearQueue = {
+                    playbackController.clearQueue()
+                    isQueueOpen = false
+                    isNowPlayingOpen = false
+                },
+            )
+        }
+    }
+
+    trackForOptionsPayload?.let { (track, contextList) ->
+        TrackOptionsSheet(
+            track = track,
+            onDismiss = { trackForOptionsPayload = null },
+            onPlay = {
+                val listToPlay = if (contextList.isNotEmpty()) contextList else listOf(track)
+                val startIndex = listToPlay.indexOfFirst { it.mediaStoreId == track.mediaStoreId }.coerceAtLeast(0)
+                playbackController.playTracks(listToPlay, startIndex)
+            },
+            onPlayNext = { playbackController.playNext(track) },
+            onAddToQueue = { playbackController.addToQueue(track) },
+            onAddToPlaylist = { trackForPlaylist = track },
+            onGoToAlbum = { navigateToAlbum(track) },
+            onGoToArtist = { navigateToArtist(track.artist) },
+            onViewInfo = { trackForInfo = track },
+        )
+    }
+
+    trackForPlaylist?.let { track ->
+        AddToPlaylistSheet(
+            playlists = playlists,
+            onDismiss = { trackForPlaylist = null },
+            onSelectPlaylist = { playlist -> onAddTrackToPlaylist(playlist.id, track) },
+            onCreatePlaylistAndAdd = { name, desc -> onCreatePlaylistWithTrack(name, desc, track) },
+        )
+    }
+
+    trackForInfo?.let { track ->
+        BasicTrackInfoSheet(
+            track = track,
+            onDismiss = { trackForInfo = null },
+        )
+    }
+}
