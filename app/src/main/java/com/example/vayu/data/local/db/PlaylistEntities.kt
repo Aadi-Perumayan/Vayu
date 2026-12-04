@@ -22,6 +22,7 @@ data class PlaylistEntity(
     val id: Long = 0L,
     val name: String,
     val description: String?,
+    val customCoverPath: String? = null,
     val createdAtMs: Long,
     val updatedAtMs: Long,
 )
@@ -124,6 +125,7 @@ fun PlaylistWithTracks.toDomainPlaylist(): Playlist {
         id = playlist.id,
         name = playlist.name,
         description = playlist.description,
+        customCoverPath = playlist.customCoverPath,
         trackCount = sorted.size,
         totalDurationMs = sorted.sumOf { it.durationMs.coerceAtLeast(0L) },
         coverTrack = coverEntity?.toDomainTrack(),

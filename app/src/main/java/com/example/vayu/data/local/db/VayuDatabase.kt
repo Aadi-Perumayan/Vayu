@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class VayuDatabase : RoomDatabase() {
@@ -112,6 +112,17 @@ abstract class VayuDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_playlist_tracks_playlistId_positionOrder` ON `playlist_tracks` (`playlistId`, `positionOrder`)",
                 )
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `normalizedPath` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `isVisible` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("UPDATE `tracks` SET `normalizedPath` = TRIM(REPLACE(`relativePath`, '\\', '/'), '/')")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_normalizedPath` ON `tracks` (`normalizedPath`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_isVisible` ON `tracks` (`isVisible`)")
+                db.execSQL("ALTER TABLE `playlists` ADD COLUMN `customCoverPath` TEXT DEFAULT NULL")
             }
         }
     }

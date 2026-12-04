@@ -23,8 +23,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.TrackArtworkRequest
+import java.io.File
 import kotlin.math.abs
 
 @Composable
@@ -123,5 +125,64 @@ fun TrackArtworkBox(
                 },
             )
         }
+    }
+}
+
+@Composable
+fun PlaylistCoverBox(
+    playlist: Playlist,
+    shape: Shape,
+    largePlaceholder: Boolean = false,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    val customPath = playlist.customCoverPath
+    val customFile = remember(customPath) {
+        customPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+    }
+
+    if (customFile != null) {
+        val colors = VayuThemeTokens.colors
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(colors.secondarySurface),
+            contentAlignment = Alignment.Center,
+        ) {
+            SubcomposeAsyncImage(
+                model = customFile,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    GeneratedArtworkPlaceholder(
+                        seedText = playlist.name,
+                        badgeLabel = null,
+                        large = largePlaceholder,
+                    )
+                },
+                error = {
+                    TrackArtworkBox(
+                        track = playlist.coverTrack,
+                        fallbackSeed = playlist.name,
+                        shape = shape,
+                        largePlaceholder = largePlaceholder,
+                        badgeLabel = null,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                },
+            )
+        }
+    } else {
+        TrackArtworkBox(
+            track = playlist.coverTrack,
+            fallbackSeed = playlist.name,
+            shape = shape,
+            largePlaceholder = largePlaceholder,
+            badgeLabel = null,
+            contentDescription = contentDescription,
+            modifier = modifier,
+        )
     }
 }

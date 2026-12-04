@@ -2,9 +2,12 @@ package com.example.vayu.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.model.LibraryFilterBannerState
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.LibraryRepository
+import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,33 +24,53 @@ data class TracksUiState(
     val searchQuery: String = "",
     val isSearchExpanded: Boolean = false,
     val syncState: SyncState = SyncState(),
+    val bannerState: LibraryFilterBannerState = LibraryFilterBannerState(),
     val activeTrackId: Long? = null,
+)
+
+private data class TracksMetaSnapshot(
+    val syncState: SyncState,
+    val bannerState: LibraryFilterBannerState,
+    val activeTrackId: Long?,
 )
 
 @HiltViewModel
 class TracksViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
     private val isSearchExpanded = MutableStateFlow(false)
 
+    private val metaFlow = combine(
+        libraryRepository.syncState,
+        preferencesRepository.libraryBannerState,
+        playbackController.uiState,
+    ) { syncState, bannerState, playback ->
+        TracksMetaSnapshot(
+            syncState = syncState,
+            bannerState = bannerState,
+            activeTrackId = playback.currentTrack?.mediaStoreId,
+        )
+    }
+
     val uiState: StateFlow<TracksUiState> = combine(
         libraryRepository.tracks,
-        libraryRepository.syncState,
-        playbackController.uiState,
+        metaFlow,
         searchQuery,
         isSearchExpanded,
-    ) { tracks, syncState, playback, query, expanded ->
+    ) { tracks, meta, query, expanded ->
         val filtered = filterTracksByQuery(tracks, query)
         TracksUiState(
             allTracks = tracks,
             filteredTracks = filtered,
             searchQuery = query,
             isSearchExpanded = expanded,
-            syncState = syncState,
-            activeTrackId = playback.currentTrack?.mediaStoreId,
+            syncState = meta.syncState,
+            bannerState = meta.bannerState,
+            activeTrackId = meta.activeTrackId,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -73,6 +96,12 @@ class TracksViewModel @Inject constructor(
     fun scanLibrary() {
         viewModelScope.launch {
             libraryRepository.syncLibrary()
+        }
+    }
+
+    fun showAllMusic() {
+        viewModelScope.launch {
+            libraryRepository.setScopeMode(LibraryScopeMode.ALL)
         }
     }
 

@@ -8,7 +8,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.FolderScopeRuleCodec
+import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.ThemeMode
@@ -59,6 +64,21 @@ class AppPreferencesDataStore internal constructor(
         ReplayGainMode.entries.firstOrNull { it.name == raw } ?: ReplayGainMode.TRACK
     }
 
+    val libraryScopeConfig: Flow<LibraryScopeConfig> = dataStore.data.map { prefs ->
+        val mode = LibraryScopeMode.entries.firstOrNull { it.name == prefs[KEY_LIBRARY_SCOPE_MODE] }
+            ?: LibraryScopeMode.ALL
+        LibraryScopeConfig(
+            mode = mode,
+            whitelistFolders = FolderScopeRuleCodec.decode(prefs[KEY_WHITELIST_FOLDERS]),
+            blacklistFolders = FolderScopeRuleCodec.decode(prefs[KEY_BLACKLIST_FOLDERS]),
+            disabledDefaultExclusions = prefs[KEY_DISABLED_DEFAULT_EXCLUSIONS] ?: emptySet(),
+        )
+    }
+
+    val hasSeenScopeExplanation: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_HAS_SEEN_SCOPE_EXPLANATION] ?: false
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = mode.name
@@ -86,6 +106,47 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setReplayGainMode(mode: ReplayGainMode) {
         dataStore.edit { prefs ->
             prefs[KEY_REPLAY_GAIN_MODE] = mode.name
+        }
+    }
+
+    suspend fun getLibraryScopeConfig(): LibraryScopeConfig = libraryScopeConfig.first()
+
+    suspend fun setLibraryScopeMode(mode: LibraryScopeMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LIBRARY_SCOPE_MODE] = mode.name
+        }
+    }
+
+    suspend fun setWhitelistFolders(rules: List<FolderScopeRule>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_WHITELIST_FOLDERS] = FolderScopeRuleCodec.encode(rules)
+        }
+    }
+
+    suspend fun setBlacklistFolders(rules: List<FolderScopeRule>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_BLACKLIST_FOLDERS] = FolderScopeRuleCodec.encode(rules)
+        }
+    }
+
+    suspend fun setDisabledDefaultExclusions(disabled: Set<String>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DISABLED_DEFAULT_EXCLUSIONS] = disabled
+        }
+    }
+
+    suspend fun resetLibraryScopeDefaults() {
+        dataStore.edit { prefs ->
+            prefs[KEY_LIBRARY_SCOPE_MODE] = LibraryScopeMode.ALL.name
+            prefs.remove(KEY_WHITELIST_FOLDERS)
+            prefs.remove(KEY_BLACKLIST_FOLDERS)
+            prefs.remove(KEY_DISABLED_DEFAULT_EXCLUSIONS)
+        }
+    }
+
+    suspend fun setHasSeenScopeExplanation(seen: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_HAS_SEEN_SCOPE_EXPLANATION] = seen
         }
     }
 
@@ -124,5 +185,10 @@ class AppPreferencesDataStore internal constructor(
         val KEY_REPEAT_MODE = stringPreferencesKey("repeat_mode")
         val KEY_REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
         val KEY_REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
+        val KEY_LIBRARY_SCOPE_MODE = stringPreferencesKey("library_scope_mode")
+        val KEY_WHITELIST_FOLDERS = stringPreferencesKey("library_whitelist_folders")
+        val KEY_BLACKLIST_FOLDERS = stringPreferencesKey("library_blacklist_folders")
+        val KEY_DISABLED_DEFAULT_EXCLUSIONS = stringSetPreferencesKey("disabled_default_exclusions")
+        val KEY_HAS_SEEN_SCOPE_EXPLANATION = booleanPreferencesKey("has_seen_scope_explanation")
     }
 }

@@ -1,5 +1,7 @@
 package com.example.vayu.data.repository
 
+import android.graphics.Bitmap
+import android.net.Uri
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.PlaylistTrackEntry
 import com.example.vayu.core.model.Track
@@ -20,11 +22,24 @@ data class PlaylistDetails(
     val entries: List<PlaylistTrackEntry>,
 )
 
+sealed interface PlaylistCoverUpdate {
+    data object Keep : PlaylistCoverUpdate
+    data object Reset : PlaylistCoverUpdate
+    data class Replace(val bitmap: Bitmap) : PlaylistCoverUpdate
+}
+
 interface PlaylistRepository {
     fun observePlaylists(): Flow<List<Playlist>>
     fun observePlaylistDetails(playlistId: Long): Flow<PlaylistDetails?>
     suspend fun createPlaylist(name: String, description: String?): Long
     suspend fun renamePlaylist(playlistId: Long, name: String, description: String?)
+    suspend fun updatePlaylist(
+        playlistId: Long,
+        name: String,
+        description: String?,
+        coverUpdate: PlaylistCoverUpdate,
+    )
+    suspend fun loadOrientedCoverBitmap(uri: Uri): Bitmap?
     suspend fun deletePlaylist(playlistId: Long)
     suspend fun addTracksToPlaylist(playlistId: Long, tracks: List<Track>)
     suspend fun getPlaylistTrackIds(playlistId: Long): List<Long>
@@ -35,6 +50,7 @@ interface PlaylistRepository {
 @Singleton
 class PlaylistRepositoryImpl @Inject constructor(
     private val playlistDao: PlaylistDao,
+    private val coverStorage: PlaylistCoverStorage,
 ) : PlaylistRepository {
 
     override fun observePlaylists(): Flow<List<Playlist>> =
@@ -67,19 +83,52 @@ class PlaylistRepositoryImpl @Inject constructor(
         }
 
     override suspend fun renamePlaylist(playlistId: Long, name: String, description: String?) {
+        updatePlaylist(playlistId, name, description, PlaylistCoverUpdate.Keep)
+    }
+
+    override suspend fun updatePlaylist(
+        playlistId: Long,
+        name: String,
+        description: String?,
+        coverUpdate: PlaylistCoverUpdate,
+    ) {
         withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
             playlistDao.renamePlaylist(
                 playlistId = playlistId,
                 name = name.trim(),
                 description = description?.trim()?.takeIf { it.isNotEmpty() },
-                updatedAtMs = System.currentTimeMillis(),
+                updatedAtMs = now,
             )
+            when (coverUpdate) {
+                PlaylistCoverUpdate.Keep -> Unit
+                PlaylistCoverUpdate.Reset -> {
+                    val oldPath = playlistDao.getPlaylistCoverPath(playlistId)
+                    playlistDao.updateCustomCoverPath(playlistId, null, now)
+                    coverStorage.deleteCoverFile(oldPath)
+                }
+                is PlaylistCoverUpdate.Replace -> {
+                    val oldPath = playlistDao.getPlaylistCoverPath(playlistId)
+                    val newPath = coverStorage.saveCroppedCover(playlistId, coverUpdate.bitmap)
+                    if (newPath != null) {
+                        playlistDao.updateCustomCoverPath(playlistId, newPath, now)
+                        if (oldPath != newPath) {
+                            coverStorage.deleteCoverFile(oldPath)
+                        }
+                    }
+                }
+            }
         }
     }
 
+    override suspend fun loadOrientedCoverBitmap(uri: Uri): Bitmap? =
+        coverStorage.loadOrientedBitmap(uri)
+
     override suspend fun deletePlaylist(playlistId: Long) {
         withContext(Dispatchers.IO) {
+            val oldCoverPath = playlistDao.getPlaylistCoverPath(playlistId)
             playlistDao.deletePlaylist(playlistId)
+            coverStorage.deleteCoverFile(oldCoverPath)
         }
     }
 

@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -51,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.QueueEntry
 import com.example.vayu.ui.components.TrackThumbnail
@@ -58,8 +61,10 @@ import com.example.vayu.ui.components.TrackThumbnail
 @Composable
 fun QueueScreen(
     playbackState: PlaybackUiState,
+    scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
     onClose: () -> Unit,
     onTapTrack: (Int) -> Unit,
+    onUnavailableTap: () -> Unit = {},
     onRemoveTrack: (Int) -> Unit,
     onMoveTrack: (Int, Int) -> Unit,
     onClearQueue: () -> Unit,
@@ -190,12 +195,20 @@ fun QueueScreen(
                         QueueSectionHeader(title = "Currently playing")
                     }
                     item(key = "current_${currentEntry.queueUid}") {
+                        val isCurrentAvailable = LibraryScopeFilter.isTrackVisible(
+                            relativePath = currentEntry.track.relativePath,
+                            displayName = currentEntry.track.displayName,
+                            config = scopeConfig,
+                        )
                         QueueRow(
                             entry = currentEntry,
                             isCurrent = true,
+                            isAvailable = isCurrentAvailable,
                             dragTranslationY = 0f,
                             showDragHandle = false,
-                            onTap = { onTapTrack(currentIdx) },
+                            onTap = {
+                                if (isCurrentAvailable) onTapTrack(currentIdx) else onUnavailableTap()
+                            },
                             onRemove = { onRemoveTrack(currentIdx) },
                             onDragStart = {},
                             onDragDelta = {},
@@ -214,12 +227,20 @@ fun QueueScreen(
                     ) { offset, entry ->
                         val actualIndex = currentIdx + 1 + offset
                         val isDragging = draggingUid == entry.queueUid
+                        val isAvailable = LibraryScopeFilter.isTrackVisible(
+                            relativePath = entry.track.relativePath,
+                            displayName = entry.track.displayName,
+                            config = scopeConfig,
+                        )
                         QueueRow(
                             entry = entry,
                             isCurrent = false,
+                            isAvailable = isAvailable,
                             dragTranslationY = if (isDragging) dragOffsetY else 0f,
                             showDragHandle = true,
-                            onTap = { onTapTrack(actualIndex) },
+                            onTap = {
+                                if (isAvailable) onTapTrack(actualIndex) else onUnavailableTap()
+                            },
                             onRemove = { onRemoveTrack(actualIndex) },
                             onDragStart = {
                                 draggingUid = entry.queueUid
@@ -259,12 +280,20 @@ fun QueueScreen(
                         key = { _, entry -> "earlier_${entry.queueUid}" },
                     ) { index, entry ->
                         val isDragging = draggingUid == entry.queueUid
+                        val isAvailable = LibraryScopeFilter.isTrackVisible(
+                            relativePath = entry.track.relativePath,
+                            displayName = entry.track.displayName,
+                            config = scopeConfig,
+                        )
                         QueueRow(
                             entry = entry,
                             isCurrent = false,
+                            isAvailable = isAvailable,
                             dragTranslationY = if (isDragging) dragOffsetY else 0f,
                             showDragHandle = true,
-                            onTap = { onTapTrack(index) },
+                            onTap = {
+                                if (isAvailable) onTapTrack(index) else onUnavailableTap()
+                            },
                             onRemove = { onRemoveTrack(index) },
                             onDragStart = {
                                 draggingUid = entry.queueUid
@@ -324,6 +353,7 @@ private fun QueueSectionHeader(title: String) {
 private fun QueueRow(
     entry: QueueEntry,
     isCurrent: Boolean,
+    isAvailable: Boolean,
     dragTranslationY: Float,
     showDragHandle: Boolean,
     onTap: () -> Unit,
@@ -358,15 +388,21 @@ private fun QueueRow(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TrackThumbnail(
-                track = track,
-                size = 48.dp,
-                cornerShape = shapes.thumbnail,
-            )
+            Box(modifier = Modifier.alpha(if (isAvailable) 1f else 0.45f)) {
+                TrackThumbnail(
+                    track = track,
+                    size = 48.dp,
+                    cornerShape = shapes.thumbnail,
+                )
+            }
 
             Spacer(modifier = Modifier.width(spacing.standard))
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(if (isAvailable) 1f else 0.55f),
+            ) {
                 Text(
                     text = track.title,
                     style = typography.trackTitle,
@@ -376,9 +412,13 @@ private fun QueueRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = track.artist,
+                    text = if (isAvailable) {
+                        track.artist
+                    } else {
+                        "Unavailable · folder hidden"
+                    },
                     style = typography.artistMetadata,
-                    color = colors.secondaryText,
+                    color = if (isAvailable) colors.secondaryText else colors.error,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

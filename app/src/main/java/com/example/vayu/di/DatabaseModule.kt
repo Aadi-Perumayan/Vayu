@@ -27,7 +27,11 @@ object DatabaseModule {
         VayuDatabase::class.java,
         "vayu_library.db",
     )
-        .addMigrations(VayuDatabase.MIGRATION_1_2, VayuDatabase.MIGRATION_2_3)
+        .addMigrations(
+            VayuDatabase.MIGRATION_1_2,
+            VayuDatabase.MIGRATION_2_3,
+            VayuDatabase.MIGRATION_3_4,
+        )
         .build()
 
     @Provides

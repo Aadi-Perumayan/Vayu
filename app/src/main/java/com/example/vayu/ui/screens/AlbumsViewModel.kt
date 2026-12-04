@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.FolderHierarchyBuilder
+import com.example.vayu.core.model.LibraryFilterBannerState
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.data.repository.LibraryRepository
+import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,24 +24,28 @@ data class AlbumsUiState(
     val albums: List<AlbumSummary> = emptyList(),
     val allTracks: List<Track> = emptyList(),
     val syncState: SyncState = SyncState(),
+    val bannerState: LibraryFilterBannerState = LibraryFilterBannerState(),
     val activeTrackId: Long? = null,
 )
 
 @HiltViewModel
 class AlbumsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
     val uiState: StateFlow<AlbumsUiState> = combine(
         libraryRepository.tracks,
         libraryRepository.syncState,
+        preferencesRepository.libraryBannerState,
         playbackController.uiState,
-    ) { tracks, syncState, playback ->
+    ) { tracks, syncState, bannerState, playback ->
         AlbumsUiState(
             albums = FolderHierarchyBuilder.buildAlbums(tracks),
             allTracks = tracks,
             syncState = syncState,
+            bannerState = bannerState,
             activeTrackId = playback.currentTrack?.mediaStoreId,
         )
     }.stateIn(
@@ -78,6 +85,12 @@ class AlbumsViewModel @Inject constructor(
     fun scanLibrary() {
         viewModelScope.launch {
             libraryRepository.syncLibrary()
+        }
+    }
+
+    fun showAllMusic() {
+        viewModelScope.launch {
+            libraryRepository.setScopeMode(LibraryScopeMode.ALL)
         }
     }
 }

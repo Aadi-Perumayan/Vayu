@@ -2,6 +2,7 @@ package com.example.vayu
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
@@ -57,6 +58,13 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
+        )
+
+    val scopeConfig: StateFlow<LibraryScopeConfig> = preferencesRepository.libraryScopeConfig
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LibraryScopeConfig(),
         )
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState

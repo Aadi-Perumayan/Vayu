@@ -26,6 +26,7 @@ data class Playlist(
     val id: Long,
     val name: String,
     val description: String?,
+    val customCoverPath: String? = null,
     val trackCount: Int,
     val totalDurationMs: Long,
     val coverTrack: Track?,

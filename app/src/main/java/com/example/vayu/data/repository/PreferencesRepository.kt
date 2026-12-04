@@ -1,9 +1,14 @@
 package com.example.vayu.data.repository
 
+import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.LibraryFilterBannerState
+import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.data.preferences.AppPreferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -13,11 +18,21 @@ interface PreferencesRepository {
     val hasPromptedNotificationPermission: Flow<Boolean>
     val replayGainEnabled: Flow<Boolean>
     val replayGainMode: Flow<ReplayGainMode>
+    val libraryScopeConfig: Flow<LibraryScopeConfig>
+    val hasSeenScopeExplanation: Flow<Boolean>
+    val libraryBannerState: Flow<LibraryFilterBannerState>
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setHasSeenWelcome(seen: Boolean)
     suspend fun setHasPromptedNotificationPermission(prompted: Boolean)
     suspend fun setReplayGainEnabled(enabled: Boolean)
     suspend fun setReplayGainMode(mode: ReplayGainMode)
+    suspend fun getLibraryScopeConfig(): LibraryScopeConfig
+    suspend fun setLibraryScopeMode(mode: LibraryScopeMode)
+    suspend fun setWhitelistFolders(rules: List<FolderScopeRule>)
+    suspend fun setBlacklistFolders(rules: List<FolderScopeRule>)
+    suspend fun setDisabledDefaultExclusions(disabled: Set<String>)
+    suspend fun resetLibraryScopeDefaults()
+    suspend fun setHasSeenScopeExplanation(seen: Boolean)
 }
 
 @Singleton
@@ -29,6 +44,17 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val hasPromptedNotificationPermission: Flow<Boolean> = dataStore.hasPromptedNotificationPermission
     override val replayGainEnabled: Flow<Boolean> = dataStore.replayGainEnabled
     override val replayGainMode: Flow<ReplayGainMode> = dataStore.replayGainMode
+    override val libraryScopeConfig: Flow<LibraryScopeConfig> = dataStore.libraryScopeConfig
+    override val hasSeenScopeExplanation: Flow<Boolean> = dataStore.hasSeenScopeExplanation
+    override val libraryBannerState: Flow<LibraryFilterBannerState> = combine(
+        dataStore.libraryScopeConfig,
+        dataStore.hasSeenScopeExplanation,
+    ) { scopeConfig, isDismissed ->
+        LibraryFilterBannerState(
+            scopeConfig = scopeConfig,
+            isDismissed = isDismissed,
+        )
+    }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.setThemeMode(mode)
@@ -48,5 +74,32 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setReplayGainMode(mode: ReplayGainMode) {
         dataStore.setReplayGainMode(mode)
+    }
+
+    override suspend fun getLibraryScopeConfig(): LibraryScopeConfig =
+        dataStore.getLibraryScopeConfig()
+
+    override suspend fun setLibraryScopeMode(mode: LibraryScopeMode) {
+        dataStore.setLibraryScopeMode(mode)
+    }
+
+    override suspend fun setWhitelistFolders(rules: List<FolderScopeRule>) {
+        dataStore.setWhitelistFolders(rules)
+    }
+
+    override suspend fun setBlacklistFolders(rules: List<FolderScopeRule>) {
+        dataStore.setBlacklistFolders(rules)
+    }
+
+    override suspend fun setDisabledDefaultExclusions(disabled: Set<String>) {
+        dataStore.setDisabledDefaultExclusions(disabled)
+    }
+
+    override suspend fun resetLibraryScopeDefaults() {
+        dataStore.resetLibraryScopeDefaults()
+    }
+
+    override suspend fun setHasSeenScopeExplanation(seen: Boolean) {
+        dataStore.setHasSeenScopeExplanation(seen)
     }
 }

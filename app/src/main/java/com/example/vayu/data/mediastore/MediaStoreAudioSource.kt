@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.content.Context
 import android.provider.MediaStore
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.data.local.db.TrackEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +22,9 @@ data class MediaStoreScanResult(
 class MediaStoreAudioSource @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
-    suspend fun queryAllAudio(): MediaStoreScanResult = withContext(Dispatchers.IO) {
+    suspend fun queryAllAudio(
+        scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
+    ): MediaStoreScanResult = withContext(Dispatchers.IO) {
         val tracks = mutableListOf<TrackEntity>()
         var skippedUnsupported = 0
 
@@ -42,14 +46,14 @@ class MediaStoreAudioSource @Inject constructor(
             MediaStore.Audio.Media.RELATIVE_PATH,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.IS_RINGTONE,
+            MediaStore.Audio.Media.IS_ALARM,
+            MediaStore.Audio.Media.IS_NOTIFICATION,
+            MediaStore.Audio.Media.IS_RECORDING,
         )
 
         val selection = "${MediaStore.Audio.Media.DURATION} > 0 AND " +
-            "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND " +
-            "${MediaStore.Audio.Media.IS_ALARM} = 0 AND " +
-            "${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
-            "${MediaStore.Audio.Media.IS_PODCAST} = 0 AND " +
-            "${MediaStore.Audio.Media.IS_RECORDING} = 0"
+            "${MediaStore.Audio.Media.IS_PODCAST} = 0"
 
         var skippedExcludedFolder = 0
 
@@ -77,6 +81,10 @@ class MediaStoreAudioSource @Inject constructor(
             val relativePathCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
             val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+            val isRingtoneCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_RINGTONE)
+            val isAlarmCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_ALARM)
+            val isNotificationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_NOTIFICATION)
+            val isRecordingCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_RECORDING)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
@@ -89,7 +97,22 @@ class MediaStoreAudioSource @Inject constructor(
                 }
 
                 val relativePath = cursor.getString(relativePathCol).orEmpty()
-                if (NonMusicAudioFilter.isExcludedByFolderPath(relativePath, displayName)) {
+                val isRingtone = cursor.getInt(isRingtoneCol) != 0
+                val isAlarm = cursor.getInt(isAlarmCol) != 0
+                val isNotification = cursor.getInt(isNotificationCol) != 0
+                val isRecording = cursor.getInt(isRecordingCol) != 0
+
+                if (!NonMusicAudioFilter.shouldIncludeAudioTrack(
+                        relativePath = relativePath,
+                        displayName = displayName,
+                        isRingtone = isRingtone,
+                        isNotification = isNotification,
+                        isAlarm = isAlarm,
+                        isPodcast = false,
+                        isRecording = isRecording,
+                        disabledExclusions = scopeConfig.disabledDefaultExclusions,
+                    )
+                ) {
                     skippedExcludedFolder++
                     continue
                 }
@@ -125,6 +148,9 @@ class MediaStoreAudioSource @Inject constructor(
                     id,
                 ).toString()
 
+                val normalizedPath = LibraryScopeFilter.normalizePath(relativePath)
+                val isVisible = LibraryScopeFilter.isScopeIncluded(relativePath, scopeConfig)
+
                 tracks += TrackEntity(
                     mediaStoreId = id,
                     contentUri = contentUri,
@@ -143,6 +169,8 @@ class MediaStoreAudioSource @Inject constructor(
                     format = format.name,
                     displayName = displayName,
                     relativePath = relativePath,
+                    normalizedPath = normalizedPath,
+                    isVisible = isVisible,
                     dateAddedSec = cursor.getLong(dateAddedCol).coerceAtLeast(0L),
                     dateModifiedSec = cursor.getLong(dateModifiedCol).coerceAtLeast(0L),
                     isTagFallbackChecked = !needsTagFallback,
@@ -161,6 +189,69 @@ class MediaStoreAudioSource @Inject constructor(
             tracks = tracks,
             skippedUnsupportedCount = skippedUnsupported,
         )
+    }
+
+    suspend fun queryFolderStats(
+        disabledDefaultExclusions: Set<String> = emptySet(),
+    ): Map<String, Int> = withContext(Dispatchers.IO) {
+        val counts = linkedMapOf<String, Int>()
+        val projection = arrayOf(
+            MediaStore.Audio.Media.MIME_TYPE,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.RELATIVE_PATH,
+            MediaStore.Audio.Media.IS_RINGTONE,
+            MediaStore.Audio.Media.IS_ALARM,
+            MediaStore.Audio.Media.IS_NOTIFICATION,
+            MediaStore.Audio.Media.IS_RECORDING,
+        )
+        val selection = "${MediaStore.Audio.Media.DURATION} > 0 AND " +
+            "${MediaStore.Audio.Media.IS_PODCAST} = 0"
+
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            null,
+            null,
+        )?.use { cursor ->
+            val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+            val displayNameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val relativePathCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
+            val isRingtoneCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_RINGTONE)
+            val isAlarmCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_ALARM)
+            val isNotificationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_NOTIFICATION)
+            val isRecordingCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_RECORDING)
+
+            while (cursor.moveToNext()) {
+                val mimeType = cursor.getString(mimeCol).orEmpty()
+                val displayName = cursor.getString(displayNameCol).orEmpty()
+                if (AudioFormat.fromMediaStore(mimeType, displayName) == null) continue
+
+                val relativePath = cursor.getString(relativePathCol).orEmpty()
+                val isRingtone = cursor.getInt(isRingtoneCol) != 0
+                val isAlarm = cursor.getInt(isAlarmCol) != 0
+                val isNotification = cursor.getInt(isNotificationCol) != 0
+                val isRecording = cursor.getInt(isRecordingCol) != 0
+
+                if (!NonMusicAudioFilter.shouldIncludeAudioTrack(
+                        relativePath = relativePath,
+                        displayName = displayName,
+                        isRingtone = isRingtone,
+                        isNotification = isNotification,
+                        isAlarm = isAlarm,
+                        isPodcast = false,
+                        isRecording = isRecording,
+                        disabledExclusions = disabledDefaultExclusions,
+                    )
+                ) {
+                    continue
+                }
+
+                val normalized = LibraryScopeFilter.normalizePath(relativePath)
+                counts[normalized] = (counts[normalized] ?: 0) + 1
+            }
+        }
+        counts
     }
 
     private fun normalizeMediaStoreTrackNumber(rawTrack: Int): Int {

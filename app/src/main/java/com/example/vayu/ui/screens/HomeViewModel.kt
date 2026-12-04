@@ -2,9 +2,12 @@ package com.example.vayu.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.model.LibraryFilterBannerState
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.LibraryRepository
+import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,12 +21,14 @@ data class HomeUiState(
     val allTracks: List<Track> = emptyList(),
     val recentTracks: List<Track> = emptyList(),
     val syncState: SyncState = SyncState(),
+    val bannerState: LibraryFilterBannerState = LibraryFilterBannerState(),
     val activeTrackId: Long? = null,
 )
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
@@ -31,12 +36,14 @@ class HomeViewModel @Inject constructor(
         libraryRepository.tracks,
         libraryRepository.observeRecentlyPlayed(limit = 10),
         libraryRepository.syncState,
+        preferencesRepository.libraryBannerState,
         playbackController.uiState,
-    ) { allTracks, recentTracks, syncState, playback ->
+    ) { allTracks, recentTracks, syncState, bannerState, playback ->
         HomeUiState(
             allTracks = allTracks,
             recentTracks = recentTracks,
             syncState = syncState,
+            bannerState = bannerState,
             activeTrackId = playback.currentTrack?.mediaStoreId,
         )
     }.stateIn(
@@ -62,6 +69,12 @@ class HomeViewModel @Inject constructor(
     fun scanLibrary() {
         viewModelScope.launch {
             libraryRepository.syncLibrary()
+        }
+    }
+
+    fun showAllMusic() {
+        viewModelScope.launch {
+            libraryRepository.setScopeMode(LibraryScopeMode.ALL)
         }
     }
 }

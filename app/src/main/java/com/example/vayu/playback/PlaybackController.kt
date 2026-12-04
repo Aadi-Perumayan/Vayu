@@ -160,15 +160,27 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    fun jumpToQueueIndex(index: Int) {
+    fun jumpToQueueIndex(
+        index: Int,
+        isTrackAvailable: (Track) -> Boolean = { true },
+    ) {
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
             if (index !in 0 until controller.mediaItemCount) return@launch
+            val track = MediaItemMapper.toTrack(controller.getMediaItemAt(index))
+            if (!isTrackAvailable(track)) {
+                showTransientMessage("Track unavailable · folder hidden")
+                return@launch
+            }
             controller.seekToDefaultPosition(index)
             controller.prepare()
             controller.play()
             syncFromController(controller)
         }
+    }
+
+    fun showMessage(message: String) {
+        showTransientMessage(message)
     }
 
     fun clearQueue() {

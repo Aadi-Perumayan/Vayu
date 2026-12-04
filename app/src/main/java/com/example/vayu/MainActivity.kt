@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
             val playbackState by mainViewModel.playbackState.collectAsStateWithLifecycle()
             val hasPromptedNotification by mainViewModel.hasPromptedNotificationPermission.collectAsStateWithLifecycle()
             val playlists by mainViewModel.playlists.collectAsStateWithLifecycle()
+            val scopeConfig by mainViewModel.scopeConfig.collectAsStateWithLifecycle()
             val pendingDuplicate by mainViewModel.pendingDuplicate.collectAsStateWithLifecycle()
 
             val context = LocalContext.current
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
                             playbackState = playbackState,
                             playbackController = mainViewModel.playbackController,
                             playlists = playlists,
+                            scopeConfig = scopeConfig,
                             onAddTrackToPlaylist = mainViewModel::addTrackToPlaylist,
                             onCreatePlaylistWithTrack = mainViewModel::createPlaylistWithTrack,
                         )

@@ -39,6 +39,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.albumGroupingKey
@@ -63,7 +65,9 @@ import com.example.vayu.ui.screens.PlaylistsScreen
 import com.example.vayu.ui.screens.SettingsScreen
 import com.example.vayu.ui.screens.TracksScreen
 
-private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_SETTINGS = "settings?focusLibrary={focusLibrary}"
+private const val ROUTE_SETTINGS_DEFAULT = "settings?focusLibrary=false"
+private const val ROUTE_SETTINGS_LIBRARY = "settings?focusLibrary=true"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumKey}"
 private const val ROUTE_ARTIST_DETAIL = "artist/{artistName}"
 private const val ROUTE_FOLDER_DETAIL = "folder?path={path}"
@@ -74,6 +78,7 @@ fun VayuAppScaffold(
     playbackState: PlaybackUiState,
     playbackController: PlaybackController,
     playlists: List<Playlist>,
+    scopeConfig: LibraryScopeConfig,
     onAddTrackToPlaylist: (playlistId: Long, Track) -> Unit,
     onCreatePlaylistWithTrack: (name: String, description: String?, Track) -> Unit,
     modifier: Modifier = Modifier,
@@ -83,7 +88,7 @@ fun VayuAppScaffold(
     val currentRoute = navBackStackEntry?.destination?.route
 
     val currentDestination = when {
-        currentRoute == VayuDestination.HOME.route || currentRoute == ROUTE_SETTINGS -> VayuDestination.HOME
+        currentRoute == VayuDestination.HOME.route || currentRoute?.startsWith("settings") == true -> VayuDestination.HOME
         currentRoute == VayuDestination.TRACKS.route -> VayuDestination.TRACKS
         currentRoute == VayuDestination.ALBUMS.route ||
             currentRoute?.startsWith("album/") == true ||
@@ -95,7 +100,7 @@ fun VayuAppScaffold(
         else -> VayuDestination.HOME
     }
 
-    val showDock = currentRoute != ROUTE_SETTINGS
+    val showDock = currentRoute?.startsWith("settings") != true
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var isQueueOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -153,26 +158,36 @@ fun VayuAppScaffold(
             composable(VayuDestination.HOME.route) {
                 HomeScreen(
                     contentPadding = dockClearancePadding,
-                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
+                    onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                     onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                 )
             }
             composable(
                 route = ROUTE_SETTINGS,
+                arguments = listOf(
+                    navArgument("focusLibrary") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
+                ),
                 enterTransition = { detailEnterSpec },
                 exitTransition = { detailExitSpec },
                 popEnterTransition = { detailPopEnterSpec },
                 popExitTransition = { detailPopExitSpec },
-            ) {
+            ) { entry ->
+                val focusLibrary = entry.arguments?.getBoolean("focusLibrary") == true
                 SettingsScreen(
                     contentPadding = dockClearancePadding,
                     onNavigateBack = { navController.popBackStack() },
+                    focusLibrary = focusLibrary,
                 )
             }
             composable(VayuDestination.TRACKS.route) {
                 TracksScreen(
                     contentPadding = dockClearancePadding,
                     onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                    onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                 )
             }
             composable(VayuDestination.ALBUMS.route) {
@@ -181,6 +196,7 @@ fun VayuAppScaffold(
                     onOpenAlbum = { albumKey ->
                         navController.navigate("album/${Uri.encode(albumKey)}")
                     },
+                    onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                 )
             }
             composable(
@@ -222,6 +238,7 @@ fun VayuAppScaffold(
                     onOpenFolder = { path ->
                         navController.navigate("folder?path=${Uri.encode(path)}")
                     },
+                    onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                     onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                 )
             }
@@ -374,8 +391,20 @@ fun VayuAppScaffold(
         ) {
             QueueScreen(
                 playbackState = playbackState,
+                scopeConfig = scopeConfig,
                 onClose = { isQueueOpen = false },
-                onTapTrack = playbackController::jumpToQueueIndex,
+                onTapTrack = { index ->
+                    playbackController.jumpToQueueIndex(index) { track ->
+                        LibraryScopeFilter.isTrackVisible(
+                            relativePath = track.relativePath,
+                            displayName = track.displayName,
+                            config = scopeConfig,
+                        )
+                    }
+                },
+                onUnavailableTap = {
+                    playbackController.showMessage("Track unavailable · folder hidden")
+                },
                 onRemoveTrack = playbackController::removeFromQueue,
                 onMoveTrack = playbackController::moveQueueItem,
                 onClearQueue = {

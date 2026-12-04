@@ -1,12 +1,18 @@
 package com.example.vayu.ui.screens
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.LibraryRepository
+import com.example.vayu.data.repository.PlaylistCoverUpdate
 import com.example.vayu.data.repository.PlaylistDetails
 import com.example.vayu.data.repository.PlaylistRepository
+import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +34,7 @@ data class MultiDuplicateState(
 data class PlaylistsUiState(
     val playlists: List<Playlist> = emptyList(),
     val allTracks: List<Track> = emptyList(),
+    val scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
     val activeTrackId: Long? = null,
     val pendingMultiDuplicate: MultiDuplicateState? = null,
 )
@@ -36,6 +43,7 @@ data class PlaylistsUiState(
 class PlaylistsViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     libraryRepository: LibraryRepository,
+    preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
@@ -44,12 +52,14 @@ class PlaylistsViewModel @Inject constructor(
     val uiState: StateFlow<PlaylistsUiState> = combine(
         playlistRepository.observePlaylists(),
         libraryRepository.tracks,
+        preferencesRepository.libraryScopeConfig,
         playbackController.uiState,
         _pendingMultiDuplicate,
-    ) { playlists, allTracks, playback, pendingDuplicate ->
+    ) { playlists, allTracks, scopeConfig, playback, pendingDuplicate ->
         PlaylistsUiState(
             playlists = playlists,
             allTracks = allTracks,
+            scopeConfig = scopeConfig,
             activeTrackId = playback.currentTrack?.mediaStoreId,
             pendingMultiDuplicate = pendingDuplicate,
         )
@@ -69,12 +79,20 @@ class PlaylistsViewModel @Inject constructor(
         }
     }
 
-    fun renamePlaylist(playlistId: Long, name: String, description: String?) {
+    fun updatePlaylist(
+        playlistId: Long,
+        name: String,
+        description: String?,
+        coverUpdate: PlaylistCoverUpdate,
+    ) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            playlistRepository.renamePlaylist(playlistId, name, description)
+            playlistRepository.updatePlaylist(playlistId, name, description, coverUpdate)
         }
     }
+
+    suspend fun loadOrientedCoverBitmap(uri: Uri): Bitmap? =
+        playlistRepository.loadOrientedCoverBitmap(uri)
 
     fun deletePlaylist(playlistId: Long) {
         viewModelScope.launch {
@@ -136,10 +154,36 @@ class PlaylistsViewModel @Inject constructor(
     }
 
     fun playTracks(tracks: List<Track>, startIndex: Int = 0) {
-        playbackController.playTracks(tracks, startIndex)
+        val scope = uiState.value.scopeConfig
+        val available = tracks.filter {
+            LibraryScopeFilter.isTrackVisible(it.relativePath, it.displayName, scope)
+        }
+        if (available.isEmpty()) {
+            playbackController.showMessage("No available tracks to play")
+            return
+        }
+        val targetTrack = tracks.getOrNull(startIndex)
+        val mappedIndex = if (targetTrack != null) {
+            available.indexOfFirst { it.mediaStoreId == targetTrack.mediaStoreId }.coerceAtLeast(0)
+        } else {
+            0
+        }
+        playbackController.playTracks(available, mappedIndex)
     }
 
     fun shuffleTracks(tracks: List<Track>) {
-        playbackController.playShuffled(tracks)
+        val scope = uiState.value.scopeConfig
+        val available = tracks.filter {
+            LibraryScopeFilter.isTrackVisible(it.relativePath, it.displayName, scope)
+        }
+        if (available.isEmpty()) {
+            playbackController.showMessage("No available tracks to play")
+            return
+        }
+        playbackController.playShuffled(available)
+    }
+
+    fun notifyUnavailableTrack() {
+        playbackController.showMessage("Track unavailable · folder hidden")
     }
 }

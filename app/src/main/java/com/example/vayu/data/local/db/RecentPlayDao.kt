@@ -29,6 +29,7 @@ interface RecentPlayDao {
         """
         SELECT t.* FROM tracks t
         INNER JOIN recent_plays r ON t.mediaStoreId = r.mediaStoreId
+        WHERE t.isVisible = 1
         ORDER BY r.playedAtMs DESC
         LIMIT :limit
         """,

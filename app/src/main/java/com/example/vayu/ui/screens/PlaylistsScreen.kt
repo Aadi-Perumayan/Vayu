@@ -59,6 +59,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -72,13 +73,15 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.PlaylistTrackEntry
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.EditPlaylistDialog
 import com.example.vayu.ui.components.MultiDuplicateDialog
+import com.example.vayu.ui.components.PlaylistCoverBox
 import com.example.vayu.ui.components.PlaylistEditorDialog
 import com.example.vayu.ui.components.SingleDuplicateDialog
-import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackThumbnail
 import com.example.vayu.ui.player.formatTime
 
@@ -96,7 +99,7 @@ fun PlaylistsScreen(
     val shapes = VayuThemeTokens.shapes
 
     var showCreateDialog by remember { mutableStateOf(false) }
-    var playlistToRename by remember { mutableStateOf<Playlist?>(null) }
+    var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
     var playlistToDelete by remember { mutableStateOf<Playlist?>(null) }
 
     Column(
@@ -215,7 +218,7 @@ fun PlaylistsScreen(
                     PlaylistRowCard(
                         playlist = playlist,
                         onClick = { onOpenPlaylist(playlist.id) },
-                        onRename = { playlistToRename = playlist },
+                        onEdit = { playlistToEdit = playlist },
                         onDelete = { playlistToDelete = playlist },
                     )
                 }
@@ -237,16 +240,14 @@ fun PlaylistsScreen(
         )
     }
 
-    playlistToRename?.let { target ->
-        PlaylistEditorDialog(
-            title = "Rename playlist",
-            confirmLabel = "Save",
-            initialName = target.name,
-            initialDescription = target.description.orEmpty(),
-            onDismiss = { playlistToRename = null },
-            onConfirm = { name, desc ->
-                playlistToRename = null
-                viewModel.renamePlaylist(target.id, name, desc)
+    playlistToEdit?.let { target ->
+        EditPlaylistDialog(
+            playlist = target,
+            onLoadOrientedBitmap = viewModel::loadOrientedCoverBitmap,
+            onDismiss = { playlistToEdit = null },
+            onConfirm = { name, desc, coverUpdate ->
+                playlistToEdit = null
+                viewModel.updatePlaylist(target.id, name, desc, coverUpdate)
             },
         )
     }
@@ -267,7 +268,7 @@ fun PlaylistsScreen(
 private fun PlaylistRowCard(
     playlist: Playlist,
     onClick: () -> Unit,
-    onRename: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
@@ -289,11 +290,9 @@ private fun PlaylistRowCard(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackArtworkBox(
-            track = playlist.coverTrack,
-            fallbackSeed = playlist.name,
+        PlaylistCoverBox(
+            playlist = playlist,
             shape = shapes.thumbnail,
-            badgeLabel = null,
             modifier = Modifier.size(56.dp),
         )
 
@@ -340,10 +339,10 @@ private fun PlaylistRowCard(
                 containerColor = colors.primarySurface,
             ) {
                 DropdownMenuItem(
-                    text = { Text("Rename", color = colors.primaryText) },
+                    text = { Text("Edit", color = colors.primaryText) },
                     onClick = {
                         menuExpanded = false
-                        onRename()
+                        onEdit()
                     },
                 )
                 DropdownMenuItem(
@@ -377,7 +376,7 @@ fun PlaylistDetailScreen(
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddTracksSheet by remember { mutableStateOf(false) }
-    var showRenameDialog by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     val density = LocalDensity.current
@@ -442,10 +441,10 @@ fun PlaylistDetailScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Rename", color = colors.primaryText) },
+                            text = { Text("Edit playlist", color = colors.primaryText) },
                             onClick = {
                                 menuExpanded = false
-                                showRenameDialog = true
+                                showEditDialog = true
                             },
                         )
                         DropdownMenuItem(
@@ -477,6 +476,10 @@ fun PlaylistDetailScreen(
         } else {
             val playlist = currentDetails.playlist
             val tracksList = displayedEntries.map { it.track }
+            val availableTracks = tracksList.filter {
+                LibraryScopeFilter.isTrackVisible(it.relativePath, it.displayName, uiState.scopeConfig)
+            }
+            val unavailableCount = tracksList.size - availableTracks.size
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -491,12 +494,10 @@ fun PlaylistDetailScreen(
                             .padding(horizontal = spacing.screenHorizontal),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        TrackArtworkBox(
-                            track = playlist.coverTrack,
-                            fallbackSeed = playlist.name,
+                        PlaylistCoverBox(
+                            playlist = playlist,
                             shape = shapes.artwork,
                             largePlaceholder = true,
-                            badgeLabel = null,
                             modifier = Modifier.size(180.dp),
                         )
                         Spacer(modifier = Modifier.height(spacing.section))
@@ -518,10 +519,15 @@ fun PlaylistDetailScreen(
                         }
                         Spacer(modifier = Modifier.height(spacing.iconGap))
                         val countText = if (playlist.trackCount == 1) "1 track" else "${playlist.trackCount} tracks"
-                        val meta = if (playlist.trackCount > 0) {
-                            "$countText · ${formatTime(playlist.totalDurationMs)}"
-                        } else {
-                            "0 tracks"
+                        val meta = buildString {
+                            if (playlist.trackCount > 0) {
+                                append("$countText · ${formatTime(playlist.totalDurationMs)}")
+                                if (unavailableCount > 0) {
+                                    append(" · $unavailableCount unavailable")
+                                }
+                            } else {
+                                append("0 tracks")
+                            }
                         }
                         Text(
                             text = meta,
@@ -531,7 +537,7 @@ fun PlaylistDetailScreen(
 
                         Spacer(modifier = Modifier.height(spacing.section))
 
-                        if (tracksList.isNotEmpty()) {
+                        if (availableTracks.isNotEmpty()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(spacing.standard),
@@ -609,11 +615,23 @@ fun PlaylistDetailScreen(
                         key = { _, entry -> entry.entryId },
                     ) { index, entry ->
                         val isRowDragging = draggingEntryId == entry.entryId
+                        val isAvailable = LibraryScopeFilter.isTrackVisible(
+                            relativePath = entry.track.relativePath,
+                            displayName = entry.track.displayName,
+                            config = uiState.scopeConfig,
+                        )
                         PlaylistTrackRow(
                             entry = entry,
                             isCurrent = entry.track.mediaStoreId == uiState.activeTrackId,
+                            isAvailable = isAvailable,
                             dragTranslationY = if (isRowDragging) dragOffsetY else 0f,
-                            onTap = { viewModel.playTracks(tracksList, index) },
+                            onTap = {
+                                if (isAvailable) {
+                                    viewModel.playTracks(tracksList, index)
+                                } else {
+                                    viewModel.notifyUnavailableTrack()
+                                }
+                            },
                             onRemove = { viewModel.removeTrack(playlistId, entry.entryId) },
                             onDragStart = {
                                 isDragging = true
@@ -660,16 +678,14 @@ fun PlaylistDetailScreen(
                 }
             }
 
-            if (showRenameDialog) {
-                PlaylistEditorDialog(
-                    title = "Rename playlist",
-                    confirmLabel = "Save",
-                    initialName = playlist.name,
-                    initialDescription = playlist.description.orEmpty(),
-                    onDismiss = { showRenameDialog = false },
-                    onConfirm = { name, desc ->
-                        showRenameDialog = false
-                        viewModel.renamePlaylist(playlist.id, name, desc)
+            if (showEditDialog) {
+                EditPlaylistDialog(
+                    playlist = playlist,
+                    onLoadOrientedBitmap = viewModel::loadOrientedCoverBitmap,
+                    onDismiss = { showEditDialog = false },
+                    onConfirm = { name, desc, coverUpdate ->
+                        showEditDialog = false
+                        viewModel.updatePlaylist(playlist.id, name, desc, coverUpdate)
                     },
                 )
             }
@@ -722,6 +738,7 @@ fun PlaylistDetailScreen(
 private fun PlaylistTrackRow(
     entry: PlaylistTrackEntry,
     isCurrent: Boolean,
+    isAvailable: Boolean,
     dragTranslationY: Float,
     onTap: () -> Unit,
     onRemove: () -> Unit,
@@ -759,13 +776,19 @@ private fun PlaylistTrackRow(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TrackThumbnail(
-                track = track,
-                size = 48.dp,
-                cornerShape = shapes.thumbnail,
-            )
+            Box(modifier = Modifier.alpha(if (isAvailable) 1f else 0.45f)) {
+                TrackThumbnail(
+                    track = track,
+                    size = 48.dp,
+                    cornerShape = shapes.thumbnail,
+                )
+            }
             Spacer(modifier = Modifier.width(spacing.standard))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(if (isAvailable) 1f else 0.55f),
+            ) {
                 Text(
                     text = track.title,
                     style = typography.trackTitle,
@@ -775,9 +798,13 @@ private fun PlaylistTrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${track.artist} · ${track.album}",
+                    text = if (isAvailable) {
+                        "${track.artist} · ${track.album}"
+                    } else {
+                        "Unavailable · folder hidden"
+                    },
                     style = typography.artistMetadata,
-                    color = colors.secondaryText,
+                    color = if (isAvailable) colors.secondaryText else colors.error,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

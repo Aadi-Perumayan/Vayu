@@ -1,5 +1,6 @@
 package com.example.vayu.data.local.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -13,6 +14,8 @@ import com.example.vayu.core.model.Track
         Index(value = ["artist"]),
         Index(value = ["albumId"]),
         Index(value = ["relativePath"]),
+        Index(value = ["normalizedPath"]),
+        Index(value = ["isVisible"]),
     ],
 )
 data class TrackEntity(
@@ -34,6 +37,10 @@ data class TrackEntity(
     val format: String,
     val displayName: String,
     val relativePath: String,
+    @ColumnInfo(defaultValue = "")
+    val normalizedPath: String = "",
+    @ColumnInfo(defaultValue = "1")
+    val isVisible: Boolean = true,
     val dateAddedSec: Long,
     val dateModifiedSec: Long,
     val isTagFallbackChecked: Boolean,

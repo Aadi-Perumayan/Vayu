@@ -19,8 +19,14 @@ interface PlaylistDao {
     @Insert
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
+    @Query("SELECT customCoverPath FROM playlists WHERE id = :playlistId")
+    suspend fun getPlaylistCoverPath(playlistId: Long): String?
+
     @Query("UPDATE playlists SET name = :name, description = :description, updatedAtMs = :updatedAtMs WHERE id = :playlistId")
     suspend fun renamePlaylist(playlistId: Long, name: String, description: String?, updatedAtMs: Long)
+
+    @Query("UPDATE playlists SET customCoverPath = :customCoverPath, updatedAtMs = :updatedAtMs WHERE id = :playlistId")
+    suspend fun updateCustomCoverPath(playlistId: Long, customCoverPath: String?, updatedAtMs: Long)
 
     @Query("UPDATE playlists SET updatedAtMs = :updatedAtMs WHERE id = :playlistId")
     suspend fun touchPlaylist(playlistId: Long, updatedAtMs: Long)

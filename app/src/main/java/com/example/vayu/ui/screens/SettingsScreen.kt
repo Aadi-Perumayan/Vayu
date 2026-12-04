@@ -20,14 +20,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
@@ -36,24 +49,34 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.ui.components.FolderPickerSheet
 
 @Composable
 fun SettingsScreen(
     contentPadding: PaddingValues,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    focusLibrary: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,6 +85,19 @@ fun SettingsScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+
+    val listState = rememberLazyListState()
+    var showFolderPicker by remember { mutableStateOf(false) }
+    var exclusionsExpanded by remember { mutableStateOf(false) }
+    var showModeHelp by remember { mutableStateOf(false) }
+    var showRebuildConfirm by remember { mutableStateOf(false) }
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(focusLibrary) {
+        if (focusLibrary) {
+            listState.animateScrollToItem(2)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -95,18 +131,14 @@ fun SettingsScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                horizontal = spacing.screenHorizontal,
-                vertical = spacing.component,
-            ).let {
-                PaddingValues(
-                    start = spacing.screenHorizontal,
-                    end = spacing.screenHorizontal,
-                    top = spacing.compact,
-                    bottom = contentPadding.calculateBottomPadding() + spacing.section,
-                )
-            },
+                start = spacing.screenHorizontal,
+                end = spacing.screenHorizontal,
+                top = spacing.compact,
+                bottom = contentPadding.calculateBottomPadding() + spacing.section,
+            ),
             verticalArrangement = Arrangement.spacedBy(spacing.section),
         ) {
             item(key = "settings_theme") {
@@ -209,52 +241,424 @@ fun SettingsScreen(
             }
 
             item(key = "settings_library") {
-                Column {
-                    SettingsSectionTitle("Library")
-                    Spacer(modifier = Modifier.height(spacing.compact))
+                val scopeConfig = uiState.scopeConfig
+                val activeMode = scopeConfig.mode
+                val activeRules = scopeConfig.activeRules
+
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.standard)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        SettingsSectionTitle("Library")
+                        IconButton(
+                            onClick = { showModeHelp = !showModeHelp },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "Explain library scope modes",
+                                tint = colors.secondaryText,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = !uiState.hasSeenScopeExplanation || showModeHelp) {
+                        Surface(
+                            shape = shapes.card,
+                            color = colors.accentContainer,
+                        ) {
+                            Column(modifier = Modifier.padding(spacing.component)) {
+                                Text(
+                                    text = "How Library scope works",
+                                    style = typography.trackTitle,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onAccentContainer,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                                Text(
+                                    text = "• All music: shows every music folder on your device (except active default exclusions).\n" +
+                                        "• Only selected folders: hides everything except the folders you pick.\n" +
+                                        "• Exclude folders: shows all music except the folders you hide.",
+                                    style = typography.artistMetadata,
+                                    color = colors.onAccentContainer,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                                TextButton(
+                                    onClick = {
+                                        showModeHelp = false
+                                        viewModel.dismissScopeExplanation()
+                                    },
+                                    contentPadding = PaddingValues(0.dp),
+                                ) {
+                                    Text(
+                                        text = "Got it",
+                                        style = typography.trackTitle,
+                                        color = colors.accent,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Surface(
                         shape = shapes.card,
                         color = colors.primarySurface,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 64.dp)
-                                .clickable(enabled = !uiState.syncState.isScanning) {
-                                    viewModel.rescanLibrary()
-                                }
-                                .padding(spacing.component),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Scan audio library",
-                                    style = typography.trackTitle,
-                                    color = colors.primaryText,
-                                )
-                                val subtitle = buildString {
-                                    append("${uiState.trackCount} indexed")
-                                    if (uiState.syncState.skippedUnsupportedCount > 0) {
-                                        append(" · ${uiState.syncState.skippedUnsupportedCount} unsupported skipped")
+                        Column {
+                            Text(
+                                text = "Current scope: ${scopeConfig.activeFilterSummary()}",
+                                style = typography.supportingLabel,
+                                fontWeight = FontWeight.Medium,
+                                color = if (scopeConfig.isFilterActive) colors.accent else colors.secondaryText,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = spacing.component,
+                                        vertical = spacing.standard,
+                                    ),
+                            )
+                            HorizontalDivider(color = colors.divider)
+                            ScopeModeOptionRow(
+                                label = "All music",
+                                subtitle = "Show all indexed music on your device",
+                                selected = activeMode == LibraryScopeMode.ALL,
+                                onClick = { viewModel.setScopeMode(LibraryScopeMode.ALL) },
+                            )
+                            HorizontalDivider(color = colors.divider)
+                            ScopeModeOptionRow(
+                                label = "Only selected folders",
+                                subtitle = "Whitelist only the folders you choose",
+                                selected = activeMode == LibraryScopeMode.WHITELIST,
+                                onClick = { viewModel.setScopeMode(LibraryScopeMode.WHITELIST) },
+                            )
+                            HorizontalDivider(color = colors.divider)
+                            ScopeModeOptionRow(
+                                label = "Exclude folders",
+                                subtitle = "Hide specific folders from your library",
+                                selected = activeMode == LibraryScopeMode.BLACKLIST,
+                                onClick = { viewModel.setScopeMode(LibraryScopeMode.BLACKLIST) },
+                            )
+
+                            AnimatedVisibility(visible = activeMode != LibraryScopeMode.ALL) {
+                                Column {
+                                    HorizontalDivider(color = colors.divider)
+                                    Column(modifier = Modifier.padding(spacing.component)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = if (activeMode == LibraryScopeMode.WHITELIST) {
+                                                    "Included folders"
+                                                } else {
+                                                    "Excluded folders"
+                                                },
+                                                style = typography.trackTitle,
+                                                color = colors.primaryText,
+                                            )
+                                            OutlinedButton(
+                                                onClick = {
+                                                    viewModel.loadDeviceFolders()
+                                                    showFolderPicker = true
+                                                },
+                                                shape = shapes.smallButton,
+                                                modifier = Modifier.heightIn(min = 40.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = null,
+                                                    tint = colors.accent,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(spacing.iconGap))
+                                                Text(
+                                                    text = "Browse folders",
+                                                    style = typography.supportingLabel,
+                                                    color = colors.primaryText,
+                                                )
+                                            }
+                                        }
+
+                                        if (activeRules.isEmpty()) {
+                                            Spacer(modifier = Modifier.height(spacing.compact))
+                                            Text(
+                                                text = if (activeMode == LibraryScopeMode.WHITELIST) {
+                                                    "No folders selected yet. Tap Browse folders to include one or more folders."
+                                                } else {
+                                                    "No folders excluded yet. Tap Browse folders to hide folders."
+                                                },
+                                                style = typography.artistMetadata,
+                                                color = colors.secondaryText,
+                                            )
+                                        } else {
+                                            Spacer(modifier = Modifier.height(spacing.compact))
+                                            activeRules.forEachIndexed { index, rule ->
+                                                if (index > 0) {
+                                                    HorizontalDivider(color = colors.divider)
+                                                }
+                                                FolderRuleRow(
+                                                    rule = rule,
+                                                    onToggleSubfolders = {
+                                                        viewModel.toggleFolderIncludeSubfolders(activeMode, rule.path)
+                                                    },
+                                                    onRemove = {
+                                                        viewModel.removeFolderRule(activeMode, rule.path)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                                Text(
-                                    text = subtitle,
-                                    style = typography.artistMetadata,
-                                    color = colors.secondaryText,
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clickable {
+                                        viewModel.setShowFilterBanner(uiState.hasSeenScopeExplanation)
+                                    }
+                                    .padding(horizontal = spacing.component, vertical = spacing.compact),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Show filter banner",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    Text(
+                                        text = "Show active-filter banner and mode guide",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Switch(
+                                    checked = !uiState.hasSeenScopeExplanation,
+                                    onCheckedChange = viewModel::setShowFilterBanner,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = colors.onAccent,
+                                        checkedTrackColor = colors.accent,
+                                        uncheckedThumbColor = colors.secondaryText,
+                                        uncheckedTrackColor = colors.secondarySurface,
+                                        uncheckedBorderColor = colors.divider,
+                                    ),
                                 )
                             }
-                            if (uiState.syncState.isScanning) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = colors.accent,
-                                )
-                            } else {
+                        }
+                    }
+
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            val enabledCount = uiState.defaultExclusions.count { it.isEnabled }
+                            val totalExclusions = uiState.defaultExclusions.size
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clickable { exclusionsExpanded = !exclusionsExpanded }
+                                    .padding(spacing.component),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Default non-music exclusions",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    Text(
+                                        text = "$enabledCount of $totalExclusions active · voice notes, recorders, ringtones",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Scan library",
-                                    tint = colors.accent,
+                                    imageVector = if (exclusionsExpanded) {
+                                        Icons.Rounded.ExpandLess
+                                    } else {
+                                        Icons.Rounded.ExpandMore
+                                    },
+                                    contentDescription = if (exclusionsExpanded) {
+                                        "Collapse default exclusions"
+                                    } else {
+                                        "Expand default exclusions"
+                                    },
+                                    tint = colors.secondaryText,
+                                )
+                            }
+
+                            AnimatedVisibility(visible = exclusionsExpanded) {
+                                Column {
+                                    HorizontalDivider(color = colors.divider)
+                                    Text(
+                                        text = "Turn off any folder you use for real music (for example, Recordings).",
+                                        style = typography.supportingLabel,
+                                        color = colors.secondaryText,
+                                        modifier = Modifier.padding(
+                                            horizontal = spacing.component,
+                                            vertical = spacing.compact,
+                                        ),
+                                    )
+                                    uiState.defaultExclusions.forEach { item ->
+                                        HorizontalDivider(color = colors.divider)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 52.dp)
+                                                .clickable {
+                                                    viewModel.setDefaultExclusionEnabled(item.name, !item.isEnabled)
+                                                }
+                                                .padding(
+                                                    horizontal = spacing.component,
+                                                    vertical = 4.dp,
+                                                ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = item.name,
+                                                style = typography.body,
+                                                color = colors.primaryText,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Switch(
+                                                checked = item.isEnabled,
+                                                onCheckedChange = { enabled ->
+                                                    viewModel.setDefaultExclusionEnabled(item.name, enabled)
+                                                },
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = colors.onAccent,
+                                                    checkedTrackColor = colors.accent,
+                                                    uncheckedThumbColor = colors.secondaryText,
+                                                    uncheckedTrackColor = colors.secondarySurface,
+                                                    uncheckedBorderColor = colors.divider,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clickable(enabled = !uiState.syncState.isScanning) {
+                                        viewModel.rescanLibrary()
+                                    }
+                                    .padding(spacing.component),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Rescan library",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    val subtitle = buildString {
+                                        append("${uiState.trackCount} visible")
+                                        if (uiState.totalTrackCount != uiState.trackCount) {
+                                            append(" · ${uiState.totalTrackCount} indexed")
+                                        }
+                                        if (uiState.syncState.skippedUnsupportedCount > 0) {
+                                            append(" · ${uiState.syncState.skippedUnsupportedCount} unsupported skipped")
+                                        }
+                                    }
+                                    Text(
+                                        text = "$subtitle · incremental update",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
+                                if (uiState.syncState.isScanning) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = colors.accent,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "Rescan library",
+                                        tint = colors.accent,
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 60.dp)
+                                    .clickable(enabled = !uiState.syncState.isScanning) {
+                                        showRebuildConfirm = true
+                                    }
+                                    .padding(spacing.component),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Rebuild library",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    Text(
+                                        text = "Clear cached track index and re-read from MediaStore",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Build,
+                                    contentDescription = "Rebuild library",
+                                    tint = colors.secondaryText,
+                                )
+                            }
+
+                            HorizontalDivider(color = colors.divider)
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 60.dp)
+                                    .clickable(enabled = !uiState.syncState.isScanning) {
+                                        showRestoreConfirm = true
+                                    }
+                                    .padding(spacing.component),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Restore defaults",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    Text(
+                                        text = "Reset scope to All music and re-enable default exclusions",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Restore,
+                                    contentDescription = "Restore defaults",
+                                    tint = colors.secondaryText,
                                 )
                             }
                         }
@@ -342,6 +746,192 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showFolderPicker && uiState.scopeConfig.mode != LibraryScopeMode.ALL) {
+        val activeMode = uiState.scopeConfig.mode
+        FolderPickerSheet(
+            title = if (activeMode == LibraryScopeMode.WHITELIST) {
+                "Select folders to include"
+            } else {
+                "Select folders to exclude"
+            },
+            folderStats = uiState.folderStats,
+            isLoading = uiState.isLoadingFolders,
+            initialSelectedPaths = uiState.scopeConfig.activeRules.map { it.path },
+            onDismiss = { showFolderPicker = false },
+            onConfirm = { paths ->
+                showFolderPicker = false
+                viewModel.applySelectedFolders(activeMode, paths)
+            },
+        )
+    }
+
+    if (showRebuildConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRebuildConfirm = false },
+            containerColor = colors.primarySurface,
+            title = {
+                Text(
+                    text = "Rebuild library?",
+                    style = typography.sectionHeading,
+                    color = colors.primaryText,
+                )
+            },
+            text = {
+                Text(
+                    text = "This clears the cached track index and re-reads all audio files and tags from MediaStore. Playlists and queue stay intact.",
+                    style = typography.body,
+                    color = colors.secondaryText,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRebuildConfirm = false
+                        viewModel.rebuildLibrary()
+                    },
+                    shape = shapes.smallButton,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                    ),
+                ) {
+                    Text("Rebuild")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebuildConfirm = false }) {
+                    Text("Cancel", color = colors.secondaryText)
+                }
+            },
+        )
+    }
+
+    if (showRestoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirm = false },
+            containerColor = colors.primarySurface,
+            title = {
+                Text(
+                    text = "Restore library defaults?",
+                    style = typography.sectionHeading,
+                    color = colors.primaryText,
+                )
+            },
+            text = {
+                Text(
+                    text = "This sets Library scope to All music, clears custom folder rules, and re-enables all default non-music exclusions.",
+                    style = typography.body,
+                    color = colors.secondaryText,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRestoreConfirm = false
+                        viewModel.restoreLibraryDefaults()
+                    },
+                    shape = shapes.smallButton,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                    ),
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreConfirm = false }) {
+                    Text("Cancel", color = colors.secondaryText)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FolderRuleRow(
+    rule: FolderScopeRule,
+    onToggleSubfolders: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = spacing.compact),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(spacing.compact))
+            Column(modifier = Modifier.weight(1f)) {
+                val displayName = if (rule.path.isEmpty()) "Device root" else rule.path.substringAfterLast('/')
+                Text(
+                    text = displayName,
+                    style = typography.trackTitle,
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (rule.path.contains('/')) {
+                    Text(
+                        text = rule.path,
+                        style = typography.supportingLabel,
+                        color = colors.secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(spacing.minTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Remove ${rule.path}",
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleSubfolders)
+                .padding(start = 28.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Include subfolders",
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+            )
+            Switch(
+                checked = rule.includeSubfolders,
+                onCheckedChange = { onToggleSubfolders() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.onAccent,
+                    checkedTrackColor = colors.accent,
+                    uncheckedThumbColor = colors.secondaryText,
+                    uncheckedTrackColor = colors.secondarySurface,
+                    uncheckedBorderColor = colors.divider,
+                ),
+            )
+        }
+    }
 }
 
 @Composable
@@ -386,6 +976,49 @@ private fun ThemeOptionRow(
             style = typography.body,
             color = colors.primaryText,
         )
+    }
+}
+
+@Composable
+private fun ScopeModeOptionRow(
+    label: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = spacing.minTouchTarget)
+            .clickable(onClick = onClick)
+            .padding(horizontal = spacing.component, vertical = spacing.compact),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = colors.accent,
+                unselectedColor = colors.secondaryText,
+            ),
+        )
+        Spacer(modifier = Modifier.width(spacing.compact))
+        Column {
+            Text(
+                text = label,
+                style = typography.body,
+                color = colors.primaryText,
+            )
+            Text(
+                text = subtitle,
+                style = typography.supportingLabel,
+                color = colors.secondaryText,
+            )
+        }
     }
 }
 

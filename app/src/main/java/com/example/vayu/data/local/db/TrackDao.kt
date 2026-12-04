@@ -4,15 +4,21 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LibraryScopeFilter
+import com.example.vayu.core.model.LibraryScopeMode
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TrackDao {
-    @Query("SELECT * FROM tracks ORDER BY title COLLATE NOCASE ASC, artist COLLATE NOCASE ASC")
+    @Query("SELECT * FROM tracks WHERE isVisible = 1 ORDER BY title COLLATE NOCASE ASC, artist COLLATE NOCASE ASC")
     fun observeAllTracks(): Flow<List<TrackEntity>>
 
-    @Query("SELECT COUNT(*) FROM tracks")
+    @Query("SELECT COUNT(*) FROM tracks WHERE isVisible = 1")
     fun observeTrackCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM tracks")
+    fun observeTotalTrackCount(): Flow<Int>
 
     @Query("SELECT mediaStoreId, dateModifiedSec, sizeBytes, isTagFallbackChecked FROM tracks")
     suspend fun getSyncSnapshots(): List<TrackSyncSnapshot>
@@ -25,6 +31,73 @@ interface TrackDao {
 
     @Query("DELETE FROM tracks WHERE mediaStoreId IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("DELETE FROM tracks")
+    suspend fun deleteAll()
+
+    @Query("UPDATE tracks SET isVisible = 1 WHERE isVisible != 1")
+    suspend fun setAllTracksVisible()
+
+    @Query("UPDATE tracks SET isVisible = 0 WHERE isVisible != 0")
+    suspend fun setAllTracksHidden()
+
+    @Query("UPDATE tracks SET isVisible = :visible WHERE normalizedPath = :normalizedPath COLLATE NOCASE")
+    suspend fun setExactPathVisibility(normalizedPath: String, visible: Boolean)
+
+    @Query(
+        """
+        UPDATE tracks
+        SET isVisible = :visible
+        WHERE normalizedPath = :normalizedPath COLLATE NOCASE
+           OR LOWER(normalizedPath) LIKE :escapedLowerPrefix ESCAPE '\'
+        """,
+    )
+    suspend fun setSubtreePathVisibility(
+        normalizedPath: String,
+        escapedLowerPrefix: String,
+        visible: Boolean,
+    )
+
+    @Transaction
+    suspend fun applyScopeVisibility(config: LibraryScopeConfig) {
+        when (config.mode) {
+            LibraryScopeMode.ALL -> {
+                setAllTracksVisible()
+            }
+            LibraryScopeMode.WHITELIST -> {
+                setAllTracksHidden()
+                for (rule in config.whitelistFolders) {
+                    applyRuleVisibility(rule.path, rule.includeSubfolders, visible = true)
+                }
+            }
+            LibraryScopeMode.BLACKLIST -> {
+                setAllTracksVisible()
+                for (rule in config.blacklistFolders) {
+                    applyRuleVisibility(rule.path, rule.includeSubfolders, visible = false)
+                }
+            }
+        }
+    }
+
+    private suspend fun applyRuleVisibility(
+        rawPath: String,
+        includeSubfolders: Boolean,
+        visible: Boolean,
+    ) {
+        val normalized = LibraryScopeFilter.normalizePath(rawPath)
+        if (normalized.isEmpty()) {
+            if (includeSubfolders) {
+                if (visible) setAllTracksVisible() else setAllTracksHidden()
+            } else {
+                setExactPathVisibility("", visible)
+            }
+        } else if (includeSubfolders) {
+            val escaped = escapeLikePrefix(normalized)
+            setSubtreePathVisibility(normalized, escaped, visible)
+        } else {
+            setExactPathVisibility(normalized, visible)
+        }
+    }
 
     @Query(
         """
@@ -67,5 +140,13 @@ interface TrackDao {
 
     companion object {
         private const val SQLITE_MAX_BIND_PARAMS = 500
+
+        internal fun escapeLikePrefix(normalizedPath: String): String {
+            val escaped = normalizedPath.lowercase()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            return "$escaped/%"
+        }
     }
 }

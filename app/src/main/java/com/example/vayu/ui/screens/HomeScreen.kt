@@ -44,6 +44,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackRow
 import java.util.Calendar
@@ -52,6 +54,7 @@ import java.util.Calendar
 fun HomeScreen(
     contentPadding: PaddingValues,
     onOpenSettings: () -> Unit,
+    onOpenLibrarySettings: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
@@ -115,64 +118,89 @@ fun HomeScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(spacing.section))
+            Spacer(modifier = Modifier.height(spacing.compact))
+        }
+
+        if (uiState.bannerState.shouldShow) {
+            item(key = "home_filter_indicator") {
+                LibraryFilterIndicator(
+                    bannerState = uiState.bannerState,
+                    onClick = onOpenLibrarySettings,
+                )
+                Spacer(modifier = Modifier.height(spacing.standard))
+            }
+        } else {
+            item(key = "home_header_spacer") {
+                Spacer(modifier = Modifier.height(spacing.standard))
+            }
         }
 
         if (uiState.allTracks.isEmpty()) {
             item(key = "home_empty") {
-                Surface(
-                    shape = shapes.card,
-                    color = colors.primarySurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.screenHorizontal),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(spacing.section),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
+                    EmptyFilteredLibraryContent(
+                        scopeConfig = uiState.bannerState.scopeConfig,
+                        onChangeFolders = onOpenLibrarySettings,
+                        onShowAllMusic = viewModel::showAllMusic,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.component),
+                    )
+                } else {
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.screenHorizontal),
                     ) {
-                        if (uiState.syncState.isScanning && !uiState.syncState.hasCompletedInitialSync) {
-                            CircularProgressIndicator(
-                                color = colors.accent,
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 2.5.dp,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.standard))
-                            Text(
-                                text = "Scanning your library…",
-                                style = typography.trackTitle,
-                                color = colors.primaryText,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.LibraryMusic,
-                                contentDescription = null,
-                                tint = colors.secondaryText,
-                                modifier = Modifier.size(32.dp),
-                            )
-                            Spacer(modifier = Modifier.height(spacing.standard))
-                            Text(
-                                text = "No audio files indexed yet",
-                                style = typography.trackTitle,
-                                color = colors.primaryText,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.iconGap))
-                            Text(
-                                text = "Scan your device storage to find FLAC, MP3, M4A, OGG, OPUS, and WAV tracks.",
-                                style = typography.artistMetadata,
-                                color = colors.secondaryText,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.component))
-                            Button(
-                                onClick = viewModel::scanLibrary,
-                                shape = shapes.smallButton,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.accent,
-                                    contentColor = colors.onAccent,
-                                ),
-                                modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                            ) {
-                                Text("Scan library", style = typography.trackTitle)
+                        Column(
+                            modifier = Modifier.padding(spacing.section),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (uiState.syncState.isScanning && !uiState.syncState.hasCompletedInitialSync) {
+                                CircularProgressIndicator(
+                                    color = colors.accent,
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 2.5.dp,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.standard))
+                                Text(
+                                    text = "Scanning your library…",
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = colors.secondaryText,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                                Spacer(modifier = Modifier.height(spacing.standard))
+                                Text(
+                                    text = "No audio files indexed yet",
+                                    style = typography.trackTitle,
+                                    color = colors.primaryText,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.iconGap))
+                                Text(
+                                    text = "Scan your device storage to find FLAC, MP3, M4A, OGG, OPUS, and WAV tracks.",
+                                    style = typography.artistMetadata,
+                                    color = colors.secondaryText,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.component))
+                                Button(
+                                    onClick = viewModel::scanLibrary,
+                                    shape = shapes.smallButton,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.accent,
+                                        contentColor = colors.onAccent,
+                                    ),
+                                    modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                                ) {
+                                    Text("Scan library", style = typography.trackTitle)
+                                }
                             }
                         }
                     }

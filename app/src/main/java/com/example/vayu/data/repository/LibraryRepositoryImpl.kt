@@ -2,6 +2,8 @@ package com.example.vayu.data.repository
 
 import android.net.Uri
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.local.db.RecentPlayDao
@@ -11,6 +13,7 @@ import com.example.vayu.data.local.db.TrackEntity
 import com.example.vayu.data.local.db.toDomain
 import com.example.vayu.data.mediastore.FlacTagReader
 import com.example.vayu.data.mediastore.MediaStoreAudioSource
+import com.example.vayu.data.mediastore.NonMusicAudioFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,10 +38,12 @@ class LibraryRepositoryImpl @Inject constructor(
     private val recentPlayDao: RecentPlayDao,
     private val mediaStoreSource: MediaStoreAudioSource,
     private val flacTagReader: FlacTagReader,
+    private val preferencesRepository: PreferencesRepository,
 ) : LibraryRepository {
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
+    private val scopeUpdateMutex = Mutex()
     private var tagEnrichmentJob: Job? = null
 
     private val _syncState = MutableStateFlow(SyncState())
@@ -49,6 +54,8 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     override val trackCount: Flow<Int> = trackDao.observeTrackCount()
+
+    override val totalTrackCount: Flow<Int> = trackDao.observeTotalTrackCount()
 
     override fun observeRecentlyPlayed(limit: Int): Flow<List<Track>> =
         recentPlayDao.observeRecentTracks(limit).map { entities ->
@@ -68,36 +75,126 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun syncLibrary() {
+        runSync(fullRebuild = false)
+    }
+
+    override suspend fun rebuildLibrary() {
+        runSync(fullRebuild = true)
+    }
+
+    override suspend fun queryDeviceFolderStats(): Map<String, Int> {
+        val config = preferencesRepository.getLibraryScopeConfig()
+        return mediaStoreSource.queryFolderStats(config.disabledDefaultExclusions)
+    }
+
+    override suspend fun setScopeMode(mode: LibraryScopeMode) {
+        scopeUpdateMutex.withLock {
+            preferencesRepository.setLibraryScopeMode(mode)
+            val updated = preferencesRepository.getLibraryScopeConfig()
+            withContext(Dispatchers.IO) {
+                trackDao.applyScopeVisibility(updated)
+            }
+        }
+    }
+
+    override suspend fun setWhitelistFolders(rules: List<FolderScopeRule>) {
+        scopeUpdateMutex.withLock {
+            preferencesRepository.setWhitelistFolders(rules)
+            val updated = preferencesRepository.getLibraryScopeConfig()
+            withContext(Dispatchers.IO) {
+                trackDao.applyScopeVisibility(updated)
+            }
+        }
+    }
+
+    override suspend fun setBlacklistFolders(rules: List<FolderScopeRule>) {
+        scopeUpdateMutex.withLock {
+            preferencesRepository.setBlacklistFolders(rules)
+            val updated = preferencesRepository.getLibraryScopeConfig()
+            withContext(Dispatchers.IO) {
+                trackDao.applyScopeVisibility(updated)
+            }
+        }
+    }
+
+    override suspend fun setDefaultExclusionEnabled(name: String, enabled: Boolean) {
+        val canonical = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES
+            .firstOrNull { it.equals(name, ignoreCase = true) } ?: name
+        scopeUpdateMutex.withLock {
+            val current = preferencesRepository.getLibraryScopeConfig().disabledDefaultExclusions
+            val next = current.filterNot { it.equals(canonical, ignoreCase = true) }.toMutableSet()
+            if (!enabled) {
+                next.add(canonical)
+            }
+            preferencesRepository.setDisabledDefaultExclusions(next)
+        }
+        syncLibrary()
+    }
+
+    override suspend fun restoreLibraryDefaults() {
+        scopeUpdateMutex.withLock {
+            preferencesRepository.resetLibraryScopeDefaults()
+            val updated = preferencesRepository.getLibraryScopeConfig()
+            withContext(Dispatchers.IO) {
+                trackDao.applyScopeVisibility(updated)
+            }
+        }
+        syncLibrary()
+    }
+
+    private suspend fun runSync(fullRebuild: Boolean) {
         syncMutex.withLock {
             _syncState.update { it.copy(isScanning = true, errorMessage = null) }
             try {
-                val scanResult = mediaStoreSource.queryAllAudio()
-                val existingSnapshots = withContext(Dispatchers.IO) {
-                    trackDao.getSyncSnapshots().associateBy { it.mediaStoreId }
+                if (fullRebuild) {
+                    tagEnrichmentJob?.cancel()
                 }
+                val initialScope = preferencesRepository.getLibraryScopeConfig()
+                val scanResult = mediaStoreSource.queryAllAudio(initialScope)
 
-                val currentIds = HashSet<Long>(scanResult.tracks.size)
-                val toUpsert = mutableListOf<TrackEntity>()
+                if (fullRebuild) {
+                    withContext(Dispatchers.IO) {
+                        trackDao.deleteAll()
+                        if (scanResult.tracks.isNotEmpty()) {
+                            trackDao.upsertTracks(scanResult.tracks)
+                        }
+                    }
+                } else {
+                    val existingSnapshots = withContext(Dispatchers.IO) {
+                        trackDao.getSyncSnapshots().associateBy { it.mediaStoreId }
+                    }
 
-                for (scanned in scanResult.tracks) {
-                    currentIds.add(scanned.mediaStoreId)
-                    val existing = existingSnapshots[scanned.mediaStoreId]
-                    if (existing == null ||
-                        existing.dateModifiedSec != scanned.dateModifiedSec ||
-                        existing.sizeBytes != scanned.sizeBytes
-                    ) {
-                        toUpsert += scanned
+                    val currentIds = HashSet<Long>(scanResult.tracks.size)
+                    val toUpsert = mutableListOf<TrackEntity>()
+
+                    for (scanned in scanResult.tracks) {
+                        currentIds.add(scanned.mediaStoreId)
+                        val existing = existingSnapshots[scanned.mediaStoreId]
+                        if (existing == null ||
+                            existing.dateModifiedSec != scanned.dateModifiedSec ||
+                            existing.sizeBytes != scanned.sizeBytes
+                        ) {
+                            toUpsert += scanned
+                        }
+                    }
+
+                    val toDeleteIds = existingSnapshots.keys.filter { it !in currentIds }
+
+                    if (toUpsert.isNotEmpty() || toDeleteIds.isNotEmpty()) {
+                        withContext(Dispatchers.IO) {
+                            trackDao.applySyncDiff(
+                                toUpsert = toUpsert,
+                                toDeleteIds = toDeleteIds,
+                            )
+                        }
                     }
                 }
 
-                val toDeleteIds = existingSnapshots.keys.filter { it !in currentIds }
-
-                if (toUpsert.isNotEmpty() || toDeleteIds.isNotEmpty()) {
+                // Reconcile visibility in case scope rules were updated while MediaStore query ran.
+                scopeUpdateMutex.withLock {
+                    val latestScope = preferencesRepository.getLibraryScopeConfig()
                     withContext(Dispatchers.IO) {
-                        trackDao.applySyncDiff(
-                            toUpsert = toUpsert,
-                            toDeleteIds = toDeleteIds,
-                        )
+                        trackDao.applyScopeVisibility(latestScope)
                     }
                 }
 

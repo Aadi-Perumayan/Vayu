@@ -55,12 +55,15 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.TrackRow
 
 @Composable
 fun TracksScreen(
     contentPadding: PaddingValues,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
+    onOpenLibrarySettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TracksViewModel = hiltViewModel(),
 ) {
@@ -219,6 +222,11 @@ fun TracksScreen(
             )
         }
 
+        LibraryFilterIndicator(
+            bannerState = uiState.bannerState,
+            onClick = onOpenLibrarySettings,
+        )
+
         val error = uiState.syncState.errorMessage
         if (error != null) {
             Text(
@@ -231,14 +239,24 @@ fun TracksScreen(
 
         when {
             uiState.allTracks.isEmpty() -> {
-                EmptyLibraryContent(
-                    isScanning = uiState.syncState.isScanning,
-                    hasCompletedInitialSync = uiState.syncState.hasCompletedInitialSync,
-                    skippedUnsupportedCount = uiState.syncState.skippedUnsupportedCount,
-                    onScanClick = viewModel::scanLibrary,
-                    bottomPadding = contentPadding.calculateBottomPadding(),
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
+                    EmptyFilteredLibraryContent(
+                        scopeConfig = uiState.bannerState.scopeConfig,
+                        onChangeFolders = onOpenLibrarySettings,
+                        onShowAllMusic = viewModel::showAllMusic,
+                        bottomPadding = contentPadding.calculateBottomPadding(),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    EmptyLibraryContent(
+                        isScanning = uiState.syncState.isScanning,
+                        hasCompletedInitialSync = uiState.syncState.hasCompletedInitialSync,
+                        skippedUnsupportedCount = uiState.syncState.skippedUnsupportedCount,
+                        onScanClick = viewModel::scanLibrary,
+                        bottomPadding = contentPadding.calculateBottomPadding(),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             uiState.filteredTracks.isEmpty() && uiState.searchQuery.isNotBlank() -> {
                 NoSearchResultsContent(

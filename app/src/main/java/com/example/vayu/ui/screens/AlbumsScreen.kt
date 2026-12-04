@@ -50,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackRow
 import com.example.vayu.ui.player.formatTime
@@ -58,6 +60,7 @@ import com.example.vayu.ui.player.formatTime
 fun AlbumsScreen(
     contentPadding: PaddingValues,
     onOpenAlbum: (String) -> Unit,
+    onOpenLibrarySettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AlbumsViewModel = hiltViewModel(),
 ) {
@@ -97,17 +100,31 @@ fun AlbumsScreen(
             )
         }
 
+        LibraryFilterIndicator(
+            bannerState = uiState.bannerState,
+            onClick = onOpenLibrarySettings,
+        )
+
         if (uiState.albums.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = spacing.screenHorizontal,
-                        end = spacing.screenHorizontal,
-                        bottom = contentPadding.calculateBottomPadding(),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
+                EmptyFilteredLibraryContent(
+                    scopeConfig = uiState.bannerState.scopeConfig,
+                    onChangeFolders = onOpenLibrarySettings,
+                    onShowAllMusic = viewModel::showAllMusic,
+                    bottomPadding = contentPadding.calculateBottomPadding(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = spacing.screenHorizontal,
+                            end = spacing.screenHorizontal,
+                            bottom = contentPadding.calculateBottomPadding(),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
                         shape = shapes.artwork,
@@ -159,6 +176,7 @@ fun AlbumsScreen(
                         }
                     }
                 }
+            }
             }
         } else {
             LazyVerticalGrid(

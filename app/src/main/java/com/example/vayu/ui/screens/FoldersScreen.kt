@@ -48,12 +48,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.FolderItem
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.TrackRow
 
 @Composable
 fun FoldersScreen(
     contentPadding: PaddingValues,
     onOpenFolder: (String) -> Unit,
+    onOpenLibrarySettings: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: FoldersViewModel = hiltViewModel(),
@@ -105,17 +108,31 @@ fun FoldersScreen(
             )
         }
 
+        LibraryFilterIndicator(
+            bannerState = uiState.bannerState,
+            onClick = onOpenLibrarySettings,
+        )
+
         if (uiState.allTracks.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = spacing.screenHorizontal,
-                        end = spacing.screenHorizontal,
-                        bottom = contentPadding.calculateBottomPadding(),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
+                EmptyFilteredLibraryContent(
+                    scopeConfig = uiState.bannerState.scopeConfig,
+                    onChangeFolders = onOpenLibrarySettings,
+                    onShowAllMusic = viewModel::showAllMusic,
+                    bottomPadding = contentPadding.calculateBottomPadding(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = spacing.screenHorizontal,
+                            end = spacing.screenHorizontal,
+                            bottom = contentPadding.calculateBottomPadding(),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
                         shape = shapes.artwork,
@@ -167,6 +184,7 @@ fun FoldersScreen(
                         }
                     }
                 }
+            }
             }
         } else {
             LazyColumn(

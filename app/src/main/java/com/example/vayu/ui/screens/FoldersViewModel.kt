@@ -3,9 +3,12 @@ package com.example.vayu.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.FolderHierarchyBuilder
+import com.example.vayu.core.model.LibraryFilterBannerState
+import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.LibraryRepository
+import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,23 +21,27 @@ import javax.inject.Inject
 data class FoldersUiState(
     val allTracks: List<Track> = emptyList(),
     val syncState: SyncState = SyncState(),
+    val bannerState: LibraryFilterBannerState = LibraryFilterBannerState(),
     val activeTrackId: Long? = null,
 )
 
 @HiltViewModel
 class FoldersViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
     val uiState: StateFlow<FoldersUiState> = combine(
         libraryRepository.tracks,
         libraryRepository.syncState,
+        preferencesRepository.libraryBannerState,
         playbackController.uiState,
-    ) { tracks, syncState, playback ->
+    ) { tracks, syncState, bannerState, playback ->
         FoldersUiState(
             allTracks = tracks,
             syncState = syncState,
+            bannerState = bannerState,
             activeTrackId = playback.currentTrack?.mediaStoreId,
         )
     }.stateIn(
@@ -57,6 +64,12 @@ class FoldersViewModel @Inject constructor(
     fun scanLibrary() {
         viewModelScope.launch {
             libraryRepository.syncLibrary()
+        }
+    }
+
+    fun showAllMusic() {
+        viewModelScope.launch {
+            libraryRepository.setScopeMode(LibraryScopeMode.ALL)
         }
     }
 }
