@@ -52,12 +52,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.AudioInfoFormatter
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.PlaybackUiState
@@ -80,6 +84,7 @@ fun NowPlayingScreen(
     onGoToAlbum: (Track) -> Unit,
     onGoToArtist: (Track) -> Unit,
     onShowTrackInfo: (Track) -> Unit,
+    onShowAudioInfo: (Track) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onCollapse)
@@ -288,9 +293,33 @@ fun NowPlayingScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+
+            Spacer(modifier = Modifier.height(spacing.standard))
+
+            val badgeText = remember(track.format, playbackState.currentTrackAudioInfo) {
+                AudioInfoFormatter.formatBadge(track.format, playbackState.currentTrackAudioInfo)
+            }
+            Surface(
+                onClick = { onShowAudioInfo(track) },
+                shape = shapes.pill,
+                color = colors.secondarySurface,
+                contentColor = colors.secondaryText,
+                modifier = Modifier.semantics {
+                    role = Role.Button
+                    contentDescription = "Audio information: $badgeText"
+                },
+            ) {
+                Text(
+                    text = badgeText,
+                    style = typography.supportingLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = spacing.standard, vertical = 6.dp),
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(spacing.section))
+        Spacer(modifier = Modifier.height(spacing.component))
 
         Slider(
             value = displayPositionMs.toFloat().coerceIn(0f, durationMs.toFloat()),

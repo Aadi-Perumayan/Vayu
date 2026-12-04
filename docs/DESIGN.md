@@ -198,6 +198,9 @@ Stage 1: Audio fidelity and information
     Gapless playback where the format supports it.
     Optional ReplayGain support if tags are present, with an on/off setting.
     Robust edge-case handling for odd tags and unusual sample rates.
+    - Gapless is on by default in Stage 1 (no setting yet). The on/off toggle
+    arrives with the Stage 4 playback settings sheet. ReplayGain gets one
+    simple on/off switch in Settings → Audio, since Settings already exists.
 
 Stage 2: Lyrics and sidecar files
 

@@ -45,6 +45,7 @@ import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.AddToPlaylistSheet
+import com.example.vayu.ui.components.AudioInfoSheet
 import com.example.vayu.ui.components.BasicTrackInfoSheet
 import com.example.vayu.ui.components.MiniPlayer
 import com.example.vayu.ui.components.TrackOptionsSheet
@@ -101,6 +102,7 @@ fun VayuAppScaffold(
     var trackForOptionsPayload by remember { mutableStateOf<Pair<Track, List<Track>>?>(null) }
     var trackForPlaylist by remember { mutableStateOf<Track?>(null) }
     var trackForInfo by remember { mutableStateOf<Track?>(null) }
+    var trackForAudioInfo by remember { mutableStateOf<Track?>(null) }
 
     val navigateToAlbum: (Track) -> Unit = { track ->
         isNowPlayingOpen = false
@@ -361,6 +363,7 @@ fun VayuAppScaffold(
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = { track -> navigateToArtist(track.artist) },
                 onShowTrackInfo = { track -> trackForInfo = track },
+                onShowAudioInfo = { track -> trackForAudioInfo = track },
             )
         }
 
@@ -415,6 +418,20 @@ fun VayuAppScaffold(
         BasicTrackInfoSheet(
             track = track,
             onDismiss = { trackForInfo = null },
+        )
+    }
+
+    trackForAudioInfo?.let { track ->
+        val initialInfo = if (playbackState.currentTrack?.mediaStoreId == track.mediaStoreId) {
+            playbackState.currentTrackAudioInfo
+        } else {
+            null
+        }
+        AudioInfoSheet(
+            track = track,
+            initialInfo = initialInfo,
+            onLoadTechnicalInfo = playbackController::loadDetailedAudioInfo,
+            onDismiss = { trackForAudioInfo = null },
         )
     }
 }

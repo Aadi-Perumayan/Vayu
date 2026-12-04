@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -28,42 +29,68 @@ data class PersistedPlaybackState(
 )
 
 @Singleton
-class AppPreferencesDataStore @Inject constructor(
-    @param:ApplicationContext private val context: Context,
+class AppPreferencesDataStore internal constructor(
+    private val dataStore: DataStore<Preferences>,
 ) {
-    val themeMode: Flow<ThemeMode> = context.vayuDataStore.data.map { prefs ->
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+    ) : this(context.vayuDataStore)
+
+    val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
         val raw = prefs[KEY_THEME_MODE]
         ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
     }
 
-    val hasSeenWelcome: Flow<Boolean> = context.vayuDataStore.data.map { prefs ->
+    val hasSeenWelcome: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_HAS_SEEN_WELCOME] ?: false
     }
 
-    val hasPromptedNotificationPermission: Flow<Boolean> = context.vayuDataStore.data.map { prefs ->
+    val hasPromptedNotificationPermission: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_HAS_PROMPTED_NOTIFICATIONS] ?: false
     }
 
+    val replayGainEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_REPLAY_GAIN_ENABLED] ?: false
+    }
+
+    val replayGainMode: Flow<ReplayGainMode> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_REPLAY_GAIN_MODE]
+        ReplayGainMode.entries.firstOrNull { it.name == raw } ?: ReplayGainMode.TRACK
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.vayuDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = mode.name
         }
     }
 
     suspend fun setHasSeenWelcome(seen: Boolean) {
-        context.vayuDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_HAS_SEEN_WELCOME] = seen
         }
     }
 
     suspend fun setHasPromptedNotificationPermission(prompted: Boolean) {
-        context.vayuDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_HAS_PROMPTED_NOTIFICATIONS] = prompted
         }
     }
 
+    suspend fun setReplayGainEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_REPLAY_GAIN_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setReplayGainMode(mode: ReplayGainMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_REPLAY_GAIN_MODE] = mode.name
+        }
+    }
+
     suspend fun getPersistedPlaybackState(): PersistedPlaybackState {
-        val prefs = context.vayuDataStore.data.first()
+        val prefs = dataStore.data.first()
         val repeatRaw = prefs[KEY_REPEAT_MODE]
         return PersistedPlaybackState(
             currentIndex = (prefs[KEY_QUEUE_INDEX] ?: 0).coerceAtLeast(0),
@@ -79,7 +106,7 @@ class AppPreferencesDataStore @Inject constructor(
         shuffleEnabled: Boolean,
         repeatMode: RepeatMode,
     ) {
-        context.vayuDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_QUEUE_INDEX] = currentIndex.coerceAtLeast(0)
             prefs[KEY_QUEUE_POSITION_MS] = positionMs.coerceAtLeast(0L)
             prefs[KEY_SHUFFLE_ENABLED] = shuffleEnabled
@@ -95,5 +122,7 @@ class AppPreferencesDataStore @Inject constructor(
         val KEY_QUEUE_POSITION_MS = longPreferencesKey("queue_position_ms")
         val KEY_SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
         val KEY_REPEAT_MODE = stringPreferencesKey("repeat_mode")
+        val KEY_REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
+        val KEY_REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
     }
 }

@@ -2,6 +2,7 @@ package com.example.vayu.playback
 
 import androidx.compose.runtime.Immutable
 import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
 
 @Immutable
@@ -19,6 +20,7 @@ data class PlaybackUiState(
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    val currentTrackAudioInfo: TechnicalAudioInfo? = null,
     val quietMessage: String? = null,
 ) {
     val currentTrack: Track?

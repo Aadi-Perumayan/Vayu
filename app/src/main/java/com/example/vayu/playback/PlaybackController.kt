@@ -7,9 +7,11 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.Tracks
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,6 +39,7 @@ import kotlin.coroutines.resumeWithException
 class PlaybackController @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val persistenceManager: PlaybackPersistenceManager,
+    private val audioTechnicalInfoReader: AudioTechnicalInfoReader,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectMutex = Mutex()
@@ -44,6 +47,8 @@ class PlaybackController @Inject constructor(
     private var mediaController: MediaController? = null
     private var positionTickerJob: Job? = null
     private var messageClearJob: Job? = null
+    private var audioInfoJob: Job? = null
+    private var lastAudioInfoKey: String? = null
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
@@ -163,7 +168,6 @@ class PlaybackController @Inject constructor(
             controller.prepare()
             controller.play()
             syncFromController(controller)
-            persistPlaybackStateSnapshot(controller)
         }
     }
 
@@ -174,12 +178,6 @@ class PlaybackController @Inject constructor(
             controller.stop()
             syncFromController(controller)
             persistQueueSnapshot(controller)
-            persistenceManager.savePlaybackState(
-                currentIndex = 0,
-                positionMs = 0L,
-                shuffleEnabled = controller.shuffleModeEnabled,
-                repeatMode = controller.repeatMode.toDomainRepeatMode(),
-            )
         }
     }
 
@@ -202,13 +200,12 @@ class PlaybackController @Inject constructor(
     fun skipNext() {
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
-            if (controller.hasNextMediaItem()) {
-                controller.seekToNextMediaItem()
+            if (controller.mediaItemCount == 0) return@launch
+            if (controller.playbackState == Player.STATE_IDLE) {
                 controller.prepare()
-                controller.play()
-            } else if (controller.mediaItemCount > 0 && controller.repeatMode == Player.REPEAT_MODE_ALL) {
-                controller.seekToDefaultPosition(0)
-                controller.prepare()
+            }
+            controller.seekToNext()
+            if (!controller.isPlaying) {
                 controller.play()
             }
             syncFromController(controller)
@@ -218,11 +215,12 @@ class PlaybackController @Inject constructor(
     fun skipPrevious() {
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
-            if (controller.currentPosition > PREVIOUS_RESTART_THRESHOLD_MS || !controller.hasPreviousMediaItem()) {
-                controller.seekTo(0L)
-            } else {
-                controller.seekToPreviousMediaItem()
+            if (controller.mediaItemCount == 0) return@launch
+            if (controller.playbackState == Player.STATE_IDLE) {
                 controller.prepare()
+            }
+            controller.seekToPrevious()
+            if (!controller.isPlaying) {
                 controller.play()
             }
             syncFromController(controller)
@@ -235,7 +233,6 @@ class PlaybackController @Inject constructor(
             val clamped = positionMs.coerceAtLeast(0L)
             controller.seekTo(clamped)
             _uiState.update { it.copy(positionMs = clamped) }
-            persistPlaybackStateSnapshot(controller)
         }
     }
 
@@ -244,7 +241,6 @@ class PlaybackController @Inject constructor(
             val controller = getOrConnectController() ?: return@launch
             controller.shuffleModeEnabled = !controller.shuffleModeEnabled
             syncFromController(controller)
-            persistPlaybackStateSnapshot(controller)
         }
     }
 
@@ -258,13 +254,25 @@ class PlaybackController @Inject constructor(
             }
             controller.repeatMode = next.toMedia3RepeatMode()
             syncFromController(controller)
-            persistPlaybackStateSnapshot(controller)
         }
     }
 
     fun dismissMessage() {
         messageClearJob?.cancel()
         _uiState.update { it.copy(quietMessage = null) }
+    }
+
+    suspend fun loadDetailedAudioInfo(track: Track): TechnicalAudioInfo {
+        val controller = mediaController
+        val isCurrentTrack = controller != null &&
+            controller.isConnected &&
+            _uiState.value.currentTrack?.mediaStoreId == track.mediaStoreId
+        val hint = if (isCurrentTrack) extractPlayerTrackHint(controller) else null
+        return audioTechnicalInfoReader.readForTrack(
+            track = track,
+            playerHint = hint,
+            includeOutputRoute = true,
+        )
     }
 
     private fun showTransientMessage(message: String) {
@@ -336,6 +344,12 @@ class PlaybackController @Inject constructor(
         override fun onRepeatModeChanged(repeatMode: Int) {
             mediaController?.let(::syncFromController)
         }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            val controller = mediaController ?: return
+            val currentTrack = _uiState.value.currentTrack ?: return
+            refreshCurrentTrackAudioInfo(controller, currentTrack, forceRefresh = true)
+        }
     }
 
     private fun startPositionTicker(controller: MediaController) {
@@ -372,6 +386,9 @@ class PlaybackController @Inject constructor(
         val durationMs = resolveDurationMs(controller, currentTrack)
         val positionMs = if (entries.isEmpty()) 0L else controller.currentPosition.coerceAtLeast(0L)
 
+        val trackChanged = _uiState.value.currentTrack?.mediaStoreId != currentTrack?.mediaStoreId ||
+            _uiState.value.currentTrack?.contentUri != currentTrack?.contentUri
+
         _uiState.update { state ->
             state.copy(
                 queue = entries,
@@ -381,7 +398,15 @@ class PlaybackController @Inject constructor(
                 durationMs = durationMs,
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatMode = controller.repeatMode.toDomainRepeatMode(),
+                currentTrackAudioInfo = if (trackChanged) null else state.currentTrackAudioInfo,
             )
+        }
+
+        if (currentTrack != null) {
+            refreshCurrentTrackAudioInfo(controller, currentTrack, forceRefresh = trackChanged)
+        } else {
+            audioInfoJob?.cancel()
+            lastAudioInfoKey = null
         }
 
         if (controller.isPlaying && positionTickerJob?.isActive != true) {
@@ -389,6 +414,56 @@ class PlaybackController @Inject constructor(
         } else if (!controller.isPlaying) {
             positionTickerJob?.cancel()
         }
+    }
+
+    private fun refreshCurrentTrackAudioInfo(
+        controller: MediaController,
+        track: Track,
+        forceRefresh: Boolean,
+    ) {
+        val key = "${track.mediaStoreId}_${track.contentUri}"
+        if (!forceRefresh && key == lastAudioInfoKey && _uiState.value.currentTrackAudioInfo != null) {
+            return
+        }
+        lastAudioInfoKey = key
+        val hint = extractPlayerTrackHint(controller)
+        audioInfoJob?.cancel()
+        audioInfoJob = scope.launch {
+            val info = audioTechnicalInfoReader.readForTrack(
+                track = track,
+                playerHint = hint,
+                includeOutputRoute = false,
+            )
+            _uiState.update { state ->
+                if (state.currentTrack?.mediaStoreId == track.mediaStoreId &&
+                    state.currentTrack?.contentUri == track.contentUri
+                ) {
+                    state.copy(currentTrackAudioInfo = info)
+                } else {
+                    state
+                }
+            }
+        }
+    }
+
+    private fun extractPlayerTrackHint(controller: MediaController?): PlayerTrackFormatHint? {
+        if (controller == null || !controller.isConnected) return null
+        val audioGroup = controller.currentTracks.groups.firstOrNull { group ->
+            group.type == C.TRACK_TYPE_AUDIO && group.isSelected && group.length > 0
+        } ?: controller.currentTracks.groups.firstOrNull { group ->
+            group.type == C.TRACK_TYPE_AUDIO && group.length > 0
+        } ?: return null
+
+        val format = audioGroup.getTrackFormat(0)
+        return PlayerTrackFormatHint(
+            mediaId = controller.currentMediaItem?.mediaId,
+            sampleMimeType = format.sampleMimeType,
+            codecs = format.codecs,
+            sampleRateHz = format.sampleRate.takeIf { it != androidx.media3.common.Format.NO_VALUE && it > 0 },
+            channelCount = format.channelCount.takeIf { it != androidx.media3.common.Format.NO_VALUE && it > 0 },
+            bitrateBps = format.bitrate.takeIf { it != androidx.media3.common.Format.NO_VALUE && it > 0 },
+            pcmEncoding = format.pcmEncoding.takeIf { it != androidx.media3.common.Format.NO_VALUE },
+        )
     }
 
     private fun resolveDurationMs(controller: MediaController, track: Track?): Long {
@@ -406,39 +481,13 @@ class PlaybackController @Inject constructor(
                 add(MediaItemMapper.toTrack(controller.getMediaItemAt(i)))
             }
         }
-        val index = controller.currentMediaItemIndex.coerceAtLeast(0)
-        val pos = controller.currentPosition.coerceAtLeast(0L)
-        val shuffle = controller.shuffleModeEnabled
-        val repeat = controller.repeatMode.toDomainRepeatMode()
         scope.launch(Dispatchers.IO) {
             persistenceManager.saveQueue(tracks)
-            persistenceManager.savePlaybackState(
-                currentIndex = index,
-                positionMs = pos,
-                shuffleEnabled = shuffle,
-                repeatMode = repeat,
-            )
-        }
-    }
-
-    private fun persistPlaybackStateSnapshot(controller: MediaController) {
-        val index = controller.currentMediaItemIndex.coerceAtLeast(0)
-        val pos = controller.currentPosition.coerceAtLeast(0L)
-        val shuffle = controller.shuffleModeEnabled
-        val repeat = controller.repeatMode.toDomainRepeatMode()
-        scope.launch(Dispatchers.IO) {
-            persistenceManager.savePlaybackState(
-                currentIndex = index,
-                positionMs = pos,
-                shuffleEnabled = shuffle,
-                repeatMode = repeat,
-            )
         }
     }
 
     private companion object {
         const val POSITION_POLL_INTERVAL_MS = 300L
-        const val PREVIOUS_RESTART_THRESHOLD_MS = 3_000L
         const val MESSAGE_AUTO_DISMISS_MS = 3_500L
     }
 }

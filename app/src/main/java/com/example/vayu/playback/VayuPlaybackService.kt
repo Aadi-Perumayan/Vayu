@@ -2,17 +2,26 @@ package com.example.vayu.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.vayu.MainActivity
 import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.ReplayGainAdjustment
+import com.example.vayu.core.model.ReplayGainCalculator
+import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.data.repository.PreferencesRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -33,10 +43,27 @@ class VayuPlaybackService : MediaSessionService() {
     @Inject
     lateinit var persistenceManager: PlaybackPersistenceManager
 
+    @Inject
+    lateinit var preferencesRepository: PreferencesRepository
+
+    @Inject
+    lateinit var replayGainReader: ReplayGainReader
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
     private var positionCheckpointJob: Job? = null
+    private var replayGainJob: Job? = null
     private var consecutiveErrorSkips = 0
+
+    private var replayGainEnabled = false
+    private var replayGainMode = ReplayGainMode.TRACK
+    private var currentAdjustment = ReplayGainAdjustment()
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+
+    private var isRestoringState = false
+    private var hasClientModifiedRepeatMode = false
+    private var hasClientModifiedShuffleMode = false
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -47,10 +74,18 @@ class VayuPlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        // DefaultExtractorsFactory preserves LAME/Xing gapless headers (MP3),
+        // MP4 edit lists / iTunSMPB (AAC), and Ogg/Opus pre-skip by default.
+        // Keep silence skipping disabled and audio offload disabled for gapless accuracy.
+        val mediaSourceFactory = DefaultMediaSourceFactory(this, DefaultExtractorsFactory())
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+            .apply {
+                skipSilenceEnabled = false
+            }
 
         player.addListener(playerListener)
 
@@ -69,7 +104,8 @@ class VayuPlaybackService : MediaSessionService() {
             .setBitmapLoader(VayuBitmapLoader(embeddedArtworkLoader, serviceScope))
             .build()
 
-        restoreSavedQueue(player)
+        restoreSavedStateAndQueue(player)
+        observeReplayGainPreferences(player)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -83,8 +119,21 @@ class VayuPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        replayGainJob?.cancel()
+        releaseLoudnessEnhancer()
         mediaSession?.player?.let { player ->
-            persistStateAsync(player)
+            val index = player.currentMediaItemIndex
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            val shuffle = player.shuffleModeEnabled
+            val repeat = player.repeatMode.toDomainRepeatMode()
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                persistenceManager.savePlaybackState(
+                    currentIndex = index,
+                    positionMs = pos,
+                    shuffleEnabled = shuffle,
+                    repeatMode = repeat,
+                )
+            }
             player.removeListener(playerListener)
             player.release()
         }
@@ -95,21 +144,121 @@ class VayuPlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private fun restoreSavedQueue(player: ExoPlayer) {
+    private fun restoreSavedStateAndQueue(player: ExoPlayer) {
         serviceScope.launch {
-            val savedQueue = persistenceManager.loadQueue()
-            if (savedQueue.isEmpty() || player.mediaItemCount > 0) return@launch
-
             val savedState = persistenceManager.loadPlaybackState()
-            val safeIndex = savedState.currentIndex.coerceIn(0, savedQueue.lastIndex)
-            val mediaItems = savedQueue.map { MediaItemMapper.toMediaItem(it) }
+            val savedQueue = persistenceManager.loadQueue()
 
-            player.setMediaItems(mediaItems, safeIndex, savedState.positionMs)
-            player.shuffleModeEnabled = savedState.shuffleEnabled
-            player.repeatMode = savedState.repeatMode.toMedia3RepeatMode()
-            player.playWhenReady = false
-            player.prepare()
+            isRestoringState = true
+            try {
+                if (savedQueue.isNotEmpty() && player.mediaItemCount == 0) {
+                    val safeIndex = savedState.currentIndex.coerceIn(0, savedQueue.lastIndex)
+                    val mediaItems = savedQueue.map { MediaItemMapper.toMediaItem(it) }
+                    player.setMediaItems(mediaItems, safeIndex, savedState.positionMs)
+                    player.playWhenReady = false
+                    player.prepare()
+                    updateReplayGainForCurrentItem(player)
+                }
+                if (!hasClientModifiedRepeatMode) {
+                    player.repeatMode = savedState.repeatMode.toMedia3RepeatMode()
+                }
+                if (!hasClientModifiedShuffleMode) {
+                    player.shuffleModeEnabled = savedState.shuffleEnabled
+                }
+            } finally {
+                isRestoringState = false
+            }
         }
+    }
+
+    private fun observeReplayGainPreferences(player: ExoPlayer) {
+        serviceScope.launch {
+            combine(
+                preferencesRepository.replayGainEnabled,
+                preferencesRepository.replayGainMode,
+            ) { enabled, mode -> enabled to mode }
+                .collect { (enabled, mode) ->
+                    replayGainEnabled = enabled
+                    replayGainMode = mode
+                    updateReplayGainForCurrentItem(player)
+                }
+        }
+    }
+
+    private fun updateReplayGainForCurrentItem(player: Player) {
+        replayGainJob?.cancel()
+        if (!replayGainEnabled) {
+            applyReplayGainAdjustment(player, ReplayGainAdjustment())
+            return
+        }
+
+        val item = player.currentMediaItem
+        val uri = item?.localConfiguration?.uri
+        if (item == null || uri == null) {
+            applyReplayGainAdjustment(player, ReplayGainAdjustment())
+            return
+        }
+
+        val expectedMediaId = item.mediaId
+        val format = MediaItemMapper.formatFromMetadata(item.mediaMetadata)
+        val modeSnapshot = replayGainMode
+
+        replayGainJob = serviceScope.launch {
+            val tags = replayGainReader.readForUri(uri, format)
+            if (!replayGainEnabled) {
+                applyReplayGainAdjustment(player, ReplayGainAdjustment())
+                return@launch
+            }
+            if (player.currentMediaItem?.mediaId != expectedMediaId) return@launch
+            val adjustment = ReplayGainCalculator.calculate(
+                tags = tags,
+                mode = modeSnapshot,
+                enabled = true,
+            )
+            applyReplayGainAdjustment(player, adjustment)
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyReplayGainAdjustment(player: Player, adjustment: ReplayGainAdjustment) {
+        currentAdjustment = adjustment
+        player.volume = adjustment.volumeMultiplier
+
+        val exoPlayer = player as? ExoPlayer ?: return
+        val sessionId = exoPlayer.audioSessionId
+        if (adjustment.loudnessGainMillibels > 0 && sessionId != C.AUDIO_SESSION_ID_UNSET) {
+            runCatching {
+                val enhancer = ensureLoudnessEnhancer(sessionId)
+                enhancer?.setTargetGain(adjustment.loudnessGainMillibels)
+                enhancer?.enabled = true
+            }
+        } else {
+            runCatching {
+                loudnessEnhancer?.enabled = false
+            }
+        }
+    }
+
+    private fun ensureLoudnessEnhancer(sessionId: Int): LoudnessEnhancer? {
+        if (loudnessEnhancer != null && loudnessEnhancerSessionId == sessionId) {
+            return loudnessEnhancer
+        }
+        releaseLoudnessEnhancer()
+        return runCatching {
+            LoudnessEnhancer(sessionId).also { enhancer ->
+                loudnessEnhancer = enhancer
+                loudnessEnhancerSessionId = sessionId
+            }
+        }.getOrNull()
+    }
+
+    private fun releaseLoudnessEnhancer() {
+        runCatching {
+            loudnessEnhancer?.enabled = false
+            loudnessEnhancer?.release()
+        }
+        loudnessEnhancer = null
+        loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
     private val playerListener = object : Player.Listener {
@@ -121,7 +270,9 @@ class VayuPlaybackService : MediaSessionService() {
                 startPositionCheckpointLoop(player)
             } else {
                 positionCheckpointJob?.cancel()
-                persistStateAsync(player)
+                if (!isRestoringState) {
+                    persistStateAsync(player)
+                }
             }
         }
 
@@ -132,12 +283,29 @@ class VayuPlaybackService : MediaSessionService() {
             }
         }
 
-        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val player = mediaSession?.player ?: return
+            updateReplayGainForCurrentItem(player)
             if (player.playWhenReady) {
                 recordCurrentTrackPlayed(player)
             }
-            persistStateAsync(player)
+            if (!isRestoringState) {
+                persistStateAsync(player)
+            }
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            val player = mediaSession?.player ?: return
+            if (!isRestoringState && timeline.isEmpty) {
+                persistStateAsync(player)
+            }
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            val player = mediaSession?.player ?: return
+            if (currentAdjustment.loudnessGainMillibels > 0) {
+                applyReplayGainAdjustment(player, currentAdjustment)
+            }
         }
 
         override fun onPositionDiscontinuity(
@@ -145,17 +313,23 @@ class VayuPlaybackService : MediaSessionService() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
-            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            if (!isRestoringState && reason == Player.DISCONTINUITY_REASON_SEEK) {
                 mediaSession?.player?.let(::persistStateAsync)
             }
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            mediaSession?.player?.let(::persistStateAsync)
+            if (!isRestoringState) {
+                hasClientModifiedShuffleMode = true
+                mediaSession?.player?.let(::persistStateAsync)
+            }
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
-            mediaSession?.player?.let(::persistStateAsync)
+            if (!isRestoringState) {
+                hasClientModifiedRepeatMode = true
+                mediaSession?.player?.let(::persistStateAsync)
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {

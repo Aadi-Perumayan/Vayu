@@ -7,3 +7,4 @@
 - Never commit API keys. Keys go in local.properties only.
 - Kotlin, Jetpack Compose, MVVM, StateFlow, Media3, Room, DataStore, Coil.
 - Do not claim something works unless it was built. List anything unfinished.
+

@@ -3,6 +3,7 @@ package com.example.vayu.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.ThemeMode
 
 @Composable
@@ -131,6 +135,74 @@ fun SettingsScreen(
                                 selected = uiState.themeMode == ThemeMode.DARK,
                                 onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
                             )
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings_audio") {
+                Column {
+                    SettingsSectionTitle("Audio")
+                    Spacer(modifier = Modifier.height(spacing.compact))
+                    Surface(
+                        shape = shapes.card,
+                        color = colors.primarySurface,
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clickable {
+                                        viewModel.setReplayGainEnabled(!uiState.replayGainEnabled)
+                                    }
+                                    .padding(horizontal = spacing.component, vertical = spacing.compact),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "ReplayGain",
+                                        style = typography.trackTitle,
+                                        color = colors.primaryText,
+                                    )
+                                    Text(
+                                        text = "Normalize loudness using embedded tags",
+                                        style = typography.artistMetadata,
+                                        color = colors.secondaryText,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(spacing.compact))
+                                Switch(
+                                    checked = uiState.replayGainEnabled,
+                                    onCheckedChange = viewModel::setReplayGainEnabled,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = colors.onAccent,
+                                        checkedTrackColor = colors.accent,
+                                        uncheckedThumbColor = colors.secondaryText,
+                                        uncheckedTrackColor = colors.secondarySurface,
+                                        uncheckedBorderColor = colors.divider,
+                                    ),
+                                )
+                            }
+
+                            AnimatedVisibility(visible = uiState.replayGainEnabled) {
+                                Column {
+                                    HorizontalDivider(color = colors.divider)
+                                    ReplayGainModeRow(
+                                        label = "Track",
+                                        subtitle = "Normalize each track independently",
+                                        selected = uiState.replayGainMode == ReplayGainMode.TRACK,
+                                        onClick = { viewModel.setReplayGainMode(ReplayGainMode.TRACK) },
+                                    )
+                                    HorizontalDivider(color = colors.divider)
+                                    ReplayGainModeRow(
+                                        label = "Album",
+                                        subtitle = "Preserve relative loudness across an album",
+                                        selected = uiState.replayGainMode == ReplayGainMode.ALBUM,
+                                        onClick = { viewModel.setReplayGainMode(ReplayGainMode.ALBUM) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -314,5 +386,48 @@ private fun ThemeOptionRow(
             style = typography.body,
             color = colors.primaryText,
         )
+    }
+}
+
+@Composable
+private fun ReplayGainModeRow(
+    label: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = spacing.minTouchTarget)
+            .clickable(onClick = onClick)
+            .padding(horizontal = spacing.component, vertical = spacing.compact),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = colors.accent,
+                unselectedColor = colors.secondaryText,
+            ),
+        )
+        Spacer(modifier = Modifier.width(spacing.compact))
+        Column {
+            Text(
+                text = label,
+                style = typography.body,
+                color = colors.primaryText,
+            )
+            Text(
+                text = subtitle,
+                style = typography.supportingLabel,
+                color = colors.secondaryText,
+            )
+        }
     }
 }
