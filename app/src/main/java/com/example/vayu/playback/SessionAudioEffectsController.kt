@@ -5,7 +5,9 @@ import android.media.AudioManager
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
+import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import com.example.vayu.core.model.BuiltInEqualizerPreset
 import com.example.vayu.core.model.EqualizerBandSpec
 import com.example.vayu.core.model.EqualizerDeviceCapabilities
@@ -17,6 +19,7 @@ import com.example.vayu.core.model.EqualizerSettingsState
  * audio session. Coexists with [android.media.audiofx.LoudnessEnhancer] (distinct effect UUIDs)
  * by sharing only valid non-zero session IDs and releasing immediately when idle and closed.
  */
+@OptIn(UnstableApi::class)
 class SessionAudioEffectsController(
     context: Context,
 ) {

@@ -10,8 +10,10 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
@@ -311,6 +313,7 @@ class AudioTechnicalInfoReader @Inject constructor(
         else -> null
     }
 
+    @OptIn(UnstableApi::class)
     private fun pcmEncodingToBitDepth(encoding: Int?): Int? = when (encoding) {
         C.ENCODING_PCM_8BIT -> 8
         C.ENCODING_PCM_16BIT -> 16

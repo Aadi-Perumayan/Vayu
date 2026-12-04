@@ -41,13 +41,16 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.theme.DynamicThemeTints
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun MiniPlayer(
     playbackState: PlaybackUiState,
+    positionMsFlow: StateFlow<Long>,
     dynamicTints: DynamicThemeTints,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -203,16 +206,37 @@ fun MiniPlayer(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { playbackState.progressFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp),
-                color = dynamicTints.accent,
+            MiniPlayerProgressBar(
+                positionMsFlow = positionMsFlow,
+                durationMs = playbackState.durationMs,
+                accentColor = dynamicTints.accent,
                 trackColor = colors.divider.copy(alpha = 0.7f),
             )
         }
     }
+}
+
+@Composable
+private fun MiniPlayerProgressBar(
+    positionMsFlow: StateFlow<Long>,
+    durationMs: Long,
+    accentColor: androidx.compose.ui.graphics.Color,
+    trackColor: androidx.compose.ui.graphics.Color,
+) {
+    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
+    val progress = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.5.dp),
+        color = accentColor,
+        trackColor = trackColor,
+    )
 }
 
 internal const val SHARED_ARTWORK_KEY = "player_shared_artwork"

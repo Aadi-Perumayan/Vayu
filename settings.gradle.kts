@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Vayu"
 include(":app")
+include(":baselineprofile")

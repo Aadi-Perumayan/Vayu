@@ -84,6 +84,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AudioInfoFormatter
 import com.example.vayu.core.model.RepeatMode
@@ -100,12 +101,14 @@ import com.example.vayu.ui.components.SquigglySeekBar
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import java.util.Locale
 
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
+    positionMsFlow: StateFlow<Long>,
     lyricsState: LyricsUiState,
     sleepTimerState: SleepTimerState = SleepTimerState(),
     dynamicVisuals: DynamicNowPlayingVisuals,
@@ -167,9 +170,6 @@ fun NowPlayingScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var dragDownAccumulated by remember { mutableFloatStateOf(0f) }
 
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubPositionMs by remember(track.mediaStoreId) { mutableFloatStateOf(0f) }
-    val displayPositionMs = if (isScrubbing) scrubPositionMs.toLong() else playbackState.positionMs
     val durationMs = playbackState.durationMs.coerceAtLeast(1L)
 
     val playButtonScale = remember { Animatable(1f) }
@@ -507,7 +507,7 @@ fun NowPlayingScreen(
                     NowPlayingLyricsPanel(
                         track = track,
                         lyricsState = lyricsState,
-                        positionMs = displayPositionMs,
+                        positionMsFlow = positionMsFlow,
                         tints = tints,
                         onSeekTo = onSeekTo,
                         onRetry = onRetryLyrics,
@@ -649,46 +649,16 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(spacing.compact))
 
-            SquigglySeekBar(
-                positionMs = displayPositionMs,
+            NowPlayingSeekSection(
+                trackId = track.mediaStoreId,
+                positionMsFlow = positionMsFlow,
                 durationMs = durationMs,
                 isPlaying = playbackState.isPlaying,
                 activeColor = tints.accent,
                 inactiveColor = colors.divider.copy(alpha = 0.65f),
-                onSeekPreview = { previewMs ->
-                    isScrubbing = true
-                    scrubPositionMs = previewMs.toFloat()
-                },
-                onSeekFinished = { targetMs ->
-                    isScrubbing = false
-                    onSeekTo(targetMs)
-                },
-                onSeekCancel = {
-                    isScrubbing = false
-                },
+                timeTextColor = colors.secondaryText,
+                onSeekTo = onSeekTo,
             )
-
-            val tabularStyle: TextStyle = remember(typography.supportingLabel) {
-                typography.supportingLabel.copy(fontFeatureSettings = "tnum")
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = formatTime(displayPositionMs),
-                    style = tabularStyle,
-                    color = colors.secondaryText,
-                )
-                val remaining = (durationMs - displayPositionMs).coerceAtLeast(0L)
-                Text(
-                    text = "-${formatTime(remaining)}",
-                    style = tabularStyle,
-                    color = colors.secondaryText,
-                )
-            }
 
             Spacer(modifier = Modifier.height(spacing.component))
 
@@ -793,6 +763,65 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(spacing.component))
         }
+    }
+}
+
+@Composable
+private fun NowPlayingSeekSection(
+    trackId: Long,
+    positionMsFlow: StateFlow<Long>,
+    durationMs: Long,
+    isPlaying: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+    timeTextColor: Color,
+    onSeekTo: (Long) -> Unit,
+) {
+    val typography = VayuThemeTokens.typography
+    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
+    var isScrubbing by remember(trackId) { mutableStateOf(false) }
+    var scrubPositionMs by remember(trackId) { mutableFloatStateOf(0f) }
+    val displayPositionMs = if (isScrubbing) scrubPositionMs.toLong() else positionMs
+
+    SquigglySeekBar(
+        positionMs = displayPositionMs,
+        durationMs = durationMs,
+        isPlaying = isPlaying,
+        activeColor = activeColor,
+        inactiveColor = inactiveColor,
+        onSeekPreview = { previewMs ->
+            isScrubbing = true
+            scrubPositionMs = previewMs.toFloat()
+        },
+        onSeekFinished = { targetMs ->
+            isScrubbing = false
+            onSeekTo(targetMs)
+        },
+        onSeekCancel = {
+            isScrubbing = false
+        },
+    )
+
+    val tabularStyle: TextStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(fontFeatureSettings = "tnum")
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = formatTime(displayPositionMs),
+            style = tabularStyle,
+            color = timeTextColor,
+        )
+        val remaining = (durationMs - displayPositionMs).coerceAtLeast(0L)
+        Text(
+            text = "-${formatTime(remaining)}",
+            style = tabularStyle,
+            color = timeTextColor,
+        )
     }
 }
 

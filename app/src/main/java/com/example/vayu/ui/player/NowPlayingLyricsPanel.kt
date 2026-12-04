@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
@@ -62,6 +64,7 @@ import com.example.vayu.lyrics.model.LyricsUiState
 import com.example.vayu.lyrics.parser.LrcParser
 import com.example.vayu.ui.theme.DynamicThemeTints
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -69,7 +72,7 @@ import kotlinx.coroutines.launch
 fun NowPlayingLyricsPanel(
     track: Track,
     lyricsState: LyricsUiState,
-    positionMs: Long,
+    positionMsFlow: StateFlow<Long>,
     tints: DynamicThemeTints,
     onSeekTo: (Long) -> Unit,
     onRetry: () -> Unit,
@@ -201,6 +204,7 @@ fun NowPlayingLyricsPanel(
 
                 LyricsDisplayStatus.LOADED -> {
                     if (lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty()) {
+                        val positionMs by positionMsFlow.collectAsStateWithLifecycle()
                         SyncedLyricsList(
                             trackId = track.mediaStoreId,
                             lines = lyricsState.syncedLines,
@@ -287,7 +291,7 @@ private fun SyncedLyricsList(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     var userScrolledRecently by remember(trackId) { mutableStateOf(false) }
-    var scrollIdleTrigger by remember(trackId) { mutableStateOf(0) }
+    var scrollIdleTrigger by remember(trackId) { mutableIntStateOf(0) }
 
     val activeIndex = remember(lines, positionMs) {
         LrcParser.findActiveLineIndex(lines, positionMs)

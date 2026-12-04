@@ -16,7 +16,6 @@ data class PlaybackUiState(
     val queue: List<QueueEntry> = emptyList(),
     val currentIndex: Int = -1,
     val isPlaying: Boolean = false,
-    val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
@@ -28,11 +27,4 @@ data class PlaybackUiState(
 
     val isLoaded: Boolean
         get() = queue.isNotEmpty() && currentTrack != null
-
-    val progressFraction: Float
-        get() = if (durationMs > 0L) {
-            (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
 }

@@ -1,4 +1,7 @@
-@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@file:OptIn(
+    kotlinx.coroutines.ExperimentalCoroutinesApi::class,
+    kotlinx.coroutines.FlowPreview::class,
+)
 
 package com.example.vayu.ui.screens
 
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -63,10 +67,13 @@ class TracksViewModel @Inject constructor(
     private val filterState = MutableStateFlow(TrackFilterState())
     private val sortSpecFlow = preferencesRepository.observeTrackSortSpec(SortScreen.TRACKS)
 
+    private val debouncedSearchQuery = searchQuery
+        .debounce { query -> if (query.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
+
     private val dbTracksFlow = combine(
         sortSpecFlow,
         filterState,
-        searchQuery,
+        debouncedSearchQuery,
     ) { sort, filter, query ->
         Triple(sort, filter, query)
     }.distinctUntilChanged().flatMapLatest { (sort, filter, query) ->
@@ -216,6 +223,10 @@ class TracksViewModel @Inject constructor(
 
     fun addTracksToQueue(tracks: List<Track>) {
         playbackController.addTracksToQueue(tracks)
+    }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 150L
     }
 }
 

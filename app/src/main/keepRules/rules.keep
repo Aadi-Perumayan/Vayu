@@ -1,12 +1,35 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# Vayu R8 keep rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve line numbers and source file names for clear crash stack traces
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# Kotlin & Coroutines metadata
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepclassmembers class kotlin.Metadata {
+    public <methods>;
+}
+
+# Entry points & Media3 service
+-keep class com.example.vayu.MainActivity { *; }
+-keep class com.example.vayu.VayuApplication { *; }
+-keep class com.example.vayu.playback.VayuPlaybackService { *; }
+
+# Room database & entities
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-keepclassmembers class com.example.vayu.data.local.db.* {
+    <init>(...);
+}
+
+# Domain models & Media3 / Coil fetchers
+-keepclassmembers class com.example.vayu.core.model.** { *; }
+-keepclassmembers class com.example.vayu.playback.TrackArtworkRequest { *; }
+-keepclassmembers class com.example.vayu.playback.CollageArtworkRequest { *; }
+
+# OkHttp optional platform warnings (only lyrics HTTPS uses OkHttp)
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-dontwarn okhttp3.internal.platform.**
+-dontwarn javax.annotation.**

@@ -14,14 +14,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class HomeUiState(
+    val isLibraryLoaded: Boolean = false,
     val trackCount: Int = 0,
-    val allTracks: List<Track> = emptyList(),
     val recentTracks: List<Track> = emptyList(),
     val recentlyAddedTracks: List<Track> = emptyList(),
     val favoriteCount: Int = 0,
@@ -31,7 +32,7 @@ data class HomeUiState(
 )
 
 private data class HomeTracksSnapshot(
-    val allTracks: List<Track>,
+    val trackCount: Int,
     val recentTracks: List<Track>,
     val recentlyAddedTracks: List<Track>,
     val favoriteCount: Int,
@@ -45,13 +46,13 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val librarySnapshotFlow = combine(
-        libraryRepository.tracks,
+        libraryRepository.trackCount,
         libraryRepository.observeRecentlyPlayed(limit = 10),
         libraryRepository.observeRecentlyAdded(limit = 12),
         libraryRepository.favoriteCount,
-    ) { allTracks, recentTracks, recentlyAddedTracks, favoriteCount ->
+    ) { trackCount, recentTracks, recentlyAddedTracks, favoriteCount ->
         HomeTracksSnapshot(
-            allTracks = allTracks,
+            trackCount = trackCount,
             recentTracks = recentTracks,
             recentlyAddedTracks = recentlyAddedTracks,
             favoriteCount = favoriteCount,
@@ -65,8 +66,8 @@ class HomeViewModel @Inject constructor(
         playbackController.uiState.map { it.currentTrack?.mediaStoreId }.distinctUntilChanged(),
     ) { snapshot, syncState, bannerState, activeTrackId ->
         HomeUiState(
-            trackCount = snapshot.allTracks.size,
-            allTracks = snapshot.allTracks,
+            isLibraryLoaded = true,
+            trackCount = snapshot.trackCount,
             recentTracks = snapshot.recentTracks,
             recentlyAddedTracks = snapshot.recentlyAddedTracks,
             favoriteCount = snapshot.favoriteCount,
@@ -81,9 +82,11 @@ class HomeViewModel @Inject constructor(
     )
 
     fun shuffleAll() {
-        val tracks = uiState.value.allTracks
-        if (tracks.isNotEmpty()) {
-            playbackController.playShuffled(tracks)
+        viewModelScope.launch {
+            val tracks = libraryRepository.tracks.first()
+            if (tracks.isNotEmpty()) {
+                playbackController.playShuffled(tracks)
+            }
         }
     }
 

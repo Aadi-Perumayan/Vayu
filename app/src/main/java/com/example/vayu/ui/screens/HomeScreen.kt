@@ -102,9 +102,9 @@ fun HomeScreen(
                         modifier = Modifier.semantics { heading() },
                     )
                     val trackLabel = when {
-                        uiState.allTracks.isNotEmpty() -> {
-                            val suffix = if (uiState.allTracks.size == 1) "track" else "tracks"
-                            "${uiState.allTracks.size} $suffix on device"
+                        uiState.trackCount > 0 -> {
+                            val suffix = if (uiState.trackCount == 1) "track" else "tracks"
+                            "${uiState.trackCount} $suffix on device"
                         }
                         uiState.syncState.isScanning -> "Scanning your library…"
                         else -> "Your local music sanctuary"
@@ -144,7 +144,9 @@ fun HomeScreen(
             }
         }
 
-        if (uiState.allTracks.isEmpty()) {
+        if (!uiState.isLibraryLoaded) {
+            // Wait for Room's initial emission so Home does not flash the empty card on frame 1.
+        } else if (uiState.trackCount == 0) {
             item(key = "home_empty") {
                 if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
                     EmptyFilteredLibraryContent(

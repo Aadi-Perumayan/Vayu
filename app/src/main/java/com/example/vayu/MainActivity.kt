@@ -20,9 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -97,7 +99,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(mainViewModel) {
                 mainViewModel.mediaStoreDeleteRequest.collect { tracks ->
                     val uris = tracks.mapNotNull { track ->
-                        runCatching { Uri.parse(track.contentUri) }.getOrNull()
+                        runCatching { track.contentUri.toUri() }.getOrNull()
                     }
                     if (uris.isEmpty()) {
                         mainViewModel.onMediaStoreDeleteUnavailable("Could not prepare files for deletion")
@@ -117,16 +119,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            var hasCompletedFirstFrame by remember { mutableStateOf(false) }
+
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 val grantedNow = hasPermission(context, Manifest.permission.READ_MEDIA_AUDIO)
                 hasAudioPermission = grantedNow
-                if (grantedNow) {
+                if (grantedNow && hasCompletedFirstFrame) {
                     mainViewModel.onAudioPermissionGranted()
                 }
             }
 
             LaunchedEffect(hasAudioPermission) {
                 if (hasAudioPermission) {
+                    // Defer service binding and MediaStore sync until after the first frame draws.
+                    withFrameNanos { }
+                    hasCompletedFirstFrame = true
                     mainViewModel.onAudioPermissionGranted()
                 }
             }

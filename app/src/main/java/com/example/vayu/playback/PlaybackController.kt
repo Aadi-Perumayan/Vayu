@@ -3,11 +3,13 @@ package com.example.vayu.playback
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -70,6 +72,9 @@ class PlaybackController @Inject constructor(
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
     val sleepTimerState: StateFlow<SleepTimerState> = audioToolsBridge.sleepTimerState
     val equalizerCapabilities: StateFlow<EqualizerDeviceCapabilities> = audioToolsBridge.equalizerCapabilities
@@ -406,7 +411,7 @@ class PlaybackController @Inject constructor(
             val controller = getOrConnectController() ?: return@launch
             val clamped = positionMs.coerceAtLeast(0L)
             controller.seekTo(clamped)
-            _uiState.update { it.copy(positionMs = clamped) }
+            _positionMs.value = clamped
         }
     }
 
@@ -822,12 +827,10 @@ class PlaybackController @Inject constructor(
         positionTickerJob?.cancel()
         positionTickerJob = scope.launch {
             while (isActive && controller.isPlaying) {
-                _uiState.update { state ->
-                    val dur = resolveDurationMs(controller, state.currentTrack)
-                    state.copy(
-                        positionMs = controller.currentPosition.coerceAtLeast(0L),
-                        durationMs = dur,
-                    )
+                val dur = resolveDurationMs(controller, _uiState.value.currentTrack)
+                _positionMs.value = controller.currentPosition.coerceAtLeast(0L)
+                if (_uiState.value.durationMs != dur) {
+                    _uiState.update { state -> state.copy(durationMs = dur) }
                 }
                 delay(POSITION_POLL_INTERVAL_MS)
             }
@@ -855,12 +858,12 @@ class PlaybackController @Inject constructor(
         val trackChanged = _uiState.value.currentTrack?.mediaStoreId != currentTrack?.mediaStoreId ||
             _uiState.value.currentTrack?.contentUri != currentTrack?.contentUri
 
+        _positionMs.value = positionMs
         _uiState.update { state ->
             state.copy(
                 queue = entries,
                 currentIndex = currentIdx,
                 isPlaying = controller.isPlaying,
-                positionMs = positionMs,
                 durationMs = durationMs,
                 shuffleEnabled = controller.shuffleModeEnabled,
                 repeatMode = controller.repeatMode.toDomainRepeatMode(),
@@ -918,6 +921,7 @@ class PlaybackController @Inject constructor(
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun extractPlayerTrackHint(controller: MediaController?): PlayerTrackFormatHint? {
         if (controller == null || !controller.isConnected) return null
         val audioGroup = controller.currentTracks.groups.firstOrNull { group ->

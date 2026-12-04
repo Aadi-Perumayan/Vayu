@@ -499,6 +499,7 @@ fun VayuAppScaffold(
                 Column {
                     MiniPlayer(
                         playbackState = playbackState,
+                        positionMsFlow = playbackController.positionMs,
                         dynamicTints = dynamicVisuals.tints,
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this@AnimatedVisibility,
@@ -538,6 +539,7 @@ fun VayuAppScaffold(
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
+                positionMsFlow = playbackController.positionMs,
                 lyricsState = lyricsState,
                 sleepTimerState = sleepTimerState,
                 dynamicVisuals = dynamicVisuals,
