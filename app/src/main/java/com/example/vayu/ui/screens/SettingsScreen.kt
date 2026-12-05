@@ -253,7 +253,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.compact)) {
                     SettingsSectionHeader(
                         title = "Theme",
-                        description = "Pick Vayu's warm neutral palette or tint Now Playing from album art.",
+                        description = "Pick Vayu's warm neutral palette or tint backgrounds and glass controls from the current cover.",
                     )
                     Surface(
                         shape = shapes.card,
@@ -262,14 +262,14 @@ fun SettingsScreen(
                         Column {
                             SettingsRadioWithSubtitleRow(
                                 label = "Default",
-                                subtitle = "Consistent warm neutral surfaces with no artwork tinting",
+                                subtitle = "Consistent warm neutral surfaces",
                                 selected = !uiState.dynamicArtworkEnabled,
                                 onClick = { viewModel.setDynamicArtworkEnabled(false) },
                             )
                             HorizontalDivider(color = colors.divider)
                             SettingsRadioWithSubtitleRow(
                                 label = "Dynamic artwork",
-                                subtitle = "Tint Now Playing accents and backdrop from the current cover",
+                                subtitle = "Tint backgrounds and glass controls from the current cover",
                                 selected = uiState.dynamicArtworkEnabled,
                                 onClick = { viewModel.setDynamicArtworkEnabled(true) },
                             )

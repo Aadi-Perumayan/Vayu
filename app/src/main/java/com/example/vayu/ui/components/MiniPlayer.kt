@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -209,8 +209,8 @@ fun MiniPlayer(
             MiniPlayerProgressBar(
                 positionMsFlow = positionMsFlow,
                 durationMs = playbackState.durationMs,
-                accentColor = dynamicTints.accent,
-                trackColor = colors.divider.copy(alpha = 0.7f),
+                accentColorProvider = { dynamicTints.accent },
+                trackColorProvider = { colors.rail },
             )
         }
     }
@@ -220,8 +220,8 @@ fun MiniPlayer(
 private fun MiniPlayerProgressBar(
     positionMsFlow: StateFlow<Long>,
     durationMs: Long,
-    accentColor: androidx.compose.ui.graphics.Color,
-    trackColor: androidx.compose.ui.graphics.Color,
+    accentColorProvider: () -> androidx.compose.ui.graphics.Color,
+    trackColorProvider: () -> androidx.compose.ui.graphics.Color,
 ) {
     val positionMs by positionMsFlow.collectAsStateWithLifecycle()
     val progress = if (durationMs > 0L) {
@@ -229,14 +229,19 @@ private fun MiniPlayerProgressBar(
     } else {
         0f
     }
-    LinearProgressIndicator(
-        progress = { progress },
+    Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(2.5.dp),
-        color = accentColor,
-        trackColor = trackColor,
-    )
+    ) {
+        drawRect(color = trackColorProvider())
+        if (progress > 0f) {
+            drawRect(
+                color = accentColorProvider(),
+                size = size.copy(width = size.width * progress),
+            )
+        }
+    }
 }
 
 internal const val SHARED_ARTWORK_KEY = "player_shared_artwork"

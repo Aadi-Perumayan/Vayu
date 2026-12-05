@@ -20,11 +20,13 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +68,11 @@ fun TrackRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
-            .background(if (isSelected) colors.accentContainer.copy(alpha = 0.35f) else Color.Transparent)
+            .drawBehind {
+                if (isSelected) {
+                    drawRect(colors.selectedFill)
+                }
+            }
             .then(clickModifier)
             .semantics(mergeDescendants = true) {}
             .padding(
@@ -124,6 +130,12 @@ fun TrackRow(
         } else {
             IconButton(
                 onClick = onMoreClick,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = colors.secondaryText,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = colors.secondaryText.copy(alpha = 0.38f),
+                ),
                 modifier = Modifier.size(spacing.minTouchTarget),
             ) {
                 Icon(

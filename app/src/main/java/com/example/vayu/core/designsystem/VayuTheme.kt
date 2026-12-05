@@ -17,6 +17,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverPalette
 
 object VayuThemeTokens {
     val colors: VayuColors
@@ -46,8 +48,20 @@ object VayuThemeTokens {
 }
 
 @Composable
+fun resolveCoverAppearance(themeMode: ThemeMode): CoverAppearance {
+    val darkTheme = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    return if (darkTheme) CoverAppearance.DARK else CoverAppearance.LIGHT
+}
+
+@Composable
 fun VayuTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    dynamicPalette: CoverPalette? = null,
+    dynamicArtworkEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -56,10 +70,22 @@ fun VayuTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
-    val colors = if (darkTheme) DarkVayuColors else LightVayuColors
-    val typography = VayuTypography()
-    val spacing = VayuSpacing()
-    val shapes = VayuShapes()
+    val targetColors = remember(darkTheme, dynamicPalette, dynamicArtworkEnabled) {
+        when {
+            dynamicArtworkEnabled && dynamicPalette != null -> dynamicPalette.toVayuColors()
+            darkTheme -> DarkVayuColors
+            else -> LightVayuColors
+        }
+    }
+
+    // Keep a single stable State-backed VayuColors instance in LocalVayuColors
+    // so color changes update draw-phase readers without recomposing lists.
+    val colorState = remember { targetColors.copyOf() }
+    colorState.updateFrom(targetColors)
+
+    val typography = remember { VayuTypography() }
+    val spacing = remember { VayuSpacing() }
+    val shapes = remember { VayuShapes() }
     val context = LocalContext.current
     var reducedMotion by remember(context) {
         mutableStateOf(isReducedMotionEnabled(context))
@@ -71,27 +97,32 @@ fun VayuTheme(
         VayuMotion(reducedMotion = reducedMotion)
     }
 
+    val effectiveIsLight = targetColors.isLight
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !darkTheme
-                controller.isAppearanceLightNavigationBars = !darkTheme
+                controller.isAppearanceLightStatusBars = effectiveIsLight
+                controller.isAppearanceLightNavigationBars = effectiveIsLight
             }
         }
     }
 
+    val materialColorScheme = remember(targetColors) {
+        targetColors.toMaterialColorScheme()
+    }
+
     CompositionLocalProvider(
-        LocalVayuColors provides colors,
+        LocalVayuColors provides colorState,
         LocalVayuTypography provides typography,
         LocalVayuSpacing provides spacing,
         LocalVayuShapes provides shapes,
         LocalVayuMotion provides motion,
     ) {
         MaterialTheme(
-            colorScheme = colors.toMaterialColorScheme(),
+            colorScheme = materialColorScheme,
             typography = typography.toMaterialTypography(),
             shapes = shapes.toMaterialShapes(),
             content = content,

@@ -3,58 +3,335 @@ package com.example.vayu.core.designsystem
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverPalette
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-@Immutable
-data class VayuColors(
-    val background: Color,
-    val primarySurface: Color,
-    val secondarySurface: Color,
-    val primaryText: Color,
-    val secondaryText: Color,
-    val accent: Color,
-    val accentContainer: Color,
-    val onAccent: Color,
-    val onAccentContainer: Color,
-    val divider: Color,
-    val error: Color,
-    val onError: Color,
-    val isLight: Boolean,
-)
+/**
+ * State-backed design token container exposed through [LocalVayuColors].
+ *
+ * Because each color property is backed by Compose [mutableStateOf] on a single stable
+ * instance provided by [VayuTheme], draw-phase readers (e.g. `drawBehind`, `Canvas`)
+ * invalidate only the Draw phase without recomposing parent screens or lazy lists.
+ */
+@Stable
+class VayuColors(
+    background: Color,
+    primarySurface: Color,
+    secondarySurface: Color,
+    primaryText: Color,
+    secondaryText: Color,
+    accent: Color,
+    accentContainer: Color,
+    onAccent: Color,
+    onAccentContainer: Color,
+    divider: Color,
+    error: Color,
+    onError: Color,
+    isLight: Boolean,
+    glassSurface: Color = primarySurface,
+    selectedFill: Color = accentContainer,
+    border: Color = divider,
+    rim: Color = primarySurface,
+    rimSubtle: Color = divider,
+    veil: Color = primarySurface,
+    glow: Color = accent.copy(alpha = 0.42f),
+    accentText: Color = accent,
+    rail: Color = primaryText.copy(alpha = 0.22f),
+    switchOff: Color = rail,
+    meshTopLeft: Color = background,
+    meshTopRight: Color = background,
+    meshBottomLeft: Color = background,
+    meshBottomRight: Color = background,
+    isDynamicPalette: Boolean = false,
+) {
+    var background: Color by mutableStateOf(background)
+        internal set
+    var primarySurface: Color by mutableStateOf(primarySurface)
+        internal set
+    var secondarySurface: Color by mutableStateOf(secondarySurface)
+        internal set
+    var primaryText: Color by mutableStateOf(primaryText)
+        internal set
+    var secondaryText: Color by mutableStateOf(secondaryText)
+        internal set
+    var accent: Color by mutableStateOf(accent)
+        internal set
+    var accentContainer: Color by mutableStateOf(accentContainer)
+        internal set
+    var onAccent: Color by mutableStateOf(onAccent)
+        internal set
+    var onAccentContainer: Color by mutableStateOf(onAccentContainer)
+        internal set
+    var divider: Color by mutableStateOf(divider)
+        internal set
+    var error: Color by mutableStateOf(error)
+        internal set
+    var onError: Color by mutableStateOf(onError)
+        internal set
+    var isLight: Boolean by mutableStateOf(isLight)
+        internal set
+    var glassSurface: Color by mutableStateOf(glassSurface)
+        internal set
+    var selectedFill: Color by mutableStateOf(selectedFill)
+        internal set
+    var border: Color by mutableStateOf(border)
+        internal set
+    var rim: Color by mutableStateOf(rim)
+        internal set
+    var rimSubtle: Color by mutableStateOf(rimSubtle)
+        internal set
+    var veil: Color by mutableStateOf(veil)
+        internal set
+    var glow: Color by mutableStateOf(glow)
+        internal set
+    var accentText: Color by mutableStateOf(accentText)
+        internal set
+    var rail: Color by mutableStateOf(rail)
+        internal set
+    var switchOff: Color by mutableStateOf(switchOff)
+        internal set
+    var meshTopLeft: Color by mutableStateOf(meshTopLeft)
+        internal set
+    var meshTopRight: Color by mutableStateOf(meshTopRight)
+        internal set
+    var meshBottomLeft: Color by mutableStateOf(meshBottomLeft)
+        internal set
+    var meshBottomRight: Color by mutableStateOf(meshBottomRight)
+        internal set
+    var isDynamicPalette: Boolean by mutableStateOf(isDynamicPalette)
+        internal set
+
+    fun copyOf(): VayuColors = VayuColors(
+        background = background,
+        primarySurface = primarySurface,
+        secondarySurface = secondarySurface,
+        primaryText = primaryText,
+        secondaryText = secondaryText,
+        accent = accent,
+        accentContainer = accentContainer,
+        onAccent = onAccent,
+        onAccentContainer = onAccentContainer,
+        divider = divider,
+        error = error,
+        onError = onError,
+        isLight = isLight,
+        glassSurface = glassSurface,
+        selectedFill = selectedFill,
+        border = border,
+        rim = rim,
+        rimSubtle = rimSubtle,
+        veil = veil,
+        glow = glow,
+        accentText = accentText,
+        rail = rail,
+        switchOff = switchOff,
+        meshTopLeft = meshTopLeft,
+        meshTopRight = meshTopRight,
+        meshBottomLeft = meshBottomLeft,
+        meshBottomRight = meshBottomRight,
+        isDynamicPalette = isDynamicPalette,
+    )
+
+    internal fun updateFrom(other: VayuColors) {
+        if (background != other.background) background = other.background
+        if (primarySurface != other.primarySurface) primarySurface = other.primarySurface
+        if (secondarySurface != other.secondarySurface) secondarySurface = other.secondarySurface
+        if (primaryText != other.primaryText) primaryText = other.primaryText
+        if (secondaryText != other.secondaryText) secondaryText = other.secondaryText
+        if (accent != other.accent) accent = other.accent
+        if (accentContainer != other.accentContainer) accentContainer = other.accentContainer
+        if (onAccent != other.onAccent) onAccent = other.onAccent
+        if (onAccentContainer != other.onAccentContainer) onAccentContainer = other.onAccentContainer
+        if (divider != other.divider) divider = other.divider
+        if (error != other.error) error = other.error
+        if (onError != other.onError) onError = other.onError
+        if (isLight != other.isLight) isLight = other.isLight
+        if (glassSurface != other.glassSurface) glassSurface = other.glassSurface
+        if (selectedFill != other.selectedFill) selectedFill = other.selectedFill
+        if (border != other.border) border = other.border
+        if (rim != other.rim) rim = other.rim
+        if (rimSubtle != other.rimSubtle) rimSubtle = other.rimSubtle
+        if (veil != other.veil) veil = other.veil
+        if (glow != other.glow) glow = other.glow
+        if (accentText != other.accentText) accentText = other.accentText
+        if (rail != other.rail) rail = other.rail
+        if (switchOff != other.switchOff) switchOff = other.switchOff
+        if (meshTopLeft != other.meshTopLeft) meshTopLeft = other.meshTopLeft
+        if (meshTopRight != other.meshTopRight) meshTopRight = other.meshTopRight
+        if (meshBottomLeft != other.meshBottomLeft) meshBottomLeft = other.meshBottomLeft
+        if (meshBottomRight != other.meshBottomRight) meshBottomRight = other.meshBottomRight
+        if (isDynamicPalette != other.isDynamicPalette) isDynamicPalette = other.isDynamicPalette
+    }
+}
 
 val LightVayuColors = VayuColors(
     background = Color(0xFFF5F1EA),
-    primarySurface = Color(0xFFFFFDF8),
+    primarySurface = Color(0xFFFFF9F2),
     secondarySurface = Color(0xFFEAE3D9),
-    primaryText = Color(0xFF302A25),
-    secondaryText = Color(0xFF83796F),
+    primaryText = Color(0xFF29201B),
+    secondaryText = Color(0xFF665449),
     accent = Color(0xFFA77C61),
-    accentContainer = Color(0xFFE8D3C2),
+    accentContainer = Color(0xFFE9D7C7),
     onAccent = Color(0xFFFFFDF8),
-    onAccentContainer = Color(0xFF302A25),
-    divider = Color(0xFFE8E0D7),
+    onAccentContainer = Color(0xFF29201B),
+    divider = Color(0xFFDFD0C4),
     error = Color(0xFFB35444),
     onError = Color(0xFFFFFDF8),
     isLight = true,
+    glassSurface = Color(0xFFFFF9F2),
+    selectedFill = Color(0xFFE9D7C7),
+    border = Color(0xFFDFD0C4),
+    rim = Color(0xFFFFFBF4),
+    rimSubtle = Color(0xFFDFD0C4),
+    veil = Color(0xFFFFF9F2).copy(alpha = 0.73f),
+    glow = Color(0xFFA77C61).copy(alpha = 0.42f),
+    accentText = Color(0xFF744E3A),
+    rail = Color(0xFF29201B).copy(alpha = 0.22f),
+    switchOff = Color(0xFF29201B).copy(alpha = 0.22f),
+    meshTopLeft = Color(0xFFF5F1EA),
+    meshTopRight = Color(0xFFF5F1EA),
+    meshBottomLeft = Color(0xFFF5F1EA),
+    meshBottomRight = Color(0xFFF5F1EA),
+    isDynamicPalette = false,
 )
 
 val DarkVayuColors = VayuColors(
     background = Color(0xFF171513),
-    primarySurface = Color(0xFF24211E),
+    primarySurface = Color(0xFF27211E),
     secondarySurface = Color(0xFF302B27),
-    primaryText = Color(0xFFF4EEE7),
-    secondaryText = Color(0xFFA69B90),
+    primaryText = Color(0xFFF5F1EA),
+    secondaryText = Color(0xFFCFC1B5),
     accent = Color(0xFFC69A7D),
-    accentContainer = Color(0xFF49382D),
+    accentContainer = Color(0xFF4B362D),
     onAccent = Color(0xFF171513),
-    onAccentContainer = Color(0xFFF4EEE7),
-    divider = Color(0xFF39332E),
+    onAccentContainer = Color(0xFFF5F1EA),
+    divider = Color(0xFF4A3B32),
     error = Color(0xFFD98070),
     onError = Color(0xFF171513),
     isLight = false,
+    glassSurface = Color(0xFF27211E),
+    selectedFill = Color(0xFF4B362D),
+    border = Color(0xFF4A3B32),
+    rim = Color(0xFFFFF5E3),
+    rimSubtle = Color(0xFF4A3B32),
+    veil = Color(0xFF181416).copy(alpha = 0.73f),
+    glow = Color(0xFFC69A7D).copy(alpha = 0.42f),
+    accentText = Color(0xFFE2B69A),
+    rail = Color(0xFFF5F1EA).copy(alpha = 0.22f),
+    switchOff = Color(0xFFF5F1EA).copy(alpha = 0.22f),
+    meshTopLeft = Color(0xFF171513),
+    meshTopRight = Color(0xFF171513),
+    meshBottomLeft = Color(0xFF171513),
+    meshBottomRight = Color(0xFF171513),
+    isDynamicPalette = false,
 )
+
+/**
+ * Maps an extracted [CoverPalette] into the shared [VayuColors] token model
+ * per UI_SPEC.md Section 19.7, Section 4, and Section 7.
+ */
+fun CoverPalette.toVayuColors(): VayuColors {
+    val light = appearance == CoverAppearance.LIGHT && !isFallback
+    val tl = Color(meshTopLeft)
+    val tr = Color(meshTopRight)
+    val bl = Color(meshBottomLeft)
+    val br = Color(meshBottomRight)
+
+    val bgMean = Color(
+        red = (tl.red + tr.red + bl.red + br.red) * 0.25f,
+        green = (tl.green + tr.green + bl.green + br.green) * 0.25f,
+        blue = (tl.blue + tr.blue + bl.blue + br.blue) * 0.25f,
+        alpha = 1f,
+    )
+
+    val scrimOverlay = if (light) {
+        Color(CoverPalette.LIGHT_SCRIM_COLOR).copy(alpha = CoverPalette.SCRIM_OPACITY)
+    } else {
+        Color(CoverPalette.DARK_SCRIM_COLOR).copy(alpha = CoverPalette.SCRIM_OPACITY)
+    }
+    val screenBackground = scrimOverlay.compositeOver(bgMean)
+
+    val glassSurfaceFill = if (light) {
+        Color.White.copy(alpha = 0.52f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
+    }
+    val primarySurfaceFill = glassSurfaceFill.compositeOver(screenBackground)
+    val secondarySurfaceFill = if (light) {
+        Color.White.copy(alpha = 0.66f).compositeOver(screenBackground)
+    } else {
+        Color.White.copy(alpha = 0.16f).compositeOver(screenBackground)
+    }
+
+    val accentColor = Color(accent)
+    val accentTextColor = Color(accentText)
+    val onAccentColor = Color(onAccent)
+    val fgColor = Color(foreground)
+    val secondaryFgColor = Color(secondaryForeground)
+
+    val selectedFillColor = accentColor.copy(alpha = 0.25f)
+    val accentContainerColor = selectedFillColor.compositeOver(primarySurfaceFill)
+
+    val borderColor = if (light) {
+        Color(CoverPalette.COLOR_DARK_INK).copy(alpha = 0.15f)
+    } else {
+        Color.White.copy(alpha = 0.15f)
+    }
+
+    val rimHighlight = Color.White.copy(alpha = 0.40f)
+    val veilColor = if (light) {
+        Color.White.copy(alpha = 0.73f)
+    } else {
+        withHslLightness(bgMean, targetLightness = 0.12f).copy(alpha = 0.70f)
+    }
+    val glowColor = shiftHslLightness(
+        color = bgMean,
+        delta = if (light) -0.06f else 0.08f,
+    ).copy(alpha = 0.42f)
+
+    val railColor = fgColor.copy(alpha = 0.22f)
+
+    return VayuColors(
+        background = screenBackground,
+        primarySurface = primarySurfaceFill,
+        secondarySurface = secondarySurfaceFill,
+        primaryText = fgColor,
+        secondaryText = secondaryFgColor,
+        accent = accentColor,
+        accentContainer = accentContainerColor,
+        onAccent = onAccentColor,
+        onAccentContainer = fgColor,
+        divider = borderColor,
+        error = if (light) Color(0xFFB3261E) else Color(0xFFF2B8B5),
+        onError = if (light) Color.White else Color(0xFF601410),
+        isLight = light,
+        glassSurface = glassSurfaceFill,
+        selectedFill = selectedFillColor,
+        border = borderColor,
+        rim = rimHighlight,
+        rimSubtle = borderColor,
+        veil = veilColor,
+        glow = glowColor,
+        accentText = accentTextColor,
+        rail = railColor,
+        switchOff = railColor,
+        meshTopLeft = tl,
+        meshTopRight = tr,
+        meshBottomLeft = bl,
+        meshBottomRight = br,
+        isDynamicPalette = true,
+    )
+}
 
 internal fun VayuColors.toMaterialColorScheme(): ColorScheme =
     if (isLight) {
@@ -78,7 +355,7 @@ internal fun VayuColors.toMaterialColorScheme(): ColorScheme =
             surfaceContainer = secondarySurface,
             surfaceContainerHigh = secondarySurface,
             surfaceContainerHighest = divider,
-            outline = divider,
+            outline = border,
             outlineVariant = divider,
             error = error,
             onError = onError,
@@ -104,11 +381,62 @@ internal fun VayuColors.toMaterialColorScheme(): ColorScheme =
             surfaceContainer = primarySurface,
             surfaceContainerHigh = secondarySurface,
             surfaceContainerHighest = secondarySurface,
-            outline = divider,
+            outline = border,
             outlineVariant = divider,
             error = error,
             onError = onError,
         )
     }
+
+private fun withHslLightness(color: Color, targetLightness: Float): Color {
+    val (h, s, _) = colorToHsl(color)
+    return hslToColor(h, s, targetLightness.coerceIn(0f, 1f))
+}
+
+private fun shiftHslLightness(color: Color, delta: Float): Color {
+    val (h, s, l) = colorToHsl(color)
+    return hslToColor(h, s, (l + delta).coerceIn(0f, 1f))
+}
+
+private fun colorToHsl(color: Color): Triple<Float, Float, Float> {
+    val r = color.red.coerceIn(0f, 1f)
+    val g = color.green.coerceIn(0f, 1f)
+    val b = color.blue.coerceIn(0f, 1f)
+    val maxC = max(r, max(g, b))
+    val minC = min(r, min(g, b))
+    val l = (minC + maxC) * 0.5f
+    if (maxC == minC) return Triple(0f, 0f, l)
+    val d = maxC - minC
+    val s = if (l <= 0.5f) d / (maxC + minC) else d / (2f - maxC - minC)
+    val rawHue = when {
+        r == maxC -> ((maxC - b) / d) - ((maxC - g) / d)
+        g == maxC -> 2f + ((maxC - r) / d) - ((maxC - b) / d)
+        else -> 4f + ((maxC - g) / d) - ((maxC - r) / d)
+    }
+    val h = (((rawHue / 6f) % 1f + 1f) % 1f) * 360f
+    return Triple(h, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))
+}
+
+private fun hslToColor(hDegrees: Float, s: Float, l: Float): Color {
+    val hNorm = (((hDegrees % 360f) + 360f) % 360f) / 360f
+    val sc = s.coerceIn(0f, 1f)
+    val lc = l.coerceIn(0f, 1f)
+    if (sc == 0f) return Color(lc, lc, lc, 1f)
+    val m2 = if (lc <= 0.5f) lc * (1f + sc) else lc + sc - lc * sc
+    val m1 = 2f * lc - m2
+    fun chan(raw: Float): Float {
+        val hue = ((raw % 1f) + 1f) % 1f
+        return when {
+            hue < 1f / 6f -> m1 + (m2 - m1) * hue * 6f
+            hue < 0.5f -> m2
+            hue < 2f / 3f -> m1 + (m2 - m1) * (2f / 3f - hue) * 6f
+            else -> m1
+        }
+    }
+    val r = (chan(hNorm + 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
+    val g = (chan(hNorm) * 255f).roundToInt().coerceIn(0, 255)
+    val b = (chan(hNorm - 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
+    return Color(red = r / 255f, green = g / 255f, blue = b / 255f, alpha = 1f)
+}
 
 val LocalVayuColors = staticCompositionLocalOf { LightVayuColors }

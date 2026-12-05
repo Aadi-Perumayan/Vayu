@@ -48,6 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -93,47 +96,14 @@ fun AlbumsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .drawBehind { drawRect(colors.background) }
             .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = spacing.screenHorizontal,
-                    end = spacing.compact,
-                    top = spacing.component,
-                    bottom = spacing.compact,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Albums",
-                    style = typography.screenTitle,
-                    color = colors.primaryText,
-                    modifier = Modifier.semantics { heading() },
-                )
-                val countLabel = if (uiState.albums.size == 1) "1 album" else "${uiState.albums.size} albums"
-                Text(
-                    text = if (uiState.syncState.isScanning && uiState.albums.isEmpty()) "Scanning library…" else countLabel,
-                    style = typography.artistMetadata,
-                    color = colors.secondaryText,
-                )
-            }
-
-            IconButton(
-                onClick = { showSortSheet = true },
-                modifier = Modifier.size(spacing.minTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = "Sort albums",
-                    tint = colors.primaryText,
-                )
-            }
-        }
+        AlbumsHeader(
+            albumCount = uiState.albums.size,
+            isScanningAndEmpty = uiState.syncState.isScanning && uiState.albums.isEmpty(),
+            onOpenSort = { showSortSheet = true },
+        )
 
         LibraryFilterIndicator(
             bannerState = uiState.bannerState,
@@ -265,6 +235,56 @@ fun AlbumsScreen(
 }
 
 @Composable
+private fun AlbumsHeader(
+    albumCount: Int,
+    isScanningAndEmpty: Boolean,
+    onOpenSort: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = spacing.screenHorizontal,
+                end = spacing.compact,
+                top = spacing.component,
+                bottom = spacing.compact,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Albums",
+                style = typography.screenTitle,
+                color = colors.primaryText,
+                modifier = Modifier.semantics { heading() },
+            )
+            val countLabel = if (albumCount == 1) "1 album" else "$albumCount albums"
+            Text(
+                text = if (isScanningAndEmpty) "Scanning library…" else countLabel,
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+            )
+        }
+
+        IconButton(
+            onClick = onOpenSort,
+            modifier = Modifier.size(spacing.minTouchTarget),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Sort,
+                contentDescription = "Sort albums",
+                tint = colors.primaryText,
+            )
+        }
+    }
+}
+
+@Composable
 private fun AlbumGridCard(
     album: AlbumSummary,
     isSelected: Boolean = false,
@@ -277,10 +297,20 @@ private fun AlbumGridCard(
 
     Surface(
         shape = shapes.card,
-        color = if (isSelected) colors.accentContainer.copy(alpha = 0.45f) else androidx.compose.ui.graphics.Color.Transparent,
+        color = Color.Transparent,
+        contentColor = colors.primaryText,
         border = if (isSelected) BorderStroke(1.5.dp, colors.accent) else null,
         modifier = Modifier
             .fillMaxWidth()
+            .drawBehind {
+                if (isSelected) {
+                    val radius = 24.dp.toPx()
+                    drawRoundRect(
+                        color = colors.selectedFill,
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+                }
+            }
             .clickable(onClick = onClick),
     ) {
         Column(

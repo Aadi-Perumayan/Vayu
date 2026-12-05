@@ -3,7 +3,6 @@ package com.example.vayu.ui.theme
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.LruCache
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.palette.graphics.Palette
 import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
@@ -236,23 +234,20 @@ fun rememberDynamicNowPlayingVisuals(
     embeddedArtworkLoader: EmbeddedArtworkLoader,
     enabled: Boolean = true,
 ): DynamicNowPlayingVisuals {
-    val baseColors = VayuThemeTokens.colors
-    val motion = VayuThemeTokens.motion
+    val colors = VayuThemeTokens.colors
 
-    var cachedVisuals by remember(track?.mediaStoreId, enabled) {
-        mutableStateOf(
-            if (enabled) track?.let { ArtworkPaletteCache.get(it.mediaStoreId) } else null,
-        )
+    var backdropBitmap by remember(track?.mediaStoreId, enabled) {
+        mutableStateOf<Bitmap?>(null)
     }
 
     LaunchedEffect(track?.mediaStoreId, track?.contentUri, track?.albumArtUri, enabled) {
         if (!enabled || track == null) {
-            cachedVisuals = null
+            backdropBitmap = null
             return@LaunchedEffect
         }
-        val existing = ArtworkPaletteCache.get(track.mediaStoreId)
-        if (existing != null) {
-            cachedVisuals = existing
+        val cached = ArtworkPaletteCache.get(track.mediaStoreId)
+        if (cached != null) {
+            backdropBitmap = cached.backdropBitmap
             return@LaunchedEffect
         }
 
@@ -263,51 +258,38 @@ fun rememberDynamicNowPlayingVisuals(
                 format = track.format,
                 maxDimensionPx = 128,
             )
-            if (bitmap == null) {
-                CachedArtworkVisuals(swatches = null, backdropBitmap = null)
-            } else {
-                val palette = Palette.from(bitmap).maximumColorCount(16).generate()
-                val swatches = ExtractedSwatchColors(
-                    dominant = palette.dominantSwatch?.rgb,
-                    muted = palette.mutedSwatch?.rgb,
-                    vibrant = palette.vibrantSwatch?.rgb,
-                    darkMuted = palette.darkMutedSwatch?.rgb,
-                    lightMuted = palette.lightMutedSwatch?.rgb,
-                )
-                CachedArtworkVisuals(swatches = swatches, backdropBitmap = bitmap)
-            }
+            CachedArtworkVisuals(swatches = null, backdropBitmap = bitmap)
         }
         ArtworkPaletteCache.put(track.mediaStoreId, loaded)
-        cachedVisuals = loaded
+        backdropBitmap = loaded.backdropBitmap
     }
 
-    val targetTints = remember(cachedVisuals?.swatches, baseColors) {
-        DynamicArtworkPaletteCalculator.computeTints(
-            swatches = cachedVisuals?.swatches,
-            baseColors = baseColors,
+    val tints = if (enabled && colors.isDynamicPalette) {
+        DynamicThemeTints(
+            accent = colors.accent,
+            onAccent = colors.onAccent,
+            accentContainer = colors.accentContainer,
+            onAccentContainer = colors.onAccentContainer,
+            ambientTop = colors.background,
+            ambientBottom = colors.background,
+            miniPlayerSurface = colors.primarySurface,
+            hasArtworkTint = true,
+        )
+    } else {
+        DynamicThemeTints(
+            accent = colors.accent,
+            onAccent = colors.onAccent,
+            accentContainer = colors.accentContainer,
+            onAccentContainer = colors.onAccentContainer,
+            ambientTop = colors.background,
+            ambientBottom = colors.background,
+            miniPlayerSurface = colors.primarySurface,
+            hasArtworkTint = false,
         )
     }
 
-    val spec = motion.paletteColorTween<Color>()
-    val accent by animateColorAsState(targetTints.accent, spec, label = "dynAccent")
-    val onAccent by animateColorAsState(targetTints.onAccent, spec, label = "dynOnAccent")
-    val accentContainer by animateColorAsState(targetTints.accentContainer, spec, label = "dynContainer")
-    val onAccentContainer by animateColorAsState(targetTints.onAccentContainer, spec, label = "dynOnContainer")
-    val ambientTop by animateColorAsState(targetTints.ambientTop, spec, label = "dynAmbientTop")
-    val ambientBottom by animateColorAsState(targetTints.ambientBottom, spec, label = "dynAmbientBottom")
-    val miniPlayerSurface by animateColorAsState(targetTints.miniPlayerSurface, spec, label = "dynMiniSurface")
-
     return DynamicNowPlayingVisuals(
-        tints = DynamicThemeTints(
-            accent = accent,
-            onAccent = onAccent,
-            accentContainer = accentContainer,
-            onAccentContainer = onAccentContainer,
-            ambientTop = ambientTop,
-            ambientBottom = ambientBottom,
-            miniPlayerSurface = miniPlayerSurface,
-            hasArtworkTint = targetTints.hasArtworkTint,
-        ),
-        backdropBitmap = cachedVisuals?.backdropBitmap,
+        tints = tints,
+        backdropBitmap = backdropBitmap,
     )
 }

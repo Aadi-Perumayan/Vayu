@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuTheme
+import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.toVayuAdaptiveLayoutInfo
@@ -42,6 +43,7 @@ import com.example.vayu.ui.components.SingleDuplicateDialog
 import com.example.vayu.ui.navigation.VayuAppScaffold
 import com.example.vayu.ui.onboarding.PermissionViewModel
 import com.example.vayu.ui.onboarding.WelcomePermissionScreen
+import com.example.vayu.ui.theme.rememberActiveCoverPalette
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -162,8 +164,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val coverAppearance = resolveCoverAppearance(themeMode)
+            val activeCoverPalette = rememberActiveCoverPalette(
+                track = if (hasAudioPermission && playbackState.isLoaded) playbackState.currentTrack else null,
+                appearance = coverAppearance,
+                enabled = dynamicArtworkEnabled,
+                embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
+            )
+
             CompositionLocalProvider(LocalVayuAdaptiveLayout provides adaptiveLayout) {
-                VayuTheme(themeMode = themeMode) {
+                VayuTheme(
+                    themeMode = themeMode,
+                    dynamicPalette = activeCoverPalette,
+                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                ) {
                 when {
                     hasAudioPermission -> {
                         VayuAppScaffold(

@@ -62,7 +62,7 @@ class AppPreferencesDataStore internal constructor(
     }
 
     val dynamicArtworkEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_DYNAMIC_ARTWORK_ENABLED] ?: true
+        prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] ?: true
     }
 
     val focusKeepScreenOn: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -233,7 +233,7 @@ class AppPreferencesDataStore internal constructor(
 
     suspend fun setDynamicArtworkEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
-            prefs[KEY_DYNAMIC_ARTWORK_ENABLED] = enabled
+            prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] = enabled
         }
     }
 
@@ -482,6 +482,7 @@ class AppPreferencesDataStore internal constructor(
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DYNAMIC_ARTWORK_ENABLED = booleanPreferencesKey("dynamic_artwork_enabled")
+        val KEY_THEME_ENGINE_DYNAMIC_ARTWORK = booleanPreferencesKey("theme_engine_dynamic_artwork")
         val KEY_FOCUS_KEEP_SCREEN_ON = booleanPreferencesKey("focus_keep_screen_on")
         val KEY_BEDSIDE_TIMER_MINUTES = intPreferencesKey("bedside_timer_minutes")
         val KEY_BEDSIDE_BRIGHTNESS = stringPreferencesKey("bedside_brightness")

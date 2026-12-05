@@ -28,6 +28,7 @@ import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.PlaybackAudioToolsBridge
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.ui.theme.ArtworkPaletteCache
+import com.example.vayu.ui.theme.ThemePaletteCache
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -555,6 +556,7 @@ class SettingsViewModel @Inject constructor(
                     loader.diskCache?.clear()
                 }
                 ArtworkPaletteCache.clear()
+                ThemePaletteCache.clear()
                 deleteDirectoryContents(File(context.cacheDir, ARTWORK_CACHE_DIR))
             }
             refreshCacheStats()
