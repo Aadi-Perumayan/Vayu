@@ -28,10 +28,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +59,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AlbumSummary
@@ -149,7 +146,7 @@ fun AlbumsScreen(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Rounded.Album,
+                                        imageVector = VayuIcons.Albums,
                                         contentDescription = null,
                                         tint = colors.secondaryText,
                                         modifier = Modifier.size(30.dp),
@@ -280,9 +277,10 @@ private fun AlbumsHeader(
             modifier = Modifier.size(spacing.minTouchTarget),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Sort,
+                imageVector = VayuIcons.Sort,
                 contentDescription = "Sort albums",
                 tint = colors.primaryText,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -423,9 +421,10 @@ fun AlbumDetailScreen(
                             .pressScale(backInteractionSource),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = VayuIcons.Back,
                             contentDescription = "Back",
                             tint = colors.primaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 } else {
@@ -438,9 +437,10 @@ fun AlbumDetailScreen(
                         modifier = Modifier.size(spacing.minTouchTarget),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                            imageVector = VayuIcons.Sort,
                             contentDescription = "Sort album tracks",
                             tint = colors.primaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -553,7 +553,7 @@ fun AlbumDetailScreen(
                                         .weight(1f)
                                         .heightIn(min = spacing.minTouchTarget),
                                 ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(spacing.compact))
                                     Text("Play all", style = typography.trackTitle)
                                 }
@@ -681,9 +681,10 @@ fun ArtistDetailScreen(
                     .pressScale(backInteractionSource),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = VayuIcons.Back,
                     contentDescription = "Back",
                     tint = colors.primaryText,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -744,7 +745,7 @@ fun ArtistDetailScreen(
                                     .weight(1f)
                                     .heightIn(min = spacing.minTouchTarget),
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(spacing.compact))
                                 Text("Play all", style = typography.trackTitle)
                             }

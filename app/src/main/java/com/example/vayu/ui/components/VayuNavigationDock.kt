@@ -299,7 +299,7 @@ private fun VayuNavBarItem(
             contentAlignment = Alignment.Center,
         ) {
             VayuTintedIcon(
-                imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
+                imageVector = destination.icon,
                 contentDescription = if (showLabel) null else destination.label,
                 tint = {
                     lerp(

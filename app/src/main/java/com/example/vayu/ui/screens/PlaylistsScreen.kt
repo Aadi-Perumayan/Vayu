@@ -34,15 +34,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -87,6 +81,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.LibraryScopeFilter
@@ -197,7 +192,7 @@ fun PlaylistsScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                imageVector = VayuIcons.Playlists,
                                 contentDescription = null,
                                 tint = colors.secondaryText,
                                 modifier = Modifier.size(32.dp),
@@ -419,9 +414,10 @@ private fun PlaylistRowCard(
                 modifier = Modifier.size(spacing.minTouchTarget),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.MoreVert,
+                    imageVector = VayuIcons.More,
                     contentDescription = "Playlist options for ${playlist.name}",
                     tint = colors.secondaryText,
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -556,9 +552,10 @@ fun PlaylistDetailScreen(
                             .pressScale(backInteractionSource),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = VayuIcons.Back,
                             contentDescription = "Back",
                             tint = colors.primaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 } else {
@@ -572,9 +569,10 @@ fun PlaylistDetailScreen(
                             modifier = Modifier.size(spacing.minTouchTarget),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                imageVector = VayuIcons.Sort,
                                 contentDescription = "Sort playlist tracks",
                                 tint = colors.primaryText,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Box {
@@ -587,9 +585,10 @@ fun PlaylistDetailScreen(
                                     .pressScale(moreInteractionSource),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
+                                    imageVector = VayuIcons.More,
                                     contentDescription = "Playlist options",
                                     tint = colors.primaryText,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                             DropdownMenu(
@@ -722,7 +721,7 @@ fun PlaylistDetailScreen(
                                         .weight(1f)
                                         .heightIn(min = spacing.minTouchTarget),
                                 ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(spacing.compact))
                                     Text("Play all", style = typography.trackTitle)
                                 }
@@ -1069,7 +1068,7 @@ private fun PlaylistTrackRow(
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = VayuIcons.Close,
                         contentDescription = "Remove ${track.title}",
                         tint = colors.secondaryText,
                         modifier = Modifier.size(20.dp),

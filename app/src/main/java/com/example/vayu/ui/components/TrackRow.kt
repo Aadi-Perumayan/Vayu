@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.IconButton
@@ -33,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
@@ -150,9 +149,10 @@ fun TrackRow(
                 modifier = Modifier.size(spacing.minTouchTarget),
             ) {
                 VayuTintedIcon(
-                    imageVector = Icons.Rounded.MoreVert,
+                    imageVector = VayuIcons.More,
                     contentDescription = "Track options for ${track.title}",
                     tint = { colors.secondaryText },
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

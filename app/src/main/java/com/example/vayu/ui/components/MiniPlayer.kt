@@ -32,8 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
@@ -71,6 +69,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -274,11 +273,11 @@ fun MiniPlayer(
                             stateDescription = playStateAnnouncement
                         },
                 ) {
-                    PlayPauseMorphIcon(
-                        isPlaying = playbackState.isPlaying,
-                        tint = { colors.primaryText },
+                    VayuTintedIcon(
+                        imageVector = if (playbackState.isPlaying) VayuIcons.Pause else VayuIcons.Play,
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp),
+                        tint = { colors.primaryText },
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -293,9 +292,10 @@ fun MiniPlayer(
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     VayuTintedIcon(
-                        imageVector = Icons.Rounded.SkipNext,
+                        imageVector = VayuIcons.Next,
                         contentDescription = "Next track",
                         tint = { colors.primaryText },
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }

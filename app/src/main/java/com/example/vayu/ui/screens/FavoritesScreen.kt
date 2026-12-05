@@ -20,9 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +42,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
@@ -167,9 +165,10 @@ fun FavoritesScreen(
                         .pressScale(backInteractionSource),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = VayuIcons.Back,
                         contentDescription = "Back",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(spacing.compact))
@@ -210,7 +209,7 @@ fun FavoritesScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.FavoriteBorder,
+                                imageVector = VayuIcons.FavoriteOutline,
                                 contentDescription = null,
                                 tint = colors.secondaryText,
                                 modifier = Modifier.size(30.dp),
@@ -263,7 +262,7 @@ fun FavoritesScreen(
                                     .weight(1f)
                                     .heightIn(min = spacing.minTouchTarget),
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(spacing.compact))
                                 Text("Play all", style = typography.trackTitle)
                             }

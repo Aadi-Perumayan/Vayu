@@ -13,13 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.DropdownMenu
@@ -43,6 +37,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 
 @Stable
@@ -137,9 +132,10 @@ fun SelectionTopBar(
             modifier = Modifier.size(spacing.minTouchTarget),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Close,
+                imageVector = VayuIcons.Close,
                 contentDescription = "Exit selection",
                 tint = colors.primaryText,
+                modifier = Modifier.size(20.dp),
             )
         }
         Spacer(modifier = Modifier.width(spacing.compact))
@@ -205,7 +201,7 @@ fun SelectionActionBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SelectionActionIcon(
-                    icon = Icons.Rounded.PlayArrow,
+                    icon = VayuIcons.Play,
                     label = "Play",
                     onClick = onPlay,
                 )
@@ -215,7 +211,7 @@ fun SelectionActionBar(
                     onClick = onPlayNext,
                 )
                 SelectionActionIcon(
-                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                    icon = VayuIcons.Queue,
                     label = "Queue",
                     onClick = onAddToQueue,
                 )
@@ -225,7 +221,7 @@ fun SelectionActionBar(
                     onClick = onAddToPlaylist,
                 )
                 SelectionActionIcon(
-                    icon = if (allSelectedFavorited) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    icon = if (allSelectedFavorited) VayuIcons.Favorite else VayuIcons.FavoriteOutline,
                     label = if (allSelectedFavorited) "Unfavorite" else "Favorite",
                     tint = if (allSelectedFavorited) colors.accent else colors.primaryText,
                     onClick = onToggleFavorite,
@@ -237,9 +233,10 @@ fun SelectionActionBar(
                         modifier = Modifier.size(spacing.minTouchTarget),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.MoreVert,
+                            imageVector = VayuIcons.More,
                             contentDescription = "More selection actions",
                             tint = colors.primaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
 
@@ -301,6 +298,7 @@ private fun SelectionActionIcon(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
+            modifier = Modifier.size(20.dp),
         )
     }
 }

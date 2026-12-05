@@ -31,10 +31,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -60,11 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
-import com.example.vayu.ui.components.PlayPauseMorphIcon
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.delay
@@ -147,9 +143,10 @@ fun FocusModeScreen(
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = VayuIcons.Close,
                         contentDescription = "Exit Focus mode",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -358,7 +355,7 @@ private fun FocusTransportControls(
             modifier = Modifier.size(56.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
+                imageVector = VayuIcons.Previous,
                 contentDescription = "Previous track",
                 tint = colors.primaryText,
                 modifier = Modifier.size(34.dp),
@@ -376,10 +373,10 @@ private fun FocusTransportControls(
                 .scale(playButtonScale),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                PlayPauseMorphIcon(
-                    isPlaying = isPlaying,
-                    tint = onAccentColor,
+                Icon(
+                    imageVector = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
                     contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = onAccentColor,
                     modifier = Modifier.size(34.dp),
                 )
             }
@@ -390,7 +387,7 @@ private fun FocusTransportControls(
             modifier = Modifier.size(56.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipNext,
+                imageVector = VayuIcons.Next,
                 contentDescription = "Next track",
                 tint = colors.primaryText,
                 modifier = Modifier.size(34.dp),

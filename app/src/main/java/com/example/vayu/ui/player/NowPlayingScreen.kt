@@ -42,16 +42,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -91,6 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AudioInfoFormatter
 import com.example.vayu.core.model.RepeatMode
@@ -101,7 +96,6 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.lyrics.model.LyricsUiState
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.FavoriteHeartButton
-import com.example.vayu.ui.components.PlayPauseMorphIcon
 import com.example.vayu.ui.components.SHARED_ARTWORK_KEY
 import com.example.vayu.ui.components.SquigglySeekBar
 import com.example.vayu.ui.components.TrackArtworkBox
@@ -295,9 +289,10 @@ fun NowPlayingScreen(
                         modifier = Modifier.size(spacing.minTouchTarget),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Lyrics,
+                            imageVector = VayuIcons.Lyrics,
                             contentDescription = if (showLyrics) "Show artwork" else "Show lyrics",
                             tint = if (showLyrics) colors.accent else colors.primaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
 
@@ -308,9 +303,10 @@ fun NowPlayingScreen(
                             .scale(queueScale.value),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            imageVector = VayuIcons.Queue,
                             contentDescription = "Open queue",
                             tint = queueTint,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
 
@@ -320,9 +316,10 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(spacing.minTouchTarget),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.MoreVert,
+                                imageVector = VayuIcons.More,
                                 contentDescription = "More options",
                                 tint = colors.primaryText,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
 
@@ -474,7 +471,7 @@ fun NowPlayingScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Bedtime,
+                                imageVector = VayuIcons.Moon,
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = Modifier.size(14.dp),
@@ -879,7 +876,7 @@ private fun NowPlayingTransportControls(
             modifier = Modifier.size(56.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
+                imageVector = VayuIcons.Previous,
                 contentDescription = "Previous track",
                 tint = colors.primaryText,
                 modifier = Modifier.size(34.dp),
@@ -897,10 +894,10 @@ private fun NowPlayingTransportControls(
                 .scale(playButtonScale),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                PlayPauseMorphIcon(
-                    isPlaying = isPlaying,
-                    tint = playContentColor,
+                Icon(
+                    imageVector = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
                     contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = playContentColor,
                     modifier = Modifier.size(34.dp),
                 )
             }
@@ -911,7 +908,7 @@ private fun NowPlayingTransportControls(
             modifier = Modifier.size(56.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipNext,
+                imageVector = VayuIcons.Next,
                 contentDescription = "Next track",
                 tint = colors.primaryText,
                 modifier = Modifier.size(34.dp),

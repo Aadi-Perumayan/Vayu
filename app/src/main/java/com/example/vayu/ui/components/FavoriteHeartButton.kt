@@ -3,9 +3,6 @@ package com.example.vayu.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -17,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 
 @Composable
@@ -53,9 +52,10 @@ fun FavoriteHeartButton(
             .scale(scale.value),
     ) {
         Icon(
-            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            imageVector = if (isFavorite) VayuIcons.Favorite else VayuIcons.FavoriteOutline,
             contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
             tint = tint,
+            modifier = Modifier.size(20.dp),
         )
     }
 }

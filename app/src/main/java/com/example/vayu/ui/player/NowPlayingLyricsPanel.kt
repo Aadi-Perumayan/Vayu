@@ -27,10 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
@@ -122,9 +120,10 @@ fun NowPlayingLyricsPanel(
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreHoriz,
+                        imageVector = VayuIcons.More,
                         contentDescription = "Lyrics options",
                         tint = colors.secondaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -146,7 +145,12 @@ fun NowPlayingLyricsPanel(
                     DropdownMenuItem(
                         text = { Text("Choose another result", color = colors.primaryText) },
                         leadingIcon = {
-                            Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.secondaryText)
+                            Icon(
+                                imageVector = VayuIcons.Search,
+                                contentDescription = null,
+                                tint = colors.secondaryText,
+                                modifier = Modifier.size(20.dp),
+                            )
                         },
                         onClick = {
                             toolsMenuExpanded = false
@@ -495,7 +499,7 @@ private fun LyricsEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = Icons.Rounded.MusicNote,
+            imageVector = VayuIcons.Tracks,
             contentDescription = null,
             tint = colors.secondaryText.copy(alpha = 0.65f),
             modifier = Modifier.size(32.dp),

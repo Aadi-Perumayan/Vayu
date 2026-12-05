@@ -107,7 +107,7 @@ fun VayuNavigationRail(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         VayuTintedIcon(
-                            imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
+                            imageVector = destination.icon,
                             contentDescription = destination.label,
                             tint = { lerp(colors.secondaryText, colors.onAccentContainer, selectionFraction) },
                             modifier = Modifier.size(20.dp),

@@ -21,8 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AlbumSortOption
 import com.example.vayu.core.model.AlbumSortSpec
@@ -484,7 +483,7 @@ private fun VayuFilterChoiceChip(
         leadingIcon = if (selected) {
             {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = VayuIcons.Check,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -563,7 +562,7 @@ fun ActiveFilterChipRow(
                 },
                 trailingIcon = {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = VayuIcons.Close,
                         contentDescription = "Remove $label filter",
                         modifier = Modifier.size(16.dp),
                     )

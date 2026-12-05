@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 
 @Composable
@@ -63,7 +63,7 @@ fun WelcomePermissionScreen(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (isDeniedState) Icons.Rounded.LockOpen else Icons.Rounded.LibraryMusic,
+                        imageVector = if (isDeniedState) Icons.Rounded.LockOpen else VayuIcons.Tracks,
                         contentDescription = null,
                         tint = colors.onAccentContainer,
                         modifier = Modifier.size(36.dp),

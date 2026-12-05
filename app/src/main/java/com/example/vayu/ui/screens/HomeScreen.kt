@@ -23,10 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
@@ -127,9 +125,10 @@ fun HomeScreen(
                         .pressScale(settingsInteractionSource),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Settings,
+                        imageVector = VayuIcons.Settings,
                         contentDescription = "Settings",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -189,7 +188,7 @@ fun HomeScreen(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Rounded.LibraryMusic,
+                                    imageVector = VayuIcons.Tracks,
                                     contentDescription = null,
                                     tint = colors.secondaryText,
                                     modifier = Modifier.size(32.dp),
@@ -267,7 +266,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(spacing.standard),
                 ) {
                     HomeQuickEntryTile(
-                        icon = Icons.Rounded.Favorite,
+                        icon = VayuIcons.Favorite,
                         title = "Favorites",
                         subtitle = if (uiState.favoriteCount == 1) "1 track" else "${uiState.favoriteCount} tracks",
                         onClick = onOpenFavorites,

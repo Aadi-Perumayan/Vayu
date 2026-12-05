@@ -25,14 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.FolderItem
@@ -169,7 +163,7 @@ fun FoldersScreen(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Rounded.Folder,
+                                        imageVector = VayuIcons.Folders,
                                         contentDescription = null,
                                         tint = colors.secondaryText,
                                         modifier = Modifier.size(30.dp),
@@ -326,9 +320,10 @@ fun FolderDetailScreen(
                         .pressScale(backInteractionSource),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = VayuIcons.Back,
                         contentDescription = "Back",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(spacing.compact))
@@ -354,9 +349,10 @@ fun FolderDetailScreen(
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Sort,
+                        imageVector = VayuIcons.Sort,
                         contentDescription = "Sort folder tracks",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 IconButton(
@@ -364,9 +360,10 @@ fun FolderDetailScreen(
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     Icon(
-                        imageVector = if (uiState.isSearchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                        imageVector = if (uiState.isSearchExpanded) VayuIcons.Close else VayuIcons.Search,
                         contentDescription = if (uiState.isSearchExpanded) "Close folder search" else "Search in folder",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -389,9 +386,10 @@ fun FolderDetailScreen(
                     if (uiState.searchQuery.isNotEmpty()) {
                         IconButton(onClick = viewModel::clearSearch) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = VayuIcons.Close,
                                 contentDescription = "Clear search",
                                 tint = colors.secondaryText,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -479,7 +477,7 @@ fun FolderDetailScreen(
                                         .weight(1f)
                                         .heightIn(min = spacing.minTouchTarget),
                                 ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(spacing.compact))
                                     Text("Play all", style = typography.trackTitle)
                                 }
@@ -503,7 +501,7 @@ fun FolderDetailScreen(
                                     .heightIn(min = spacing.minTouchTarget),
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    imageVector = VayuIcons.Queue,
                                     contentDescription = null,
                                     tint = colors.accent,
                                     modifier = Modifier.size(18.dp),
@@ -628,7 +626,7 @@ private fun FolderRow(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Rounded.Folder,
+                    imageVector = VayuIcons.Folders,
                     contentDescription = null,
                     tint = colors.accent,
                     modifier = Modifier.size(24.dp),

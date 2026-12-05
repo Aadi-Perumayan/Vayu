@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +24,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.model.AlbumSummary
@@ -63,7 +62,7 @@ fun GeneratedArtworkPlaceholder(
         if (large) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 VayuTintedIcon(
-                    imageVector = Icons.Rounded.MusicNote,
+                    imageVector = VayuIcons.Tracks,
                     contentDescription = null,
                     tint = { colors.primaryText.copy(alpha = 0.6f) },
                     modifier = Modifier.size(56.dp),
@@ -80,7 +79,7 @@ fun GeneratedArtworkPlaceholder(
             }
         } else {
             VayuTintedIcon(
-                imageVector = Icons.Rounded.MusicNote,
+                imageVector = VayuIcons.Tracks,
                 contentDescription = null,
                 tint = { colors.primaryText.copy(alpha = 0.55f) },
                 modifier = Modifier.size(22.dp),

@@ -32,20 +32,16 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
@@ -88,6 +84,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.BuildConfig
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.BedsideBrightness
@@ -194,9 +191,10 @@ fun SettingsScreen(
                     .pressScale(backInteractionSource),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = VayuIcons.Back,
                     contentDescription = "Back",
                     tint = colors.primaryText,
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Spacer(modifier = Modifier.width(spacing.compact))
@@ -968,7 +966,7 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Bedtime,
+                                    imageVector = VayuIcons.Moon,
                                     contentDescription = null,
                                     tint = colors.accent,
                                     modifier = Modifier.size(20.dp),
@@ -1815,7 +1813,7 @@ private fun FolderRuleRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Folder,
+                imageVector = VayuIcons.Folders,
                 contentDescription = null,
                 tint = colors.accent,
                 modifier = Modifier.size(20.dp),
@@ -1845,7 +1843,7 @@ private fun FolderRuleRow(
                 modifier = Modifier.size(spacing.minTouchTarget),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = VayuIcons.Close,
                     contentDescription = "Remove ${rule.path}",
                     tint = colors.secondaryText,
                     modifier = Modifier.size(18.dp),

@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,9 +94,10 @@ private fun GlassStylesShowcase(
                             )
                         }
                         VayuTintedIcon(
-                            imageVector = Icons.Rounded.PlayArrow,
+                            imageVector = VayuIcons.Play,
                             contentDescription = "Play",
                             tint = { colors.primaryText },
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -152,9 +149,10 @@ private fun GlassStylesShowcase(
                         contentAlignment = Alignment.Center,
                     ) {
                         VayuTintedIcon(
-                            imageVector = Icons.Rounded.Favorite,
+                            imageVector = VayuIcons.Favorite,
                             contentDescription = "Favorite",
                             tint = { colors.accent },
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     GlassSurface(
@@ -164,9 +162,10 @@ private fun GlassStylesShowcase(
                         contentAlignment = Alignment.Center,
                     ) {
                         VayuTintedIcon(
-                            imageVector = Icons.Rounded.MoreVert,
+                            imageVector = VayuIcons.More,
                             contentDescription = "More",
                             tint = { colors.primaryText },
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     VayuColorText(

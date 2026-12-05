@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -40,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.FolderPickerTreeBuilder
 import com.example.vayu.core.model.LibraryScopeFilter
@@ -146,9 +145,10 @@ fun FolderPickerSheet(
                         modifier = Modifier.size(spacing.minTouchTarget),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = VayuIcons.Back,
                             contentDescription = "Up one folder",
                             tint = colors.primaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 } else {
@@ -240,7 +240,7 @@ fun FolderPickerSheet(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Folder,
+                                            imageVector = VayuIcons.Folders,
                                             contentDescription = null,
                                             tint = colors.accent,
                                             modifier = Modifier.size(20.dp),

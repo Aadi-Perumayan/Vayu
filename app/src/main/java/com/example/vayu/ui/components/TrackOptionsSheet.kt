@@ -15,14 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
 
@@ -103,7 +99,7 @@ fun TrackOptionsSheet(
             Spacer(modifier = Modifier.height(spacing.compact))
 
             SheetActionItem(
-                icon = Icons.Rounded.PlayArrow,
+                icon = VayuIcons.Play,
                 label = "Play",
                 onClick = {
                     onDismiss()
@@ -119,7 +115,7 @@ fun TrackOptionsSheet(
                 },
             )
             SheetActionItem(
-                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                icon = VayuIcons.Queue,
                 label = "Add to queue",
                 onClick = {
                     onDismiss()
@@ -135,7 +131,7 @@ fun TrackOptionsSheet(
                 },
             )
             SheetActionItem(
-                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                icon = if (isFavorite) VayuIcons.Favorite else VayuIcons.FavoriteOutline,
                 label = if (isFavorite) "Remove from favorites" else "Add to favorites",
                 tint = if (isFavorite) colors.accent else colors.primaryText,
                 onClick = {
@@ -144,7 +140,7 @@ fun TrackOptionsSheet(
                 },
             )
             SheetActionItem(
-                icon = Icons.Rounded.Album,
+                icon = VayuIcons.Albums,
                 label = "Go to album",
                 onClick = {
                     onDismiss()

@@ -27,11 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -65,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockDisplay
@@ -76,7 +72,6 @@ import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
-import com.example.vayu.ui.components.PlayPauseMorphIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Calendar
@@ -260,7 +255,7 @@ fun BedsideScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    imageVector = VayuIcons.Close,
                                     contentDescription = "Exit Bedside mode",
                                     tint = clockColor,
                                     modifier = Modifier.size(18.dp),
@@ -294,7 +289,7 @@ fun BedsideScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Bedtime,
+                                    imageVector = VayuIcons.Moon,
                                     contentDescription = null,
                                     tint = primaryMuted,
                                     modifier = Modifier.size(16.dp),
@@ -472,7 +467,7 @@ private fun BedsideClockBlock(
             horizontalArrangement = Arrangement.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Bedtime,
+                imageVector = VayuIcons.Moon,
                 contentDescription = null,
                 tint = secondaryMuted,
                 modifier = Modifier.size(14.dp),
@@ -542,7 +537,7 @@ private fun BedsideTrackAndControls(
                 modifier = Modifier.size(spacing.minTouchTarget),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
+                    imageVector = VayuIcons.Previous,
                     contentDescription = "Previous track",
                     tint = primaryMuted,
                     modifier = Modifier.size(28.dp),
@@ -558,10 +553,10 @@ private fun BedsideTrackAndControls(
             modifier = Modifier.size(64.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                PlayPauseMorphIcon(
-                    isPlaying = isPlaying,
-                    tint = clockColor,
+                Icon(
+                    imageVector = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
                     contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = clockColor,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -577,7 +572,7 @@ private fun BedsideTrackAndControls(
                 modifier = Modifier.size(spacing.minTouchTarget),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipNext,
+                    imageVector = VayuIcons.Next,
                     contentDescription = "Next track",
                     tint = primaryMuted,
                     modifier = Modifier.size(28.dp),

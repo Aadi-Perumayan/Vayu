@@ -21,12 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -60,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.SortScreen
@@ -380,7 +375,7 @@ private fun EmptyLibraryContent(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.LibraryMusic,
+                            imageVector = VayuIcons.Tracks,
                             contentDescription = null,
                             tint = colors.secondaryText,
                             modifier = Modifier.size(30.dp),
@@ -524,9 +519,10 @@ private fun TracksHeaderSection(
                     .pressScale(sortInteractionSource),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                    imageVector = VayuIcons.Sort,
                     contentDescription = "Sort tracks",
                     tint = colors.primaryText,
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -550,16 +546,18 @@ private fun TracksHeaderSection(
                         },
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FilterList,
+                            imageVector = VayuIcons.Filters,
                             contentDescription = "Filter tracks (${uiState.filterState.activeCount} active)",
                             tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.FilterList,
+                        imageVector = VayuIcons.Filters,
                         contentDescription = "Filter tracks",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -573,9 +571,10 @@ private fun TracksHeaderSection(
                     .pressScale(searchInteractionSource),
             ) {
                 Icon(
-                    imageVector = if (uiState.isSearchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                    imageVector = if (uiState.isSearchExpanded) VayuIcons.Close else VayuIcons.Search,
                     contentDescription = if (uiState.isSearchExpanded) "Close search" else "Search tracks",
                     tint = colors.primaryText,
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
@@ -589,9 +588,10 @@ private fun TracksHeaderSection(
                         .pressScale(moreInteractionSource),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
+                        imageVector = VayuIcons.More,
                         contentDescription = "More track options",
                         tint = colors.primaryText,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -639,9 +639,10 @@ private fun TracksHeaderSection(
                 if (uiState.searchQuery.isNotEmpty()) {
                     IconButton(onClick = onClearSearch) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = VayuIcons.Close,
                             contentDescription = "Clear search",
                             tint = colors.secondaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
