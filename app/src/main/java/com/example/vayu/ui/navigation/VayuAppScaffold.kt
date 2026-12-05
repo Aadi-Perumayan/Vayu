@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +32,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -631,15 +635,22 @@ fun VayuAppScaffold(
             }
         }
 
+                    val dockHorizontalInsets = if (adaptive.useNavigationRail) {
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.End)
+                    } else {
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    }
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .windowInsetsPadding(dockHorizontalInsets),
                         verticalArrangement = Arrangement.Bottom,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        val isMiniPlayerVisible = playbackState.isLoaded && !isNowPlayingOpen
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = playbackState.isLoaded && !isNowPlayingOpen,
+                            visible = isMiniPlayerVisible,
                             enter = fadeIn(motion.shortTween(180)) + slideInVertically(motion.gentleSpring()) { it / 2 },
                             exit = fadeOut(motion.shortTween(150)) + slideOutVertically(motion.shortTween(150)) { it / 2 },
                         ) {
@@ -647,7 +658,7 @@ fun VayuAppScaffold(
                                 MiniPlayer(
                                     playbackState = playbackState,
                                     positionMsFlow = playbackController.positionMs,
-                                    dynamicTints = dynamicVisuals.tints,
+                                    isProgressActive = isMiniPlayerVisible,
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedVisibility,
                                     onExpandNowPlaying = { isNowPlayingOpen = true },

@@ -51,6 +51,14 @@ class VayuGlassTest {
             isDynamicPalette = dynamicLight.isDynamicPalette,
         )
         assertEquals(Color.White.copy(alpha = 0.55f), dynamicLightVeil)
+
+        val miniDarkVeil = resolveGlassVeilColor(
+            veilToken = DarkVayuColors.veil,
+            isLight = DarkVayuColors.isLight,
+            isDynamicPalette = DarkVayuColors.isDynamicPalette,
+            veilAlphaOverride = 0xEB / 255f,
+        )
+        assertEquals(0xEB / 255f, miniDarkVeil.alpha, 0.005f)
     }
 
     @Test

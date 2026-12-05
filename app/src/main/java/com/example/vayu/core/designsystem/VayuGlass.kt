@@ -114,10 +114,18 @@ internal fun resolveGlassVeilColor(
     veilToken: Color,
     isLight: Boolean,
     isDynamicPalette: Boolean,
-): Color = if (isLight && isDynamicPalette) {
-    Color.White.copy(alpha = VayuGlassSpec.DYNAMIC_LIGHT_VEIL_ALPHA)
-} else {
-    veilToken
+    veilAlphaOverride: Float? = null,
+): Color {
+    val base = if (isLight && isDynamicPalette) {
+        Color.White.copy(alpha = VayuGlassSpec.DYNAMIC_LIGHT_VEIL_ALPHA)
+    } else {
+        veilToken
+    }
+    return if (veilAlphaOverride != null) {
+        base.copy(alpha = veilAlphaOverride.coerceIn(0f, 1f))
+    } else {
+        base
+    }
 }
 
 internal fun resolveGlassRimMode(
@@ -189,6 +197,7 @@ fun Modifier.glass(
     style: GlassStyle,
     shape: Shape = style.defaultShape,
     immersiveDark: Boolean = style.defaultImmersiveDark,
+    veilAlphaOverride: Float? = null,
 ): Modifier = composed {
     val colors = VayuThemeTokens.colors
     drawWithCache {
@@ -225,6 +234,7 @@ fun Modifier.glass(
                 veilToken = colors.veil,
                 isLight = colors.isLight,
                 isDynamicPalette = colors.isDynamicPalette,
+                veilAlphaOverride = veilAlphaOverride,
             )
             drawOutline(outline = fillOutline, color = veilColor)
             drawOutline(outline = fillOutline, brush = sheenBrush)
@@ -272,6 +282,7 @@ fun GlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = style.defaultShape,
     immersiveDark: Boolean = style.defaultImmersiveDark,
+    veilAlphaOverride: Float? = null,
     ambientGlow: Boolean = false,
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
@@ -284,6 +295,7 @@ fun GlassSurface(
             style = style,
             shape = shape,
             immersiveDark = immersiveDark,
+            veilAlphaOverride = veilAlphaOverride,
         )
 
     CompositionLocalProvider(LocalContentColor provides colors.primaryText) {

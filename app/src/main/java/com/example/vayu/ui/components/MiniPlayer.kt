@@ -3,13 +3,18 @@
 package com.example.vayu.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -17,43 +22,73 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.vayu.core.designsystem.GlassStyle
+import com.example.vayu.core.designsystem.GlassSurface
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuMeshBackground
+import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverPalette
+import com.example.vayu.core.palette.CoverPixels
 import com.example.vayu.playback.PlaybackUiState
-import com.example.vayu.ui.theme.DynamicThemeTints
+import com.example.vayu.playback.QueueEntry
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun MiniPlayer(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
-    dynamicTints: DynamicThemeTints,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onExpandNowPlaying: () -> Unit,
@@ -61,6 +96,7 @@ fun MiniPlayer(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     modifier: Modifier = Modifier,
+    isProgressActive: Boolean = true,
 ) {
     val track = playbackState.currentTrack ?: return
     val colors = VayuThemeTokens.colors
@@ -68,6 +104,12 @@ fun MiniPlayer(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
+
+    val isLargeFontScale = LocalDensity.current.fontScale >= LARGE_FONT_SCALE_THRESHOLD
+    val maxTextLines = if (isLargeFontScale) 2 else 1
+    val artistTextStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(fontSize = 14.sp, lineHeight = 20.sp)
+    }
 
     var horizontalDragTotal by remember { mutableFloatStateOf(0f) }
     var verticalDragTotal by remember { mutableFloatStateOf(0f) }
@@ -83,10 +125,21 @@ fun MiniPlayer(
         }
     }
 
-    Surface(
+    val veilAlphaOverride = if (colors.isLight) {
+        MINI_PLAYER_LIGHT_VEIL_ALPHA
+    } else {
+        MINI_PLAYER_DARK_VEIL_ALPHA
+    }
+
+    GlassSurface(
+        style = GlassStyle.Floating,
+        shape = shapes.pill,
+        veilAlphaOverride = veilAlphaOverride,
+        ambientGlow = true,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.screenHorizontal)
+            .padding(horizontal = spacing.standard)
+            .heightIn(min = MINI_PLAYER_MIN_HEIGHT)
             .pointerInput(track.mediaStoreId) {
                 detectHorizontalDragGestures(
                     onDragStart = { horizontalDragTotal = 0f },
@@ -114,91 +167,122 @@ fun MiniPlayer(
                     onDragCancel = { verticalDragTotal = 0f },
                 )
             },
-        shape = shapes.card,
-        color = Color.Transparent,
-        shadowElevation = 6.dp,
-        tonalElevation = 0.dp,
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind { drawRect(colors.primarySurface) }
-                .clickable(onClick = onExpandNowPlaying),
+                .heightIn(min = MINI_PLAYER_MIN_HEIGHT),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = spacing.standard,
-                        end = spacing.compact,
-                        top = spacing.compact,
-                        bottom = spacing.compact,
-                    ),
+                    .heightIn(min = MINI_PLAYER_MIN_HEIGHT)
+                    .padding(end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                with(sharedTransitionScope) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .sharedBounds(
-                                sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
-                                clipInOverlayDuringTransition = OverlayClip(shapes.thumbnail),
-                            ),
-                    ) {
-                        AnimatedContent(
-                            targetState = track,
-                            contentKey = { it.mediaStoreId },
-                            transitionSpec = {
-                                fadeIn(motion.shortTween(240)) togetherWith fadeOut(motion.shortTween(200))
-                            },
-                            label = "miniPlayerArtworkCrossfade",
-                        ) { targetTrack ->
-                            TrackThumbnail(
-                                track = targetTrack,
-                                size = 48.dp,
-                                cornerShape = shapes.thumbnail,
-                            )
+                val playStateAnnouncement = if (playbackState.isPlaying) "Playing" else "Paused"
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = MINI_PLAYER_MIN_HEIGHT)
+                        .clickable(
+                            onClickLabel = "Open Now Playing",
+                            role = Role.Button,
+                            onClick = onExpandNowPlaying,
+                        )
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Now playing: ${track.title} by ${track.artist}"
+                            stateDescription = playStateAnnouncement
+                        }
+                        .padding(
+                            start = 10.dp,
+                            end = spacing.compact,
+                            top = 10.dp,
+                            bottom = 10.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    with(sharedTransitionScope) {
+                        Box(
+                            modifier = Modifier
+                                .size(MINI_PLAYER_THUMBNAIL_SIZE)
+                                .sharedBounds(
+                                    sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
+                                    clipInOverlayDuringTransition = OverlayClip(shapes.thumbnail),
+                                ),
+                        ) {
+                            AnimatedContent(
+                                targetState = track,
+                                contentKey = { it.mediaStoreId },
+                                transitionSpec = {
+                                    fadeIn(motion.shortTween(240)) togetherWith fadeOut(motion.shortTween(200))
+                                },
+                                label = "miniPlayerArtworkCrossfade",
+                            ) { targetTrack ->
+                                TrackThumbnail(
+                                    track = targetTrack,
+                                    size = MINI_PLAYER_THUMBNAIL_SIZE,
+                                    cornerShape = shapes.thumbnail,
+                                )
+                            }
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.width(spacing.standard))
+                    Spacer(modifier = Modifier.width(spacing.standard))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    VayuColorText(
-                        text = track.title,
-                        style = typography.trackTitle,
-                        color = { colors.primaryText },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    VayuColorText(
-                        text = track.artist,
-                        style = typography.artistMetadata,
-                        color = { colors.secondaryText },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        VayuColorText(
+                            text = track.title,
+                            style = typography.trackTitle,
+                            fontWeight = FontWeight.Bold,
+                            color = { colors.primaryText },
+                            maxLines = maxTextLines,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        VayuColorText(
+                            text = track.artist,
+                            style = artistTextStyle,
+                            color = { colors.secondaryText },
+                            maxLines = maxTextLines,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 IconButton(
                     onClick = onTogglePlayPause,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Unspecified,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = Color.Unspecified,
+                    ),
                     modifier = Modifier
                         .size(spacing.minTouchTarget)
-                        .scale(playPulseScale.value),
+                        .scale(playPulseScale.value)
+                        .semantics {
+                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play"
+                            stateDescription = playStateAnnouncement
+                        },
                 ) {
                     PlayPauseMorphIcon(
                         isPlaying = playbackState.isPlaying,
-                        tint = colors.primaryText,
-                        contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                        tint = { colors.primaryText },
+                        contentDescription = null,
                         modifier = Modifier.size(22.dp),
                     )
                 }
 
                 IconButton(
                     onClick = onSkipNext,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Unspecified,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = Color.Unspecified,
+                    ),
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
                     VayuTintedIcon(
@@ -209,44 +293,304 @@ fun MiniPlayer(
                 }
             }
 
-            MiniPlayerProgressBar(
-                positionMsFlow = positionMsFlow,
+            MiniPlayerProgressLine(
+                trackId = track.mediaStoreId,
+                isPlaying = playbackState.isPlaying,
+                isActive = isProgressActive,
                 durationMs = playbackState.durationMs,
+                positionMsFlow = positionMsFlow,
+                reducedMotion = motion.reducedMotion,
                 accentColorProvider = { colors.accent },
                 trackColorProvider = { colors.rail },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = MINI_PLAYER_PROGRESS_HORIZONTAL_INSET),
             )
         }
     }
 }
 
 @Composable
-private fun MiniPlayerProgressBar(
-    positionMsFlow: StateFlow<Long>,
+private fun MiniPlayerProgressLine(
+    trackId: Long,
+    isPlaying: Boolean,
+    isActive: Boolean,
     durationMs: Long,
-    accentColorProvider: () -> androidx.compose.ui.graphics.Color,
-    trackColorProvider: () -> androidx.compose.ui.graphics.Color,
+    positionMsFlow: StateFlow<Long>,
+    reducedMotion: Boolean,
+    accentColorProvider: () -> Color,
+    trackColorProvider: () -> Color,
+    modifier: Modifier = Modifier,
 ) {
-    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
-    val progress = if (durationMs > 0L) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val layoutDirection = LocalLayoutDirection.current
+    val currentDurationMs by rememberUpdatedState(durationMs)
+    val progressAnimatable = remember {
+        Animatable(computeMiniPlayerProgressFraction(positionMsFlow.value, durationMs))
     }
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(2.5.dp),
+    val tracker = remember { ProgressTrackerState() }
+
+    LaunchedEffect(
+        positionMsFlow,
+        lifecycleOwner,
+        trackId,
+        isPlaying,
+        isActive,
+        reducedMotion,
     ) {
-        drawRect(color = trackColorProvider())
-        if (progress > 0f) {
-            drawRect(
-                color = accentColorProvider(),
-                size = size.copy(width = size.width * progress),
+        if (!isActive) {
+            progressAnimatable.snapTo(
+                computeMiniPlayerProgressFraction(positionMsFlow.value, currentDurationMs),
             )
+            tracker.previousTrackId = trackId
+            tracker.previousPositionMs = positionMsFlow.value
+            return@LaunchedEffect
         }
+
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            positionMsFlow.collectLatest { positionMs ->
+                val targetFraction = computeMiniPlayerProgressFraction(positionMs, currentDurationMs)
+                val updateMode = resolveMiniPlayerProgressUpdate(
+                    previousTrackId = tracker.previousTrackId,
+                    currentTrackId = trackId,
+                    previousPositionMs = tracker.previousPositionMs,
+                    currentPositionMs = positionMs,
+                    isPlaying = isPlaying,
+                    reducedMotion = reducedMotion,
+                )
+                tracker.previousTrackId = trackId
+                tracker.previousPositionMs = positionMs
+
+                when (updateMode) {
+                    ProgressUpdateMode.SNAP -> progressAnimatable.snapTo(targetFraction)
+                    ProgressUpdateMode.SMOOTH -> progressAnimatable.animateTo(
+                        targetValue = targetFraction,
+                        animationSpec = tween(
+                            durationMillis = MINI_PLAYER_PROGRESS_SMOOTH_MS,
+                            easing = LinearEasing,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .height(MINI_PLAYER_PROGRESS_HEIGHT)
+            .clip(CircleShape)
+            .drawBehind { drawRect(trackColorProvider()) },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val fraction = progressAnimatable.value
+                    scaleX = fraction
+                    transformOrigin = TransformOrigin(
+                        pivotFractionX = if (layoutDirection == LayoutDirection.Rtl) 1f else 0f,
+                        pivotFractionY = 0.5f,
+                    )
+                }
+                .drawBehind {
+                    if (progressAnimatable.value > 0f) {
+                        drawRect(accentColorProvider())
+                    }
+                },
+        )
+    }
+}
+
+private class ProgressTrackerState(
+    var previousTrackId: Long? = null,
+    var previousPositionMs: Long? = null,
+)
+
+internal enum class ProgressUpdateMode {
+    SNAP,
+    SMOOTH,
+}
+
+internal fun computeMiniPlayerProgressFraction(
+    positionMs: Long,
+    durationMs: Long,
+): Float = if (durationMs > 0L) {
+    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+} else {
+    0f
+}
+
+internal fun resolveMiniPlayerProgressUpdate(
+    previousTrackId: Long?,
+    currentTrackId: Long,
+    previousPositionMs: Long?,
+    currentPositionMs: Long,
+    isPlaying: Boolean,
+    reducedMotion: Boolean,
+): ProgressUpdateMode {
+    if (previousTrackId != currentTrackId) return ProgressUpdateMode.SNAP
+    if (previousPositionMs == null) return ProgressUpdateMode.SNAP
+    if (reducedMotion || !isPlaying) return ProgressUpdateMode.SNAP
+    if (currentPositionMs <= previousPositionMs) return ProgressUpdateMode.SNAP
+    val deltaMs = currentPositionMs - previousPositionMs
+    return if (deltaMs > MANUAL_SEEK_THRESHOLD_MS) {
+        ProgressUpdateMode.SNAP
+    } else {
+        ProgressUpdateMode.SMOOTH
     }
 }
 
 internal const val SHARED_ARTWORK_KEY = "player_shared_artwork"
+internal const val MINI_PLAYER_DARK_VEIL_ALPHA = 0xF0 / 255f
+internal const val MINI_PLAYER_LIGHT_VEIL_ALPHA = 0.85f
+internal const val MINI_PLAYER_PROGRESS_SMOOTH_MS = 180
+internal const val MANUAL_SEEK_THRESHOLD_MS = 1_200L
+
+private val MINI_PLAYER_MIN_HEIGHT = 64.dp
+private val MINI_PLAYER_THUMBNAIL_SIZE = 44.dp
+private val MINI_PLAYER_PROGRESS_HEIGHT = 3.dp
+private val MINI_PLAYER_PROGRESS_HORIZONTAL_INSET = 32.dp
+private const val LARGE_FONT_SCALE_THRESHOLD = 1.5f
 private const val SWIPE_THRESHOLD_PX = 96f
 private const val SWIPE_UP_THRESHOLD_PX = 72f
+
+@Composable
+private fun MiniPlayerPreviewHost(
+    themeMode: ThemeMode,
+    dynamicArtworkEnabled: Boolean,
+    samplePalette: CoverPalette?,
+) {
+    val track = Track(
+        mediaStoreId = 1L,
+        contentUri = "content://media/external/audio/media/1",
+        title = "Clair de Lune (Suite bergamasque, L. 75)",
+        artist = "Claude Debussy · Studio Recording",
+        artistId = 1L,
+        album = "Complete Piano Works",
+        albumId = 1L,
+        albumArtist = null,
+        genre = "Classical",
+        trackNumber = 3,
+        year = 2021,
+        durationMs = 300_000L,
+        sizeBytes = 32_000_000L,
+        mimeType = "audio/flac",
+        format = AudioFormat.FLAC,
+        displayName = "clair.flac",
+        relativePath = "Music/Classical/",
+        dateAddedSec = 1_700_000_000L,
+        dateModifiedSec = 1_700_000_000L,
+        isTagFallbackChecked = true,
+    )
+    val state = PlaybackUiState(
+        queue = listOf(QueueEntry(1L, track)),
+        currentIndex = 0,
+        isPlaying = true,
+        durationMs = track.durationMs,
+    )
+    VayuTheme(
+        themeMode = themeMode,
+        dynamicPalette = samplePalette,
+        dynamicArtworkEnabled = dynamicArtworkEnabled,
+    ) {
+        val colors = VayuThemeTokens.colors
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (dynamicArtworkEnabled && samplePalette != null) {
+                VayuMeshBackground(
+                    isDynamicMeshActive = true,
+                    isDarkAppearance = themeMode == ThemeMode.DARK,
+                    dynamicArtworkEnabled = true,
+                    isBedsideVisible = false,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.background),
+                )
+            }
+            SharedTransitionLayout {
+                AnimatedVisibility(visible = true) {
+                    MiniPlayer(
+                        playbackState = state,
+                        positionMsFlow = remember { MutableStateFlow(135_000L) },
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                        animatedVisibilityScope = this@AnimatedVisibility,
+                        onExpandNowPlaying = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun miniPlayerPreviewPalette(appearance: CoverAppearance): CoverPalette {
+    val pixels = IntArray(16) { index ->
+        when (index) {
+            0, 1, 4, 5 -> 0xFFC26A27.toInt()
+            2, 3, 6, 7 -> 0xFF3E6C96.toInt()
+            8, 9, 12, 13 -> 0xFF7B3B48.toInt()
+            else -> 0xFF285E58.toInt()
+        }
+    }
+    return CoverPalette.extract(CoverPixels(4, 4, pixels), appearance)
+}
+
+@Preview(name = "MiniPlayer - Default Dark", showBackground = true, widthDp = 412)
+@Composable
+private fun MiniPlayerDefaultDarkPreview() {
+    MiniPlayerPreviewHost(
+        themeMode = ThemeMode.DARK,
+        dynamicArtworkEnabled = false,
+        samplePalette = null,
+    )
+}
+
+@Preview(name = "MiniPlayer - Default Light", showBackground = true, widthDp = 412)
+@Composable
+private fun MiniPlayerDefaultLightPreview() {
+    MiniPlayerPreviewHost(
+        themeMode = ThemeMode.LIGHT,
+        dynamicArtworkEnabled = false,
+        samplePalette = null,
+    )
+}
+
+@Preview(name = "MiniPlayer - Dynamic Dark", showBackground = true, widthDp = 412)
+@Composable
+private fun MiniPlayerDynamicDarkPreview() {
+    MiniPlayerPreviewHost(
+        themeMode = ThemeMode.DARK,
+        dynamicArtworkEnabled = true,
+        samplePalette = miniPlayerPreviewPalette(CoverAppearance.DARK),
+    )
+}
+
+@Preview(name = "MiniPlayer - Dynamic Light", showBackground = true, widthDp = 412)
+@Composable
+private fun MiniPlayerDynamicLightPreview() {
+    MiniPlayerPreviewHost(
+        themeMode = ThemeMode.LIGHT,
+        dynamicArtworkEnabled = true,
+        samplePalette = miniPlayerPreviewPalette(CoverAppearance.LIGHT),
+    )
+}
+
+@Preview(name = "MiniPlayer - 200% Font Scale", showBackground = true, widthDp = 412, fontScale = 2.0f)
+@Composable
+private fun MiniPlayerLargeFontPreview() {
+    MiniPlayerPreviewHost(
+        themeMode = ThemeMode.DARK,
+        dynamicArtworkEnabled = true,
+        samplePalette = miniPlayerPreviewPalette(CoverAppearance.DARK),
+    )
+}

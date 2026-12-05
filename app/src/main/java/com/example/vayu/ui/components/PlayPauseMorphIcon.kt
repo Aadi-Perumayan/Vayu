@@ -26,6 +26,21 @@ fun PlayPauseMorphIcon(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
+    PlayPauseMorphIcon(
+        isPlaying = isPlaying,
+        tint = { tint },
+        contentDescription = contentDescription,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun PlayPauseMorphIcon(
+    isPlaying: Boolean,
+    tint: () -> Color,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
     val motion = VayuThemeTokens.motion
     val progress by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
@@ -39,12 +54,16 @@ fun PlayPauseMorphIcon(
 
     val leftPath = remember { Path() }
     val rightPath = remember { Path() }
+    val semanticsModifier = if (contentDescription != null) {
+        Modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        Modifier
+    }
 
     Canvas(
-        modifier = modifier.semantics {
-            this.contentDescription = contentDescription
-        },
+        modifier = modifier.then(semanticsModifier),
     ) {
+        val resolvedTint = tint()
         val w = size.width
         val h = size.height
 
@@ -87,9 +106,9 @@ fun PlayPauseMorphIcon(
             join = StrokeJoin.Round,
         )
 
-        drawPath(path = leftPath, color = tint, style = Fill)
-        drawPath(path = leftPath, color = tint, style = cornerStroke)
-        drawPath(path = rightPath, color = tint, style = Fill)
-        drawPath(path = rightPath, color = tint, style = cornerStroke)
+        drawPath(path = leftPath, color = resolvedTint, style = Fill)
+        drawPath(path = leftPath, color = resolvedTint, style = cornerStroke)
+        drawPath(path = rightPath, color = resolvedTint, style = Fill)
+        drawPath(path = rightPath, color = resolvedTint, style = cornerStroke)
     }
 }
