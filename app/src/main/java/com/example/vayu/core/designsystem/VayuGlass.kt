@@ -1,0 +1,530 @@
+package com.example.vayu.core.designsystem
+
+import android.graphics.Matrix
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/**
+ * Reusable liquid-glass surface styles per UI_SPEC.md Sections 4, 7, 9.7, 9.13, 9.14, and 17.1.
+ */
+enum class GlassStyle(
+    val defaultShape: Shape,
+    val defaultImmersiveDark: Boolean,
+) {
+    /** Mini player and bottom navigation dock (28dp rounded or pill passed explicitly). */
+    Floating(
+        defaultShape = RoundedCornerShape(28.dp),
+        defaultImmersiveDark = false,
+    ),
+
+    /** Modal bottom sheets with 32dp top corners. */
+    Sheet(
+        defaultShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        defaultImmersiveDark = false,
+    ),
+
+    /** Lyrics dock capsule on Now Playing (32dp rounded). */
+    Capsule(
+        defaultShape = RoundedCornerShape(32.dp),
+        defaultImmersiveDark = true,
+    ),
+
+    /** Circular player-header icon buttons. */
+    Button(
+        defaultShape = CircleShape,
+        defaultImmersiveDark = true,
+    ),
+}
+
+internal enum class GlassRimMode {
+    DARK_GRADIENT,
+    DARK_FLAT_15,
+    LIGHT_FLAT_15,
+}
+
+@Immutable
+internal object VayuGlassSpec {
+    const val DYNAMIC_LIGHT_VEIL_ALPHA: Float = 0.55f
+    const val MIN_TEXT_CONTRAST_RATIO: Float = 4.5f
+
+    val SheenTopLeftColor: Color = Color(0x22FFFFFF)
+    val SheenMiddleColor: Color = Color(0x08FFFFFF)
+    val SheenBottomRightColor: Color = Color(0x16FFFFFF)
+
+    val RimTopLeftColor: Color = Color(0x66FFFFFF)
+    val RimMiddleColor: Color = Color(0x10FFFFFF)
+    val RimBottomRightColor: Color = Color(0x30FFFFFF)
+
+    val DarkImmersiveRimColor: Color = Color.White.copy(alpha = 0.15f)
+    val LightRimColor: Color = Color(0xFF111111).copy(alpha = 0.15f)
+    val InnerTopHighlightColor: Color = Color(0x28FFFFFF)
+
+    val SheenGradientStops: Array<Pair<Float, Color>> = arrayOf(
+        0.0f to SheenTopLeftColor,
+        0.5f to SheenMiddleColor,
+        1.0f to SheenBottomRightColor,
+    )
+
+    val DarkRimGradientStops: Array<Pair<Float, Color>> = arrayOf(
+        0.0f to RimTopLeftColor,
+        0.5f to RimMiddleColor,
+        1.0f to RimBottomRightColor,
+    )
+
+    val GlowOffsetY: Dp = 12.dp
+    val GlowSpread: Dp = (-16).dp
+    val GlowBlurExtent: Dp = 38.dp
+}
+
+internal fun resolveGlassVeilColor(
+    veilToken: Color,
+    isLight: Boolean,
+    isDynamicPalette: Boolean,
+): Color = if (isLight && isDynamicPalette) {
+    Color.White.copy(alpha = VayuGlassSpec.DYNAMIC_LIGHT_VEIL_ALPHA)
+} else {
+    veilToken
+}
+
+internal fun resolveGlassRimMode(
+    isLight: Boolean,
+    immersiveDark: Boolean,
+): GlassRimMode = when {
+    isLight -> GlassRimMode.LIGHT_FLAT_15
+    immersiveDark -> GlassRimMode.DARK_FLAT_15
+    else -> GlassRimMode.DARK_GRADIENT
+}
+
+/**
+ * Pure-Kotlin WCAG luminance and contrast helpers for verifying glass text legibility.
+ */
+internal object VayuGlassContrast {
+
+    fun relativeLuminance(color: Color): Float {
+        val r = linearize(color.red.coerceIn(0f, 1f))
+        val g = linearize(color.green.coerceIn(0f, 1f))
+        val b = linearize(color.blue.coerceIn(0f, 1f))
+        return 0.2126f * r + 0.7152f * g + 0.0722f * b
+    }
+
+    private fun linearize(channel: Float): Float =
+        if (channel > 0.04045f) {
+            ((channel + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+        } else {
+            channel / 12.92f
+        }
+
+    fun contrastRatio(foreground: Color, background: Color): Float {
+        val effectiveFg = if (foreground.alpha < 1f) {
+            foreground.compositeOver(background)
+        } else {
+            foreground
+        }
+        val effectiveBg = if (background.alpha < 1f) {
+            background.copy(alpha = 1f)
+        } else {
+            background
+        }
+        val l1 = relativeLuminance(effectiveFg)
+        val l2 = relativeLuminance(effectiveBg)
+        val hi = max(l1, l2)
+        val lo = min(l1, l2)
+        return (hi + 0.05f) / (lo + 0.05f)
+    }
+
+    fun compositeGlassSurface(
+        backdrop: Color,
+        veil: Color,
+        sheenSample: Color = VayuGlassSpec.SheenTopLeftColor,
+    ): Color {
+        val opaqueBackdrop = backdrop.copy(alpha = 1f)
+        val afterVeil = veil.compositeOver(opaqueBackdrop)
+        return sheenSample.compositeOver(afterVeil)
+    }
+}
+
+/**
+ * Renders the Vayu liquid-glass material (veil, diagonal sheen, 1px rim, and 1px inner top
+ * highlight) purely in the Draw phase using [VayuThemeTokens.colors].
+ *
+ * Static [Outline]s, [Path]s, and [Brush]es are cached in [drawWithCache]; animated color tokens
+ * are read only inside `onDrawWithContent`, so track changes animate without recomposition or
+ * per-frame allocations.
+ */
+fun Modifier.glass(
+    style: GlassStyle,
+    shape: Shape = style.defaultShape,
+    immersiveDark: Boolean = style.defaultImmersiveDark,
+): Modifier = composed {
+    val colors = VayuThemeTokens.colors
+    drawWithCache {
+        if (size.width <= 0f || size.height <= 0f) {
+            return@drawWithCache onDrawWithContent { drawContent() }
+        }
+
+        val rimStrokePx = max(1f, 1.dp.toPx())
+        val highlightStrokePx = max(1f, 1.dp.toPx())
+        val fillOutline = shape.createOutline(size, layoutDirection, this)
+        val rimOutline = createInsetOutline(fillOutline, size, rimStrokePx * 0.5f)
+        val topHighlightPath = createInnerTopHighlightPath(
+            outline = fillOutline,
+            size = size,
+            insetPx = rimStrokePx + highlightStrokePx * 0.5f,
+        )
+
+        val endOffset = Offset(size.width, size.height)
+        val sheenBrush = Brush.linearGradient(
+            colorStops = VayuGlassSpec.SheenGradientStops,
+            start = Offset.Zero,
+            end = endOffset,
+        )
+        val rimGradientBrush = Brush.linearGradient(
+            colorStops = VayuGlassSpec.DarkRimGradientStops,
+            start = Offset.Zero,
+            end = endOffset,
+        )
+        val rimStroke = Stroke(width = rimStrokePx)
+        val highlightStroke = Stroke(width = highlightStrokePx, cap = StrokeCap.Round)
+
+        onDrawWithContent {
+            val veilColor = resolveGlassVeilColor(
+                veilToken = colors.veil,
+                isLight = colors.isLight,
+                isDynamicPalette = colors.isDynamicPalette,
+            )
+            drawOutline(outline = fillOutline, color = veilColor)
+            drawOutline(outline = fillOutline, brush = sheenBrush)
+
+            drawContent()
+
+            when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
+                GlassRimMode.LIGHT_FLAT_15 -> drawOutline(
+                    outline = rimOutline,
+                    color = VayuGlassSpec.LightRimColor,
+                    style = rimStroke,
+                )
+
+                GlassRimMode.DARK_FLAT_15 -> drawOutline(
+                    outline = rimOutline,
+                    color = VayuGlassSpec.DarkImmersiveRimColor,
+                    style = rimStroke,
+                )
+
+                GlassRimMode.DARK_GRADIENT -> drawOutline(
+                    outline = rimOutline,
+                    brush = rimGradientBrush,
+                    style = rimStroke,
+                )
+            }
+
+            if (topHighlightPath != null) {
+                drawPath(
+                    path = topHighlightPath,
+                    color = VayuGlassSpec.InnerTopHighlightColor,
+                    style = highlightStroke,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Convenience container that clips content to [shape], applies [Modifier.glass], and optionally
+ * renders [Modifier.ambientGlow] outside the clipped surface bounds.
+ */
+@Composable
+fun GlassSurface(
+    style: GlassStyle,
+    modifier: Modifier = Modifier,
+    shape: Shape = style.defaultShape,
+    immersiveDark: Boolean = style.defaultImmersiveDark,
+    ambientGlow: Boolean = false,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val surfaceModifier = modifier
+        .then(if (ambientGlow) Modifier.ambientGlow() else Modifier)
+        .clip(shape)
+        .glass(
+            style = style,
+            shape = shape,
+            immersiveDark = immersiveDark,
+        )
+
+    CompositionLocalProvider(LocalContentColor provides colors.primaryText) {
+        Box(
+            modifier = surfaceModifier,
+            contentAlignment = contentAlignment,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Soft colored ambient glow behind cards/hero/artwork (UI_SPEC.md Section 17.2:
+ * `0 12px 50px -16px` at ~42% opacity).
+ *
+ * Uses a single analytic [RadialGradient] ellipse with a cached [Matrix] instead of an offscreen
+ * `BlurMaskFilter` / `saveLayer` pass, keeping draw cost negligible with zero per-frame
+ * allocations. Apply *before* [Modifier.clip] so the glow extends beyond the card bounds.
+ */
+fun Modifier.ambientGlow(
+    offsetY: Dp = VayuGlassSpec.GlowOffsetY,
+    spread: Dp = VayuGlassSpec.GlowSpread,
+    blurExtent: Dp = VayuGlassSpec.GlowBlurExtent,
+): Modifier = composed {
+    val colors = VayuThemeTokens.colors
+    val holder = remember { CachedAmbientGlowBrushHolder() }
+
+    drawWithCache {
+        if (size.width <= 0f || size.height <= 0f) {
+            return@drawWithCache onDrawBehind { }
+        }
+        val offsetYPx = offsetY.toPx()
+        val spreadPx = spread.toPx()
+        val blurPx = blurExtent.toPx().coerceAtLeast(1f)
+        val rxCore = max(1f, size.width * 0.5f + spreadPx)
+        val ryCore = max(1f, size.height * 0.5f + spreadPx)
+        val rxOuter = rxCore + blurPx
+        val ryOuter = ryCore + blurPx
+        val centerX = size.width * 0.5f
+        val centerY = size.height * 0.5f + offsetYPx
+        val topLeft = Offset(centerX - rxOuter, centerY - ryOuter)
+        val rectSize = Size(rxOuter * 2f, ryOuter * 2f)
+        val coreStop = ((min(rxCore / rxOuter, ryCore / ryOuter)) * 0.65f).coerceIn(0.05f, 0.70f)
+
+        onDrawBehind {
+            val glowColor = colors.glow
+            if (glowColor.alpha <= 0.001f) return@onDrawBehind
+            val brush = holder.getOrCreate(
+                color = glowColor,
+                centerX = centerX,
+                centerY = centerY,
+                rxOuter = rxOuter,
+                ryOuter = ryOuter,
+                coreStop = coreStop,
+            )
+            drawRect(
+                brush = brush,
+                topLeft = topLeft,
+                size = rectSize,
+            )
+        }
+    }
+}
+
+private class FixedGlowShaderBrush(
+    private val shader: Shader,
+) : ShaderBrush() {
+    override fun createShader(size: Size): Shader = shader
+}
+
+private class CachedAmbientGlowBrushHolder {
+    private var lastArgb: Int = 0
+    private var lastCenterX: Float = -1f
+    private var lastCenterY: Float = -1f
+    private var lastRx: Float = -1f
+    private var lastRy: Float = -1f
+    private var lastCoreStop: Float = -1f
+    private var cachedBrush: ShaderBrush? = null
+
+    fun getOrCreate(
+        color: Color,
+        centerX: Float,
+        centerY: Float,
+        rxOuter: Float,
+        ryOuter: Float,
+        coreStop: Float,
+    ): ShaderBrush {
+        val argb = color.toArgb()
+        val existing = cachedBrush
+        if (
+            existing != null &&
+            lastArgb == argb &&
+            lastCenterX == centerX &&
+            lastCenterY == centerY &&
+            lastRx == rxOuter &&
+            lastRy == ryOuter &&
+            lastCoreStop == coreStop
+        ) {
+            return existing
+        }
+
+        val midArgb = color.copy(alpha = color.alpha * 0.62f).toArgb()
+        val outerFadeArgb = color.copy(alpha = color.alpha * 0.16f).toArgb()
+        val transparentArgb = color.copy(alpha = 0f).toArgb()
+        val midStop = (coreStop + (1f - coreStop) * 0.45f).coerceIn(coreStop + 0.01f, 0.90f)
+        val outerStop = (coreStop + (1f - coreStop) * 0.78f).coerceIn(midStop + 0.01f, 0.98f)
+
+        val shader = RadialGradient(
+            0f,
+            0f,
+            1f,
+            intArrayOf(argb, midArgb, outerFadeArgb, transparentArgb),
+            floatArrayOf(0f, midStop, outerStop, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        val matrix = Matrix().apply {
+            setScale(rxOuter, ryOuter)
+            postTranslate(centerX, centerY)
+        }
+        shader.setLocalMatrix(matrix)
+
+        return FixedGlowShaderBrush(shader).also {
+            cachedBrush = it
+            lastArgb = argb
+            lastCenterX = centerX
+            lastCenterY = centerY
+            lastRx = rxOuter
+            lastRy = ryOuter
+            lastCoreStop = coreStop
+        }
+    }
+}
+
+private fun createInsetOutline(
+    outline: Outline,
+    size: Size,
+    insetPx: Float,
+): Outline {
+    if (insetPx <= 0f || size.width <= insetPx * 2f || size.height <= insetPx * 2f) {
+        return outline
+    }
+    return when (outline) {
+        is Outline.Rectangle -> Outline.Rectangle(
+            Rect(
+                left = outline.rect.left + insetPx,
+                top = outline.rect.top + insetPx,
+                right = outline.rect.right - insetPx,
+                bottom = outline.rect.bottom - insetPx,
+            ),
+        )
+
+        is Outline.Rounded -> {
+            val rr = outline.roundRect
+            val insetWidth = (rr.right - rr.left) - insetPx * 2f
+            val insetHeight = (rr.bottom - rr.top) - insetPx * 2f
+            val maxR = min(insetWidth, insetHeight) * 0.5f
+            Outline.Rounded(
+                RoundRect(
+                    left = rr.left + insetPx,
+                    top = rr.top + insetPx,
+                    right = rr.right - insetPx,
+                    bottom = rr.bottom - insetPx,
+                    topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        x = (rr.topLeftCornerRadius.x - insetPx).coerceIn(0f, maxR),
+                        y = (rr.topLeftCornerRadius.y - insetPx).coerceIn(0f, maxR),
+                    ),
+                    topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        x = (rr.topRightCornerRadius.x - insetPx).coerceIn(0f, maxR),
+                        y = (rr.topRightCornerRadius.y - insetPx).coerceIn(0f, maxR),
+                    ),
+                    bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        x = (rr.bottomRightCornerRadius.x - insetPx).coerceIn(0f, maxR),
+                        y = (rr.bottomRightCornerRadius.y - insetPx).coerceIn(0f, maxR),
+                    ),
+                    bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        x = (rr.bottomLeftCornerRadius.x - insetPx).coerceIn(0f, maxR),
+                        y = (rr.bottomLeftCornerRadius.y - insetPx).coerceIn(0f, maxR),
+                    ),
+                ),
+            )
+        }
+
+        is Outline.Generic -> outline
+    }
+}
+
+private fun createInnerTopHighlightPath(
+    outline: Outline,
+    size: Size,
+    insetPx: Float,
+): Path? {
+    if (size.width <= insetPx * 2f || size.height <= insetPx * 2f) return null
+    return when (outline) {
+        is Outline.Rectangle -> Path().apply {
+            val y = outline.rect.top + insetPx
+            moveTo(outline.rect.left + insetPx, y)
+            lineTo(outline.rect.right - insetPx, y)
+        }
+
+        is Outline.Rounded -> {
+            val rr = outline.roundRect
+            val left = rr.left + insetPx
+            val top = rr.top + insetPx
+            val right = rr.right - insetPx
+            val bottom = rr.bottom - insetPx
+            val maxRx = (right - left) * 0.5f
+            val maxRy = (bottom - top) * 0.5f
+            val tlX = (rr.topLeftCornerRadius.x - insetPx).coerceIn(0f, maxRx)
+            val tlY = (rr.topLeftCornerRadius.y - insetPx).coerceIn(0f, maxRy)
+            val trX = (rr.topRightCornerRadius.x - insetPx).coerceIn(0f, maxRx)
+            val trY = (rr.topRightCornerRadius.y - insetPx).coerceIn(0f, maxRy)
+
+            Path().apply {
+                if (tlX > 0.5f && tlY > 0.5f) {
+                    moveTo(left, top + tlY)
+                    arcTo(
+                        rect = Rect(left, top, left + tlX * 2f, top + tlY * 2f),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                } else {
+                    moveTo(left, top)
+                }
+
+                lineTo(right - trX, top)
+
+                if (trX > 0.5f && trY > 0.5f) {
+                    arcTo(
+                        rect = Rect(right - trX * 2f, top, right, top + trY * 2f),
+                        startAngleDegrees = 270f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                }
+            }
+        }
+
+        is Outline.Generic -> Path().apply {
+            moveTo(insetPx, insetPx)
+            lineTo(size.width - insetPx, insetPx)
+        }
+    }
+}
