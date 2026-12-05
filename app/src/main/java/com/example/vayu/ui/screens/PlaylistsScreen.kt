@@ -71,7 +71,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -132,7 +131,6 @@ fun PlaylistsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .drawBehind { drawRect(colors.background) }
             .statusBarsPadding(),
     ) {
         Row(
@@ -519,7 +517,6 @@ fun PlaylistDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .drawBehind { drawRect(colors.background) }
             .statusBarsPadding(),
     ) {
         if (selection.isActive) {
@@ -975,7 +972,11 @@ private fun PlaylistTrackRow(
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
 
     Surface(
-        color = if (isSelected) colors.accentContainer.copy(alpha = 0.35f) else colors.background,
+        color = when {
+            isSelected -> colors.accentContainer.copy(alpha = 0.35f)
+            dragTranslationY != 0f -> colors.primarySurface
+            else -> Color.Transparent
+        },
         modifier = Modifier
             .fillMaxWidth()
             .zIndex(if (dragTranslationY != 0f) 1f else 0f)

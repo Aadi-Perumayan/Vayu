@@ -3,7 +3,6 @@
 package com.example.vayu.ui.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -53,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -163,7 +163,6 @@ fun QueueScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
@@ -563,7 +562,8 @@ private fun QueueRow(
     val bgColor = when {
         isSelected -> colors.accentContainer.copy(alpha = 0.45f)
         isCurrent -> colors.accentContainer.copy(alpha = 0.5f)
-        else -> colors.background
+        dragTranslationY != 0f -> colors.primarySurface
+        else -> Color.Transparent
     }
     val rowContentAlpha = when {
         !isAvailable -> 0.45f

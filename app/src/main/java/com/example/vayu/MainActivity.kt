@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.toVayuAdaptiveLayoutInfo
 import com.example.vayu.ui.components.DeleteTracksConfirmationDialog
@@ -186,6 +187,8 @@ class MainActivity : ComponentActivity() {
                             embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            hasDynamicPalette = activeCoverPalette != null,
+                            isDarkAppearance = coverAppearance == CoverAppearance.DARK,
                             focusKeepScreenOn = focusKeepScreenOn,
                             bedsideTimerMinutes = bedsideTimerMinutes,
                             bedsideBrightness = bedsideBrightness,

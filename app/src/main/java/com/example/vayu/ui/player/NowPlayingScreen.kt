@@ -236,12 +236,8 @@ fun NowPlayingScreen(
     )
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawBehind { drawRect(colors.background) },
+        modifier = modifier.fillMaxSize(),
     ) {
-        NowPlayingAmbientBackdrop(dynamicVisuals = dynamicVisuals)
-
         Column(
             modifier = Modifier
                 .fillMaxSize()

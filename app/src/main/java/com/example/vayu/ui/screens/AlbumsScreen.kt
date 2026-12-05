@@ -98,7 +98,6 @@ fun AlbumsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .drawBehind { drawRect(colors.background) }
             .statusBarsPadding(),
     ) {
         AlbumsHeader(
@@ -385,7 +384,6 @@ fun AlbumDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
             .statusBarsPadding(),
     ) {
         if (selection.isActive) {
@@ -653,7 +651,6 @@ fun ArtistDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
             .statusBarsPadding(),
     ) {
         Row(

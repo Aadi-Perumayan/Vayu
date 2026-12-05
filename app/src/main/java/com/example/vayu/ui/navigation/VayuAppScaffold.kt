@@ -17,7 +17,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +55,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
@@ -131,6 +131,8 @@ fun VayuAppScaffold(
     onCreatePlaylistWithTracks: (name: String, description: String?, List<Track>) -> Unit,
     onRequestDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
+    hasDynamicPalette: Boolean = false,
+    isDarkAppearance: Boolean = false,
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -296,6 +298,14 @@ fun VayuAppScaffold(
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
+            val isBedsideShowing = isNowPlayingOpen && isBedsideModeOpen && playbackState.isLoaded
+            VayuMeshBackground(
+                isDynamicMeshActive = dynamicArtworkEnabled && hasDynamicPalette,
+                isDarkAppearance = isDarkAppearance,
+                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                isBedsideVisible = isBedsideShowing,
+            )
+
             Row(modifier = Modifier.fillMaxSize()) {
                 if (adaptive.useNavigationRail) {
                     androidx.compose.animation.AnimatedVisibility(visible = showDock) {
@@ -1024,7 +1034,6 @@ private fun TwoPaneEmptyPlaceholder(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
             .padding(spacing.largeSection),
         contentAlignment = Alignment.Center,
     ) {

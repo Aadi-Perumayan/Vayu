@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -22,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.vayu.core.designsystem.VayuThemeTokens
 
 @Immutable
 data class VayuAdaptiveLayoutInfo(
@@ -65,7 +63,7 @@ val LocalVayuAdaptiveLayout = staticCompositionLocalOf { VayuAdaptiveLayoutInfo(
 fun CenteredMaxWidthContainer(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 840.dp,
-    backgroundColor: Color = VayuThemeTokens.colors.background,
+    backgroundColor: Color = Color.Transparent,
     applyEndCutoutInset: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -74,10 +72,15 @@ fun CenteredMaxWidthContainer(
     } else {
         Modifier
     }
+    val backgroundModifier = if (backgroundColor != Color.Transparent) {
+        Modifier.background(backgroundColor)
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(backgroundColor)
+            .then(backgroundModifier)
             .then(insetModifier),
         contentAlignment = Alignment.TopCenter,
     ) {
