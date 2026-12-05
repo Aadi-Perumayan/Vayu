@@ -36,7 +36,7 @@ All core functionality (playback, library, playlists, queue, settings) works ful
    Technical audio metadata (codec, bit depth, sample rate, channels): read lazily, only for the playing track or when an info sheet opens. Never for the whole library at scan time.
    Settings: DataStore.
    Images: Coil with downsampling and memory and disk caching. Embedded artwork extraction (including the FLAC PICTURE block) is lazy and cached.
-   Dynamic colors: AndroidX Palette (Stage 5).
+   Dynamic colors: custom pure-Kotlin cover palette engine (`CoverPalette` / `CoverPaletteExtractorEngine`, Stage 7a; replaces Stage 5 `androidx.palette`).
    Lyrics networking: OkHttp plus a lightweight JSON parser. No WorkManager needed.
    Permissions
    Core: READ_MEDIA_AUDIO, POST_NOTIFICATIONS, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, INTERNET.
@@ -70,7 +70,12 @@ Accent	#A77C61	#C69A7D
 Accent container	#E8D3C2	#49382D
 Divider	#E8E0D7	#39332E
 
-Theme modes: Light, Dark, System.
+Theme modes (Appearance): Light, Dark, System.
+Theme palette (`Settings -> Theme`, DataStore `KEY_THEME_ENGINE_DYNAMIC_ARTWORK`, default `true`):
+- **Default**: consistent warm neutral tokens (`LightVayuColors` / `DarkVayuColors`) above. Also used when nothing is loaded or the current track has no artwork.
+- **Dynamic artwork**: `CoverPalette.toVayuColors()` maps 4-corner mesh colors, contrast-adjusted `accent` / `accentText` / `onAccent`, `glassSurface`, `selectedFill`, `veil`, `glow`, `border`, and `foreground` into a single `State`-backed `VayuColors` instance exposed via `LocalVayuColors` (`VayuThemeTokens.colors`). Draw-phase primitives (`VayuColorText`, `VayuTintedIcon`, `drawBehind`) read color tokens without recomposing scrolling lists.
+- **Appearance decision**: manual `Light` / `Dark` / `System` setting (`resolveCoverAppearance(themeMode)`) decides whether the extracted palette uses dark-adaptive (`0.16–0.34` lightness, `#FFFFFF` foreground) or light-adaptive (`0.82–0.92` lightness, `#111111` foreground) mode—never the cover's average luminance.
+- **Mesh background layer (`VayuMeshBackground`)**: single root `graphicsLayer` + `drawWithCache` behind `NavHost` and screen overlays (screens are transparent; `BedsideScreen` stays `#000000` and hides the mesh). Renders `lerp(TR, BL, 0.5f)` base fill, four elliptical corner gradients (TL `8%/8%` fading by `68%`, TR `92%/10%` by `70%`, BL `3%/92%` by `72%`, BR `96%/95%` by `72%`), `35%` scrim (`#0A0A0C` dark / `#FFFFFF` light), and `3%` `128×128` tiled film-grain `BitmapShader`; cross-fades cleanly with solid Default background.
 3.2 Typography
 
 Modern, readable sans-serif. Medium or semibold for important titles. Avoid excessive uppercase.
@@ -90,6 +95,7 @@ Small buttons 16dp, cards 24dp, artwork 28-32dp, bottom sheets 28-32dp, navigati
 3.5 Motion
 
 Spring-based, subtle, physical. No layout jumps. Respect reduced-motion settings. Animations must never block input or interrupt playback.
+Color palette and solid/mesh transitions use interruptible OKLab/OKLCH shortest-hue interpolation (`OklabColor.kt`, `VayuTheme.kt`, `VayuMotion.kt`): `420 ms` `EaseOut` (`PALETTE_TRANSITION_DURATION_MS`) on track/palette changes, `240 ms` `EaseOut` (`MODE_TRANSITION_DURATION_MS`) on appearance or Default/Dynamic toggles, and instant `snapTo` when `reducedMotion` is active.
 3.6 General UI rules
 
     Centralize color, type, spacing, shape, and animation tokens in one reusable Compose design system.
@@ -243,6 +249,13 @@ Stage 6: Focus, Bedside, adaptive layouts, and queue extras
     Bedside preset: true-black OLED screen with a large minute-boundary clock, small title and artist, play/pause, in-app window brightness reduction (Low / Very low, restored on exit, no WRITE_SETTINGS), automatic screen-on while visible, minute-interval burn-in pixel shifting, tap-to-reveal controls with auto-hide, and optional auto-start of the Stage 4 service sleep timer. Settings live in Settings -> Bedside and Focus.
     Adaptive layouts (via WindowSizeClass): navigation rail on Medium/Expanded widths, side-by-side landscape layouts for Now Playing (including lyrics), Focus, and Bedside, adaptive column counts for Albums and Playlists grids, centered max content width for single-column lists on wide screens, and a master-detail two-pane layout for Albums and Playlists on Expanded non-compact-height screens.
     Queue extras: "Save queue as playlist" (new playlist defaulted to "Queue, <date>" or add to an existing playlist with duplicate warnings) and a collapsible "Previously played" section derived from the player's timeline above "Currently playing" and "Up next".
+
+Stage 7a: Cover palette engine and mesh atmosphere
+
+    Cover palette engine (`core/palette`): pure-Kotlin `CoverPalette.extract(bitmap | CoverPixels, CoverAppearance, CoverPaletteOptions)` downscales to max 64px, samples a 4×4 box-averaged HSL grid into TL/TR/BL/BR quadrants, filters neutral/mud cells (`STRICT_SATURATION_THRESHOLD = 0.15f`, lightness `0.08–0.92`), computes saturation-weighted quadrant colors (`1.25x` saturation boost clamped `0.30–0.85`, lightness mapped to `0.16–0.34` dark or `0.82–0.92` light), picks the highest-saturation valid cell as `accent`, and steps `accentText` lightness to >= 4.5:1 contrast against the scrimmed worst-case tile. Artwork with zero usable cells uses `CoverPalette.FALLBACK` (`#1C1C22` / `#0E0E12`, `#E4E4E7` accent).
+    Optional refinements (both ON by default via `CoverPaletteOptions` constants in `CoverPaletteModels.kt`): `enableSoftFloorRetry` retries once at `SOFT_FLOOR_SATURATION_THRESHOLD = 0.05f` before falling back; `enableYellowAmberRotation` shifts dark-mode hues in `45–65°` (`YELLOW_HUE_MIN_DEGREES`..`YELLOW_HUE_MAX_DEGREES`) by `YELLOW_AMBER_ROTATION_DEGREES = -9f` to avoid olive tones.
+    Cover cache (`CoverPaletteCache` & `ThemePaletteCache`): 64-entry thread-safe LRU cache keyed by `CoverPaletteCacheKey(coverIdentity, appearance, options)`, paired with a 128-entry negative no-artwork cache and off-main-thread `CoverPaletteExtractor` running on `Dispatchers.Default`.
+    Theme tokens, OKLab transitions, and mesh backdrop: `VayuColors` + `VayuTheme` + `VayuMeshBackground` animate derived tokens and solid/mesh cross-fades in the draw phase without recomposing lists or redrawing during scroll or playback ticks.
 
 6. Bottom sheets
 
