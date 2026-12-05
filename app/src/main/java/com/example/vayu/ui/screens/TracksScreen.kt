@@ -1,9 +1,6 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,16 +28,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -51,14 +42,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
-import com.example.vayu.core.designsystem.VayuTintedIcon
-import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.ActiveFiltersBannerPill
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.LibraryCircleIconButton
+import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
+import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
+import com.example.vayu.ui.components.LibraryNoMatchingContent
 import com.example.vayu.ui.components.LibraryToolRow
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
@@ -265,17 +257,17 @@ fun TracksScreen(
                         }
                     } else if (isScanning) {
                         item(key = "tracks_loading", contentType = "loading_state") {
-                            TracksLoadingSkeletonContent()
+                            LibraryLoadingSkeletonContent()
                         }
                     } else {
                         item(key = "tracks_empty", contentType = "empty_state") {
-                            TracksEmptyLibraryContent(onScanClick = onScanLibrary)
+                            LibraryEmptyContent(onScanClick = onScanLibrary)
                         }
                     }
                 }
                 displayedTracks.isEmpty() && (uiState.searchQuery.isNotBlank() || isFilterActive) -> {
                     item(key = "tracks_no_results", contentType = "empty_state") {
-                        TracksNoMatchingContent()
+                        LibraryNoMatchingContent()
                     }
                 }
                 else -> {
@@ -466,145 +458,5 @@ private fun TracksHeader(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TracksLoadingSkeletonContent() {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = spacing.screenHorizontal,
-                vertical = spacing.component,
-            ),
-        verticalArrangement = Arrangement.spacedBy(spacing.standard),
-    ) {
-        VayuColorText(
-            text = "Scanning library…",
-            style = typography.body,
-            color = { colors.secondaryText },
-        )
-        repeat(4) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(CircleShape)
-                    .drawBehind {
-                        drawRect(colors.selectedFill)
-                    },
-            )
-        }
-    }
-}
-
-@Composable
-private fun TracksEmptyLibraryContent(
-    onScanClick: () -> Unit,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-    val interactionSource = remember { MutableInteractionSource() }
-    val indication = LocalIndication.current
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = spacing.screenHorizontal,
-                vertical = spacing.largeSection,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        VayuTintedIcon(
-            imageVector = VayuIcons.Tracks,
-            contentDescription = null,
-            tint = { colors.secondaryText },
-            modifier = Modifier.size(40.dp),
-        )
-        Spacer(modifier = Modifier.height(spacing.component))
-        VayuColorText(
-            text = "Nothing here yet",
-            style = typography.sectionHeading,
-            color = { colors.primaryText },
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(spacing.compact))
-        VayuColorText(
-            text = "Music added to your device will appear here.",
-            style = typography.body,
-            color = { colors.secondaryText },
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(spacing.section))
-        Box(
-            modifier = Modifier
-                .heightIn(min = spacing.minTouchTarget)
-                .pressScale(interactionSource)
-                .clip(CircleShape)
-                .drawBehind {
-                    drawRect(colors.glassSurface)
-                    drawRect(colors.selectedFill)
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = indication,
-                    role = Role.Button,
-                    onClick = onScanClick,
-                )
-                .padding(horizontal = spacing.section, vertical = spacing.standard),
-            contentAlignment = Alignment.Center,
-        ) {
-            VayuColorText(
-                text = "Scan library",
-                style = typography.trackTitle,
-                fontWeight = FontWeight.Bold,
-                color = { colors.accentText },
-            )
-        }
-    }
-}
-
-@Composable
-private fun TracksNoMatchingContent() {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = spacing.screenHorizontal,
-                vertical = spacing.largeSection,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        VayuTintedIcon(
-            imageVector = VayuIcons.Tracks,
-            contentDescription = null,
-            tint = { colors.secondaryText },
-            modifier = Modifier.size(40.dp),
-        )
-        Spacer(modifier = Modifier.height(spacing.component))
-        VayuColorText(
-            text = "No matching tracks",
-            style = typography.sectionHeading,
-            color = { colors.primaryText },
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(spacing.compact))
-        VayuColorText(
-            text = "Try another search or clear your filters.",
-            style = typography.body,
-            color = { colors.secondaryText },
-            textAlign = TextAlign.Center,
-        )
     }
 }

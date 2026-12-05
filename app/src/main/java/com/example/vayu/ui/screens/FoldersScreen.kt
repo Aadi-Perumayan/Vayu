@@ -3,11 +3,10 @@ package com.example.vayu.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,18 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,28 +34,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.FolderRow
+import com.example.vayu.ui.components.LibraryCircleIconButton
+import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
+import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
+import com.example.vayu.ui.components.LibraryNoMatchingContent
+import com.example.vayu.ui.components.LibraryPlayPausePill
+import com.example.vayu.ui.components.LibraryShufflePill
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackRow
 import com.example.vayu.ui.components.TrackSortBottomSheet
+import com.example.vayu.ui.components.VayuSearchPill
 import com.example.vayu.ui.components.rememberTrackSelectionState
+import kotlin.math.max
 
 @Composable
 fun FoldersScreen(
@@ -84,7 +95,33 @@ fun FoldersScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
+
+    val titleStyle = remember(typography.screenTitle) {
+        typography.screenTitle.copy(
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.05).em,
+        )
+    }
+    val subtitleStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val countLabel = when {
+        uiState.syncState.isScanning && uiState.allTracks.isEmpty() -> "Scanning library…"
+        contents.subfolders.isNotEmpty() -> {
+            val suffix = if (contents.subfolders.size == 1) "folder" else "folders"
+            "${contents.subfolders.size} $suffix"
+        }
+        else -> {
+            val suffix = if (contents.directTracks.size == 1) "track" else "tracks"
+            "${contents.directTracks.size} $suffix"
+        }
+    }
 
     Column(
         modifier = modifier
@@ -94,31 +131,29 @@ fun FoldersScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 76.dp)
                 .padding(
                     start = spacing.screenHorizontal,
                     end = spacing.screenHorizontal,
                     top = spacing.component,
                     bottom = spacing.compact,
                 ),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text(
+            VayuColorText(
                 text = "Folders",
-                style = typography.screenTitle,
-                color = colors.primaryText,
+                style = titleStyle,
+                color = { colors.primaryText },
                 modifier = Modifier.semantics { heading() },
             )
-            val countLabel = when {
-                uiState.syncState.isScanning && uiState.allTracks.isEmpty() -> "Scanning library…"
-                contents.subfolders.isNotEmpty() -> {
-                    val suffix = if (contents.subfolders.size == 1) "folder" else "folders"
-                    "${contents.subfolders.size} $suffix"
-                }
-                else -> "${contents.directTracks.size} tracks"
-            }
-            Text(
+            Spacer(modifier = Modifier.height(2.dp))
+            VayuColorText(
                 text = countLabel,
-                style = typography.artistMetadata,
-                color = colors.secondaryText,
+                style = subtitleStyle,
+                color = { colors.secondaryText },
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                },
             )
         }
 
@@ -136,72 +171,33 @@ fun FoldersScreen(
                     bottomPadding = contentPadding.calculateBottomPadding(),
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else {
-                Box(
+            } else if (uiState.syncState.isScanning) {
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(
-                            start = spacing.screenHorizontal,
-                            end = spacing.screenHorizontal,
-                            bottom = contentPadding.calculateBottomPadding(),
-                        ),
-                    contentAlignment = Alignment.Center,
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = contentPadding.calculateBottomPadding()),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(
-                            shape = shapes.artwork,
-                            color = colors.secondarySurface,
-                            modifier = Modifier.size(72.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (uiState.syncState.isScanning) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(28.dp),
-                                        strokeWidth = 2.5.dp,
-                                        color = colors.accent,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = VayuIcons.Folders,
-                                        contentDescription = null,
-                                        tint = colors.secondaryText,
-                                        modifier = Modifier.size(30.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(spacing.section))
-                        Text(
-                            text = if (uiState.syncState.isScanning) "Gathering your folders" else "No folders here yet",
-                            style = typography.sectionHeading,
-                            color = colors.primaryText,
-                        )
-                        if (!uiState.syncState.isScanning) {
-                            Spacer(modifier = Modifier.height(spacing.compact))
-                            Text(
-                                text = "Scan your device audio to browse your music folders.",
-                                style = typography.body,
-                                color = colors.secondaryText,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.section))
-                            Button(
-                                onClick = viewModel::scanLibrary,
-                                shape = shapes.smallButton,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.accent,
-                                    contentColor = colors.onAccent,
-                                ),
-                                modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                            ) {
-                                Text("Scan library", style = typography.trackTitle)
-                            }
-                        }
+                    LibraryLoadingSkeletonContent()
+                }
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = maxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = contentPadding.calculateBottomPadding()),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        LibraryEmptyContent(onScanClick = viewModel::scanLibrary)
                     }
                 }
             }
         } else {
             val listState = rememberLazyListState()
+            val activeTrackId = uiState.activeTrackId
+            val directTracks = contents.directTracks
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -215,22 +211,31 @@ fun FoldersScreen(
                     key = { "folder_${it.path}" },
                     contentType = { "folder" },
                 ) { folder ->
+                    val onFolderClick = remember(folder.path, onOpenFolder) {
+                        { onOpenFolder(folder.path) }
+                    }
                     FolderRow(
                         folder = folder,
-                        onClick = { onOpenFolder(folder.path) },
+                        onClick = onFolderClick,
                     )
                 }
 
                 itemsIndexed(
-                    items = contents.directTracks,
+                    items = directTracks,
                     key = { _, track -> "root_track_${track.mediaStoreId}" },
                     contentType = { _, _ -> "track" },
                 ) { index, track ->
+                    val onTrackClick = remember(directTracks, index, viewModel) {
+                        { viewModel.playTracks(directTracks, index) }
+                    }
+                    val onTrackMoreClick = remember(track, directTracks, onOpenTrackOptions) {
+                        { onOpenTrackOptions(track, directTracks) }
+                    }
                     TrackRow(
                         track = track,
-                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
-                        onClick = { viewModel.playTracks(contents.directTracks, index) },
-                        onMoreClick = { onOpenTrackOptions(track, contents.directTracks) },
+                        isCurrentTrack = track.mediaStoreId == activeTrackId,
+                        onClick = onTrackClick,
+                        onMoreClick = onTrackMoreClick,
                     )
                 }
             }
@@ -286,7 +291,22 @@ fun FolderDetailScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
+    val isLargeFontScale = LocalDensity.current.fontScale >= FOLDERS_LARGE_FONT_SCALE_THRESHOLD
+
+    val detailTitleStyle = remember(typography.sectionHeading) {
+        typography.sectionHeading.copy(
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val detailSubtitleStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
 
     Column(
         modifier = modifier
@@ -307,207 +327,148 @@ fun FolderDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = spacing.compact, vertical = spacing.compact),
+                    .heightIn(min = 76.dp)
+                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.compact),
             ) {
-                val backInteractionSource = remember { MutableInteractionSource() }
-                IconButton(
+                LibraryCircleIconButton(
+                    icon = VayuIcons.Back,
+                    contentDescription = "Back",
                     onClick = onNavigateBack,
-                    interactionSource = backInteractionSource,
-                    modifier = Modifier
-                        .size(spacing.minTouchTarget)
-                        .pressScale(backInteractionSource),
-                ) {
-                    Icon(
-                        imageVector = VayuIcons.Back,
-                        contentDescription = "Back",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(spacing.compact))
+                )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    VayuColorText(
                         text = contents.displayName,
-                        style = typography.sectionHeading,
-                        color = colors.primaryText,
-                        maxLines = 1,
+                        style = detailTitleStyle,
+                        color = { colors.primaryText },
+                        maxLines = if (isLargeFontScale) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
                     )
-                    Text(
+                    VayuColorText(
                         text = contents.currentPath.ifBlank { "Device root" },
-                        style = typography.supportingLabel,
-                        color = colors.secondaryText,
-                        maxLines = 1,
+                        style = detailSubtitleStyle,
+                        color = { colors.secondaryText },
+                        maxLines = if (isLargeFontScale) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
+                LibraryCircleIconButton(
+                    icon = VayuIcons.Sort,
+                    contentDescription = "Sort folder tracks",
                     onClick = { showSortSheet = true },
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = VayuIcons.Sort,
-                        contentDescription = "Sort folder tracks",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                IconButton(
+                )
+                LibraryCircleIconButton(
+                    icon = if (uiState.isSearchExpanded) VayuIcons.Close else VayuIcons.Search,
+                    contentDescription = if (uiState.isSearchExpanded) "Close folder search" else "Search in folder",
+                    isHighlighted = uiState.isSearchExpanded,
                     onClick = { viewModel.setSearchExpanded(!uiState.isSearchExpanded) },
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = if (uiState.isSearchExpanded) VayuIcons.Close else VayuIcons.Search,
-                        contentDescription = if (uiState.isSearchExpanded) "Close folder search" else "Search in folder",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                )
             }
         }
 
         AnimatedVisibility(visible = uiState.isSearchExpanded && !selection.isActive) {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = viewModel::onSearchQueryChanged,
-                placeholder = {
-                    Text(
-                        text = "Search in ${contents.displayName}",
-                        style = typography.artistMetadata,
-                        color = colors.secondaryText,
-                    )
-                },
-                singleLine = true,
-                shape = shapes.smallButton,
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = viewModel::clearSearch) {
-                            Icon(
-                                imageVector = VayuIcons.Close,
-                                contentDescription = "Clear search",
-                                tint = colors.secondaryText,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.primarySurface,
-                    unfocusedContainerColor = colors.primarySurface,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.divider,
-                    focusedTextColor = colors.primaryText,
-                    unfocusedTextColor = colors.primaryText,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact)
-                    .focusRequester(searchFocusRequester),
+            VayuSearchPill(
+                query = uiState.searchQuery,
+                onQueryChange = viewModel::onSearchQueryChanged,
+                onClear = viewModel::clearSearch,
+                placeholder = "Search in ${contents.displayName}",
+                contentDescription = "Search in ${contents.displayName}",
+                focusRequester = searchFocusRequester,
+                modifier = Modifier.padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
             )
         }
 
         if (contents.allTracksRecursive.isEmpty()) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = spacing.screenHorizontal,
-                        vertical = spacing.component,
-                    )
-                    .padding(bottom = contentPadding.calculateBottomPadding()),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth(),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (isSearching) {
-                            "No matches for \"${uiState.searchQuery}\" in this folder"
-                        } else {
-                            "No audio files in this folder"
-                        },
-                        style = typography.sectionHeading,
-                        color = colors.secondaryText,
-                        textAlign = TextAlign.Center,
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = maxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = contentPadding.calculateBottomPadding()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     if (isSearching) {
-                        Spacer(modifier = Modifier.height(spacing.standard))
-                        OutlinedButton(
+                        LibraryNoMatchingContent(
+                            title = "No matches for \"${uiState.searchQuery}\" in this folder",
+                            subtitle = "Try another search term.",
+                            icon = VayuIcons.Folders,
+                        )
+                        FolderSecondaryPillButton(
+                            label = "Clear search",
                             onClick = viewModel::clearSearch,
-                            shape = shapes.smallButton,
-                            modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                        ) {
-                            Text("Clear search", style = typography.trackTitle, color = colors.primaryText)
-                        }
+                            modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+                        )
+                    } else {
+                        LibraryNoMatchingContent(
+                            title = "No audio files in this folder",
+                            subtitle = "Audio files in this folder will appear here.",
+                            icon = VayuIcons.Folders,
+                        )
                     }
                 }
             }
         } else {
+            val activeTrackId = uiState.activeTrackId
+            val selectionActive = selection.isActive
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(
                     top = spacing.compact,
-                    bottom = if (selection.isActive) spacing.component else contentPadding.calculateBottomPadding() + spacing.component,
+                    bottom = if (selectionActive) spacing.component else contentPadding.calculateBottomPadding() + spacing.component,
                 ),
             ) {
-                if (!selection.isActive) {
-                    item(key = "folder_actions") {
+                if (!selectionActive) {
+                    item(key = "folder_actions", contentType = "folder_actions") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
                             verticalArrangement = Arrangement.spacedBy(spacing.compact),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(spacing.standard),
-                            ) {
-                                Button(
+                            if (isLargeFontScale) {
+                                LibraryPlayPausePill(
+                                    isPlaying = false,
+                                    playLabel = "Play all",
                                     onClick = { viewModel.playTracks(contents.allTracksRecursive, 0) },
-                                    shape = shapes.smallButton,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = colors.accent,
-                                        contentColor = colors.onAccent,
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = spacing.minTouchTarget),
-                                ) {
-                                    Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    Spacer(modifier = Modifier.width(spacing.compact))
-                                    Text("Play all", style = typography.trackTitle)
-                                }
-                                OutlinedButton(
-                                    onClick = { viewModel.shuffleTracks(contents.allTracksRecursive) },
-                                    shape = shapes.smallButton,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = spacing.minTouchTarget),
-                                ) {
-                                    Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(spacing.compact))
-                                    Text("Shuffle", style = typography.trackTitle, color = colors.primaryText)
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { viewModel.addTracksToQueue(contents.allTracksRecursive) },
-                                shape = shapes.smallButton,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = spacing.minTouchTarget),
-                            ) {
-                                Icon(
-                                    imageVector = VayuIcons.Queue,
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                Spacer(modifier = Modifier.width(spacing.compact))
-                                Text("Add folder to queue", style = typography.trackTitle, color = colors.primaryText)
+                                LibraryShufflePill(
+                                    onClick = { viewModel.shuffleTracks(contents.allTracksRecursive) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+                                ) {
+                                    LibraryPlayPausePill(
+                                        isPlaying = false,
+                                        playLabel = "Play all",
+                                        onClick = { viewModel.playTracks(contents.allTracksRecursive, 0) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    LibraryShufflePill(
+                                        onClick = { viewModel.shuffleTracks(contents.allTracksRecursive) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
+                            FolderSecondaryPillButton(
+                                label = "Add folder to queue",
+                                icon = VayuIcons.Queue,
+                                onClick = { viewModel.addTracksToQueue(contents.allTracksRecursive) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                         Spacer(modifier = Modifier.height(spacing.compact))
                     }
@@ -518,9 +479,12 @@ fun FolderDetailScreen(
                             key = { "subfolder_${it.path}" },
                             contentType = { "folder" },
                         ) { folder ->
+                            val onSubfolderClick = remember(folder.path, onOpenFolder) {
+                                { onOpenFolder(folder.path) }
+                            }
                             FolderRow(
                                 folder = folder,
-                                onClick = { onOpenFolder(folder.path) },
+                                onClick = onSubfolderClick,
                             )
                         }
                     }
@@ -531,20 +495,31 @@ fun FolderDetailScreen(
                     key = { _, track -> "folder_track_${track.mediaStoreId}" },
                     contentType = { _, _ -> "track" },
                 ) { index, track ->
-                    TrackRow(
-                        track = track,
-                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
-                        selectionMode = selection.isActive,
-                        isSelected = selection.isSelected(track.mediaStoreId),
-                        onClick = {
-                            if (selection.isActive) {
+                    val isCurrentTrack = track.mediaStoreId == activeTrackId
+                    val isSelected = selectionActive && selection.isSelected(track.mediaStoreId)
+                    val onRowClick = remember(track.mediaStoreId, displayedTracks, index, selectionActive, viewModel) {
+                        {
+                            if (selectionActive) {
                                 selection.toggle(track.mediaStoreId)
                             } else {
                                 viewModel.playTracks(displayedTracks, index)
                             }
-                        },
-                        onLongClick = { selection.enter(track.mediaStoreId) },
-                        onMoreClick = { onOpenTrackOptions(track, displayedTracks) },
+                        }
+                    }
+                    val onRowLongClick = remember(track.mediaStoreId, selection) {
+                        { selection.enter(track.mediaStoreId) }
+                    }
+                    val onRowMoreClick = remember(track, displayedTracks, onOpenTrackOptions) {
+                        { onOpenTrackOptions(track, displayedTracks) }
+                    }
+                    TrackRow(
+                        track = track,
+                        isCurrentTrack = isCurrentTrack,
+                        selectionMode = selectionActive,
+                        isSelected = isSelected,
+                        onClick = onRowClick,
+                        onLongClick = onRowLongClick,
+                        onMoreClick = onRowMoreClick,
                     )
                 }
             }
@@ -593,3 +568,85 @@ fun FolderDetailScreen(
         )
     }
 }
+
+@Composable
+private fun FolderSecondaryPillButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val isLargeFontScale = LocalDensity.current.fontScale >= FOLDERS_LARGE_FONT_SCALE_THRESHOLD
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val labelStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .pressScale(interactionSource)
+            .clip(CircleShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
+                val topLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = colors.border,
+                        topLeft = topLeft,
+                        size = borderSize,
+                        cornerRadius = corner,
+                        style = stroke,
+                    )
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            VayuTintedIcon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = { colors.accentText },
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(spacing.compact))
+        }
+        VayuColorText(
+            text = label,
+            style = labelStyle,
+            color = { colors.primaryText },
+            maxLines = if (isLargeFontScale) 2 else 1,
+            softWrap = isLargeFontScale,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private const val FOLDERS_LARGE_FONT_SCALE_THRESHOLD = 1.5f

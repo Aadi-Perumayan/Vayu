@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -802,6 +804,163 @@ fun ActiveFiltersBannerPill(
                 softWrap = false,
             )
         }
+    }
+}
+
+/**
+ * Shared scanning skeleton state for library tabs (Tracks, Albums, Folders) per UI_SPEC Section 9.15.
+ */
+@Composable
+fun LibraryLoadingSkeletonContent(
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = spacing.screenHorizontal,
+                vertical = spacing.component,
+            ),
+        verticalArrangement = Arrangement.spacedBy(spacing.standard),
+    ) {
+        VayuColorText(
+            text = "Scanning library…",
+            style = typography.body,
+            color = { colors.secondaryText },
+        )
+        repeat(4) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(CircleShape)
+                    .drawBehind {
+                        drawRect(colors.selectedFill)
+                    },
+            )
+        }
+    }
+}
+
+/**
+ * Shared empty library state for library tabs (Tracks, Albums, Folders) per UI_SPEC Section 9.15.
+ */
+@Composable
+fun LibraryEmptyContent(
+    onScanClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = spacing.screenHorizontal,
+                vertical = spacing.largeSection,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        VayuTintedIcon(
+            imageVector = VayuIcons.Tracks,
+            contentDescription = null,
+            tint = { colors.secondaryText },
+            modifier = Modifier.size(40.dp),
+        )
+        Spacer(modifier = Modifier.height(spacing.component))
+        VayuColorText(
+            text = "Nothing here yet",
+            style = typography.sectionHeading,
+            color = { colors.primaryText },
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(spacing.compact))
+        VayuColorText(
+            text = "Music added to your device will appear here.",
+            style = typography.body,
+            color = { colors.secondaryText },
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(spacing.section))
+        Box(
+            modifier = Modifier
+                .heightIn(min = spacing.minTouchTarget)
+                .pressScale(interactionSource)
+                .clip(CircleShape)
+                .drawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRect(colors.selectedFill)
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = indication,
+                    role = Role.Button,
+                    onClick = onScanClick,
+                )
+                .padding(horizontal = spacing.section, vertical = spacing.standard),
+            contentAlignment = Alignment.Center,
+        ) {
+            VayuColorText(
+                text = "Scan library",
+                style = typography.trackTitle,
+                fontWeight = FontWeight.Bold,
+                color = { colors.accentText },
+            )
+        }
+    }
+}
+
+/**
+ * Shared empty search/filter results state for library screens per UI_SPEC Section 9.2.
+ */
+@Composable
+fun LibraryNoMatchingContent(
+    modifier: Modifier = Modifier,
+    title: String = "No matching tracks",
+    subtitle: String = "Try another search or clear your filters.",
+    icon: ImageVector = VayuIcons.Tracks,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = spacing.screenHorizontal,
+                vertical = spacing.largeSection,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        VayuTintedIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = { colors.secondaryText },
+            modifier = Modifier.size(40.dp),
+        )
+        Spacer(modifier = Modifier.height(spacing.component))
+        VayuColorText(
+            text = title,
+            style = typography.sectionHeading,
+            color = { colors.primaryText },
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(spacing.compact))
+        VayuColorText(
+            text = subtitle,
+            style = typography.body,
+            color = { colors.secondaryText },
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
