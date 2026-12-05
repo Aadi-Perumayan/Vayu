@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
@@ -42,7 +44,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -51,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.vayu.core.designsystem.VayuColorText
@@ -201,11 +208,17 @@ fun VayuSearchPill(
     placeholder: String = "Find a song by title or artist",
     focusRequester: FocusRequester? = null,
     onSearchAction: (() -> Unit)? = null,
+    contentDescription: String = placeholder,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val isLargeFontScale = LocalDensity.current.fontScale >= COMPONENT_LARGE_FONT_SCALE_THRESHOLD
 
+    val effectiveFocusRequester = focusRequester ?: remember { FocusRequester() }
+    val pillTapInteractionSource = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
 
     val inputStyle = typography.body.copy(
@@ -220,6 +233,12 @@ fun VayuSearchPill(
             lineHeight = 20.sp,
             fontWeight = FontWeight.Normal,
         )
+    }
+
+    val dismissKeyboard: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        onSearchAction?.invoke()
     }
 
     Row(
@@ -250,6 +269,12 @@ fun VayuSearchPill(
                     )
                 }
             }
+            .clickable(
+                interactionSource = pillTapInteractionSource,
+                indication = null,
+            ) {
+                effectiveFocusRequester.requestFocus()
+            }
             .padding(
                 start = spacing.component,
                 end = if (query.isNotEmpty()) spacing.iconGap else spacing.component,
@@ -270,9 +295,7 @@ fun VayuSearchPill(
         val fieldModifier = Modifier
             .weight(1f)
             .onFocusChanged { focusState -> isFocused = focusState.isFocused }
-            .let { base ->
-                if (focusRequester != null) base.focusRequester(focusRequester) else base
-            }
+            .focusRequester(effectiveFocusRequester)
 
         Box(
             modifier = fieldModifier,
@@ -283,7 +306,7 @@ fun VayuSearchPill(
                     text = placeholder,
                     style = placeholderStyle,
                     color = { colors.secondaryText },
-                    maxLines = 1,
+                    maxLines = if (isLargeFontScale) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -295,9 +318,14 @@ fun VayuSearchPill(
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
-                    onSearch = { onSearchAction?.invoke() },
+                    onSearch = { dismissKeyboard() },
+                    onDone = { dismissKeyboard() },
                 ),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        this.contentDescription = contentDescription
+                    },
             )
         }
 
@@ -335,13 +363,51 @@ fun LibraryPlayPausePill(
     playLabel: String = "Play",
     pauseLabel: String = "Pause",
 ) {
+    LibraryActionPill(
+        icon = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
+        label = if (isPlaying) pauseLabel else playLabel,
+        highlighted = true,
+        enabled = enabled,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Secondary Shuffle action pill for Stage 7c-2 library tool row.
+ */
+@Composable
+fun LibraryShufflePill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: String = "Shuffle",
+) {
+    LibraryActionPill(
+        icon = Icons.Rounded.Shuffle,
+        label = label,
+        highlighted = false,
+        enabled = enabled,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun LibraryActionPill(
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
 
-    val labelText = if (isPlaying) pauseLabel else playLabel
     val labelStyle = remember(typography.trackTitle) {
         typography.trackTitle.copy(
             fontSize = 15.sp,
@@ -350,16 +416,43 @@ fun LibraryPlayPausePill(
         )
     }
 
+    val backgroundModifier = if (highlighted) {
+        Modifier.drawBehind {
+            drawRect(colors.glassSurface)
+            drawRect(colors.selectedFill)
+        }
+    } else {
+        Modifier.drawWithCache {
+            val strokePx = max(1f, 1.dp.toPx())
+            val halfStroke = strokePx * 0.5f
+            val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+            val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
+            val topLeft = Offset(halfStroke, halfStroke)
+            val borderSize = Size(
+                width = (size.width - strokePx).coerceAtLeast(0f),
+                height = (size.height - strokePx).coerceAtLeast(0f),
+            )
+            val stroke = Stroke(width = strokePx)
+            onDrawBehind {
+                drawRect(colors.glassSurface)
+                drawRoundRect(
+                    color = colors.border,
+                    topLeft = topLeft,
+                    size = borderSize,
+                    cornerRadius = corner,
+                    style = stroke,
+                )
+            }
+        }
+    }
+
     Row(
         modifier = modifier
             .heightIn(min = spacing.minTouchTarget)
             .alpha(if (enabled) 1f else 0.45f)
             .pressScale(interactionSource, enabled = enabled)
             .clip(CircleShape)
-            .drawBehind {
-                drawRect(colors.glassSurface)
-                drawRect(colors.selectedFill)
-            }
+            .then(backgroundModifier)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -373,16 +466,16 @@ fun LibraryPlayPausePill(
         horizontalArrangement = Arrangement.Center,
     ) {
         VayuTintedIcon(
-            imageVector = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
+            imageVector = icon,
             contentDescription = null,
-            tint = { colors.accentText },
+            tint = { if (highlighted) colors.accentText else colors.primaryText },
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(spacing.compact))
         VayuColorText(
-            text = labelText,
+            text = label,
             style = labelStyle,
-            color = { colors.accentText },
+            color = { if (highlighted) colors.accentText else colors.primaryText },
             maxLines = 1,
             softWrap = false,
         )
@@ -453,7 +546,8 @@ fun LibraryCircleIconButton(
 }
 
 /**
- * Convenience tool row pairing [LibraryPlayPausePill] with Sort and Filters [LibraryCircleIconButton]s.
+ * Convenience tool row pairing [LibraryPlayPausePill], optional [LibraryShufflePill], and Sort /
+ * Filters [LibraryCircleIconButton]s. Wraps cleanly onto multiple rows at large font scales.
  */
 @Composable
 fun LibraryToolRow(
@@ -465,6 +559,8 @@ fun LibraryToolRow(
     onOpenFilters: () -> Unit,
     modifier: Modifier = Modifier,
     playEnabled: Boolean = true,
+    onShuffle: (() -> Unit)? = null,
+    shuffleEnabled: Boolean = playEnabled,
 ) {
     val spacing = VayuThemeTokens.spacing
     val filterDescription = if (isFilterActive && activeFilterCount > 0) {
@@ -472,29 +568,99 @@ fun LibraryToolRow(
     } else {
         "Filter tracks"
     }
+    val gapPx = with(LocalDensity.current) { spacing.compact.roundToPx() }
 
-    Row(
+    Layout(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.compact),
-    ) {
-        LibraryPlayPausePill(
-            isPlaying = isPlaying,
-            enabled = playEnabled,
-            onClick = onTogglePlayPause,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        LibraryCircleIconButton(
-            icon = VayuIcons.Sort,
-            contentDescription = "Sort tracks",
-            onClick = onOpenSort,
-        )
-        LibraryCircleIconButton(
-            icon = VayuIcons.Filters,
-            contentDescription = filterDescription,
-            isHighlighted = isFilterActive,
-            onClick = onOpenFilters,
-        )
+        content = {
+            LibraryPlayPausePill(
+                isPlaying = isPlaying,
+                enabled = playEnabled,
+                onClick = onTogglePlayPause,
+            )
+            if (onShuffle != null) {
+                LibraryShufflePill(
+                    enabled = shuffleEnabled,
+                    onClick = onShuffle,
+                )
+            }
+            LibraryCircleIconButton(
+                icon = VayuIcons.Sort,
+                contentDescription = "Sort tracks",
+                onClick = onOpenSort,
+            )
+            LibraryCircleIconButton(
+                icon = VayuIcons.Filters,
+                contentDescription = filterDescription,
+                isHighlighted = isFilterActive,
+                onClick = onOpenFilters,
+            )
+        },
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val maxWidth = constraints.maxWidth
+        val totalWidth = placeables.sumOf { it.width } + gapPx * (placeables.size - 1).coerceAtLeast(0)
+
+        if (maxWidth != Constraints.Infinity && totalWidth <= maxWidth && placeables.size >= 3) {
+            val rowHeight = placeables.maxOfOrNull { it.height } ?: 0
+            val trailingCount = 2
+            val leadingCount = placeables.size - trailingCount
+            layout(maxWidth, rowHeight) {
+                var x = 0
+                for (i in 0 until leadingCount) {
+                    val p = placeables[i]
+                    p.placeRelative(x, (rowHeight - p.height) / 2)
+                    x += p.width + gapPx
+                }
+                var endX = maxWidth
+                for (i in placeables.lastIndex downTo leadingCount) {
+                    val p = placeables[i]
+                    endX -= p.width
+                    p.placeRelative(endX, (rowHeight - p.height) / 2)
+                    endX -= gapPx
+                }
+            }
+        } else {
+            val rows = mutableListOf<MutableList<Placeable>>()
+            var currentRow = mutableListOf<Placeable>()
+            var currentWidth = 0
+            for (p in placeables) {
+                val needed = if (currentRow.isEmpty()) p.width else currentWidth + gapPx + p.width
+                if (currentRow.isNotEmpty() && maxWidth != Constraints.Infinity && needed > maxWidth) {
+                    rows.add(currentRow)
+                    currentRow = mutableListOf(p)
+                    currentWidth = p.width
+                } else {
+                    currentRow.add(p)
+                    currentWidth = needed
+                }
+            }
+            if (currentRow.isNotEmpty()) {
+                rows.add(currentRow)
+            }
+            val rowHeights = rows.map { row -> row.maxOf { it.height } }
+            val totalHeight = rowHeights.sum() + gapPx * (rows.size - 1).coerceAtLeast(0)
+            val layoutWidth = if (maxWidth != Constraints.Infinity) {
+                maxWidth
+            } else {
+                rows.maxOfOrNull { row ->
+                    row.sumOf { it.width } + gapPx * (row.size - 1).coerceAtLeast(0)
+                } ?: 0
+            }
+            layout(layoutWidth, totalHeight) {
+                var y = 0
+                rows.forEachIndexed { rowIndex, row ->
+                    val rowHeight = rowHeights[rowIndex]
+                    var x = 0
+                    for (p in row) {
+                        p.placeRelative(x, y + (rowHeight - p.height) / 2)
+                        x += p.width + gapPx
+                    }
+                    y += rowHeight + gapPx
+                }
+            }
+        }
     }
 }
 
@@ -752,6 +918,7 @@ private fun LibraryListComponentsPreviewHost(
                     isFilterActive = isFilterActive,
                     activeFilterCount = if (isFilterActive) 2 else 0,
                     onTogglePlayPause = {},
+                    onShuffle = {},
                     onOpenSort = {},
                     onOpenFilters = {},
                     modifier = Modifier.padding(horizontal = spacing.screenHorizontal),

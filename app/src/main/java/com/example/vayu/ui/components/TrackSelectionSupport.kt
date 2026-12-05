@@ -1,5 +1,6 @@
 package com.example.vayu.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 
 @Stable
 class TrackSelectionState(
@@ -127,9 +130,13 @@ fun SelectionTopBar(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val exitInteractionSource = remember { MutableInteractionSource() }
         IconButton(
             onClick = onExitSelection,
-            modifier = Modifier.size(spacing.minTouchTarget),
+            interactionSource = exitInteractionSource,
+            modifier = Modifier
+                .size(spacing.minTouchTarget)
+                .pressScale(exitInteractionSource),
         ) {
             Icon(
                 imageVector = VayuIcons.Close,
@@ -154,7 +161,7 @@ fun SelectionTopBar(
             Icon(
                 imageVector = Icons.Rounded.SelectAll,
                 contentDescription = null,
-                tint = colors.accent,
+                tint = colors.accentText,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(spacing.iconGap))
@@ -162,7 +169,7 @@ fun SelectionTopBar(
                 text = if (allSelected) "Deselect all" else "Select all",
                 style = typography.supportingLabel,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.accent,
+                color = colors.accentText,
             )
         }
     }
