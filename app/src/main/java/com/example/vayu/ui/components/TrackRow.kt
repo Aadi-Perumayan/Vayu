@@ -2,8 +2,10 @@
 
 package com.example.vayu.ui.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.TrackArtworkRequest
 
@@ -53,20 +56,29 @@ fun TrackRow(
     val shapes = VayuThemeTokens.shapes
     val fallbackSeed = remember(track.album, track.artist) { track.album + track.artist }
     val subtitle = remember(track.artist, track.album) { "${track.artist} · ${track.album}" }
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
 
     val clickModifier = if (onLongClick != null) {
         Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = indication,
             onClick = onClick,
             onLongClick = onLongClick,
         )
     } else {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            onClick = onClick,
+        )
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
+            .pressScale(interactionSource)
             .drawBehind {
                 if (isSelected) {
                     drawRect(colors.selectedFill)

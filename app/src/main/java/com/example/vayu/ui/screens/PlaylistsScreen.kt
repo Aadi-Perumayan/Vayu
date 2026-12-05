@@ -4,10 +4,12 @@ package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -86,6 +88,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.PlaylistTrackEntry
@@ -359,12 +362,18 @@ private fun PlaylistRowCard(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
     var menuExpanded by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
-            .clickable(onClick = onClick)
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(
                 start = if (useCardInnerPadding) spacing.standard else spacing.screenHorizontal,
                 end = spacing.compact,
@@ -538,9 +547,13 @@ fun PlaylistDetailScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (showBackButton) {
+                    val backInteractionSource = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = onNavigateBack,
-                        modifier = Modifier.size(spacing.minTouchTarget),
+                        interactionSource = backInteractionSource,
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .pressScale(backInteractionSource),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -565,9 +578,13 @@ fun PlaylistDetailScreen(
                             )
                         }
                         Box {
+                            val moreInteractionSource = remember { MutableInteractionSource() }
                             IconButton(
                                 onClick = { menuExpanded = true },
-                                modifier = Modifier.size(spacing.minTouchTarget),
+                                interactionSource = moreInteractionSource,
+                                modifier = Modifier
+                                    .size(spacing.minTouchTarget)
+                                    .pressScale(moreInteractionSource),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreVert,

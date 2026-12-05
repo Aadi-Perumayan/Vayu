@@ -1,8 +1,10 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
@@ -295,10 +298,12 @@ private fun AlbumGridCard(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .pressScale(interactionSource)
             .clip(shapes.card)
             .drawBehind {
                 if (isSelected) {
@@ -314,7 +319,11 @@ private fun AlbumGridCard(
                     )
                 }
             }
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(if (isSelected) spacing.compact else 0.dp),
     ) {
         AlbumArtworkBox(
@@ -405,9 +414,13 @@ fun AlbumDetailScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (showBackButton) {
+                    val backInteractionSource = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = onNavigateBack,
-                        modifier = Modifier.size(spacing.minTouchTarget),
+                        interactionSource = backInteractionSource,
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .pressScale(backInteractionSource),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -659,9 +672,13 @@ fun ArtistDetailScreen(
                 .padding(horizontal = spacing.compact, vertical = spacing.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val backInteractionSource = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onNavigateBack,
-                modifier = Modifier.size(spacing.minTouchTarget),
+                interactionSource = backInteractionSource,
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .pressScale(backInteractionSource),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,

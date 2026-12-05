@@ -11,6 +11,7 @@ import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -88,6 +89,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.BuildConfig
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
@@ -183,9 +185,13 @@ fun SettingsScreen(
                 .padding(horizontal = spacing.compact, vertical = spacing.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val backInteractionSource = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onNavigateBack,
-                modifier = Modifier.size(spacing.minTouchTarget),
+                interactionSource = backInteractionSource,
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .pressScale(backInteractionSource),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,

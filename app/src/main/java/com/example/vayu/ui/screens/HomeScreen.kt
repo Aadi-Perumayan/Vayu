@@ -1,7 +1,9 @@
 package com.example.vayu.ui.screens
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
@@ -115,9 +118,13 @@ fun HomeScreen(
                     )
                 }
 
+                val settingsInteractionSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.size(spacing.minTouchTarget),
+                    interactionSource = settingsInteractionSource,
+                    modifier = Modifier
+                        .size(spacing.minTouchTarget)
+                        .pressScale(settingsInteractionSource),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
@@ -218,8 +225,10 @@ fun HomeScreen(
             }
         } else {
             item(key = "home_shuffle_all") {
+                val shuffleInteractionSource = remember { MutableInteractionSource() }
                 Button(
                     onClick = viewModel::shuffleAll,
+                    interactionSource = shuffleInteractionSource,
                     shape = shapes.card,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
@@ -232,6 +241,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = spacing.screenHorizontal)
+                        .pressScale(shuffleInteractionSource)
                         .heightIn(min = 56.dp),
                 ) {
                     Icon(
@@ -445,11 +455,17 @@ private fun HomeTrackCard(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = Modifier
             .width(128.dp)
-            .clickable(onClick = onClick),
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     ) {
         TrackArtworkBox(
             track = track,

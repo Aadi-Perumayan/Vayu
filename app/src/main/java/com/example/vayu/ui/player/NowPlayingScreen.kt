@@ -934,10 +934,10 @@ private fun NowPlayingTransportControls(
                 transitionSpec = {
                     (fadeIn(motion.shortTween(160)) + scaleIn(
                         initialScale = 0.85f,
-                        animationSpec = motion.shortTween(160),
+                        animationSpec = motion.floatSpring(),
                     )) togetherWith (fadeOut(motion.shortTween(140)) + scaleOut(
                         targetScale = 0.85f,
-                        animationSpec = motion.shortTween(140),
+                        animationSpec = motion.floatSpring(),
                     ))
                 },
                 label = "repeatIconSwap",

@@ -1,6 +1,7 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.playback.PlaybackController
@@ -156,9 +158,13 @@ fun FavoritesScreen(
                     .padding(horizontal = spacing.compact, vertical = spacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val backInteractionSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onNavigateBack,
-                    modifier = Modifier.size(spacing.minTouchTarget),
+                    interactionSource = backInteractionSource,
+                    modifier = Modifier
+                        .size(spacing.minTouchTarget)
+                        .pressScale(backInteractionSource),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,12 +19,45 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 
 @Immutable
 data class VayuMotion(
     val reducedMotion: Boolean = false,
 ) {
+    /**
+     * Reusable shared spring (stiffness 280, damping 28, mass 1 -> dampingRatio ~0.84).
+     * Collapses to [snap] when [reducedMotion] is enabled.
+     */
+    fun <T> defaultSpring(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        if (reducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = SPRING_DAMPING_RATIO,
+                stiffness = SPRING_STIFFNESS,
+                visibilityThreshold = visibilityThreshold,
+            )
+        }
+
+    fun floatSpring(): FiniteAnimationSpec<Float> =
+        if (reducedMotion) snap() else SpringFloat
+
+    fun dpSpring(): FiniteAnimationSpec<Dp> =
+        if (reducedMotion) snap() else SpringDp
+
+    fun offsetSpring(): FiniteAnimationSpec<Offset> =
+        if (reducedMotion) snap() else SpringOffset
+
+    fun intOffsetSpring(): FiniteAnimationSpec<IntOffset> =
+        if (reducedMotion) snap() else SpringIntOffset
+
+    fun pressInTween(): FiniteAnimationSpec<Float> =
+        if (reducedMotion) snap() else PressInTween
+
     fun <T> shortTween(
         durationMs: Int = 180,
         easing: Easing = FastOutSlowInEasing,
@@ -67,8 +101,54 @@ data class VayuMotion(
         if (reducedMotion) snap() else tween(durationMillis = 240, easing = FastOutSlowInEasing)
 
     companion object {
+        /** Spec spring stiffness (UI_SPEC Sections 10 & 15). */
+        const val SPRING_STIFFNESS: Float = 280f
+
+        /** Spec spring damping ratio: damping 28 / (2 * sqrt(280 * 1)) ~= 0.84f. */
+        const val SPRING_DAMPING_RATIO: Float = 0.84f
+
+        /** Tactile press scale target (UI_SPEC Sections 10 & 15). */
+        const val PRESS_SCALE: Float = 0.96f
+
+        /** Fixed press-in tween duration (~105 ms); release uses [SpringFloat]. */
+        const val PRESS_IN_DURATION_MS: Int = 105
+
+        /** Fixed OKLab palette cross-fade duration on track change (UI_SPEC Section 19.8). */
         const val PALETTE_TRANSITION_DURATION_MS: Int = 420
+
+        /** Fixed OKLab color mode cross-fade duration (Light/Dark or Dynamic toggle). */
         const val MODE_TRANSITION_DURATION_MS: Int = 240
+
+        /** Fixed bottom nav active pill indicator transition duration (UI_SPEC Section 9.14). */
+        const val NAV_INDICATOR_TRANSITION_MS: Int = 200
+
+        val SpringFloat: SpringSpec<Float> = spring(
+            dampingRatio = SPRING_DAMPING_RATIO,
+            stiffness = SPRING_STIFFNESS,
+        )
+
+        val SpringDp: SpringSpec<Dp> = spring(
+            dampingRatio = SPRING_DAMPING_RATIO,
+            stiffness = SPRING_STIFFNESS,
+            visibilityThreshold = Dp.VisibilityThreshold,
+        )
+
+        val SpringOffset: SpringSpec<Offset> = spring(
+            dampingRatio = SPRING_DAMPING_RATIO,
+            stiffness = SPRING_STIFFNESS,
+            visibilityThreshold = Offset.VisibilityThreshold,
+        )
+
+        val SpringIntOffset: SpringSpec<IntOffset> = spring(
+            dampingRatio = SPRING_DAMPING_RATIO,
+            stiffness = SPRING_STIFFNESS,
+            visibilityThreshold = IntOffset.VisibilityThreshold,
+        )
+
+        val PressInTween: FiniteAnimationSpec<Float> = tween(
+            durationMillis = PRESS_IN_DURATION_MS,
+            easing = EaseOut,
+        )
     }
 }
 

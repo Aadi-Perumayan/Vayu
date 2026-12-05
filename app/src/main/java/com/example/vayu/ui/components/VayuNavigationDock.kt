@@ -44,9 +44,11 @@ import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuMeshBackground
+import com.example.vayu.core.designsystem.VayuMotion
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
@@ -270,6 +272,7 @@ private fun VayuNavBarItem(
     Column(
         modifier = modifier
             .heightIn(min = spacing.minTouchTarget)
+            .pressScale(interactionSource)
             .clip(shapes.pill)
             .selectable(
                 selected = isSelected,
@@ -331,7 +334,7 @@ private fun VayuNavBarItem(
     }
 }
 
-internal const val NAV_INDICATOR_TRANSITION_MS = 200
+internal const val NAV_INDICATOR_TRANSITION_MS = VayuMotion.NAV_INDICATOR_TRANSITION_MS
 internal const val NAV_BAR_LARGE_FONT_SCALE_THRESHOLD = 1.2f
 internal const val NAV_BAR_DARK_VEIL_ALPHA = MINI_PLAYER_DARK_VEIL_ALPHA
 internal const val NAV_BAR_LIGHT_VEIL_ALPHA = MINI_PLAYER_LIGHT_VEIL_ALPHA

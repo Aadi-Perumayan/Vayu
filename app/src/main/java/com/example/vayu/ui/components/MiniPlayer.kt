@@ -14,10 +14,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,6 +75,7 @@ import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
@@ -130,6 +133,7 @@ fun MiniPlayer(
     } else {
         MINI_PLAYER_DARK_VEIL_ALPHA
     }
+    val bodyInteractionSource = remember { MutableInteractionSource() }
 
     GlassSurface(
         style = GlassStyle.Floating,
@@ -139,6 +143,7 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.standard)
+            .pressScale(bodyInteractionSource)
             .heightIn(min = MINI_PLAYER_MIN_HEIGHT)
             .pointerInput(track.mediaStoreId) {
                 detectHorizontalDragGestures(
@@ -186,6 +191,8 @@ fun MiniPlayer(
                         .weight(1f)
                         .heightIn(min = MINI_PLAYER_MIN_HEIGHT)
                         .clickable(
+                            interactionSource = bodyInteractionSource,
+                            indication = if (motion.reducedMotion) LocalIndication.current else null,
                             onClickLabel = "Open Now Playing",
                             role = Role.Button,
                             onClick = onExpandNowPlaying,

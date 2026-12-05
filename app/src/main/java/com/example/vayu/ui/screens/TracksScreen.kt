@@ -3,6 +3,7 @@ package com.example.vayu.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.ActiveFilterChipRow
@@ -513,9 +515,13 @@ private fun TracksHeaderSection(
                 )
             }
 
+            val sortInteractionSource = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onOpenSortSheet,
-                modifier = Modifier.size(spacing.minTouchTarget),
+                interactionSource = sortInteractionSource,
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .pressScale(sortInteractionSource),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Sort,
@@ -524,9 +530,13 @@ private fun TracksHeaderSection(
                 )
             }
 
+            val filterInteractionSource = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onOpenFilterSheet,
-                modifier = Modifier.size(spacing.minTouchTarget),
+                interactionSource = filterInteractionSource,
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .pressScale(filterInteractionSource),
             ) {
                 if (uiState.filterState.isActive) {
                     BadgedBox(
@@ -554,9 +564,13 @@ private fun TracksHeaderSection(
                 }
             }
 
+            val searchInteractionSource = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onToggleSearch,
-                modifier = Modifier.size(spacing.minTouchTarget),
+                interactionSource = searchInteractionSource,
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .pressScale(searchInteractionSource),
             ) {
                 Icon(
                     imageVector = if (uiState.isSearchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
@@ -566,9 +580,13 @@ private fun TracksHeaderSection(
             }
 
             Box {
+                val moreInteractionSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onOpenHeaderMenu,
-                    modifier = Modifier.size(spacing.minTouchTarget),
+                    interactionSource = moreInteractionSource,
+                    modifier = Modifier
+                        .size(spacing.minTouchTarget)
+                        .pressScale(moreInteractionSource),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,

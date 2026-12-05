@@ -2,8 +2,10 @@ package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.FolderItem
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
@@ -314,9 +317,13 @@ fun FolderDetailScreen(
                     .padding(horizontal = spacing.compact, vertical = spacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val backInteractionSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onNavigateBack,
-                    modifier = Modifier.size(spacing.minTouchTarget),
+                    interactionSource = backInteractionSource,
+                    modifier = Modifier
+                        .size(spacing.minTouchTarget)
+                        .pressScale(backInteractionSource),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -599,12 +606,18 @@ private fun FolderRow(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
         verticalAlignment = Alignment.CenterVertically,
     ) {

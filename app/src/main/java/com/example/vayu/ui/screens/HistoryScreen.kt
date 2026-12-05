@@ -3,6 +3,7 @@ package com.example.vayu.ui.screens
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.FolderHierarchyBuilder
 import com.example.vayu.core.model.PlaybackHistoryEntry
@@ -213,9 +215,13 @@ fun HistoryScreen(
                     .padding(horizontal = spacing.compact, vertical = spacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val backInteractionSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onNavigateBack,
-                    modifier = Modifier.size(spacing.minTouchTarget),
+                    interactionSource = backInteractionSource,
+                    modifier = Modifier
+                        .size(spacing.minTouchTarget)
+                        .pressScale(backInteractionSource),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,

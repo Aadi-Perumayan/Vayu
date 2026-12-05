@@ -1,8 +1,6 @@
 package com.example.vayu.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -61,9 +59,9 @@ fun SquigglySeekBar(
     var isDragging by remember { mutableStateOf(false) }
     var phaseRad by remember { mutableFloatStateOf(0f) }
 
-    val waveAmplitudeScale by animateFloatAsState(
+    val waveAmplitudeScaleState = animateFloatAsState(
         targetValue = if (isPlaying && !motion.reducedMotion) 1f else 0f,
-        animationSpec = if (motion.reducedMotion) snap() else tween(durationMillis = 320),
+        animationSpec = motion.floatSpring(),
         label = "squigglyAmplitude",
     )
 
@@ -170,7 +168,7 @@ fun SquigglySeekBar(
         }
 
         // Played portion (squiggly waveform or settled line)
-        val amp = maxAmplitudePx * waveAmplitudeScale
+        val amp = maxAmplitudePx * waveAmplitudeScaleState.value
         if (handleX > startX) {
             if (amp <= 0.15f) {
                 drawLine(
