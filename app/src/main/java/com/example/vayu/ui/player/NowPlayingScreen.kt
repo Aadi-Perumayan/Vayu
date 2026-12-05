@@ -72,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -212,7 +213,7 @@ fun NowPlayingScreen(
         label = "shuffleScale",
     )
     val shuffleColor by animateColorAsState(
-        targetValue = if (playbackState.shuffleEnabled) tints.accent else colors.secondaryText,
+        targetValue = if (playbackState.shuffleEnabled) colors.accent else colors.secondaryText,
         animationSpec = motion.shortTween(220),
         label = "shuffleTint",
     )
@@ -223,13 +224,13 @@ fun NowPlayingScreen(
         label = "repeatScale",
     )
     val repeatColor by animateColorAsState(
-        targetValue = if (playbackState.repeatMode != RepeatMode.OFF) tints.accent else colors.secondaryText,
+        targetValue = if (playbackState.repeatMode != RepeatMode.OFF) colors.accent else colors.secondaryText,
         animationSpec = motion.shortTween(220),
         label = "repeatTint",
     )
 
     val queueTint by animateColorAsState(
-        targetValue = if (isQueueHighlighted) tints.accent else colors.primaryText,
+        targetValue = if (isQueueHighlighted) colors.accent else colors.primaryText,
         animationSpec = motion.shortTween(220),
         label = "queueTint",
     )
@@ -237,7 +238,7 @@ fun NowPlayingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .drawBehind { drawRect(colors.background) },
     ) {
         NowPlayingAmbientBackdrop(dynamicVisuals = dynamicVisuals)
 
@@ -300,7 +301,7 @@ fun NowPlayingScreen(
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
                             contentDescription = if (showLyrics) "Show artwork" else "Show lyrics",
-                            tint = if (showLyrics) tints.accent else colors.primaryText,
+                            tint = if (showLyrics) colors.accent else colors.primaryText,
                         )
                     }
 
@@ -468,8 +469,8 @@ fun NowPlayingScreen(
                 ) {
                     Surface(
                         shape = shapes.pill,
-                        color = tints.accentContainer.copy(alpha = 0.85f),
-                        contentColor = tints.onAccentContainer,
+                        color = colors.accentContainer.copy(alpha = 0.85f),
+                        contentColor = colors.onAccentContainer,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = spacing.standard, vertical = 4.dp),
@@ -479,7 +480,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Bedtime,
                                 contentDescription = null,
-                                tint = tints.accent,
+                                tint = colors.accent,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
@@ -555,9 +556,9 @@ fun NowPlayingScreen(
                             track = track,
                             badgeText = badgeText,
                             isFavorite = isFavorite,
-                            accentColor = tints.accent,
-                            badgeContainerColor = tints.accentContainer,
-                            badgeContentColor = tints.onAccentContainer,
+                            accentColor = colors.accent,
+                            badgeContainerColor = colors.accentContainer,
+                            badgeContentColor = colors.onAccentContainer,
                             onToggleFavorite = { onToggleFavorite(track) },
                             onShowAudioInfo = { onShowAudioInfo(track) },
                         )
@@ -567,7 +568,7 @@ fun NowPlayingScreen(
                             positionMsFlow = positionMsFlow,
                             durationMs = durationMs,
                             isPlaying = playbackState.isPlaying,
-                            activeColor = tints.accent,
+                            activeColor = colors.accent,
                             inactiveColor = colors.divider.copy(alpha = 0.65f),
                             timeTextColor = colors.secondaryText,
                             onSeekTo = onSeekTo,
@@ -582,8 +583,8 @@ fun NowPlayingScreen(
                             repeatScale = repeatScale,
                             repeatColor = repeatColor,
                             playButtonScale = playButtonScale.value,
-                            playContainerColor = tints.accent,
-                            playContentColor = tints.onAccent,
+                            playContainerColor = colors.accent,
+                            playContentColor = colors.onAccent,
                             onToggleShuffle = onToggleShuffle,
                             onSkipPrevious = onSkipPrevious,
                             onTogglePlayPause = onTogglePlayPause,
@@ -645,9 +646,9 @@ fun NowPlayingScreen(
                                     track = track,
                                     badgeText = badgeText,
                                     isFavorite = isFavorite,
-                                    accentColor = tints.accent,
-                                    badgeContainerColor = tints.accentContainer,
-                                    badgeContentColor = tints.onAccentContainer,
+                                    accentColor = colors.accent,
+                                    badgeContainerColor = colors.accentContainer,
+                                    badgeContentColor = colors.onAccentContainer,
                                     onToggleFavorite = { onToggleFavorite(track) },
                                     onShowAudioInfo = { onShowAudioInfo(track) },
                                 )
@@ -662,7 +663,7 @@ fun NowPlayingScreen(
                         positionMsFlow = positionMsFlow,
                         durationMs = durationMs,
                         isPlaying = playbackState.isPlaying,
-                        activeColor = tints.accent,
+                        activeColor = colors.accent,
                         inactiveColor = colors.divider.copy(alpha = 0.65f),
                         timeTextColor = colors.secondaryText,
                         onSeekTo = onSeekTo,
@@ -679,8 +680,8 @@ fun NowPlayingScreen(
                         repeatScale = repeatScale,
                         repeatColor = repeatColor,
                         playButtonScale = playButtonScale.value,
-                        playContainerColor = tints.accent,
-                        playContentColor = tints.onAccent,
+                        playContainerColor = colors.accent,
+                        playContentColor = colors.onAccent,
                         onToggleShuffle = onToggleShuffle,
                         onSkipPrevious = onSkipPrevious,
                         onTogglePlayPause = onTogglePlayPause,
@@ -985,13 +986,15 @@ internal fun NowPlayingAmbientBackdrop(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to tints.ambientTop.copy(alpha = 0.85f),
-                        0.55f to tints.ambientBottom.copy(alpha = 0.92f),
-                        1.0f to colors.background,
-                    ),
-                ),
+                .drawBehind {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0.0f to colors.background.copy(alpha = 0.85f),
+                            0.55f to colors.background.copy(alpha = 0.92f),
+                            1.0f to colors.background,
+                        ),
+                    )
+                },
         )
     }
 }

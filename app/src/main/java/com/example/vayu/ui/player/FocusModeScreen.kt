@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -109,7 +110,6 @@ fun FocusModeScreen(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
-    val tints = dynamicVisuals.tints
     val adaptive = LocalVayuAdaptiveLayout.current
     val durationMs = playbackState.durationMs.coerceAtLeast(1L)
 
@@ -127,7 +127,7 @@ fun FocusModeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .drawBehind { drawRect(colors.background) },
     ) {
         NowPlayingAmbientBackdrop(dynamicVisuals = dynamicVisuals)
 
@@ -205,7 +205,7 @@ fun FocusModeScreen(
                             positionMsFlow = positionMsFlow,
                             durationMs = durationMs,
                             isPlaying = playbackState.isPlaying,
-                            activeColor = tints.accent,
+                            activeColor = colors.accent,
                             inactiveColor = colors.divider.copy(alpha = 0.65f),
                             timeTextColor = colors.secondaryText,
                             onSeekTo = onSeekTo,
@@ -214,8 +214,8 @@ fun FocusModeScreen(
                         FocusTransportControls(
                             isPlaying = playbackState.isPlaying,
                             playButtonScale = playButtonScale.value,
-                            accentColor = tints.accent,
-                            onAccentColor = tints.onAccent,
+                            accentColor = colors.accent,
+                            onAccentColor = colors.onAccent,
                             onSkipPrevious = onSkipPrevious,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
@@ -251,7 +251,7 @@ fun FocusModeScreen(
                         positionMsFlow = positionMsFlow,
                         durationMs = durationMs,
                         isPlaying = playbackState.isPlaying,
-                        activeColor = tints.accent,
+                        activeColor = colors.accent,
                         inactiveColor = colors.divider.copy(alpha = 0.65f),
                         timeTextColor = colors.secondaryText,
                         onSeekTo = onSeekTo,
@@ -262,8 +262,8 @@ fun FocusModeScreen(
                     FocusTransportControls(
                         isPlaying = playbackState.isPlaying,
                         playButtonScale = playButtonScale.value,
-                        accentColor = tints.accent,
-                        onAccentColor = tints.onAccent,
+                        accentColor = colors.accent,
+                        onAccentColor = colors.onAccent,
                         onSkipPrevious = onSkipPrevious,
                         onTogglePlayPause = onTogglePlayPause,
                         onSkipNext = onSkipNext,

@@ -1,7 +1,6 @@
 package com.example.vayu.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,14 +29,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.ui.navigation.VayuDestination
 
 @Composable
@@ -55,9 +55,11 @@ fun VayuNavigationRail(
     val motion = VayuThemeTokens.motion
 
     Surface(
-        modifier = modifier.fillMaxHeight(),
-        color = colors.primarySurface,
-        tonalElevation = 1.dp,
+        modifier = modifier
+            .fillMaxHeight()
+            .drawBehind { drawRect(colors.primarySurface) },
+        color = Color.Transparent,
+        tonalElevation = 0.dp,
     ) {
         Row(modifier = Modifier.fillMaxHeight()) {
             Column(
@@ -76,15 +78,10 @@ fun VayuNavigationRail(
             ) {
                 VayuDestination.entries.forEach { destination ->
                     val isSelected = destination == currentDestination
-                    val pillColor by animateColorAsState(
-                        targetValue = if (isSelected) colors.accentContainer else Color.Transparent,
+                    val selectionFraction by animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0f,
                         animationSpec = motion.gentleSpring(),
-                        label = "railPillColor",
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) colors.onAccentContainer else colors.secondaryText,
-                        animationSpec = motion.gentleSpring(),
-                        label = "railContentColor",
+                        label = "railSelectionFraction",
                     )
                     val interactionSource = remember { MutableInteractionSource() }
 
@@ -93,7 +90,11 @@ fun VayuNavigationRail(
                             .fillMaxWidth()
                             .heightIn(min = 54.dp)
                             .clip(shapes.pill)
-                            .background(pillColor)
+                            .drawBehind {
+                                if (selectionFraction > 0f) {
+                                    drawRect(colors.accentContainer.copy(alpha = colors.accentContainer.alpha * selectionFraction))
+                                }
+                            }
                             .semantics { selected = isSelected }
                             .clickable(
                                 interactionSource = interactionSource,
@@ -105,17 +106,17 @@ fun VayuNavigationRail(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
+                        VayuTintedIcon(
                             imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
                             contentDescription = destination.label,
-                            tint = contentColor,
+                            tint = { lerp(colors.secondaryText, colors.onAccentContainer, selectionFraction) },
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
+                        VayuColorText(
                             text = destination.label,
                             style = VayuThemeTokens.typography.supportingLabel,
-                            color = contentColor,
+                            color = { lerp(colors.secondaryText, colors.onAccentContainer, selectionFraction) },
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,

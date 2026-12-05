@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -79,7 +80,7 @@ fun HomeScreen(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .drawBehind { drawRect(colors.background) }
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             top = spacing.component,

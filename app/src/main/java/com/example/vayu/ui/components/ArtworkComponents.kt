@@ -1,6 +1,5 @@
 package com.example.vayu.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -27,7 +25,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
@@ -45,42 +45,44 @@ fun GeneratedArtworkPlaceholder(
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
-    val seed = abs(seedText.hashCode())
-    val bgColor = when (seed % 3) {
-        0 -> colors.accentContainer
-        1 -> colors.secondarySurface
-        else -> colors.accent.copy(alpha = 0.22f)
-    }
+    val bucket = abs(seedText.hashCode()) % 3
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgColor),
+            .drawBehind {
+                val bgColor = when (bucket) {
+                    0 -> colors.accentContainer
+                    1 -> colors.secondarySurface
+                    else -> colors.accent.copy(alpha = 0.22f)
+                }
+                drawRect(bgColor)
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (large) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
+                VayuTintedIcon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = colors.primaryText.copy(alpha = 0.6f),
+                    tint = { colors.primaryText.copy(alpha = 0.6f) },
                     modifier = Modifier.size(56.dp),
                 )
                 if (!badgeLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text(
+                    VayuColorText(
                         text = badgeLabel,
                         style = typography.supportingLabel,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.primaryText.copy(alpha = 0.7f),
+                        color = { colors.primaryText.copy(alpha = 0.7f) },
                     )
                 }
             }
         } else {
-            Icon(
+            VayuTintedIcon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
-                tint = colors.primaryText.copy(alpha = 0.55f),
+                tint = { colors.primaryText.copy(alpha = 0.55f) },
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -108,7 +110,7 @@ fun TrackArtworkBox(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(colors.secondarySurface),
+            .drawBehind { drawRect(colors.secondarySurface) },
         contentAlignment = Alignment.Center,
     ) {
         GeneratedArtworkPlaceholder(
@@ -193,7 +195,7 @@ fun PlaylistCoverBox(
             Box(
                 modifier = modifier
                     .clip(shape)
-                    .background(colors.secondarySurface),
+                    .drawBehind { drawRect(colors.secondarySurface) },
                 contentAlignment = Alignment.Center,
             ) {
                 GeneratedArtworkPlaceholder(
@@ -272,7 +274,7 @@ fun AlbumArtworkBox(
         Box(
             modifier = modifier
                 .clip(shape)
-                .background(colors.secondarySurface),
+                .drawBehind { drawRect(colors.secondarySurface) },
             contentAlignment = Alignment.Center,
         ) {
             GeneratedArtworkPlaceholder(
@@ -318,7 +320,7 @@ fun GroupCollageArtworkBox(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(colors.secondarySurface),
+            .drawBehind { drawRect(colors.secondarySurface) },
         contentAlignment = Alignment.Center,
     ) {
         GeneratedArtworkPlaceholder(

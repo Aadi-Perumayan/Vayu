@@ -12,8 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.example.vayu.core.designsystem.LightVayuColors
 import com.example.vayu.core.designsystem.VayuColors
-import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import kotlinx.coroutines.Dispatchers
@@ -234,8 +234,6 @@ fun rememberDynamicNowPlayingVisuals(
     embeddedArtworkLoader: EmbeddedArtworkLoader,
     enabled: Boolean = true,
 ): DynamicNowPlayingVisuals {
-    val colors = VayuThemeTokens.colors
-
     var backdropBitmap by remember(track?.mediaStoreId, enabled) {
         mutableStateOf<Bitmap?>(null)
     }
@@ -264,28 +262,10 @@ fun rememberDynamicNowPlayingVisuals(
         backdropBitmap = loaded.backdropBitmap
     }
 
-    val tints = if (enabled && colors.isDynamicPalette) {
-        DynamicThemeTints(
-            accent = colors.accent,
-            onAccent = colors.onAccent,
-            accentContainer = colors.accentContainer,
-            onAccentContainer = colors.onAccentContainer,
-            ambientTop = colors.background,
-            ambientBottom = colors.background,
-            miniPlayerSurface = colors.primarySurface,
-            hasArtworkTint = true,
-        )
-    } else {
-        DynamicThemeTints(
-            accent = colors.accent,
-            onAccent = colors.onAccent,
-            accentContainer = colors.accentContainer,
-            onAccentContainer = colors.onAccentContainer,
-            ambientTop = colors.background,
-            ambientBottom = colors.background,
-            miniPlayerSurface = colors.primarySurface,
-            hasArtworkTint = false,
-        )
+    // Do not read animated VayuColors snapshot states here so VayuAppScaffold never
+    // recomposes on animation frames; consumers read VayuThemeTokens.colors directly.
+    val tints = remember(enabled) {
+        DynamicArtworkPaletteCalculator.defaultTints(LightVayuColors)
     }
 
     return DynamicNowPlayingVisuals(

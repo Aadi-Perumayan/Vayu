@@ -1,7 +1,6 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,9 +47,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.SortScreen
@@ -295,13 +297,10 @@ private fun AlbumGridCard(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
 
-    Surface(
-        shape = shapes.card,
-        color = Color.Transparent,
-        contentColor = colors.primaryText,
-        border = if (isSelected) BorderStroke(1.5.dp, colors.accent) else null,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(shapes.card)
             .drawBehind {
                 if (isSelected) {
                     val radius = 24.dp.toPx()
@@ -309,39 +308,39 @@ private fun AlbumGridCard(
                         color = colors.selectedFill,
                         cornerRadius = CornerRadius(radius, radius),
                     )
+                    drawRoundRect(
+                        color = colors.accent,
+                        cornerRadius = CornerRadius(radius, radius),
+                        style = Stroke(width = 1.5.dp.toPx()),
+                    )
                 }
             }
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(if (isSelected) spacing.compact else 0.dp),
     ) {
-        Column(
+        AlbumArtworkBox(
+            album = album,
+            shape = shapes.card,
+            largePlaceholder = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(if (isSelected) spacing.compact else 0.dp),
-        ) {
-            AlbumArtworkBox(
-                album = album,
-                shape = shapes.card,
-                largePlaceholder = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-            )
-            Spacer(modifier = Modifier.height(spacing.compact))
-            Text(
-                text = album.title,
-                style = typography.trackTitle,
-                color = if (isSelected) colors.accent else colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = album.artist,
-                style = typography.artistMetadata,
-                color = colors.secondaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+                .aspectRatio(1f),
+        )
+        Spacer(modifier = Modifier.height(spacing.compact))
+        VayuColorText(
+            text = album.title,
+            style = typography.trackTitle,
+            color = { if (isSelected) colors.accent else colors.primaryText },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        VayuColorText(
+            text = album.artist,
+            style = typography.artistMetadata,
+            color = { colors.secondaryText },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

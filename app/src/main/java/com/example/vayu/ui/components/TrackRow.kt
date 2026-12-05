@@ -2,7 +2,6 @@
 
 package com.example.vayu.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -18,10 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.TrackArtworkRequest
 
@@ -95,18 +94,18 @@ fun TrackRow(
         Spacer(modifier = Modifier.width(spacing.standard))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
+            VayuColorText(
                 text = track.title,
                 style = typography.trackTitle,
                 fontWeight = if (isCurrentTrack) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (isCurrentTrack) colors.accent else colors.primaryText,
+                color = { if (isCurrentTrack) colors.accent else colors.primaryText },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            VayuColorText(
                 text = subtitle,
                 style = typography.artistMetadata,
-                color = colors.secondaryText,
+                color = { colors.secondaryText },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -132,16 +131,16 @@ fun TrackRow(
                 onClick = onMoreClick,
                 colors = IconButtonDefaults.iconButtonColors(
                     containerColor = Color.Transparent,
-                    contentColor = colors.secondaryText,
+                    contentColor = Color.Unspecified,
                     disabledContainerColor = Color.Transparent,
-                    disabledContentColor = colors.secondaryText.copy(alpha = 0.38f),
+                    disabledContentColor = Color.Unspecified,
                 ),
                 modifier = Modifier.size(spacing.minTouchTarget),
             ) {
-                Icon(
+                VayuTintedIcon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Track options for ${track.title}",
-                    tint = colors.secondaryText,
+                    tint = { colors.secondaryText },
                 )
             }
         }

@@ -1,10 +1,14 @@
 package com.example.vayu.core.designsystem
 
 import android.app.Activity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -81,7 +85,13 @@ fun VayuTheme(
     // Keep a single stable State-backed VayuColors instance in LocalVayuColors
     // so color changes update draw-phase readers without recomposing lists.
     val colorState = remember { targetColors.copyOf() }
-    colorState.updateFrom(targetColors)
+    val transitionProgress = remember { Animatable(1f) }
+    val transitionTracker = remember {
+        ThemeTransitionTracker(
+            lastDarkTheme = darkTheme,
+            lastDynamicArtworkEnabled = dynamicArtworkEnabled,
+        )
+    }
 
     val typography = remember { VayuTypography() }
     val spacing = remember { VayuSpacing() }
@@ -95,6 +105,40 @@ fun VayuTheme(
     }
     val motion = remember(reducedMotion) {
         VayuMotion(reducedMotion = reducedMotion)
+    }
+
+    LaunchedEffect(targetColors, motion.reducedMotion) {
+        val modeChanged = transitionTracker.lastDarkTheme != darkTheme ||
+            transitionTracker.lastDynamicArtworkEnabled != dynamicArtworkEnabled
+        transitionTracker.lastDarkTheme = darkTheme
+        transitionTracker.lastDynamicArtworkEnabled = dynamicArtworkEnabled
+
+        if (colorState.matchesColors(targetColors)) {
+            transitionProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (motion.reducedMotion) {
+            transitionProgress.snapTo(1f)
+            colorState.updateFrom(targetColors)
+            return@LaunchedEffect
+        }
+
+        // Interruptible: snapshot current on-screen colors (not previous target) as `from`.
+        val fromSnapshot = colorState.toOklabSnapshot()
+        val toSnapshot = targetColors.toOklabSnapshot()
+        val durationMs = if (modeChanged) {
+            VayuMotion.MODE_TRANSITION_DURATION_MS
+        } else {
+            VayuMotion.PALETTE_TRANSITION_DURATION_MS
+        }
+        transitionProgress.snapTo(0f)
+        transitionProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = durationMs, easing = EaseOut),
+        ) {
+            colorState.interpolateOklabFrom(fromSnapshot, toSnapshot, value)
+        }
+        colorState.updateFrom(targetColors)
     }
 
     val effectiveIsLight = targetColors.isLight
@@ -129,3 +173,8 @@ fun VayuTheme(
         )
     }
 }
+
+private class ThemeTransitionTracker(
+    var lastDarkTheme: Boolean,
+    var lastDynamicArtworkEnabled: Boolean,
+)

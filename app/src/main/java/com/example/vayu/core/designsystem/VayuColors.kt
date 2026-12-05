@@ -172,7 +172,140 @@ class VayuColors(
         if (meshBottomRight != other.meshBottomRight) meshBottomRight = other.meshBottomRight
         if (isDynamicPalette != other.isDynamicPalette) isDynamicPalette = other.isDynamicPalette
     }
+
+    internal fun matchesColors(other: VayuColors): Boolean =
+        background == other.background &&
+            primarySurface == other.primarySurface &&
+            secondarySurface == other.secondarySurface &&
+            primaryText == other.primaryText &&
+            secondaryText == other.secondaryText &&
+            accent == other.accent &&
+            accentContainer == other.accentContainer &&
+            onAccent == other.onAccent &&
+            onAccentContainer == other.onAccentContainer &&
+            divider == other.divider &&
+            error == other.error &&
+            onError == other.onError &&
+            isLight == other.isLight &&
+            glassSurface == other.glassSurface &&
+            selectedFill == other.selectedFill &&
+            border == other.border &&
+            rim == other.rim &&
+            rimSubtle == other.rimSubtle &&
+            veil == other.veil &&
+            glow == other.glow &&
+            accentText == other.accentText &&
+            rail == other.rail &&
+            switchOff == other.switchOff &&
+            meshTopLeft == other.meshTopLeft &&
+            meshTopRight == other.meshTopRight &&
+            meshBottomLeft == other.meshBottomLeft &&
+            meshBottomRight == other.meshBottomRight &&
+            isDynamicPalette == other.isDynamicPalette
+
+    internal fun toOklabSnapshot(): OklabPaletteSnapshot = OklabPaletteSnapshot(
+        source = copyOf(),
+        background = background.toOklab(),
+        primarySurface = primarySurface.toOklab(),
+        secondarySurface = secondarySurface.toOklab(),
+        primaryText = primaryText.toOklab(),
+        secondaryText = secondaryText.toOklab(),
+        accent = accent.toOklab(),
+        accentContainer = accentContainer.toOklab(),
+        onAccent = onAccent.toOklab(),
+        onAccentContainer = onAccentContainer.toOklab(),
+        divider = divider.toOklab(),
+        error = error.toOklab(),
+        onError = onError.toOklab(),
+        glassSurface = glassSurface.toOklab(),
+        selectedFill = selectedFill.toOklab(),
+        border = border.toOklab(),
+        rim = rim.toOklab(),
+        rimSubtle = rimSubtle.toOklab(),
+        veil = veil.toOklab(),
+        glow = glow.toOklab(),
+        accentText = accentText.toOklab(),
+        rail = rail.toOklab(),
+        switchOff = switchOff.toOklab(),
+        meshTopLeft = meshTopLeft.toOklab(),
+        meshTopRight = meshTopRight.toOklab(),
+        meshBottomLeft = meshBottomLeft.toOklab(),
+        meshBottomRight = meshBottomRight.toOklab(),
+    )
+
+    internal fun interpolateOklabFrom(
+        from: OklabPaletteSnapshot,
+        to: OklabPaletteSnapshot,
+        t: Float,
+    ) {
+        if (t <= 0f) {
+            updateFrom(from.source)
+            return
+        }
+        if (t >= 1f) {
+            updateFrom(to.source)
+            return
+        }
+        background = lerpOklab(from.background, to.background, t)
+        primarySurface = lerpOklab(from.primarySurface, to.primarySurface, t)
+        secondarySurface = lerpOklab(from.secondarySurface, to.secondarySurface, t)
+        primaryText = lerpOklab(from.primaryText, to.primaryText, t)
+        secondaryText = lerpOklab(from.secondaryText, to.secondaryText, t)
+        accent = lerpOklab(from.accent, to.accent, t)
+        accentContainer = lerpOklab(from.accentContainer, to.accentContainer, t)
+        onAccent = lerpOklab(from.onAccent, to.onAccent, t)
+        onAccentContainer = lerpOklab(from.onAccentContainer, to.onAccentContainer, t)
+        divider = lerpOklab(from.divider, to.divider, t)
+        error = lerpOklab(from.error, to.error, t)
+        onError = lerpOklab(from.onError, to.onError, t)
+        isLight = if (t >= 0.5f) to.source.isLight else from.source.isLight
+        glassSurface = lerpOklab(from.glassSurface, to.glassSurface, t)
+        selectedFill = lerpOklab(from.selectedFill, to.selectedFill, t)
+        border = lerpOklab(from.border, to.border, t)
+        rim = lerpOklab(from.rim, to.rim, t)
+        rimSubtle = lerpOklab(from.rimSubtle, to.rimSubtle, t)
+        veil = lerpOklab(from.veil, to.veil, t)
+        glow = lerpOklab(from.glow, to.glow, t)
+        accentText = lerpOklab(from.accentText, to.accentText, t)
+        rail = lerpOklab(from.rail, to.rail, t)
+        switchOff = lerpOklab(from.switchOff, to.switchOff, t)
+        meshTopLeft = lerpOklab(from.meshTopLeft, to.meshTopLeft, t)
+        meshTopRight = lerpOklab(from.meshTopRight, to.meshTopRight, t)
+        meshBottomLeft = lerpOklab(from.meshBottomLeft, to.meshBottomLeft, t)
+        meshBottomRight = lerpOklab(from.meshBottomRight, to.meshBottomRight, t)
+        isDynamicPalette = if (t >= 0.5f) to.source.isDynamicPalette else from.source.isDynamicPalette
+    }
 }
+
+internal class OklabPaletteSnapshot(
+    val source: VayuColors,
+    val background: OklabColor,
+    val primarySurface: OklabColor,
+    val secondarySurface: OklabColor,
+    val primaryText: OklabColor,
+    val secondaryText: OklabColor,
+    val accent: OklabColor,
+    val accentContainer: OklabColor,
+    val onAccent: OklabColor,
+    val onAccentContainer: OklabColor,
+    val divider: OklabColor,
+    val error: OklabColor,
+    val onError: OklabColor,
+    val glassSurface: OklabColor,
+    val selectedFill: OklabColor,
+    val border: OklabColor,
+    val rim: OklabColor,
+    val rimSubtle: OklabColor,
+    val veil: OklabColor,
+    val glow: OklabColor,
+    val accentText: OklabColor,
+    val rail: OklabColor,
+    val switchOff: OklabColor,
+    val meshTopLeft: OklabColor,
+    val meshTopRight: OklabColor,
+    val meshBottomLeft: OklabColor,
+    val meshBottomRight: OklabColor,
+)
 
 val LightVayuColors = VayuColors(
     background = Color(0xFFF5F1EA),

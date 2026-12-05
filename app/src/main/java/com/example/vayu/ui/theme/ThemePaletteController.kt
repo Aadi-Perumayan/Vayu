@@ -119,32 +119,37 @@ fun rememberActiveCoverPalette(
         }
     }
 
-    var activePalette by remember(cacheKey) {
-        mutableStateOf(
-            if (cacheKey != null) ThemePaletteCache.getCached(cacheKey) else null,
-        )
+    val immediateCached = remember(cacheKey) {
+        if (cacheKey != null) ThemePaletteCache.getCached(cacheKey) else null
     }
+    var asyncPalette by remember { mutableStateOf(immediateCached) }
 
     LaunchedEffect(cacheKey) {
         if (cacheKey == null || track == null) {
-            activePalette = null
+            asyncPalette = null
             return@LaunchedEffect
         }
         val cached = ThemePaletteCache.getCached(cacheKey)
         if (cached != null) {
-            activePalette = cached
+            asyncPalette = cached
             return@LaunchedEffect
         }
         if (ThemePaletteCache.hasKnownNoArtwork(cacheKey.coverIdentity)) {
-            activePalette = null
+            asyncPalette = null
             return@LaunchedEffect
         }
-        activePalette = ThemePaletteCache.resolveForTrack(
+        asyncPalette = ThemePaletteCache.resolveForTrack(
             track = track,
             appearance = appearance,
             embeddedArtworkLoader = embeddedArtworkLoader,
         )
     }
 
-    return activePalette
+    return when {
+        cacheKey == null -> null
+        immediateCached != null -> immediateCached
+        ThemePaletteCache.hasKnownNoArtwork(cacheKey.coverIdentity) -> null
+        asyncPalette?.appearance == appearance -> asyncPalette
+        else -> null
+    }
 }

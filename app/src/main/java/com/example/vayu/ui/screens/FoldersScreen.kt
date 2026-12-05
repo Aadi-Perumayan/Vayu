@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.heading
@@ -93,7 +94,7 @@ fun FoldersScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .drawBehind { drawRect(colors.background) }
             .statusBarsPadding(),
     ) {
         Column(
@@ -296,7 +297,7 @@ fun FolderDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .drawBehind { drawRect(colors.background) }
             .statusBarsPadding(),
     ) {
         if (selection.isActive) {

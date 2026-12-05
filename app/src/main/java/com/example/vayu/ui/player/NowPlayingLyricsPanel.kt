@@ -191,7 +191,7 @@ fun NowPlayingLyricsPanel(
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
                             strokeWidth = 2.dp,
-                            color = tints.accent,
+                            color = colors.accent,
                         )
                         Spacer(modifier = Modifier.height(spacing.standard))
                         Text(
@@ -402,8 +402,8 @@ private fun SyncedLyricsList(
                     }
                 },
                 shape = shapes.pill,
-                color = tints.accentContainer,
-                contentColor = tints.onAccentContainer,
+                color = colors.accentContainer,
+                contentColor = colors.onAccentContainer,
                 shadowElevation = 2.dp,
             ) {
                 Text(

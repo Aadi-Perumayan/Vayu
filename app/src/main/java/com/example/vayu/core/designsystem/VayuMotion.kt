@@ -5,6 +5,7 @@ import android.content.Context
 import android.provider.Settings
 import android.util.Log
 import com.example.vayu.BuildConfig
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -57,11 +58,18 @@ data class VayuMotion(
             spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.88f)
         }
 
-    fun <T> paletteColorTween(): FiniteAnimationSpec<T> =
-        if (reducedMotion) snap() else tween(durationMillis = 500, easing = FastOutSlowInEasing)
+    fun <T> paletteColorTween(
+        durationMs: Int = PALETTE_TRANSITION_DURATION_MS,
+    ): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = durationMs, easing = EaseOut)
 
     fun <T> tabCrossfadeTween(): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else tween(durationMillis = 240, easing = FastOutSlowInEasing)
+
+    companion object {
+        const val PALETTE_TRANSITION_DURATION_MS: Int = 420
+        const val MODE_TRANSITION_DURATION_MS: Int = 240
+    }
 }
 
 @Composable

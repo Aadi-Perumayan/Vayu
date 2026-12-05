@@ -24,10 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +35,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.theme.DynamicThemeTints
 import kotlinx.coroutines.flow.StateFlow
@@ -113,13 +115,14 @@ fun MiniPlayer(
                 )
             },
         shape = shapes.card,
-        color = dynamicTints.miniPlayerSurface,
+        color = Color.Transparent,
         shadowElevation = 6.dp,
-        tonalElevation = 1.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .drawBehind { drawRect(colors.primarySurface) }
                 .clickable(onClick = onExpandNowPlaying),
         ) {
             Row(
@@ -164,17 +167,17 @@ fun MiniPlayer(
                 Spacer(modifier = Modifier.width(spacing.standard))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    VayuColorText(
                         text = track.title,
                         style = typography.trackTitle,
-                        color = colors.primaryText,
+                        color = { colors.primaryText },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
+                    VayuColorText(
                         text = track.artist,
                         style = typography.artistMetadata,
-                        color = colors.secondaryText,
+                        color = { colors.secondaryText },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -198,10 +201,10 @@ fun MiniPlayer(
                     onClick = onSkipNext,
                     modifier = Modifier.size(spacing.minTouchTarget),
                 ) {
-                    Icon(
+                    VayuTintedIcon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next track",
-                        tint = colors.primaryText,
+                        tint = { colors.primaryText },
                     )
                 }
             }
@@ -209,7 +212,7 @@ fun MiniPlayer(
             MiniPlayerProgressBar(
                 positionMsFlow = positionMsFlow,
                 durationMs = playbackState.durationMs,
-                accentColorProvider = { dynamicTints.accent },
+                accentColorProvider = { colors.accent },
                 trackColorProvider = { colors.rail },
             )
         }
