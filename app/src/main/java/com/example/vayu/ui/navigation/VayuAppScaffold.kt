@@ -273,22 +273,51 @@ fun VayuAppScaffold(
     )
 
     val density = LocalDensity.current
-    var measuredNavBarHeightPx by remember { mutableIntStateOf(0) }
-    var measuredMiniPlayerHeightPx by remember { mutableIntStateOf(0) }
+    var measuredNavBarHeightPx by rememberSaveable { mutableIntStateOf(0) }
+    var measuredMiniPlayerHeightPx by rememberSaveable { mutableIntStateOf(0) }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val measuredNavBarHeightDp = with(density) { measuredNavBarHeightPx.toDp() }
-    val measuredMiniPlayerHeightDp = with(density) { measuredMiniPlayerHeightPx.toDp() }
+    val effectiveNavBarHeightDp = if (measuredNavBarHeightPx > 0) {
+        with(density) { measuredNavBarHeightPx.toDp() }
+    } else {
+        NAV_BAR_FALLBACK_HEIGHT_DP
+    }
+    val effectiveMiniPlayerHeightDp = if (measuredMiniPlayerHeightPx > 0) {
+        with(density) { measuredMiniPlayerHeightPx.toDp() }
+    } else {
+        MINI_PLAYER_FALLBACK_HEIGHT_DP
+    }
+    val tabDockClearancePadding = PaddingValues(
+        bottom = navBarBottom + computeDockOverlayClearance(
+            showBottomNavBar = !adaptive.useNavigationRail,
+            reserveMiniPlayerSpace = playbackState.isLoaded,
+            measuredNavBarHeight = effectiveNavBarHeightDp,
+            measuredMiniPlayerHeight = effectiveMiniPlayerHeightDp,
+            bottomInsetMargin = spacing.standard,
+            miniToNavGap = spacing.compact,
+            emptyClearance = spacing.component,
+        ),
+    )
+    val detailDockClearancePadding = PaddingValues(
+        bottom = navBarBottom + computeDockOverlayClearance(
+            showBottomNavBar = false,
+            reserveMiniPlayerSpace = playbackState.isLoaded,
+            measuredNavBarHeight = effectiveNavBarHeightDp,
+            measuredMiniPlayerHeight = effectiveMiniPlayerHeightDp,
+            bottomInsetMargin = spacing.standard,
+            miniToNavGap = spacing.compact,
+            emptyClearance = spacing.component,
+        ),
+    )
     val dockOverlayHeight = computeDockOverlayClearance(
         showBottomNavBar = showBottomNavBar,
         reserveMiniPlayerSpace = playbackState.isLoaded,
-        measuredNavBarHeight = measuredNavBarHeightDp,
-        measuredMiniPlayerHeight = measuredMiniPlayerHeightDp,
+        measuredNavBarHeight = effectiveNavBarHeightDp,
+        measuredMiniPlayerHeight = effectiveMiniPlayerHeightDp,
         bottomInsetMargin = spacing.standard,
         miniToNavGap = spacing.compact,
         emptyClearance = spacing.component,
     )
-    val dockClearancePadding = PaddingValues(bottom = navBarBottom + dockOverlayHeight)
 
     val detailEnterSpec = slideInHorizontally(
         initialOffsetX = { (it * 0.12f).toInt() },
@@ -350,7 +379,7 @@ fun VayuAppScaffold(
             composable(VayuDestination.HOME.route) {
                 CenteredMaxWidthContainer {
                     HomeScreen(
-                        contentPadding = dockClearancePadding,
+                        contentPadding = tabDockClearancePadding,
                         onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
                         onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                         onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
@@ -368,7 +397,7 @@ fun VayuAppScaffold(
             ) {
                 CenteredMaxWidthContainer {
                     FavoritesScreen(
-                        contentPadding = dockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
                         favoriteIds = favoriteIds,
                         onNavigateBack = { navController.popBackStack() },
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
@@ -387,7 +416,7 @@ fun VayuAppScaffold(
             ) {
                 CenteredMaxWidthContainer {
                     HistoryScreen(
-                        contentPadding = dockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
                         favoriteIds = favoriteIds,
                         onNavigateBack = { navController.popBackStack() },
                         onOpenAlbum = { albumKey ->
@@ -416,7 +445,7 @@ fun VayuAppScaffold(
                 val focusLibrary = entry.arguments?.getBoolean("focusLibrary") == true
                 CenteredMaxWidthContainer {
                     SettingsScreen(
-                        contentPadding = dockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
                         onNavigateBack = { navController.popBackStack() },
                         focusLibrary = focusLibrary,
                         onOpenEqualizer = { showEqualizerSheet = true },
@@ -428,7 +457,7 @@ fun VayuAppScaffold(
             composable(VayuDestination.TRACKS.route) {
                 CenteredMaxWidthContainer {
                     TracksScreen(
-                        contentPadding = dockClearancePadding,
+                        contentPadding = tabDockClearancePadding,
                         favoriteIds = favoriteIds,
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                         onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
@@ -448,7 +477,7 @@ fun VayuAppScaffold(
                                 .fillMaxHeight(),
                         ) {
                             AlbumsScreen(
-                                contentPadding = dockClearancePadding,
+                                contentPadding = tabDockClearancePadding,
                                 selectedAlbumKey = selectedAlbumKey,
                                 onOpenAlbum = { selectedAlbumKey = it },
                                 onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
@@ -464,7 +493,7 @@ fun VayuAppScaffold(
                             if (activeKey != null) {
                                 AlbumDetailScreen(
                                     albumKey = activeKey,
-                                    contentPadding = dockClearancePadding,
+                                    contentPadding = detailDockClearancePadding,
                                     favoriteIds = favoriteIds,
                                     showBackButton = false,
                                     onNavigateBack = { selectedAlbumKey = null },
@@ -482,7 +511,7 @@ fun VayuAppScaffold(
                 } else {
                     CenteredMaxWidthContainer(maxWidth = 1120.dp) {
                         AlbumsScreen(
-                            contentPadding = dockClearancePadding,
+                            contentPadding = tabDockClearancePadding,
                             onOpenAlbum = { albumKey ->
                                 navController.navigate("album/${Uri.encode(albumKey)}")
                             },
@@ -503,7 +532,7 @@ fun VayuAppScaffold(
                 CenteredMaxWidthContainer {
                     AlbumDetailScreen(
                         albumKey = albumKey,
-                        contentPadding = dockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
                         favoriteIds = favoriteIds,
                         onNavigateBack = { navController.popBackStack() },
                         onOpenArtist = navigateToArtist,
@@ -526,7 +555,7 @@ fun VayuAppScaffold(
                 CenteredMaxWidthContainer {
                     ArtistDetailScreen(
                         artistName = artistName,
-                        contentPadding = dockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
                         onNavigateBack = { navController.popBackStack() },
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                     )
@@ -535,7 +564,7 @@ fun VayuAppScaffold(
             composable(VayuDestination.FOLDERS.route) {
                 CenteredMaxWidthContainer {
                     FoldersScreen(
-                        contentPadding = dockClearancePadding,
+                        contentPadding = tabDockClearancePadding,
                         onOpenFolder = { path ->
                             navController.navigate("folder?path=${Uri.encode(path)}")
                         },
@@ -561,7 +590,7 @@ fun VayuAppScaffold(
                 CenteredMaxWidthContainer {
                     FolderDetailScreen(
                         folderPath = folderPath,
-                        contentPadding = dockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
                         favoriteIds = favoriteIds,
                         onNavigateBack = { navController.popBackStack() },
                         onOpenFolder = { path ->
@@ -587,7 +616,7 @@ fun VayuAppScaffold(
                                 .fillMaxHeight(),
                         ) {
                             PlaylistsScreen(
-                                contentPadding = dockClearancePadding,
+                                contentPadding = tabDockClearancePadding,
                                 selectedPlaylistId = activePlaylistId,
                                 onOpenPlaylist = { selectedPlaylistId = it },
                             )
@@ -601,7 +630,7 @@ fun VayuAppScaffold(
                             if (activePlaylistId != null) {
                                 PlaylistDetailScreen(
                                     playlistId = activePlaylistId,
-                                    contentPadding = dockClearancePadding,
+                                    contentPadding = detailDockClearancePadding,
                                     favoriteIds = favoriteIds,
                                     showBackButton = false,
                                     onNavigateBack = { selectedPlaylistId = null },
@@ -617,7 +646,7 @@ fun VayuAppScaffold(
                 } else {
                     CenteredMaxWidthContainer(maxWidth = 1120.dp) {
                         PlaylistsScreen(
-                            contentPadding = dockClearancePadding,
+                            contentPadding = tabDockClearancePadding,
                             onOpenPlaylist = { id ->
                                 navController.navigate("playlist/$id")
                             },
@@ -637,7 +666,7 @@ fun VayuAppScaffold(
                 CenteredMaxWidthContainer {
                     PlaylistDetailScreen(
                         playlistId = playlistId,
-                        contentPadding = dockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
                         favoriteIds = favoriteIds,
                         onNavigateBack = { navController.popBackStack() },
                         onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
@@ -1133,3 +1162,6 @@ internal fun computeDockOverlayClearance(
         bottomInsetMargin + measuredMiniPlayerHeight
     else -> emptyClearance
 }
+
+private val NAV_BAR_FALLBACK_HEIGHT_DP = 58.dp
+private val MINI_PLAYER_FALLBACK_HEIGHT_DP = 64.dp

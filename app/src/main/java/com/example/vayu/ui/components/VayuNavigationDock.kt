@@ -61,6 +61,7 @@ fun VayuNavigationDock(
     modifier: Modifier = Modifier,
     onBarHeightChanged: ((Int) -> Unit)? = null,
 ) {
+    val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
@@ -69,13 +70,18 @@ fun VayuNavigationDock(
     val labelStyle = remember(typography.supportingLabel) {
         typography.supportingLabel.copy(
             fontSize = 14.sp,
-            lineHeight = 18.sp,
+            lineHeight = 20.sp,
             letterSpacing = 0.sp,
         )
     }
 
     val destinations = VayuDestination.entries
     val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
+    val veilAlphaOverride = if (colors.isLight) {
+        NAV_BAR_LIGHT_VEIL_ALPHA
+    } else {
+        NAV_BAR_DARK_VEIL_ALPHA
+    }
 
     val surfaceModifier = Modifier
         .fillMaxWidth()
@@ -90,6 +96,7 @@ fun VayuNavigationDock(
     GlassSurface(
         style = GlassStyle.Floating,
         shape = shapes.pill,
+        veilAlphaOverride = veilAlphaOverride,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.standard)
@@ -112,9 +119,8 @@ fun VayuNavigationDock(
                     destination = destination,
                     isSelected = isSelected,
                     showLabel = showLabel,
-                    isLargeFontScale = isLargeFontScale,
                     labelStyle = labelStyle,
-                    onClick = { onSelectDestination(destination) },
+                    onSelectDestination = onSelectDestination,
                 )
             }
         }
@@ -238,9 +244,8 @@ private fun VayuNavBarItem(
     destination: VayuDestination,
     isSelected: Boolean,
     showLabel: Boolean,
-    isLargeFontScale: Boolean,
     labelStyle: androidx.compose.ui.text.TextStyle,
-    onClick: () -> Unit,
+    onSelectDestination: (VayuDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -258,6 +263,9 @@ private fun VayuNavBarItem(
     )
 
     val interactionSource = remember { MutableInteractionSource() }
+    val onClick = remember(onSelectDestination, destination) {
+        { onSelectDestination(destination) }
+    }
 
     Column(
         modifier = modifier
@@ -315,8 +323,8 @@ private fun VayuNavBarItem(
                 },
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
-                maxLines = if (isLargeFontScale) 2 else 1,
-                softWrap = isLargeFontScale,
+                maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Clip,
             )
         }
@@ -324,7 +332,9 @@ private fun VayuNavBarItem(
 }
 
 internal const val NAV_INDICATOR_TRANSITION_MS = 200
-internal const val NAV_BAR_LARGE_FONT_SCALE_THRESHOLD = 1.3f
+internal const val NAV_BAR_LARGE_FONT_SCALE_THRESHOLD = 1.2f
+internal const val NAV_BAR_DARK_VEIL_ALPHA = MINI_PLAYER_DARK_VEIL_ALPHA
+internal const val NAV_BAR_LIGHT_VEIL_ALPHA = MINI_PLAYER_LIGHT_VEIL_ALPHA
 
 private val NAV_INDICATOR_WIDTH = 48.dp
 private val NAV_INDICATOR_HEIGHT = 28.dp

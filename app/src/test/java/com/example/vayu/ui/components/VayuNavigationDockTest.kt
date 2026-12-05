@@ -129,10 +129,12 @@ class VayuNavigationDockTest {
             var scrollSelectedIconPrimaryMin = Float.MAX_VALUE
 
             for (tokens in palettes) {
+                val veilAlpha = if (tokens.isLight) NAV_BAR_LIGHT_VEIL_ALPHA else NAV_BAR_DARK_VEIL_ALPHA
                 val veil = resolveGlassVeilColor(
                     veilToken = tokens.veil,
                     isLight = tokens.isLight,
                     isDynamicPalette = tokens.isDynamicPalette,
+                    veilAlphaOverride = veilAlpha,
                 )
                 val meshBackdrops = if (tokens.isDynamicPalette) {
                     val scrim = if (tokens.isLight) {
@@ -245,13 +247,21 @@ class VayuNavigationDockTest {
                     "selectedLabel=${"%.2f".format(a.scrollSelectedLabelMin)}:1, " +
                     "selectedIcon=${"%.2f".format(a.scrollSelectedIconPrimaryMin)}:1)",
             )
-            // Unselected label & icon over mesh/background pass >= 4.5:1 / >= 3.0:1 across all 4 modes
+            // Unselected label & icon over mesh/background AND over scrolling content pass >= 4.5:1 / >= 3.0:1 across all 4 modes
             assertTrue("${a.label} unselectedLabel ${a.unselectedLabelMin} < 4.5", a.unselectedLabelMin >= 4.5f)
             assertTrue("${a.label} unselectedIcon ${a.unselectedIconMin} < 3.0", a.unselectedIconMin >= 3.0f)
-            // Selected icon in primaryText inside selectedFill pill passes >= 3.0:1 across all 4 modes
+            assertTrue(
+                "${a.label} scrollUnselectedLabel ${a.scrollUnselectedLabelMin} < 4.5",
+                a.scrollUnselectedLabelMin >= 4.5f,
+            )
+            // Selected icon in primaryText inside selectedFill pill passes >= 3.0:1 across all 4 modes (over mesh and scroll)
             assertTrue(
                 "${a.label} selectedIconPrimary ${a.selectedIconPrimaryMin} < 3.0",
                 a.selectedIconPrimaryMin >= 3.0f,
+            )
+            assertTrue(
+                "${a.label} scrollSelectedIconPrimary ${a.scrollSelectedIconPrimaryMin} < 3.0",
+                a.scrollSelectedIconPrimaryMin >= 3.0f,
             )
         }
     }

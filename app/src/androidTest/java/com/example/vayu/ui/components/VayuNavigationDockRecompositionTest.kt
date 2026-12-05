@@ -24,7 +24,6 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -121,11 +120,71 @@ class VayuNavigationDockRecompositionTest {
         composeRule.onNodeWithText("Albums").assertDoesNotExist()
         composeRule.onNodeWithText("Folders").assertDoesNotExist()
 
-        // Unselected icons retain contentDescription for TalkBack
-        composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Tracks").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Albums").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Folders").assertIsDisplayed()
+        // Unselected icons retain contentDescription for TalkBack, and all 5 tabs keep Role.Tab,
+        // 48dp+ height, selection state, and strict left-to-right order.
+        val tabBoundsLeft = mutableListOf<Float>()
+        for (destination in VayuDestination.entries) {
+            val isSelected = destination == VayuDestination.PLAYLISTS
+            val node = if (isSelected) {
+                composeRule.onNode(
+                    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and
+                        SemanticsMatcher("hasLabel:${destination.label}") { semantics ->
+                            val textList = semantics.config.getOrElse(SemanticsProperties.Text) { emptyList() }
+                            textList.any { it.text == destination.label }
+                        },
+                )
+            } else {
+                composeRule.onNode(
+                    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and
+                        SemanticsMatcher("hasContentDesc:${destination.label}") { semantics ->
+                            val descList = semantics.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+                            descList.any { it == destination.label }
+                        },
+                )
+            }
+            node.assertIsDisplayed()
+            node.assertHeightIsAtLeast(48.dp)
+            if (isSelected) node.assertIsSelected() else node.assertIsNotSelected()
+            tabBoundsLeft += node.getBoundsInRoot().left.value
+        }
+        for (i in 1 until tabBoundsLeft.size) {
+            assertTrue("Expected left-to-right order at index $i", tabBoundsLeft[i] > tabBoundsLeft[i - 1])
+        }
+    }
+
+    @Test
+    fun fontScaleThreshold120Percent_hidesUnselectedLabels_while110PercentShowsAllLabels() {
+        var fontScale by mutableStateOf(1.1f)
+        composeRule.setContent {
+            val currentDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = currentDensity.density, fontScale = fontScale),
+            ) {
+                VayuTheme(
+                    themeMode = ThemeMode.DARK,
+                    dynamicArtworkEnabled = false,
+                ) {
+                    VayuNavigationDock(
+                        currentDestination = VayuDestination.ALBUMS,
+                        onSelectDestination = {},
+                        modifier = Modifier.width(360.dp),
+                    )
+                }
+            }
+        }
+
+        for (destination in VayuDestination.entries) {
+            composeRule.onNodeWithText(destination.label).assertIsDisplayed()
+        }
+
+        composeRule.runOnUiThread { fontScale = 1.2f }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Albums").assertIsDisplayed()
+        composeRule.onNodeWithText("Home").assertDoesNotExist()
+        composeRule.onNodeWithText("Tracks").assertDoesNotExist()
+        composeRule.onNodeWithText("Folders").assertDoesNotExist()
+        composeRule.onNodeWithText("Playlists").assertDoesNotExist()
     }
 
     @Test
