@@ -102,6 +102,7 @@ Color palette and solid/mesh transitions use interruptible OKLab/OKLCH shortest-
     Avoid excessive cards, borders, gradients, and decoration. Avoid generic settings-page looks.
     Touch targets are at least 48dp, with accessibility semantics throughout.
     Every visible control must work. No decorative placeholder buttons.
+    No glass or blur per row: scrolling list rows (`TrackRow`, `FolderRow`, `AlbumPillRow`) render flat translucent fills and 1px borders strictly in the draw phase (`drawBehind` / `drawWithCache`) using `VayuColors` state tokens—never `GlassSurface`, backdrop blur, or per-row shadows/glows—and never read playback position ticks or animated color states during composition.
 
 4. Navigation
 
@@ -256,6 +257,12 @@ Stage 7a: Cover palette engine and mesh atmosphere
     Optional refinements (both ON by default via `CoverPaletteOptions` constants in `CoverPaletteModels.kt`): `enableSoftFloorRetry` retries once at `SOFT_FLOOR_SATURATION_THRESHOLD = 0.05f` before falling back; `enableYellowAmberRotation` shifts dark-mode hues in `45–65°` (`YELLOW_HUE_MIN_DEGREES`..`YELLOW_HUE_MAX_DEGREES`) by `YELLOW_AMBER_ROTATION_DEGREES = -9f` to avoid olive tones.
     Cover cache (`CoverPaletteCache` & `ThemePaletteCache`): 64-entry thread-safe LRU cache keyed by `CoverPaletteCacheKey(coverIdentity, appearance, options)`, paired with a 128-entry negative no-artwork cache and off-main-thread `CoverPaletteExtractor` running on `Dispatchers.Default`.
     Theme tokens, OKLab transitions, and mesh backdrop: `VayuColors` + `VayuTheme` + `VayuMeshBackground` animate derived tokens and solid/mesh cross-fades in the draw phase without recomposing lists or redrawing during scroll or playback ticks.
+
+Stage 7c-1: Shared list components
+
+    Track row (`ui/components/TrackRow.kt`): min height 60dp (grows to wrap titles up to 2 lines at >=150% font scale), 14dp radius, 44dp thumbnail (12dp radius, 128px Coil request), 16sp bold title (`accentText` when active), 14sp muted artist, optional verified-FLAC pill badge (`12sp bold`, `0.05em` tracking, `selectedFill` + `accentText`), tabular-numbers muted duration, 48dp trailing action (`VayuIcons.More`, `Play`/`Pause` when wired on current track, `VayuIcons.Check` in selection mode), `pressScale`, and flat draw-phase `glassSurface` + `selectedFill` active/selected tinting. Applied across Home, Tracks, Album/Artist/Folder details, Favorites, and History.
+    Folder row (`ui/components/FolderRow.kt`): full-width pill (`RoundedCornerShape(32.dp)`, min 64dp), flat translucent `glassSurface` fill + 1px `border` in `drawWithCache`, 16sp bold folder name, 14sp muted track count, trailing chevron, and `pressScale`. Applied in `FoldersScreen` and `FolderDetailScreen`.
+    Preview-ready library components (`ui/components/LibraryListComponents.kt`, for Stage 7c-2/7c-3): `AlbumPillRow` (64dp min pill, 52dp circular cover, flat `glassSurface` / `selectedFill`), `VayuSearchPill`, tool-row pills (`LibraryPlayPausePill`, `LibraryCircleIconButton`, `LibraryToolRow`), and `ActiveFiltersBannerPill`. No `GlassSurface` or blur per row.
 
 6. Bottom sheets
 

@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,10 +56,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
-import com.example.vayu.core.model.FolderItem
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.FolderRow
 import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
@@ -591,68 +590,6 @@ fun FolderDetailScreen(
             currentSort = uiState.detailSortSpec,
             onSelectSort = viewModel::setDetailSortSpec,
             onDismiss = { showSortSheet = false },
-        )
-    }
-}
-
-@Composable
-private fun FolderRow(
-    folder: FolderItem,
-    onClick: () -> Unit,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .pressScale(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick,
-            )
-            .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            shape = shapes.thumbnail,
-            color = colors.secondarySurface,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = VayuIcons.Folders,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(spacing.standard))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = folder.name,
-                style = typography.trackTitle,
-                color = colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val countLabel = if (folder.trackCount == 1) "1 audio file" else "${folder.trackCount} audio files"
-            Text(
-                text = countLabel,
-                style = typography.artistMetadata,
-                color = colors.secondaryText,
-            )
-        }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = colors.secondaryText,
         )
     }
 }

@@ -1,0 +1,851 @@
+package com.example.vayu.ui.components
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuIcons
+import com.example.vayu.core.designsystem.VayuMeshBackground
+import com.example.vayu.core.designsystem.VayuTheme
+import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.AlbumSummary
+import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.TrackFilterState
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverPalette
+import com.example.vayu.core.palette.CoverPixels
+import com.example.vayu.playback.TrackArtworkRequest
+import kotlin.math.max
+
+/**
+ * Album pill row for Stage 7c-3 (UI_SPEC Section 9.3).
+ * Uses flat draw-phase translucent tinting (`glassSurface`, plus `selectedFill` when selected)
+ * with no per-row blur or shadow.
+ */
+@Composable
+fun AlbumPillRow(
+    album: AlbumSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    val isLargeFontScale = LocalDensity.current.fontScale >= COMPONENT_LARGE_FONT_SCALE_THRESHOLD
+    val titleMaxLines = if (isLargeFontScale) 2 else 1
+
+    val titleStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val artistStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.screenHorizontal, vertical = spacing.iconGap)
+            .heightIn(min = ALBUM_PILL_ROW_MIN_HEIGHT)
+            .pressScale(interactionSource)
+            .clip(LargePillRowShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val outerRadiusPx = LARGE_PILL_CORNER_RADIUS.toPx()
+                val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
+                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
+                val borderTopLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    if (isSelected) {
+                        drawRect(colors.selectedFill)
+                    }
+                    drawRoundRect(
+                        color = if (isSelected) colors.accent else colors.border,
+                        topLeft = borderTopLeft,
+                        size = borderSize,
+                        cornerRadius = borderCorner,
+                        style = stroke,
+                    )
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                if (isSelected) {
+                    selected = true
+                }
+            }
+            .padding(
+                start = 6.dp,
+                end = spacing.screenHorizontal,
+                top = 6.dp,
+                bottom = 6.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AlbumArtworkBox(
+            album = album,
+            shape = CircleShape,
+            largePlaceholder = false,
+            maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
+            modifier = Modifier.size(ALBUM_PILL_THUMBNAIL_SIZE),
+        )
+
+        Spacer(modifier = Modifier.width(spacing.standard))
+
+        Column(modifier = Modifier.weight(1f)) {
+            VayuColorText(
+                text = album.title,
+                style = titleStyle,
+                color = { if (isSelected) colors.accentText else colors.primaryText },
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            VayuColorText(
+                text = album.artist,
+                style = artistStyle,
+                color = { colors.secondaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Full-round search input pill for Stage 7c-2 (UI_SPEC Section 9.2).
+ */
+@Composable
+fun VayuSearchPill(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Find a song by title or artist",
+    focusRequester: FocusRequester? = null,
+    onSearchAction: (() -> Unit)? = null,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    var isFocused by remember { mutableStateOf(false) }
+
+    val inputStyle = typography.body.copy(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+        color = colors.primaryText,
+    )
+    val placeholderStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = spacing.minTouchTarget)
+            .clip(LargePillRowShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val outerRadiusPx = LARGE_PILL_CORNER_RADIUS.toPx()
+                val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
+                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
+                val borderTopLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = if (isFocused) colors.accent else colors.border,
+                        topLeft = borderTopLeft,
+                        size = borderSize,
+                        cornerRadius = borderCorner,
+                        style = stroke,
+                    )
+                }
+            }
+            .padding(
+                start = spacing.component,
+                end = if (query.isNotEmpty()) spacing.iconGap else spacing.component,
+                top = 4.dp,
+                bottom = 4.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VayuTintedIcon(
+            imageVector = VayuIcons.Search,
+            contentDescription = null,
+            tint = { colors.secondaryText },
+            modifier = Modifier.size(18.dp),
+        )
+
+        Spacer(modifier = Modifier.width(spacing.standard))
+
+        val fieldModifier = Modifier
+            .weight(1f)
+            .onFocusChanged { focusState -> isFocused = focusState.isFocused }
+            .let { base ->
+                if (focusRequester != null) base.focusRequester(focusRequester) else base
+            }
+
+        Box(
+            modifier = fieldModifier,
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
+                VayuColorText(
+                    text = placeholder,
+                    style = placeholderStyle,
+                    color = { colors.secondaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = inputStyle,
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = { onSearchAction?.invoke() },
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (query.isNotEmpty()) {
+            IconButton(
+                onClick = onClear,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color.Unspecified,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = Color.Unspecified,
+                ),
+                modifier = Modifier.size(spacing.minTouchTarget),
+            ) {
+                VayuTintedIcon(
+                    imageVector = VayuIcons.Close,
+                    contentDescription = "Clear search",
+                    tint = { colors.secondaryText },
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Play/Pause action pill for Stage 7c-2 library tool row (UI_SPEC Section 9.2).
+ */
+@Composable
+fun LibraryPlayPausePill(
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    playLabel: String = "Play",
+    pauseLabel: String = "Pause",
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val labelText = if (isPlaying) pauseLabel else playLabel
+    val labelStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .alpha(if (enabled) 1f else 0.45f)
+            .pressScale(interactionSource, enabled = enabled)
+            .clip(CircleShape)
+            .drawBehind {
+                drawRect(colors.glassSurface)
+                drawRect(colors.selectedFill)
+            }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
+            contentDescription = null,
+            tint = { colors.accentText },
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(spacing.compact))
+        VayuColorText(
+            text = labelText,
+            style = labelStyle,
+            color = { colors.accentText },
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * Circular 48dp icon button for Sort / Filters in the library tool row (UI_SPEC Section 9.2).
+ */
+@Composable
+fun LibraryCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isHighlighted: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Box(
+        modifier = modifier
+            .size(spacing.minTouchTarget)
+            .alpha(if (enabled) 1f else 0.45f)
+            .pressScale(interactionSource, enabled = enabled)
+            .clip(CircleShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    if (isHighlighted) {
+                        drawRect(colors.selectedFill)
+                    }
+                    drawCircle(
+                        color = if (isHighlighted) colors.accent else colors.border,
+                        radius = radius.coerceAtLeast(0f),
+                        style = stroke,
+                    )
+                }
+            }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics {
+                this.contentDescription = contentDescription
+                if (isHighlighted) {
+                    selected = true
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = { if (isHighlighted) colors.accentText else colors.primaryText },
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * Convenience tool row pairing [LibraryPlayPausePill] with Sort and Filters [LibraryCircleIconButton]s.
+ */
+@Composable
+fun LibraryToolRow(
+    isPlaying: Boolean,
+    isFilterActive: Boolean,
+    activeFilterCount: Int,
+    onTogglePlayPause: () -> Unit,
+    onOpenSort: () -> Unit,
+    onOpenFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+    playEnabled: Boolean = true,
+) {
+    val spacing = VayuThemeTokens.spacing
+    val filterDescription = if (isFilterActive && activeFilterCount > 0) {
+        "Filter tracks ($activeFilterCount active)"
+    } else {
+        "Filter tracks"
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+    ) {
+        LibraryPlayPausePill(
+            isPlaying = isPlaying,
+            enabled = playEnabled,
+            onClick = onTogglePlayPause,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        LibraryCircleIconButton(
+            icon = VayuIcons.Sort,
+            contentDescription = "Sort tracks",
+            onClick = onOpenSort,
+        )
+        LibraryCircleIconButton(
+            icon = VayuIcons.Filters,
+            contentDescription = filterDescription,
+            isHighlighted = isFilterActive,
+            onClick = onOpenFilters,
+        )
+    }
+}
+
+/**
+ * Formats [TrackFilterState] into a concise summary like `"Lossless · Favorites"` for
+ * [ActiveFiltersBannerPill].
+ */
+fun formatActiveFiltersSummary(filterState: TrackFilterState): String {
+    if (!filterState.isActive) return ""
+    val parts = buildList {
+        if (filterState.losslessOnly) add("Lossless")
+        if (filterState.favoritesOnly) add("Favorites")
+        filterState.formats.sortedBy { it.ordinal }.forEach { fmt ->
+            add(if (fmt == AudioFormat.M4A) "M4A / AAC" else fmt.label)
+        }
+        filterState.genres.sorted().forEach { add(it) }
+        filterState.folders.sorted().forEach { folder ->
+            add(folder.substringAfterLast('/').ifBlank { "Device root" })
+        }
+    }
+    return parts.joinToString(" · ")
+}
+
+/**
+ * Active-filters banner pill for Stage 7c-2 (UI_SPEC Section 9.2), e.g. `"Lossless · Favorites" [Clear]`.
+ */
+@Composable
+fun ActiveFiltersBannerPill(
+    summary: String,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    if (summary.isBlank()) return
+
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    val isLargeFontScale = LocalDensity.current.fontScale >= COMPONENT_LARGE_FONT_SCALE_THRESHOLD
+    val summaryStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val clearStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    val bannerInteractionSource = remember { MutableInteractionSource() }
+    val clearInteractionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val containerClickModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = bannerInteractionSource,
+            indication = indication,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = spacing.minTouchTarget)
+            .clip(LargePillRowShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val outerRadiusPx = LARGE_PILL_CORNER_RADIUS.toPx()
+                val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
+                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
+                val borderTopLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = colors.border,
+                        topLeft = borderTopLeft,
+                        size = borderSize,
+                        cornerRadius = borderCorner,
+                        style = stroke,
+                    )
+                }
+            }
+            .then(containerClickModifier)
+            .padding(start = spacing.component, end = spacing.iconGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VayuTintedIcon(
+            imageVector = VayuIcons.Filters,
+            contentDescription = null,
+            tint = { colors.accentText },
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(spacing.compact))
+        VayuColorText(
+            text = summary,
+            style = summaryStyle,
+            color = { colors.primaryText },
+            maxLines = if (isLargeFontScale) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = spacing.compact),
+        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = spacing.minTouchTarget)
+                .pressScale(clearInteractionSource)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = clearInteractionSource,
+                    indication = indication,
+                    role = Role.Button,
+                    onClick = onClear,
+                )
+                .padding(horizontal = spacing.standard),
+            contentAlignment = Alignment.Center,
+        ) {
+            VayuColorText(
+                text = "Clear",
+                style = clearStyle,
+                color = { colors.accentText },
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+private val ALBUM_PILL_ROW_MIN_HEIGHT = 64.dp
+private val ALBUM_PILL_THUMBNAIL_SIZE = 52.dp
+private val LARGE_PILL_CORNER_RADIUS = 32.dp
+private val LargePillRowShape = RoundedCornerShape(LARGE_PILL_CORNER_RADIUS)
+private const val COMPONENT_LARGE_FONT_SCALE_THRESHOLD = 1.5f
+
+// --- Previews ---
+
+private fun previewAlbumTrack(id: Long = 1L): Track = Track(
+    mediaStoreId = id,
+    contentUri = "content://media/external/audio/media/$id",
+    title = "Sample Track",
+    artist = "Claude Debussy",
+    artistId = id,
+    album = "Suite bergamasque",
+    albumId = 0L,
+    albumArtist = null,
+    genre = "Classical",
+    trackNumber = 1,
+    year = 2021,
+    durationMs = 240_000L,
+    sizeBytes = 24_000_000L,
+    mimeType = "audio/flac",
+    format = AudioFormat.FLAC,
+    displayName = "sample.flac",
+    relativePath = "Music/Classical/",
+    dateAddedSec = 1_700_000_000L,
+    dateModifiedSec = 1_700_000_000L,
+    isTagFallbackChecked = true,
+)
+
+private fun previewAlbumsSample(): List<AlbumSummary> = listOf(
+    AlbumSummary(
+        albumKey = "a1",
+        albumId = 0L,
+        title = "Complete Nocturnes",
+        artist = "Frederic Chopin",
+        year = 2020,
+        trackCount = 21,
+        totalDurationMs = 5_400_000L,
+        representativeTrack = previewAlbumTrack(1L),
+    ),
+    AlbumSummary(
+        albumKey = "a2",
+        albumId = 0L,
+        title = "The Köln Concert (Remastered 24-bit Master Edition)",
+        artist = "Keith Jarrett & Solo Piano Recordings",
+        year = 1975,
+        trackCount = 4,
+        totalDurationMs = 3_960_000L,
+        representativeTrack = previewAlbumTrack(2L),
+    ),
+)
+
+private fun componentsPreviewPalette(appearance: CoverAppearance): CoverPalette {
+    val pixels = IntArray(16) { index ->
+        when (index) {
+            0, 1, 4, 5 -> 0xFFC26A27.toInt()
+            2, 3, 6, 7 -> 0xFF3E6C96.toInt()
+            8, 9, 12, 13 -> 0xFF7B3B48.toInt()
+            else -> 0xFF285E58.toInt()
+        }
+    }
+    return CoverPalette.extract(CoverPixels(4, 4, pixels), appearance)
+}
+
+@Composable
+private fun LibraryListComponentsPreviewHost(
+    themeMode: ThemeMode,
+    dynamicArtworkEnabled: Boolean,
+    useMeshBackdrop: Boolean,
+    isPlaying: Boolean = false,
+    isFilterActive: Boolean = true,
+    searchQuery: String = "",
+) {
+    val appearance = if (themeMode == ThemeMode.DARK) CoverAppearance.DARK else CoverAppearance.LIGHT
+    val palette = if (dynamicArtworkEnabled) componentsPreviewPalette(appearance) else null
+    val albums = remember { previewAlbumsSample() }
+
+    VayuTheme(
+        themeMode = themeMode,
+        dynamicPalette = palette,
+        dynamicArtworkEnabled = dynamicArtworkEnabled,
+    ) {
+        val colors = VayuThemeTokens.colors
+        val spacing = VayuThemeTokens.spacing
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (useMeshBackdrop && palette != null) {
+                VayuMeshBackground(
+                    isDynamicMeshActive = true,
+                    isDarkAppearance = themeMode == ThemeMode.DARK,
+                    dynamicArtworkEnabled = true,
+                    isBedsideVisible = false,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(colors.background),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LibraryToolRow(
+                    isPlaying = isPlaying,
+                    isFilterActive = isFilterActive,
+                    activeFilterCount = if (isFilterActive) 2 else 0,
+                    onTogglePlayPause = {},
+                    onOpenSort = {},
+                    onOpenFilters = {},
+                    modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+                )
+                VayuSearchPill(
+                    query = searchQuery,
+                    onQueryChange = {},
+                    onClear = {},
+                    modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+                )
+                if (isFilterActive) {
+                    ActiveFiltersBannerPill(
+                        summary = "Lossless · Favorites",
+                        onClear = {},
+                        onClick = {},
+                        modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+                    )
+                }
+                AlbumPillRow(
+                    album = albums[0],
+                    isSelected = false,
+                    onClick = {},
+                )
+                AlbumPillRow(
+                    album = albums[1],
+                    isSelected = true,
+                    onClick = {},
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "7c-1 Components - Default Light", showBackground = true, widthDp = 412)
+@Composable
+private fun LibraryListComponentsDefaultLightPreview() {
+    LibraryListComponentsPreviewHost(
+        themeMode = ThemeMode.LIGHT,
+        dynamicArtworkEnabled = false,
+        useMeshBackdrop = false,
+        isPlaying = false,
+        isFilterActive = true,
+        searchQuery = "",
+    )
+}
+
+@Preview(name = "7c-1 Components - Default Dark", showBackground = true, widthDp = 412)
+@Composable
+private fun LibraryListComponentsDefaultDarkPreview() {
+    LibraryListComponentsPreviewHost(
+        themeMode = ThemeMode.DARK,
+        dynamicArtworkEnabled = false,
+        useMeshBackdrop = false,
+        isPlaying = true,
+        isFilterActive = false,
+        searchQuery = "Debussy",
+    )
+}
+
+@Preview(name = "7c-1 Components - Dynamic Light Mesh", showBackground = true, widthDp = 412)
+@Composable
+private fun LibraryListComponentsDynamicLightMeshPreview() {
+    LibraryListComponentsPreviewHost(
+        themeMode = ThemeMode.LIGHT,
+        dynamicArtworkEnabled = true,
+        useMeshBackdrop = true,
+        isPlaying = false,
+        isFilterActive = true,
+        searchQuery = "Chopin",
+    )
+}
+
+@Preview(name = "7c-1 Components - Dynamic Dark Mesh", showBackground = true, widthDp = 412)
+@Composable
+private fun LibraryListComponentsDynamicDarkMeshPreview() {
+    LibraryListComponentsPreviewHost(
+        themeMode = ThemeMode.DARK,
+        dynamicArtworkEnabled = true,
+        useMeshBackdrop = true,
+        isPlaying = true,
+        isFilterActive = true,
+        searchQuery = "",
+    )
+}
+
+@Preview(name = "7c-1 Components - 200% Font Scale", showBackground = true, widthDp = 412, fontScale = 2.0f)
+@Composable
+private fun LibraryListComponentsLargeFontPreview() {
+    LibraryListComponentsPreviewHost(
+        themeMode = ThemeMode.DARK,
+        dynamicArtworkEnabled = true,
+        useMeshBackdrop = true,
+        isPlaying = true,
+        isFilterActive = true,
+        searchQuery = "Lossless Piano",
+    )
+}
