@@ -10,9 +10,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -49,7 +51,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -158,7 +163,7 @@ fun VayuAppScaffold(
         else -> VayuDestination.HOME
     }
 
-    val showDock = currentRoute?.startsWith("settings") != true
+    val showRail = currentRoute?.startsWith("settings") != true
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var isFocusModeOpen by rememberSaveable { mutableStateOf(false) }
     var isBedsideModeOpen by rememberSaveable { mutableStateOf(false) }
@@ -247,6 +252,7 @@ fun VayuAppScaffold(
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
     val adaptive = LocalVayuAdaptiveLayout.current
+    val showBottomNavBar = !adaptive.useNavigationRail && isMainTabRoute(currentRoute)
 
     val onSelectTab: (VayuDestination) -> Unit = { destination ->
         if (destination != currentDestination || currentRoute != destination.route) {
@@ -266,16 +272,23 @@ fun VayuAppScaffold(
         enabled = dynamicArtworkEnabled,
     )
 
+    val density = LocalDensity.current
+    var measuredNavBarHeightPx by remember { mutableIntStateOf(0) }
+    var measuredMiniPlayerHeightPx by remember { mutableIntStateOf(0) }
+
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomOverlayHeight = when {
-        adaptive.useNavigationRail && playbackState.isLoaded -> 88.dp
-        adaptive.useNavigationRail -> 16.dp
-        showDock && playbackState.isLoaded -> 172.dp
-        showDock -> 96.dp
-        playbackState.isLoaded -> 88.dp
-        else -> 16.dp
-    }
-    val dockClearancePadding = PaddingValues(bottom = navBarBottom + bottomOverlayHeight)
+    val measuredNavBarHeightDp = with(density) { measuredNavBarHeightPx.toDp() }
+    val measuredMiniPlayerHeightDp = with(density) { measuredMiniPlayerHeightPx.toDp() }
+    val dockOverlayHeight = computeDockOverlayClearance(
+        showBottomNavBar = showBottomNavBar,
+        reserveMiniPlayerSpace = playbackState.isLoaded,
+        measuredNavBarHeight = measuredNavBarHeightDp,
+        measuredMiniPlayerHeight = measuredMiniPlayerHeightDp,
+        bottomInsetMargin = spacing.standard,
+        miniToNavGap = spacing.compact,
+        emptyClearance = spacing.component,
+    )
+    val dockClearancePadding = PaddingValues(bottom = navBarBottom + dockOverlayHeight)
 
     val detailEnterSpec = slideInHorizontally(
         initialOffsetX = { (it * 0.12f).toInt() },
@@ -312,7 +325,7 @@ fun VayuAppScaffold(
 
             Row(modifier = Modifier.fillMaxSize()) {
                 if (adaptive.useNavigationRail) {
-                    androidx.compose.animation.AnimatedVisibility(visible = showDock) {
+                    androidx.compose.animation.AnimatedVisibility(visible = showRail) {
                         VayuNavigationRail(
                             currentDestination = currentDestination,
                             onSelectDestination = onSelectTab,
@@ -644,48 +657,84 @@ fun VayuAppScaffold(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .windowInsetsPadding(dockHorizontalInsets),
+                            .windowInsetsPadding(dockHorizontalInsets)
+                            .navigationBarsPadding()
+                            .padding(bottom = spacing.standard),
                         verticalArrangement = Arrangement.Bottom,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val isMiniPlayerVisible = playbackState.isLoaded && !isNowPlayingOpen
                         androidx.compose.animation.AnimatedVisibility(
                             visible = isMiniPlayerVisible,
-                            enter = fadeIn(motion.shortTween(180)) + slideInVertically(motion.gentleSpring()) { it / 2 },
-                            exit = fadeOut(motion.shortTween(150)) + slideOutVertically(motion.shortTween(150)) { it / 2 },
+                            enter = if (motion.reducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                fadeIn(motion.shortTween(180)) + slideInVertically(motion.gentleSpring()) { it / 2 }
+                            },
+                            exit = if (motion.reducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                fadeOut(motion.shortTween(150)) + slideOutVertically(motion.shortTween(150)) { it / 2 }
+                            },
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                MiniPlayer(
-                                    playbackState = playbackState,
-                                    positionMsFlow = playbackController.positionMs,
-                                    isProgressActive = isMiniPlayerVisible,
-                                    sharedTransitionScope = this@SharedTransitionLayout,
-                                    animatedVisibilityScope = this@AnimatedVisibility,
-                                    onExpandNowPlaying = { isNowPlayingOpen = true },
-                                    onTogglePlayPause = playbackController::togglePlayPause,
-                                    onSkipNext = playbackController::skipNext,
-                                    onSkipPrevious = playbackController::skipPrevious,
-                                    modifier = if (adaptive.isWideScreen) {
-                                        Modifier.widthIn(max = 640.dp)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                val miniBottomSpace = if (adaptive.useNavigationRail || !showDock) {
-                                    navBarBottom + spacing.standard
+                            MiniPlayer(
+                                playbackState = playbackState,
+                                positionMsFlow = playbackController.positionMs,
+                                isProgressActive = isMiniPlayerVisible,
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                animatedVisibilityScope = this@AnimatedVisibility,
+                                onExpandNowPlaying = { isNowPlayingOpen = true },
+                                onTogglePlayPause = playbackController::togglePlayPause,
+                                onSkipNext = playbackController::skipNext,
+                                onSkipPrevious = playbackController::skipPrevious,
+                                modifier = (if (adaptive.isWideScreen) {
+                                    Modifier.widthIn(max = 640.dp)
                                 } else {
-                                    spacing.compact
-                                }
-                                Spacer(modifier = Modifier.height(miniBottomSpace))
-                            }
+                                    Modifier
+                                }).onSizeChanged { size ->
+                                    if (size.height != measuredMiniPlayerHeightPx) {
+                                        measuredMiniPlayerHeightPx = size.height
+                                    }
+                                },
+                            )
                         }
 
                         if (!adaptive.useNavigationRail) {
-                            androidx.compose.animation.AnimatedVisibility(visible = showDock) {
-                                VayuNavigationDock(
-                                    currentDestination = currentDestination,
-                                    onSelectDestination = onSelectTab,
-                                )
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showBottomNavBar,
+                                enter = if (motion.reducedMotion) {
+                                    EnterTransition.None
+                                } else {
+                                    fadeIn(motion.shortTween(180)) +
+                                        expandVertically(
+                                            animationSpec = motion.gentleSpring(),
+                                            expandFrom = Alignment.Bottom,
+                                        )
+                                },
+                                exit = if (motion.reducedMotion) {
+                                    ExitTransition.None
+                                } else {
+                                    fadeOut(motion.shortTween(150)) +
+                                        shrinkVertically(
+                                            animationSpec = motion.shortTween(150),
+                                            shrinkTowards = Alignment.Bottom,
+                                        )
+                                },
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (isMiniPlayerVisible) {
+                                        Spacer(modifier = Modifier.height(spacing.compact))
+                                    }
+                                    VayuNavigationDock(
+                                        currentDestination = currentDestination,
+                                        onSelectDestination = onSelectTab,
+                                        onBarHeightChanged = { heightPx ->
+                                            if (heightPx != measuredNavBarHeightPx) {
+                                                measuredNavBarHeightPx = heightPx
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -851,7 +900,11 @@ fun VayuAppScaffold(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(
-                    bottom = if (!isNowPlayingOpen && !isQueueOpen) bottomOverlayHeight else spacing.component,
+                    bottom = if (!isNowPlayingOpen && !isQueueOpen) {
+                        dockOverlayHeight + spacing.compact
+                    } else {
+                        spacing.component
+                    },
                 ),
         ) {
             val msg = playbackState.quietMessage.orEmpty()
@@ -1054,4 +1107,29 @@ private fun TwoPaneEmptyPlaceholder(
             color = colors.secondaryText,
         )
     }
+}
+
+internal fun isMainTabRoute(route: String?): Boolean =
+    route == VayuDestination.HOME.route ||
+        route == VayuDestination.TRACKS.route ||
+        route == VayuDestination.ALBUMS.route ||
+        route == VayuDestination.FOLDERS.route ||
+        route == VayuDestination.PLAYLISTS.route
+
+internal fun computeDockOverlayClearance(
+    showBottomNavBar: Boolean,
+    reserveMiniPlayerSpace: Boolean,
+    measuredNavBarHeight: Dp,
+    measuredMiniPlayerHeight: Dp,
+    bottomInsetMargin: Dp = 12.dp,
+    miniToNavGap: Dp = 8.dp,
+    emptyClearance: Dp = 16.dp,
+): Dp = when {
+    showBottomNavBar && reserveMiniPlayerSpace ->
+        bottomInsetMargin + measuredNavBarHeight + miniToNavGap + measuredMiniPlayerHeight
+    showBottomNavBar ->
+        bottomInsetMargin + measuredNavBarHeight
+    reserveMiniPlayerSpace ->
+        bottomInsetMargin + measuredMiniPlayerHeight
+    else -> emptyClearance
 }
