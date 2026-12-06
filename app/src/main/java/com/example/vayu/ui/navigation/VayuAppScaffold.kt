@@ -60,7 +60,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -225,6 +228,26 @@ fun VayuAppScaffold(
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
     var showPlaybackSettingsSheet by remember { mutableStateOf(false) }
+    var isNowPlayingLyricsVisible by remember { mutableStateOf(false) }
+    var isFocusLyricsVisible by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val anyLyricsUiVisible = isNowPlayingOpen && playbackState.isLoaded &&
+        (isNowPlayingLyricsVisible || (isFocusModeOpen && isFocusLyricsVisible))
+    LaunchedEffect(lifecycleOwner, anyLyricsUiVisible) {
+        if (!anyLyricsUiVisible) {
+            lyricsCoordinator.setLyricsUiActive(false)
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            lyricsCoordinator.setLyricsUiActive(true)
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                lyricsCoordinator.setLyricsUiActive(false)
+            }
+        }
+    }
 
     val context = LocalContext.current
     val lyricsState by lyricsCoordinator.uiState.collectAsStateWithLifecycle()
@@ -1303,6 +1326,7 @@ fun VayuAppScaffold(
                     lrcFilePickerLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                 },
                 onPasteLyrics = { showPasteLyrics = true },
+                onLyricsVisibilityChanged = { isNowPlayingLyricsVisible = it },
                 )
             }
         }
@@ -1334,6 +1358,7 @@ fun VayuAppScaffold(
                     lrcFilePickerLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                 },
                 onPasteLyrics = { showPasteLyrics = true },
+                onLyricsVisibilityChanged = { isFocusLyricsVisible = it },
             )
         }
 

@@ -239,6 +239,107 @@ class LyricsResolutionChainTest {
         assertEquals(MatchQuality.USER, forced.payload.matchQuality)
     }
 
+    @Test
+    fun transientHttp5xxErrorDoesNotNegativeCacheAndRecoversOnNextAttempt() = runBlocking {
+        val dao = FakeLyricsDao()
+        val prefs = FakePreferencesRepository(order = listOf("lrclib"))
+        val lrclib = FakeProvider(
+            "lrclib",
+            result = ProviderFetchResult.Error(
+                isNetworkUnavailable = false,
+                isTransient = true,
+                message = "HTTP 502",
+            ),
+        )
+
+        val repo = LyricsRepositoryImpl(
+            lyricsDao = dao,
+            preferencesRepository = prefs,
+            providers = listOf(lrclib),
+            clockMs = { 10_000L },
+        )
+
+        val first = repo.resolveLyrics(sampleQuery(7L))
+        assertTrue(first is LyricsResolutionOutcome.TransientError)
+        assertEquals(null, dao.tracks[7L])
+
+        // Next automatic lookup (without forceRefresh) still hits the network because nothing was cached
+        lrclib.result = ProviderFetchResult.Found(
+            LyricsPayload(plainText = "Recovered lyrics", sourceId = "lrclib", sourceLabel = "LRCLIB"),
+        )
+        val second = repo.resolveLyrics(sampleQuery(7L), forceRefresh = false)
+        assertTrue(second is LyricsResolutionOutcome.Loaded)
+        assertEquals(2, lrclib.fetchCalls)
+    }
+
+    @Test
+    fun incompleteMetadataDoesNotNegativeCacheInRoom() = runBlocking {
+        val dao = FakeLyricsDao()
+        val prefs = FakePreferencesRepository(order = listOf("embedded", "lrclib"))
+        val embedded = FakeProvider("embedded", isNetworkBacked = false, result = ProviderFetchResult.NotFound)
+        val lrclib = FakeProvider(
+            "lrclib",
+            result = ProviderFetchResult.Found(
+                LyricsPayload(plainText = "Should not be queried yet", sourceId = "lrclib", sourceLabel = "LRCLIB"),
+            ),
+        )
+
+        val repo = LyricsRepositoryImpl(
+            lyricsDao = dao,
+            preferencesRepository = prefs,
+            providers = listOf(embedded, lrclib),
+            clockMs = { 20_000L },
+        )
+
+        val incomplete = sampleQuery(8L).copy(title = "", artist = "Unknown Artist")
+        val first = repo.resolveLyrics(incomplete)
+        assertTrue(first is LyricsResolutionOutcome.TransientError)
+        assertTrue((first as LyricsResolutionOutcome.TransientError).incompleteMetadata)
+        assertEquals(0, lrclib.fetchCalls)
+        assertEquals(null, dao.tracks[8L])
+
+        // Once metadata fills in, automatic lookup runs without needing forceRefresh
+        val second = repo.resolveLyrics(sampleQuery(8L))
+        assertTrue(second is LyricsResolutionOutcome.Loaded)
+        assertEquals(1, lrclib.fetchCalls)
+    }
+
+    @Test
+    fun classifyLyricsFailure_distinguishesTransientOfflineIncompleteAndDefiniteNotFound() {
+        assertEquals(
+            LyricsFailureClassification.OFFLINE,
+            classifyLyricsFailure(
+                hasSearchableMetadata = true,
+                sawNetworkUnavailable = true,
+                sawTransientFailure = true,
+            ),
+        )
+        assertEquals(
+            LyricsFailureClassification.TRANSIENT_ERROR,
+            classifyLyricsFailure(
+                hasSearchableMetadata = true,
+                sawNetworkUnavailable = false,
+                sawTransientFailure = true,
+            ),
+        )
+        assertEquals(
+            LyricsFailureClassification.INCOMPLETE_METADATA,
+            classifyLyricsFailure(
+                hasSearchableMetadata = false,
+                sawNetworkUnavailable = false,
+                sawTransientFailure = false,
+            ),
+        )
+        assertEquals(
+            LyricsFailureClassification.DEFINITE_NOT_FOUND,
+            classifyLyricsFailure(
+                hasSearchableMetadata = true,
+                sawNetworkUnavailable = false,
+                sawTransientFailure = false,
+            ),
+        )
+    }
+
     private class FakeProvider(
         override val id: String,
         override val supportsSynced: Boolean = true,

@@ -6,6 +6,7 @@ import com.example.vayu.lyrics.model.LyricsQuery
 import com.example.vayu.lyrics.model.MatchQuality
 import com.example.vayu.lyrics.parser.LrcParser
 import com.example.vayu.lyrics.parser.LyricsNormalizer
+import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,6 +34,7 @@ class LrcLibProvider @Inject constructor(
         if (variants.isEmpty()) return ProviderFetchResult.NotFound
 
         var sawNetworkError = false
+        var sawTransientError = false
         var lastErrorMessage: String? = null
 
         // 1. Exact / normalized /get attempt on first variant
@@ -41,6 +43,7 @@ class LrcLibProvider @Inject constructor(
             is ProviderFetchResult.Found -> return exactResult
             is ProviderFetchResult.Error -> {
                 sawNetworkError = sawNetworkError || exactResult.isNetworkUnavailable
+                sawTransientError = sawTransientError || exactResult.isTransient
                 lastErrorMessage = exactResult.message
             }
             ProviderFetchResult.NotFound -> Unit
@@ -52,8 +55,12 @@ class LrcLibProvider @Inject constructor(
             is ProviderFetchResult.Found -> searchResult
             is ProviderFetchResult.Error -> searchResult
             ProviderFetchResult.NotFound -> {
-                if (sawNetworkError) {
-                    ProviderFetchResult.Error(isNetworkUnavailable = true, message = lastErrorMessage)
+                if (sawNetworkError || sawTransientError) {
+                    ProviderFetchResult.Error(
+                        isNetworkUnavailable = sawNetworkError,
+                        isTransient = sawTransientError || sawNetworkError,
+                        message = lastErrorMessage,
+                    )
                 } else {
                     ProviderFetchResult.NotFound
                 }
@@ -104,22 +111,37 @@ class LrcLibProvider @Inject constructor(
         return try {
             okHttpClient.executeCancellable(request).use { response ->
                 when {
-                    response.code == 404 -> ProviderFetchResult.NotFound
-                    response.code == 429 -> ProviderFetchResult.Error(message = "LRCLIB rate limit")
-                    !response.isSuccessful -> ProviderFetchResult.Error(message = "HTTP ${response.code}")
+                    isDefiniteNotFoundHttpStatus(response.code) -> ProviderFetchResult.NotFound
+                    isTransientHttpStatus(response.code) -> ProviderFetchResult.Error(
+                        isNetworkUnavailable = false,
+                        isTransient = true,
+                        message = "HTTP ${response.code}",
+                    )
+                    !response.isSuccessful -> ProviderFetchResult.Error(
+                        isNetworkUnavailable = false,
+                        isTransient = false,
+                        message = "HTTP ${response.code}",
+                    )
                     else -> {
                         val body = response.body?.string().orEmpty()
                         val obj = runCatching { JSONObject(body) }.getOrNull()
-                            ?: return ProviderFetchResult.NotFound
+                            ?: return ProviderFetchResult.Error(
+                                isNetworkUnavailable = false,
+                                isTransient = true,
+                                message = "Invalid LRCLIB response",
+                            )
                         val candidate = parseSingleEntry(obj, query, strictMatch = true)
                             ?: return ProviderFetchResult.NotFound
                         ProviderFetchResult.Found(candidate.payload)
                     }
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             ProviderFetchResult.Error(
                 isNetworkUnavailable = t.isOfflineOrNetworkFailure(),
+                isTransient = t.isTransientIoFailure(),
                 message = t.message,
             )
         }
@@ -147,8 +169,10 @@ class LrcLibProvider @Inject constructor(
                 }
             },
             onFailure = { t ->
+                val httpErr = t as? HttpStatusException
                 ProviderFetchResult.Error(
                     isNetworkUnavailable = t.isOfflineOrNetworkFailure(),
+                    isTransient = httpErr?.isTransient ?: t.isTransientIoFailure(),
                     message = t.message,
                 )
             },
@@ -165,16 +189,27 @@ class LrcLibProvider @Inject constructor(
         return try {
             okHttpClient.executeCancellable(request).use { response ->
                 when {
-                    response.code == 404 -> null
-                    response.code == 429 -> Result.failure(IllegalStateException("LRCLIB rate limit"))
-                    !response.isSuccessful -> Result.failure(IllegalStateException("HTTP ${response.code}"))
+                    isDefiniteNotFoundHttpStatus(response.code) -> null
+                    isTransientHttpStatus(response.code) -> Result.failure(
+                        HttpStatusException(response.code, isTransient = true),
+                    )
+                    !response.isSuccessful -> Result.failure(
+                        HttpStatusException(response.code, isTransient = false),
+                    )
                     else -> Result.success(response.body?.string().orEmpty())
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             Result.failure(t)
         }
     }
+
+    private class HttpStatusException(
+        val code: Int,
+        val isTransient: Boolean,
+    ) : IllegalStateException("HTTP $code")
 
     internal fun parseCandidateArray(
         jsonText: String,

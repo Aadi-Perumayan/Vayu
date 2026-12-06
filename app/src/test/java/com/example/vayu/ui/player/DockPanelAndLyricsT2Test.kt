@@ -130,6 +130,40 @@ class DockPanelAndLyricsT2Test {
     }
 
     @Test
+    fun resolveEffectiveAvailablePanelSpaceDp_usesGapWhenAtLeast140AndFallsBackBelow() {
+        val (gapSpace, fellBack) = resolveEffectiveAvailablePanelSpaceDp(
+            availableAboveDockDp = 700.dp,
+            availableGapDp = 180.dp,
+        )
+        assertEquals(180.dp, gapSpace)
+        assertFalse(fellBack)
+
+        // Exact 140dp boundary uses gap
+        val (boundarySpace, boundaryFallback) = resolveEffectiveAvailablePanelSpaceDp(
+            availableAboveDockDp = 700.dp,
+            availableGapDp = 140.dp,
+        )
+        assertEquals(140.dp, boundarySpace)
+        assertFalse(boundaryFallback)
+
+        // Below 140dp falls back to full availableAboveDockDp
+        val (crampedSpace, crampedFallback) = resolveEffectiveAvailablePanelSpaceDp(
+            availableAboveDockDp = 700.dp,
+            availableGapDp = 139.dp,
+        )
+        assertEquals(700.dp, crampedSpace)
+        assertTrue(crampedFallback)
+
+        // Null gap falls back
+        val (nullSpace, nullFallback) = resolveEffectiveAvailablePanelSpaceDp(
+            availableAboveDockDp = 700.dp,
+            availableGapDp = null,
+        )
+        assertEquals(700.dp, nullSpace)
+        assertTrue(nullFallback)
+    }
+
+    @Test
     fun selectLyricsWindowIndices_handlesCenteredStartEndShortEmptyAndPlain() {
         // Empty
         assertEquals(IntRange.EMPTY, selectLyricsWindowIndices(totalLines = 0, activeIndex = 0))

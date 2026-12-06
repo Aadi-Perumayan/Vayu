@@ -12,6 +12,28 @@ sealed interface LyricsResolutionOutcome {
     data object Instrumental : LyricsResolutionOutcome
     data object NotFound : LyricsResolutionOutcome
     data object Offline : LyricsResolutionOutcome
+    data class TransientError(
+        val message: String? = null,
+        val incompleteMetadata: Boolean = false,
+    ) : LyricsResolutionOutcome
+}
+
+internal enum class LyricsFailureClassification {
+    DEFINITE_NOT_FOUND,
+    TRANSIENT_ERROR,
+    OFFLINE,
+    INCOMPLETE_METADATA,
+}
+
+internal fun classifyLyricsFailure(
+    hasSearchableMetadata: Boolean,
+    sawNetworkUnavailable: Boolean,
+    sawTransientFailure: Boolean,
+): LyricsFailureClassification = when {
+    sawNetworkUnavailable -> LyricsFailureClassification.OFFLINE
+    sawTransientFailure -> LyricsFailureClassification.TRANSIENT_ERROR
+    !hasSearchableMetadata -> LyricsFailureClassification.INCOMPLETE_METADATA
+    else -> LyricsFailureClassification.DEFINITE_NOT_FOUND
 }
 
 data class LyricsCacheStats(

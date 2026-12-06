@@ -290,6 +290,53 @@ class LyricsFancyT3Test {
     }
 
     @Test
+    fun computeCenteredLyricScrollTarget_accountsForContentPaddingAndWrappedHeights() {
+        // Panel: height 400, topPadding 200 -> viewportStartOffset = -200, viewportEndOffset = 200
+        // targetCenterYFromTopPx = 200 -> targetCenterOffset = 0
+        // Item 0 with size 60 currently at offset 0 (visual top = 200, center = 230)
+        val firstLineTarget = computeCenteredLyricScrollTarget(
+            viewportStartOffsetPx = -200,
+            viewportEndOffsetPx = 200,
+            targetCenterYFromTopPx = 200,
+            visibleItemOffsetPx = 0,
+            visibleItemSizePx = 60,
+            defaultHalfHeightPx = 30,
+        )
+        assertEquals(0, firstLineTarget.targetCenterOffsetPx)
+        assertEquals(-30, firstLineTarget.desiredItemOffsetPx)
+        assertEquals(30, firstLineTarget.scrollToItemOffsetPx)
+        assertEquals(30f, firstLineTarget.animateDeltaPx!!, 0.001f)
+
+        // Full screen: height 2000, topPadding 1000 -> viewportStart = -1000, viewportEnd = 1000
+        // Wrapped 4-line item (size 260, half 130) at offset 180 -> desired offset -130, delta +310
+        val wrappedLineTarget = computeCenteredLyricScrollTarget(
+            viewportStartOffsetPx = -1000,
+            viewportEndOffsetPx = 1000,
+            targetCenterYFromTopPx = 1000,
+            visibleItemOffsetPx = 180,
+            visibleItemSizePx = 260,
+            defaultHalfHeightPx = 40,
+        )
+        assertEquals(0, wrappedLineTarget.targetCenterOffsetPx)
+        assertEquals(-130, wrappedLineTarget.desiredItemOffsetPx)
+        assertEquals(130, wrappedLineTarget.scrollToItemOffsetPx)
+        assertEquals(310f, wrappedLineTarget.animateDeltaPx!!, 0.001f)
+
+        // Offscreen item falls back to defaultHalfHeightPx and null animateDeltaPx
+        val offscreenTarget = computeCenteredLyricScrollTarget(
+            viewportStartOffsetPx = -1000,
+            viewportEndOffsetPx = 1000,
+            targetCenterYFromTopPx = 1000,
+            visibleItemOffsetPx = null,
+            visibleItemSizePx = null,
+            defaultHalfHeightPx = 45,
+        )
+        assertEquals(-45, offscreenTarget.desiredItemOffsetPx)
+        assertEquals(45, offscreenTarget.scrollToItemOffsetPx)
+        assertNull(offscreenTarget.animateDeltaPx)
+    }
+
+    @Test
     fun fancyLyricsContrast_currentAndDistances1And2_meetWcagAgainstPureWhiteBackdrop() {
         val dist0Color = Color.White.copy(alpha = FANCY_LYRICS_ALPHA_DISTANCE_0)
         val dist1Color = Color.White.copy(alpha = FANCY_LYRICS_ALPHA_DISTANCE_1)

@@ -277,26 +277,43 @@ fun NowPlayingScreen(
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     darkCoverPalette: CoverPalette? = null,
     backEnabled: Boolean = true,
+    onLyricsVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var activeDockPanel by rememberSaveable { mutableStateOf(DockPanel.None) }
+    var showMoreOptionsSheet by rememberSaveable { mutableStateOf(false) }
+
+    val latestOnLyricsVisibilityChanged by rememberUpdatedState(onLyricsVisibilityChanged)
+    val isLyricsShown = showLyrics || activeDockPanel == DockPanel.Lyrics
+    androidx.compose.runtime.DisposableEffect(isLyricsShown) {
+        latestOnLyricsVisibilityChanged(isLyricsShown)
+        onDispose {
+            latestOnLyricsVisibilityChanged(false)
+        }
+    }
 
     LaunchedEffect(backEnabled) {
-        if (!backEnabled && activeDockPanel != DockPanel.None) {
-            activeDockPanel = DockPanel.None
+        if (!backEnabled) {
+            if (activeDockPanel != DockPanel.None) {
+                activeDockPanel = DockPanel.None
+            }
+            if (showMoreOptionsSheet) {
+                showMoreOptionsSheet = false
+            }
         }
     }
 
     val track = playbackState.currentTrack
     if (track == null) {
         activeDockPanel = DockPanel.None
+        showMoreOptionsSheet = false
         onCollapse()
         return
     }
 
     val motion = VayuThemeTokens.motion
     val backProgress = rememberPredictiveBackProgress(
-        enabled = backEnabled && !showLyrics && activeDockPanel == DockPanel.None,
+        enabled = backEnabled && !showLyrics && activeDockPanel == DockPanel.None && !showMoreOptionsSheet,
         reducedMotion = motion.reducedMotion,
         onCommit = {
             activeDockPanel = DockPanel.None
@@ -353,7 +370,9 @@ fun NowPlayingScreen(
                 isFavorite = isFavorite,
                 showLyrics = showLyrics,
                 activeDockPanel = activeDockPanel,
+                showMoreOptionsSheet = showMoreOptionsSheet,
                 isControlsVisible = !showLyrics,
+                onShowMoreOptionsChange = { showMoreOptionsSheet = it },
                 onSelectDockPanel = { target ->
                     activeDockPanel = toggleDockPanel(activeDockPanel, target)
                 },
@@ -469,7 +488,9 @@ private fun NowPlayingScreenContent(
     isFavorite: Boolean,
     showLyrics: Boolean,
     activeDockPanel: DockPanel,
+    showMoreOptionsSheet: Boolean,
     isControlsVisible: Boolean,
+    onShowMoreOptionsChange: (Boolean) -> Unit,
     onSelectDockPanel: (DockPanel) -> Unit,
     onCloseDockPanel: () -> Unit,
     onExpandLyricsFromPanel: () -> Unit,
@@ -520,11 +541,12 @@ private fun NowPlayingScreenContent(
     }
     val coverMaxDp = remember(layoutMode) { resolveNowPlayingCoverMaxDp(layoutMode) }
 
-    var showMoreOptionsSheet by rememberSaveable { mutableStateOf(false) }
     var isQueueSelectionActive by remember { mutableStateOf(false) }
     var manualSeekTick by remember { mutableLongStateOf(0L) }
     var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var dockBoundsInOverlay by remember { mutableStateOf<Rect?>(null) }
+    var controlsBottomInOverlay by remember { mutableStateOf<Float?>(null) }
+    val moreButtonFocusRequester = remember { FocusRequester() }
     val lyricsButtonFocusRequester = remember { FocusRequester() }
     val queueButtonFocusRequester = remember { FocusRequester() }
     val modesButtonFocusRequester = remember { FocusRequester() }
@@ -681,6 +703,9 @@ private fun NowPlayingScreenContent(
             bottom = pos.y - rootOriginInRoot.y + height,
         )
     }
+    val updateControlsBottom: (Offset, Int) -> Unit = { pos, height ->
+        controlsBottomInOverlay = (pos.y - rootOriginInRoot.y) + height.toFloat()
+    }
 
     Box(
         modifier = modifier
@@ -729,6 +754,7 @@ private fun NowPlayingScreenContent(
                     readabilityOverlayColor = readabilityOverlayColor,
                     coverFlashSide = coverFlashSide,
                     coverFlashAlphaProvider = { coverFlashAlpha.value },
+                    moreButtonFocusRequester = moreButtonFocusRequester,
                     lyricsButtonFocusRequester = lyricsButtonFocusRequester,
                     queueButtonFocusRequester = queueButtonFocusRequester,
                     modesButtonFocusRequester = modesButtonFocusRequester,
@@ -739,7 +765,7 @@ private fun NowPlayingScreenContent(
                     onToggleFavorite = { onToggleFavorite(track) },
                     onOpenMore = {
                         onCloseDockPanel()
-                        showMoreOptionsSheet = true
+                        onShowMoreOptionsChange(true)
                     },
                     onOpenSleepTimer = onOpenSleepTimer,
                     onShowAudioInfo = { onShowAudioInfo(track) },
@@ -751,6 +777,7 @@ private fun NowPlayingScreenContent(
                     onSkipNext = onSkipNext,
                     onSelectDockPanel = onSelectDockPanel,
                     onDockBoundsChanged = updateDockBounds,
+                    onControlsBottomChanged = updateControlsBottom,
                 )
             }
 
@@ -775,6 +802,7 @@ private fun NowPlayingScreenContent(
                     readabilityOverlayColor = readabilityOverlayColor,
                     coverFlashSide = coverFlashSide,
                     coverFlashAlphaProvider = { coverFlashAlpha.value },
+                    moreButtonFocusRequester = moreButtonFocusRequester,
                     lyricsButtonFocusRequester = lyricsButtonFocusRequester,
                     queueButtonFocusRequester = queueButtonFocusRequester,
                     modesButtonFocusRequester = modesButtonFocusRequester,
@@ -785,7 +813,7 @@ private fun NowPlayingScreenContent(
                     onToggleFavorite = { onToggleFavorite(track) },
                     onOpenMore = {
                         onCloseDockPanel()
-                        showMoreOptionsSheet = true
+                        onShowMoreOptionsChange(true)
                     },
                     onOpenSleepTimer = onOpenSleepTimer,
                     onShowAudioInfo = { onShowAudioInfo(track) },
@@ -797,6 +825,7 @@ private fun NowPlayingScreenContent(
                     onSkipNext = onSkipNext,
                     onSelectDockPanel = onSelectDockPanel,
                     onDockBoundsChanged = updateDockBounds,
+                    onControlsBottomChanged = updateControlsBottom,
                 )
             }
 
@@ -818,11 +847,12 @@ private fun NowPlayingScreenContent(
                         NowPlayingTopBar(
                             isCoverFill = false,
                             isFavorite = isFavorite,
+                            moreButtonFocusRequester = moreButtonFocusRequester,
                             onCollapse = onCollapse,
                             onToggleFavorite = { onToggleFavorite(track) },
                             onOpenMore = {
                                 onCloseDockPanel()
-                                showMoreOptionsSheet = true
+                                onShowMoreOptionsChange(true)
                             },
                             modifier = swipeDownDismissModifier,
                         )
@@ -841,7 +871,11 @@ private fun NowPlayingScreenContent(
                                 .verticalScroll(classicPortraitScroll),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Spacer(modifier = Modifier.weight(0.45f, fill = true))
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(0.18f, fill = true)
+                                    .heightIn(min = 8.dp),
+                            )
 
                             BoxWithConstraints(
                                 modifier = Modifier.fillMaxWidth(),
@@ -872,7 +906,6 @@ private fun NowPlayingScreenContent(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.weight(0.55f, fill = true))
                             Spacer(modifier = Modifier.height(spacing.component))
 
                             NowPlayingTrackMetadata(
@@ -880,34 +913,46 @@ private fun NowPlayingScreenContent(
                                 codecTag = codecTag,
                                 onShowAudioInfo = { onShowAudioInfo(track) },
                             )
-                        }
 
-                        Spacer(modifier = Modifier.height(spacing.compact))
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = SCREEN_CONTENT_PADDING_DP),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            NowPlayingSeekControlSection(
-                                trackId = track.mediaStoreId,
-                                positionMsFlow = positionMsFlow,
-                                durationMs = rawDurationMs,
-                                isPlaying = playbackState.isPlaying,
-                                isVisible = isControlsVisible,
-                                manualSeekTick = manualSeekTick,
-                                onSeekTo = handleSeekTo,
+                            Spacer(
+                                modifier = Modifier.height(
+                                    if (codecTag != null) 4.dp else 6.dp,
+                                ),
                             )
 
-                            Spacer(modifier = Modifier.height(spacing.compact))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { coords ->
+                                        updateControlsBottom(coords.positionInRoot(), coords.size.height)
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                NowPlayingSeekControlSection(
+                                    trackId = track.mediaStoreId,
+                                    positionMsFlow = positionMsFlow,
+                                    durationMs = rawDurationMs,
+                                    isPlaying = playbackState.isPlaying,
+                                    isVisible = isControlsVisible,
+                                    manualSeekTick = manualSeekTick,
+                                    onSeekTo = handleSeekTo,
+                                )
 
-                            NowPlayingTransportRow(
-                                isPlaying = playbackState.isPlaying,
-                                playButtonScale = playButtonScale,
-                                onSkipPrevious = onSkipPrevious,
-                                onTogglePlayPause = onTogglePlayPause,
-                                onSkipNext = onSkipNext,
+                                Spacer(modifier = Modifier.height(spacing.compact))
+
+                                NowPlayingTransportRow(
+                                    isPlaying = playbackState.isPlaying,
+                                    playButtonScale = playButtonScale,
+                                    onSkipPrevious = onSkipPrevious,
+                                    onTogglePlayPause = onTogglePlayPause,
+                                    onSkipNext = onSkipNext,
+                                )
+                            }
+
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(0.82f, fill = true)
+                                    .heightIn(min = spacing.compact),
                             )
                         }
 
@@ -1010,11 +1055,12 @@ private fun NowPlayingScreenContent(
                                 NowPlayingTopBar(
                                     isCoverFill = false,
                                     isFavorite = isFavorite,
+                                    moreButtonFocusRequester = moreButtonFocusRequester,
                                     onCollapse = onCollapse,
                                     onToggleFavorite = { onToggleFavorite(track) },
                                     onOpenMore = {
                                         onCloseDockPanel()
-                                        showMoreOptionsSheet = true
+                                        onShowMoreOptionsChange(true)
                                     },
                                     modifier = swipeDownDismissModifier,
                                 )
@@ -1029,7 +1075,10 @@ private fun NowPlayingScreenContent(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = SCREEN_CONTENT_PADDING_DP),
+                                        .padding(horizontal = SCREEN_CONTENT_PADDING_DP)
+                                        .onGloballyPositioned { coords ->
+                                            updateControlsBottom(coords.positionInRoot(), coords.size.height)
+                                        },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     NowPlayingTrackMetadata(
@@ -1089,6 +1138,7 @@ private fun NowPlayingScreenContent(
         DockPanelHost(
             activePanel = if (isControlsVisible) activeDockPanel else DockPanel.None,
             dockBoundsInOverlay = dockBoundsInOverlay,
+            controlsBottomInOverlay = if (layoutMode == NowPlayingLayoutMode.PORTRAIT) controlsBottomInOverlay else null,
             lyricsButtonFocusRequester = lyricsButtonFocusRequester,
             queueButtonFocusRequester = queueButtonFocusRequester,
             modesButtonFocusRequester = modesButtonFocusRequester,
@@ -1147,35 +1197,35 @@ private fun NowPlayingScreenContent(
             },
         )
 
-        if (showMoreOptionsSheet) {
-            NowPlayingOptionsSheet(
-                trackTitle = track.title,
-                playbackState = playbackState,
-                sleepTimerState = sleepTimerState,
-                onDismiss = { showMoreOptionsSheet = false },
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onAddToPlaylist = { onAddToPlaylist(track) },
-                onAddToQueue = { onAddToQueue(track) },
-                onGoToAlbum = { onGoToAlbum(track) },
-                onGoToArtist = { onGoToArtist(track) },
-                onShareFile = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = track.mimeType.ifBlank { "audio/*" }
-                        putExtra(Intent.EXTRA_STREAM, Uri.parse(track.contentUri))
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "Share ${track.title}"))
-                },
-                onShowTrackInfo = { onShowTrackInfo(track) },
-                onOpenSleepTimer = onOpenSleepTimer,
-                onOpenEqualizer = onOpenEqualizer,
-                onOpenFocusMode = onOpenFocusMode,
-                onOpenBedsideMode = onOpenBedsideMode,
-                onOpenPlaybackSettings = onOpenPlaybackSettings,
-                onDeleteTrack = { onDeleteTrack(track) },
-            )
-        }
+        NowPlayingOptionsSheet(
+            visible = showMoreOptionsSheet,
+            trackTitle = track.title,
+            playbackState = playbackState,
+            sleepTimerState = sleepTimerState,
+            returnFocusRequester = moreButtonFocusRequester,
+            onDismiss = { onShowMoreOptionsChange(false) },
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+            onAddToPlaylist = { onAddToPlaylist(track) },
+            onAddToQueue = { onAddToQueue(track) },
+            onGoToAlbum = { onGoToAlbum(track) },
+            onGoToArtist = { onGoToArtist(track) },
+            onShareFile = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = track.mimeType.ifBlank { "audio/*" }
+                    putExtra(Intent.EXTRA_STREAM, Uri.parse(track.contentUri))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Share ${track.title}"))
+            },
+            onShowTrackInfo = { onShowTrackInfo(track) },
+            onOpenSleepTimer = onOpenSleepTimer,
+            onOpenEqualizer = onOpenEqualizer,
+            onOpenFocusMode = onOpenFocusMode,
+            onOpenBedsideMode = onOpenBedsideMode,
+            onOpenPlaybackSettings = onOpenPlaybackSettings,
+            onDeleteTrack = { onDeleteTrack(track) },
+        )
     }
 }
 
@@ -1198,6 +1248,7 @@ private fun CoverFillPortraitLayout(
     readabilityOverlayColor: Color,
     coverFlashSide: CoverDoubleTapSide?,
     coverFlashAlphaProvider: () -> Float,
+    moreButtonFocusRequester: FocusRequester,
     lyricsButtonFocusRequester: FocusRequester,
     queueButtonFocusRequester: FocusRequester,
     modesButtonFocusRequester: FocusRequester,
@@ -1217,6 +1268,7 @@ private fun CoverFillPortraitLayout(
     onSkipNext: () -> Unit,
     onSelectDockPanel: (DockPanel) -> Unit,
     onDockBoundsChanged: (Offset, Int, Int) -> Unit,
+    onControlsBottomChanged: (Offset, Int) -> Unit,
 ) {
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
@@ -1308,6 +1360,41 @@ private fun CoverFillPortraitLayout(
                             codecTag = codecTag,
                             onShowAudioInfo = onShowAudioInfo,
                         )
+
+                        Spacer(
+                            modifier = Modifier.height(
+                                if (codecTag != null) 4.dp else 6.dp,
+                            ),
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coords ->
+                                    onControlsBottomChanged(coords.positionInRoot(), coords.size.height)
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            NowPlayingSeekControlSection(
+                                trackId = track.mediaStoreId,
+                                positionMsFlow = positionMsFlow,
+                                durationMs = playbackState.durationMs,
+                                isPlaying = playbackState.isPlaying,
+                                isVisible = isControlsVisible,
+                                manualSeekTick = manualSeekTick,
+                                onSeekTo = onSeekTo,
+                            )
+
+                            Spacer(modifier = Modifier.height(if (isTightHeight) 8.dp else 12.dp))
+
+                            NowPlayingTransportRow(
+                                isPlaying = playbackState.isPlaying,
+                                playButtonScale = playButtonScale,
+                                onSkipPrevious = onSkipPrevious,
+                                onTogglePlayPause = onTogglePlayPause,
+                                onSkipNext = onSkipNext,
+                            )
+                        }
                     }
 
                     Spacer(
@@ -1315,36 +1402,6 @@ private fun CoverFillPortraitLayout(
                             .weight(1f, fill = true)
                             .heightIn(min = if (isTightHeight) 8.dp else 12.dp),
                     )
-
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = PORTRAIT_MAX_CONTENT_WIDTH_DP)
-                            .fillMaxWidth()
-                            .padding(horizontal = SCREEN_CONTENT_PADDING_DP),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        NowPlayingSeekControlSection(
-                            trackId = track.mediaStoreId,
-                            positionMsFlow = positionMsFlow,
-                            durationMs = playbackState.durationMs,
-                            isPlaying = playbackState.isPlaying,
-                            isVisible = isControlsVisible,
-                            manualSeekTick = manualSeekTick,
-                            onSeekTo = onSeekTo,
-                        )
-
-                        Spacer(modifier = Modifier.height(if (isTightHeight) 8.dp else 12.dp))
-
-                        NowPlayingTransportRow(
-                            isPlaying = playbackState.isPlaying,
-                            playButtonScale = playButtonScale,
-                            onSkipPrevious = onSkipPrevious,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipNext = onSkipNext,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(if (isTightHeight) 8.dp else 12.dp))
 
                     NowPlayingBottomDock(
                         activeDockPanel = activeDockPanel,
@@ -1370,6 +1427,7 @@ private fun CoverFillPortraitLayout(
         CoverFillPinnedTopOverlay(
             isFavorite = isFavorite,
             sleepTimerState = sleepTimerState,
+            moreButtonFocusRequester = moreButtonFocusRequester,
             swipeDownDismissModifier = swipeDownDismissModifier,
             onCollapse = onCollapse,
             onToggleFavorite = onToggleFavorite,
@@ -1399,6 +1457,7 @@ private fun CoverFillTwoPaneLayout(
     readabilityOverlayColor: Color,
     coverFlashSide: CoverDoubleTapSide?,
     coverFlashAlphaProvider: () -> Float,
+    moreButtonFocusRequester: FocusRequester,
     lyricsButtonFocusRequester: FocusRequester,
     queueButtonFocusRequester: FocusRequester,
     modesButtonFocusRequester: FocusRequester,
@@ -1418,6 +1477,7 @@ private fun CoverFillTwoPaneLayout(
     onSkipNext: () -> Unit,
     onSelectDockPanel: (DockPanel) -> Unit,
     onDockBoundsChanged: (Offset, Int, Int) -> Unit,
+    onControlsBottomChanged: (Offset, Int) -> Unit,
 ) {
     val spacing = VayuThemeTokens.spacing
     val layoutDirection = LocalLayoutDirection.current
@@ -1526,7 +1586,10 @@ private fun CoverFillTwoPaneLayout(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = SCREEN_CONTENT_PADDING_DP),
+                                .padding(horizontal = SCREEN_CONTENT_PADDING_DP)
+                                .onGloballyPositioned { coords ->
+                                    onControlsBottomChanged(coords.positionInRoot(), coords.size.height)
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             NowPlayingTrackMetadata(
@@ -1583,6 +1646,7 @@ private fun CoverFillTwoPaneLayout(
         CoverFillPinnedTopOverlay(
             isFavorite = isFavorite,
             sleepTimerState = sleepTimerState,
+            moreButtonFocusRequester = moreButtonFocusRequester,
             swipeDownDismissModifier = swipeDownDismissModifier,
             onCollapse = onCollapse,
             onToggleFavorite = onToggleFavorite,
@@ -1596,6 +1660,7 @@ private fun CoverFillTwoPaneLayout(
 private fun CoverFillPinnedTopOverlay(
     isFavorite: Boolean,
     sleepTimerState: SleepTimerState,
+    moreButtonFocusRequester: FocusRequester,
     swipeDownDismissModifier: Modifier,
     onCollapse: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1628,6 +1693,7 @@ private fun CoverFillPinnedTopOverlay(
             NowPlayingTopBar(
                 isCoverFill = true,
                 isFavorite = isFavorite,
+                moreButtonFocusRequester = moreButtonFocusRequester,
                 onCollapse = onCollapse,
                 onToggleFavorite = onToggleFavorite,
                 onOpenMore = onOpenMore,
@@ -2080,6 +2146,7 @@ private fun CoverStepSeekFlashOverlay(
 private fun NowPlayingTopBar(
     isCoverFill: Boolean,
     isFavorite: Boolean,
+    moreButtonFocusRequester: FocusRequester,
     onCollapse: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenMore: () -> Unit,
@@ -2189,6 +2256,7 @@ private fun NowPlayingTopBar(
                 tintProvider = { NowPlayingPrimaryWhite },
                 backgroundColorProvider = circleBgProvider,
                 onClick = onOpenMore,
+                modifier = Modifier.focusRequester(moreButtonFocusRequester),
             )
         }
     }

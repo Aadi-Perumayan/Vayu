@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -150,8 +151,17 @@ fun FocusModeScreen(
     onChooseLyricsResult: () -> Unit = {},
     onImportLrcFile: () -> Unit = {},
     onPasteLyrics: () -> Unit = {},
+    onLyricsVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+
+    val latestOnLyricsVisibilityChanged by rememberUpdatedState(onLyricsVisibilityChanged)
+    DisposableEffect(showLyrics) {
+        latestOnLyricsVisibilityChanged(showLyrics)
+        onDispose {
+            latestOnLyricsVisibilityChanged(false)
+        }
+    }
 
     val track = playbackState.currentTrack
     if (track == null) {

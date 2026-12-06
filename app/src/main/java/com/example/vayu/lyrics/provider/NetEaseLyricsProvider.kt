@@ -6,6 +6,7 @@ import com.example.vayu.lyrics.model.LyricsQuery
 import com.example.vayu.lyrics.model.MatchQuality
 import com.example.vayu.lyrics.parser.LrcParser
 import com.example.vayu.lyrics.parser.LyricsNormalizer
+import kotlinx.coroutines.CancellationException
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -36,6 +37,7 @@ class NetEaseLyricsProvider @Inject constructor(
             is SearchOutcome.Error -> {
                 return ProviderFetchResult.Error(
                     isNetworkUnavailable = searchResult.isNetworkUnavailable,
+                    isTransient = searchResult.isTransient,
                     message = searchResult.message,
                 )
             }
@@ -105,6 +107,7 @@ class NetEaseLyricsProvider @Inject constructor(
                 if (!response.isSuccessful) {
                     return SearchOutcome.Error(
                         isNetworkUnavailable = false,
+                        isTransient = isTransientHttpStatus(response.code),
                         message = "HTTP ${response.code}",
                     )
                 }
@@ -112,9 +115,12 @@ class NetEaseLyricsProvider @Inject constructor(
                 val songs = parseSearchResults(rawJson, query, strictOnly)
                 SearchOutcome.Success(songs)
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             SearchOutcome.Error(
                 isNetworkUnavailable = t.isOfflineOrNetworkFailure(),
+                isTransient = t.isTransientIoFailure(),
                 message = t.message,
             )
         }
@@ -188,17 +194,27 @@ class NetEaseLyricsProvider @Inject constructor(
 
         return try {
             okHttpClient.executeCancellable(request).use { response ->
+                if (isDefiniteNotFoundHttpStatus(response.code)) {
+                    return ProviderFetchResult.NotFound
+                }
                 if (!response.isSuccessful) {
-                    return ProviderFetchResult.Error(message = "HTTP ${response.code}")
+                    return ProviderFetchResult.Error(
+                        isNetworkUnavailable = false,
+                        isTransient = isTransientHttpStatus(response.code),
+                        message = "HTTP ${response.code}",
+                    )
                 }
                 val rawJson = response.body?.string().orEmpty()
                 val payload = parseLyricResponse(rawJson, song.matchQuality)
                     ?: return ProviderFetchResult.NotFound
                 ProviderFetchResult.Found(payload)
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             ProviderFetchResult.Error(
                 isNetworkUnavailable = t.isOfflineOrNetworkFailure(),
+                isTransient = t.isTransientIoFailure(),
                 message = t.message,
             )
         }
@@ -275,7 +291,11 @@ class NetEaseLyricsProvider @Inject constructor(
 
     private sealed interface SearchOutcome {
         data class Success(val songs: List<NetEaseSongMatch>) : SearchOutcome
-        data class Error(val isNetworkUnavailable: Boolean, val message: String?) : SearchOutcome
+        data class Error(
+            val isNetworkUnavailable: Boolean,
+            val isTransient: Boolean,
+            val message: String?,
+        ) : SearchOutcome
     }
 
     companion object {

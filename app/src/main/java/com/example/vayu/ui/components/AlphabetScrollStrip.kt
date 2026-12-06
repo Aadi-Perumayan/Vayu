@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.vayu.R
@@ -63,6 +65,7 @@ internal const val ALPHABET_STRIP_RESTING_EMPTY_ALPHA =
 internal const val ALPHABET_STRIP_ACTIVE_ALPHA = 1.0f
 internal const val ALPHABET_STRIP_ACTIVE_SCALE = 1.25f
 internal const val ALPHABET_STRIP_IDLE_HIDE_DELAY_MS = 1_500L
+internal const val ALPHABET_STRIP_TAP_HOLD_MS = 200L
 internal val ALPHABET_STRIP_WIDTH = 28.dp
 internal val ALPHABET_STRIP_MIN_SLOT_HEIGHT = 14.dp
 internal val ALPHABET_STRIP_END_INSET = 6.dp
@@ -83,6 +86,8 @@ fun AlphabetScrollStrip(
     val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val inwardOrigin = if (isRtl) TransformOrigin(0f, 0.5f) else TransformOrigin(1f, 0.5f)
     val coroutineScope = rememberCoroutineScope()
 
     val latestIndex by rememberUpdatedState(alphabetIndex)
@@ -217,11 +222,16 @@ fun AlphabetScrollStrip(
             }
             .pointerInput(Unit) {
                 var jumpJob: Job? = null
+                var releaseHoldJob: Job? = null
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    releaseHoldJob?.cancel()
+                    releaseHoldJob = null
                     isTouching = true
                     var lastFullIndex: Int? = null
+                    var didDrag = false
+                    val touchSlop = viewConfiguration.touchSlop
 
                     fun handleTouchY(y: Float) {
                         val idx = latestIndex
@@ -231,14 +241,16 @@ fun AlphabetScrollStrip(
                             fullLetterCount = idx.letters.size,
                         )
                         val jump = AlphabetIndexBuilder.resolveJump(rawIndex, idx)
-                        if (jump != null && jump.fullIndex != lastFullIndex) {
-                            lastFullIndex = jump.fullIndex
+                        if (jump != null) {
                             selectedFullIndex = jump.fullIndex
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val targetItemIndex = latestHeaderCount + jump.trackIndex
-                            jumpJob?.cancel()
-                            jumpJob = coroutineScope.launch {
-                                listState.scrollToItem(index = targetItemIndex, scrollOffset = 0)
+                            if (jump.fullIndex != lastFullIndex) {
+                                lastFullIndex = jump.fullIndex
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val targetItemIndex = latestHeaderCount + jump.trackIndex
+                                jumpJob?.cancel()
+                                jumpJob = coroutineScope.launch {
+                                    listState.scrollToItem(index = targetItemIndex, scrollOffset = 0)
+                                }
                             }
                         }
                     }
@@ -253,11 +265,25 @@ fun AlphabetScrollStrip(
                             change.consume()
                             break
                         }
+                        if (!didDrag &&
+                            (abs(change.position.y - down.position.y) > touchSlop ||
+                                abs(change.position.x - down.position.x) > touchSlop)
+                        ) {
+                            didDrag = true
+                        }
                         change.consume()
                         handleTouchY(change.position.y)
                     }
-                    isTouching = false
-                    selectedFullIndex = null
+                    if (!didDrag) {
+                        releaseHoldJob = coroutineScope.launch {
+                            delay(ALPHABET_STRIP_TAP_HOLD_MS)
+                            isTouching = false
+                            selectedFullIndex = null
+                        }
+                    } else {
+                        isTouching = false
+                        selectedFullIndex = null
+                    }
                 }
             },
         contentAlignment = Alignment.Center,
@@ -279,7 +305,7 @@ fun AlphabetScrollStrip(
                     scaleX = stripScale.value
                     scaleY = stripScale.value
                     alpha = stripAlpha.value
-                    transformOrigin = TransformOrigin(1f, 0.5f)
+                    transformOrigin = inwardOrigin
                 },
             verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -306,7 +332,7 @@ fun AlphabetScrollStrip(
                         .graphicsLayer {
                             scaleX = letterScale
                             scaleY = letterScale
-                            transformOrigin = TransformOrigin(1f, 0.5f)
+                            transformOrigin = inwardOrigin
                             alpha = if (isAvailable) 1f else ALPHABET_STRIP_EMPTY_SLOT_RELATIVE_ALPHA
                         },
                     contentAlignment = Alignment.Center,

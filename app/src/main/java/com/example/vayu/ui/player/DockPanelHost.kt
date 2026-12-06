@@ -86,6 +86,17 @@ internal data class DockPanelDimensions(
     val fixedHeightDp: Dp?,
 )
 
+internal fun resolveEffectiveAvailablePanelSpaceDp(
+    availableAboveDockDp: Dp,
+    availableGapDp: Dp?,
+    fallbackThresholdDp: Dp = DOCK_PANEL_GAP_FALLBACK_THRESHOLD_DP,
+): Pair<Dp, Boolean> {
+    if (availableGapDp == null || availableGapDp < fallbackThresholdDp) {
+        return availableAboveDockDp.coerceAtLeast(DOCK_PANEL_MIN_HEIGHT_DP) to true
+    }
+    return availableGapDp.coerceAtLeast(DOCK_PANEL_MIN_HEIGHT_DP) to false
+}
+
 internal fun computeDockPanelDimensions(
     panel: DockPanel,
     windowHeightDp: Dp,
@@ -173,6 +184,8 @@ internal val DOCK_PANEL_CORNER_RADIUS_DP = 28.dp
 internal val DOCK_PANEL_DOCK_GAP_DP = 8.dp
 internal val DOCK_PANEL_MAX_WIDTH_DP = 640.dp
 internal val DOCK_PANEL_MIN_HEIGHT_DP = 120.dp
+internal val DOCK_PANEL_GAP_FALLBACK_THRESHOLD_DP = 140.dp
+internal val DOCK_PANEL_CONTROLS_TOP_GAP_DP = 8.dp
 internal const val LYRICS_PANEL_MAX_HEIGHT_FRACTION = 0.50f
 internal const val QUEUE_PANEL_MAX_HEIGHT_FRACTION = 0.60f
 internal const val LYRICS_PANEL_TARGET_LINES = 5
@@ -189,6 +202,7 @@ private const val PANEL_SWITCH_FADE_OUT_MS = 120
 internal fun DockPanelHost(
     activePanel: DockPanel,
     dockBoundsInOverlay: Rect?,
+    controlsBottomInOverlay: Float? = null,
     lyricsButtonFocusRequester: FocusRequester,
     queueButtonFocusRequester: FocusRequester,
     modesButtonFocusRequester: FocusRequester,
@@ -285,9 +299,17 @@ internal fun DockPanelHost(
     val dockWidthDp = with(density) { bounds.width.toDp() }
     val gapPx = with(density) { DOCK_PANEL_DOCK_GAP_DP.roundToPx() }
     val topMarginPx = with(density) { DockPanelTopScreenPaddingDp.toPx() }
-    val availableAboveDockDp = with(density) {
+    val controlsTopGapPx = with(density) { DOCK_PANEL_CONTROLS_TOP_GAP_DP.toPx() }
+    val rawAboveDockDp = with(density) {
         (bounds.top - gapPx - topMarginPx).coerceAtLeast(DOCK_PANEL_MIN_HEIGHT_DP.toPx()).toDp()
     }
+    val rawControlsGapDp = controlsBottomInOverlay?.let { controlsBottom ->
+        with(density) { ((bounds.top - gapPx) - (controlsBottom + controlsTopGapPx)).toDp() }
+    }
+    val (availableAboveDockDp, _) = resolveEffectiveAvailablePanelSpaceDp(
+        availableAboveDockDp = rawAboveDockDp,
+        availableGapDp = rawControlsGapDp,
+    )
 
     val dimensions = computeDockPanelDimensions(
         panel = panelToRender,

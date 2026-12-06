@@ -273,9 +273,10 @@ class AlphabeticalSortAndStripTest {
 
     @Test
     fun neighborScaleForDistance_matchesExpectedScaleCurve() {
-        assertEquals(1.8f, AlphabetIndexBuilder.neighborScaleForDistance(0), 0.001f)
-        assertEquals(1.3f, AlphabetIndexBuilder.neighborScaleForDistance(1), 0.001f)
-        assertEquals(1.0f, AlphabetIndexBuilder.neighborScaleForDistance(2), 0.001f)
+        assertEquals(2.2f, AlphabetIndexBuilder.neighborScaleForDistance(0), 0.001f)
+        assertEquals(1.8f, AlphabetIndexBuilder.neighborScaleForDistance(1), 0.001f)
+        assertEquals(1.3f, AlphabetIndexBuilder.neighborScaleForDistance(2), 0.001f)
+        assertEquals(1.0f, AlphabetIndexBuilder.neighborScaleForDistance(3), 0.001f)
         assertEquals(1.0f, AlphabetIndexBuilder.neighborScaleForDistance(10), 0.001f)
     }
 

@@ -5,6 +5,7 @@ import com.example.vayu.lyrics.model.LyricsPayload
 import com.example.vayu.lyrics.model.LyricsQuery
 import com.example.vayu.lyrics.model.MatchQuality
 import com.example.vayu.lyrics.parser.LyricsNormalizer
+import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,8 +47,17 @@ class LyricsOvhProvider @Inject constructor(
         return try {
             okHttpClient.executeCancellable(request).use { response ->
                 when {
-                    response.code == 404 -> ProviderFetchResult.NotFound
-                    !response.isSuccessful -> ProviderFetchResult.Error(message = "HTTP ${response.code}")
+                    isDefiniteNotFoundHttpStatus(response.code) -> ProviderFetchResult.NotFound
+                    isTransientHttpStatus(response.code) -> ProviderFetchResult.Error(
+                        isNetworkUnavailable = false,
+                        isTransient = true,
+                        message = "HTTP ${response.code}",
+                    )
+                    !response.isSuccessful -> ProviderFetchResult.Error(
+                        isNetworkUnavailable = false,
+                        isTransient = false,
+                        message = "HTTP ${response.code}",
+                    )
                     else -> {
                         val body = response.body?.string().orEmpty()
                         val obj = runCatching { JSONObject(body) }.getOrNull()
@@ -70,9 +80,12 @@ class LyricsOvhProvider @Inject constructor(
                     }
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             ProviderFetchResult.Error(
                 isNetworkUnavailable = t.isOfflineOrNetworkFailure(),
+                isTransient = t.isTransientIoFailure(),
                 message = t.message,
             )
         }

@@ -1,8 +1,8 @@
 package com.example.vayu.ui.player
 
 import android.os.SystemClock
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
@@ -13,14 +13,15 @@ import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.ActionGroupDivider
 import com.example.vayu.ui.components.ActionRow
-import com.example.vayu.ui.components.VayuSheet
+import com.example.vayu.ui.components.VayuTopSheet
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingOptionsSheet(
+    visible: Boolean,
     trackTitle: String,
     playbackState: PlaybackUiState,
     sleepTimerState: SleepTimerState,
+    returnFocusRequester: FocusRequester? = null,
     onDismiss: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
@@ -48,9 +49,11 @@ fun NowPlayingOptionsSheet(
         null
     }
 
-    VayuSheet(
+    VayuTopSheet(
+        visible = visible,
         onDismissRequest = onDismiss,
         paneTitle = trackTitle,
+        returnFocusRequester = returnFocusRequester,
     ) {
         ActionRow(
             icon = VayuIcons.Shuffle,

@@ -7,6 +7,8 @@ import com.example.vayu.lyrics.provider.LyricsProvider
 import com.example.vayu.lyrics.provider.NetEaseLyricsProvider
 import com.example.vayu.lyrics.repository.LyricsRepository
 import com.example.vayu.lyrics.repository.LyricsRepositoryImpl
+import com.example.vayu.lyrics.session.AndroidNetworkAvailabilityMonitor
+import com.example.vayu.lyrics.session.NetworkAvailabilityMonitor
 import com.example.vayu.lyrics.sidecar.SidecarLyricsProvider
 import dagger.Binds
 import dagger.Module
@@ -25,6 +27,12 @@ abstract class LyricsModule {
     @Binds
     @Singleton
     abstract fun bindLyricsRepository(impl: LyricsRepositoryImpl): LyricsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNetworkAvailabilityMonitor(
+        impl: AndroidNetworkAvailabilityMonitor,
+    ): NetworkAvailabilityMonitor
 
     @Binds
     @IntoSet
@@ -51,10 +59,10 @@ abstract class LyricsModule {
         @Singleton
         fun provideLyricsOkHttpClient(): OkHttpClient =
             OkHttpClient.Builder()
-                .connectTimeout(6, TimeUnit.SECONDS)
-                .readTimeout(6, TimeUnit.SECONDS)
-                .writeTimeout(6, TimeUnit.SECONDS)
-                .callTimeout(10, TimeUnit.SECONDS)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
+                .callTimeout(15, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build()
     }

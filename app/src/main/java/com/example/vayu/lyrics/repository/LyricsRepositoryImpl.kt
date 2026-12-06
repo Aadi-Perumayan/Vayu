@@ -12,6 +12,9 @@ import com.example.vayu.lyrics.model.MatchQuality
 import com.example.vayu.lyrics.parser.LrcParser
 import com.example.vayu.lyrics.provider.LyricsProvider
 import com.example.vayu.lyrics.provider.ProviderFetchResult
+import com.example.vayu.lyrics.provider.isOfflineOrNetworkFailure
+import com.example.vayu.lyrics.provider.isTransientIoFailure
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -107,6 +110,9 @@ class LyricsRepositoryImpl internal constructor(
         val activeProviders = resolveOrderedEnabledProviders()
         var bestPlainFallback: LyricsPayload? = null
         var sawNetworkUnavailable = false
+        var sawTransientFailure = false
+        var lastErrorMessage: String? = null
+        val hasSearchableMetadata = query.hasSearchableOnlineMetadata()
 
         for (provider in activeProviders) {
             // If we already found a plain-text result from an earlier provider (or cache),
@@ -115,7 +121,23 @@ class LyricsRepositoryImpl internal constructor(
                 continue
             }
 
-            when (val result = provider.fetchLyrics(query)) {
+            if (provider.isNetworkBacked && !hasSearchableMetadata) {
+                continue
+            }
+
+            val result = try {
+                provider.fetchLyrics(query)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                ProviderFetchResult.Error(
+                    isNetworkUnavailable = t.isOfflineOrNetworkFailure(),
+                    isTransient = t.isTransientIoFailure() || t !is IllegalArgumentException,
+                    message = t.message,
+                )
+            }
+
+            when (result) {
                 is ProviderFetchResult.Found -> {
                     val payload = result.payload
                     if (payload.isInstrumental) {
@@ -141,6 +163,12 @@ class LyricsRepositoryImpl internal constructor(
                     if (result.isNetworkUnavailable) {
                         sawNetworkUnavailable = true
                     }
+                    if (result.isTransient || result.isNetworkUnavailable) {
+                        sawTransientFailure = true
+                    }
+                    if (!result.message.isNullOrBlank()) {
+                        lastErrorMessage = result.message
+                    }
                 }
                 ProviderFetchResult.NotFound -> Unit
             }
@@ -153,24 +181,39 @@ class LyricsRepositoryImpl internal constructor(
 
         if (cachedPlainFallback != null) {
             // Keep existing cached plain lyrics if no synced upgrade succeeded.
-            if (!sawNetworkUnavailable) {
+            if (!sawNetworkUnavailable && !sawTransientFailure) {
                 saveOutcomeToCache(query.mediaStoreId, cachedPlainFallback, now)
             }
             return@withContext LyricsResolutionOutcome.Loaded(cachedPlainFallback)
         }
 
-        if (sawNetworkUnavailable) {
-            return@withContext LyricsResolutionOutcome.Offline
+        when (
+            classifyLyricsFailure(
+                hasSearchableMetadata = hasSearchableMetadata,
+                sawNetworkUnavailable = sawNetworkUnavailable,
+                sawTransientFailure = sawTransientFailure,
+            )
+        ) {
+            LyricsFailureClassification.OFFLINE -> LyricsResolutionOutcome.Offline
+            LyricsFailureClassification.TRANSIENT_ERROR -> LyricsResolutionOutcome.TransientError(
+                message = lastErrorMessage,
+                incompleteMetadata = false,
+            )
+            LyricsFailureClassification.INCOMPLETE_METADATA -> LyricsResolutionOutcome.TransientError(
+                message = "Missing track metadata",
+                incompleteMetadata = true,
+            )
+            LyricsFailureClassification.DEFINITE_NOT_FOUND -> {
+                lyricsDao.saveTrackLyrics(
+                    mediaStoreId = query.mediaStoreId,
+                    status = STATUS_NOT_FOUND,
+                    lastCheckedAtMs = now,
+                    matchQuality = null,
+                    content = null,
+                )
+                LyricsResolutionOutcome.NotFound
+            }
         }
-
-        lyricsDao.saveTrackLyrics(
-            mediaStoreId = query.mediaStoreId,
-            status = STATUS_NOT_FOUND,
-            lastCheckedAtMs = now,
-            matchQuality = null,
-            content = null,
-        )
-        LyricsResolutionOutcome.NotFound
     }
 
     override suspend fun searchAllCandidates(query: LyricsQuery): List<LyricsCandidate> =

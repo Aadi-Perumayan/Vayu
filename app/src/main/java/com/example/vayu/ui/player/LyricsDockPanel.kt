@@ -227,12 +227,14 @@ internal fun LyricsDockPanel(
                     if (lyricsStyle == LyricsStyle.FANCY) {
                         FancySyncedLyricsPanelBody(
                             trackId = targetTrackId,
+                            isVisible = isVisible,
                             lines = lyricsState.syncedLines,
                             observedPositionMsState = observedPositionMsState,
                         )
                     } else {
                         SyncedLyricsPanelBody(
                             trackId = targetTrackId,
+                            isVisible = isVisible,
                             lines = lyricsState.syncedLines,
                             observedPositionMsState = observedPositionMsState,
                         )
@@ -274,6 +276,7 @@ internal fun LyricsDockPanel(
 @Composable
 private fun FancySyncedLyricsPanelBody(
     trackId: Long,
+    isVisible: Boolean,
     lines: List<LyricsLine>,
     observedPositionMsState: androidx.compose.runtime.MutableLongState,
 ) {
@@ -325,15 +328,18 @@ private fun FancySyncedLyricsPanelBody(
         var previousHandledTrackId by remember { mutableLongStateOf(-1L) }
         var previousHandledActiveIndex by remember { mutableStateOf<Int?>(null) }
         var previousHandledCenterY by remember { mutableIntStateOf(-1) }
+        var previousHandledVisible by remember { mutableStateOf(false) }
 
-        LaunchedEffect(activeIndex, trackId, lines, motion.reducedMotion, centeringMetrics) {
+        LaunchedEffect(activeIndex, trackId, lines, isVisible, motion.reducedMotion, centeringMetrics) {
             val isTrackReset = previousHandledTrackId != trackId
+            val becameVisible = isVisible && !previousHandledVisible
+            previousHandledVisible = isVisible
             if (isTrackReset) {
                 previousHandledTrackId = trackId
                 previousHandledActiveIndex = null
                 previousHandledCenterY = -1
             }
-            if (lines.isEmpty()) return@LaunchedEffect
+            if (!isVisible || lines.isEmpty()) return@LaunchedEffect
 
             val layoutViewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }
                 ?: snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
@@ -345,11 +351,12 @@ private fun FancySyncedLyricsPanelBody(
 
             val targetIdx = activeIndex.coerceAtLeast(0)
             val isLayoutSettleOnly = !isTrackReset &&
+                !becameVisible &&
                 previousHandledActiveIndex == targetIdx &&
                 previousHandledCenterY != effectiveMetrics.targetCenterYInListViewportPx
 
             val anchor = previousHandledActiveIndex ?: listState.firstVisibleItemIndex
-            val scrollMode = if (isLayoutSettleOnly) {
+            val scrollMode = if (isLayoutSettleOnly || becameVisible) {
                 LyricScrollMode.INSTANT
             } else {
                 decideLyricScrollMode(
@@ -437,6 +444,7 @@ private fun FancySyncedLyricsPanelBody(
 @Composable
 private fun SyncedLyricsPanelBody(
     trackId: Long,
+    isVisible: Boolean,
     lines: List<LyricsLine>,
     observedPositionMsState: androidx.compose.runtime.MutableLongState,
 ) {
@@ -448,37 +456,6 @@ private fun SyncedLyricsPanelBody(
         derivedStateOf {
             resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
         }
-    }
-
-    var previousHandledTrackId by remember { mutableLongStateOf(-1L) }
-    var previousHandledActiveIndex by remember { mutableStateOf<Int?>(null) }
-
-    LaunchedEffect(activeIndex, trackId, lines, motion.reducedMotion) {
-        val isTrackReset = previousHandledTrackId != trackId
-        if (isTrackReset) {
-            previousHandledTrackId = trackId
-            previousHandledActiveIndex = null
-        }
-        if (lines.isEmpty()) return@LaunchedEffect
-
-        val viewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }
-            ?: snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
-
-        val targetIdx = activeIndex.coerceAtLeast(0)
-        val anchor = previousHandledActiveIndex ?: listState.firstVisibleItemIndex
-        val instant = motion.reducedMotion ||
-            isTrackReset ||
-            previousHandledActiveIndex == null ||
-            abs(targetIdx - anchor) > LYRICS_PANEL_LARGE_JUMP_LINES
-        previousHandledActiveIndex = targetIdx
-
-        scrollLyricsPanelToCenter(
-            listState = listState,
-            targetIndex = targetIdx,
-            viewportHeight = viewportHeight,
-            instant = instant,
-            motion = motion,
-        )
     }
 
     val lineTextStyle = remember {
@@ -493,9 +470,69 @@ private fun SyncedLyricsPanelBody(
     val instrumentalLabel = stringResource(R.string.lyrics_instrumental_gap)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val singleLineDp = (LYRICS_PANEL_LINE_HEIGHT_SP * density.fontScale).dp
-        val centerPaddingDp = ((maxHeight - singleLineDp) * 0.5f)
-            .coerceAtLeast(LYRICS_PANEL_VERTICAL_PADDING_DP)
+        val viewportHeightPx = with(density) { maxHeight.roundToPx() }
+        val centeringMetrics = remember(viewportHeightPx) {
+            computeFancyLyricsCenteringMetrics(listViewportHeightPx = viewportHeightPx)
+        }
+        val topPaddingDp = with(density) { centeringMetrics.topPaddingPx.toDp() }
+        val bottomPaddingDp = with(density) { centeringMetrics.bottomPaddingPx.toDp() }
+
+        var previousHandledTrackId by remember { mutableLongStateOf(-1L) }
+        var previousHandledActiveIndex by remember { mutableStateOf<Int?>(null) }
+        var previousHandledCenterY by remember { mutableIntStateOf(-1) }
+        var previousHandledVisible by remember { mutableStateOf(false) }
+
+        LaunchedEffect(activeIndex, trackId, lines, isVisible, motion.reducedMotion, centeringMetrics) {
+            val isTrackReset = previousHandledTrackId != trackId
+            val becameVisible = isVisible && !previousHandledVisible
+            previousHandledVisible = isVisible
+            if (isTrackReset) {
+                previousHandledTrackId = trackId
+                previousHandledActiveIndex = null
+                previousHandledCenterY = -1
+            }
+            if (!isVisible || lines.isEmpty()) return@LaunchedEffect
+
+            val layoutViewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }
+                ?: snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
+            val effectiveMetrics = if (layoutViewportHeight == viewportHeightPx) {
+                centeringMetrics
+            } else {
+                computeFancyLyricsCenteringMetrics(listViewportHeightPx = layoutViewportHeight)
+            }
+
+            val targetIdx = activeIndex.coerceAtLeast(0)
+            val isLayoutSettleOnly = !isTrackReset &&
+                !becameVisible &&
+                previousHandledActiveIndex == targetIdx &&
+                previousHandledCenterY != effectiveMetrics.targetCenterYInListViewportPx
+
+            val anchor = previousHandledActiveIndex ?: listState.firstVisibleItemIndex
+            val scrollMode = if (isLayoutSettleOnly || becameVisible) {
+                LyricScrollMode.INSTANT
+            } else {
+                decideLyricScrollMode(
+                    reducedMotion = motion.reducedMotion,
+                    targetIndex = targetIdx,
+                    currentAnchorIndex = anchor,
+                    isInitialOrTrackReset = isTrackReset,
+                    largeJumpThreshold = LYRICS_PANEL_LARGE_JUMP_LINES,
+                )
+            }
+            previousHandledActiveIndex = targetIdx
+            previousHandledCenterY = effectiveMetrics.targetCenterYInListViewportPx
+
+            scrollToFancyLyricLine(
+                listState = listState,
+                targetIndex = targetIdx,
+                targetCenterY = effectiveMetrics.targetCenterYInListViewportPx,
+                scrollMode = scrollMode,
+                durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
+                defaultHalfHeightPx = with(density) {
+                    (LYRICS_PANEL_LINE_HEIGHT_SP.sp.toPx() * 0.5f).roundToInt()
+                },
+            )
+        }
 
         LazyColumn(
             state = listState,
@@ -504,8 +541,8 @@ private fun SyncedLyricsPanelBody(
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 58.dp,
-                top = centerPaddingDp,
-                bottom = centerPaddingDp,
+                top = topPaddingDp,
+                bottom = bottomPaddingDp,
             ),
             verticalArrangement = Arrangement.spacedBy(LYRICS_PANEL_LINE_SPACING_DP),
         ) {
@@ -547,38 +584,6 @@ private fun SyncedLyricsPanelBody(
                 )
             }
         }
-    }
-}
-
-private suspend fun scrollLyricsPanelToCenter(
-    listState: LazyListState,
-    targetIndex: Int,
-    viewportHeight: Int,
-    instant: Boolean,
-    motion: com.example.vayu.core.designsystem.VayuMotion,
-) {
-    val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-    val itemHalfHeight = (visibleItem?.size ?: 0) / 2
-    val targetTopFromViewport = (viewportHeight * 0.5f).roundToInt() - itemHalfHeight
-    val scrollOffset = -targetTopFromViewport.coerceAtLeast(0)
-
-    if (instant) {
-        listState.scrollToItem(targetIndex, scrollOffset)
-        return
-    }
-
-    if (visibleItem != null) {
-        val delta = (visibleItem.offset - targetTopFromViewport).toFloat()
-        if (abs(delta) >= 2f) {
-            if ((delta < 0f && listState.canScrollBackward) || (delta > 0f && listState.canScrollForward)) {
-                listState.animateScrollBy(
-                    value = delta,
-                    animationSpec = motion.floatSpring(),
-                )
-            }
-        }
-    } else {
-        listState.animateScrollToItem(targetIndex, scrollOffset)
     }
 }
 

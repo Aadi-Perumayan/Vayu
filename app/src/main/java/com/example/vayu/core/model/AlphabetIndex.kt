@@ -167,8 +167,9 @@ object AlphabetIndexBuilder {
 
     fun neighborScaleForDistance(distance: Int): Float = when {
         distance < 0 -> 1.0f
-        distance == 0 -> 1.8f
-        distance == 1 -> 1.3f
+        distance == 0 -> 2.2f
+        distance == 1 -> 1.8f
+        distance == 2 -> 1.3f
         else -> 1.0f
     }
 }

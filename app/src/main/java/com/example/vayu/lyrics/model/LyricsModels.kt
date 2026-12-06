@@ -72,6 +72,11 @@ data class LyricsQuery(
     val displayName: String,
     val relativePath: String,
 ) {
+    fun hasSearchableOnlineMetadata(): Boolean =
+        title.isNotBlank() &&
+            artist.isNotBlank() &&
+            !artist.equals("Unknown Artist", ignoreCase = true)
+
     companion object {
         fun fromTrack(track: Track): LyricsQuery = LyricsQuery(
             mediaStoreId = track.mediaStoreId,
