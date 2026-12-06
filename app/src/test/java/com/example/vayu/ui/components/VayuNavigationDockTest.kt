@@ -54,6 +54,131 @@ class VayuNavigationDockTest {
     }
 
     @Test
+    fun dockFingerXToHighlightPosition_mapsEdgesCentersAndClamps() {
+        val dockLeft = 20f
+        val dockWidth = 500f // 5 tabs * 100f; centers at 70, 170, 270, 370, 470
+
+        // Exact centers
+        assertEquals(0f, dockFingerXToHighlightPosition(70f, dockLeft, dockWidth), 0.001f)
+        assertEquals(1f, dockFingerXToHighlightPosition(170f, dockLeft, dockWidth), 0.001f)
+        assertEquals(2f, dockFingerXToHighlightPosition(270f, dockLeft, dockWidth), 0.001f)
+        assertEquals(3f, dockFingerXToHighlightPosition(370f, dockLeft, dockWidth), 0.001f)
+        assertEquals(4f, dockFingerXToHighlightPosition(470f, dockLeft, dockWidth), 0.001f)
+
+        // Midpoint between centers
+        assertEquals(1.5f, dockFingerXToHighlightPosition(220f, dockLeft, dockWidth), 0.001f)
+
+        // Dock edges and clamping beyond bounds
+        assertEquals(0f, dockFingerXToHighlightPosition(dockLeft, dockLeft, dockWidth), 0.001f)
+        assertEquals(4f, dockFingerXToHighlightPosition(dockLeft + dockWidth, dockLeft, dockWidth), 0.001f)
+        assertEquals(0f, dockFingerXToHighlightPosition(-100f, dockLeft, dockWidth), 0.001f)
+        assertEquals(4f, dockFingerXToHighlightPosition(900f, dockLeft, dockWidth), 0.001f)
+
+        // Measured non-uniform tab centers (e.g. large font scale)
+        val nonUniformCenters = floatArrayOf(40f, 120f, 220f, 360f, 460f)
+        assertEquals(0f, dockFingerXToHighlightPosition(10f, 0f, 500f, tabCentersX = nonUniformCenters), 0.001f)
+        assertEquals(0.5f, dockFingerXToHighlightPosition(80f, 0f, 500f, tabCentersX = nonUniformCenters), 0.001f)
+        assertEquals(2.5f, dockFingerXToHighlightPosition(290f, 0f, 500f, tabCentersX = nonUniformCenters), 0.001f)
+        assertEquals(4f, dockFingerXToHighlightPosition(495f, 0f, 500f, tabCentersX = nonUniformCenters), 0.001f)
+    }
+
+    @Test
+    fun highlightPositionToNearestTab_roundsAndClamps() {
+        assertEquals(0, highlightPositionToNearestTab(-0.5f))
+        assertEquals(0, highlightPositionToNearestTab(0.0f))
+        assertEquals(0, highlightPositionToNearestTab(0.49f))
+        assertEquals(1, highlightPositionToNearestTab(0.51f))
+        assertEquals(2, highlightPositionToNearestTab(2.0f))
+        assertEquals(3, highlightPositionToNearestTab(3.49f))
+        assertEquals(4, highlightPositionToNearestTab(3.51f))
+        assertEquals(4, highlightPositionToNearestTab(5.2f))
+    }
+
+    @Test
+    fun resolveDockScrubRelease_handlesCommitSameTabSystemCancelAndVerticalOutsideCancel() {
+        val cancelThresholdPx = 192f
+
+        // Inside bounds on a different tab -> commits target tab
+        assertEquals(
+            0f,
+            computeVerticalDistanceOutsideBounds(fingerY = 40f, boundsTop = 0f, boundsBottom = 100f),
+            0.001f,
+        )
+        assertEquals(
+            DockScrubReleaseDecision.CommitTab(3),
+            resolveDockScrubRelease(
+                currentTabIndex = 0,
+                highlightPosition = 2.8f,
+                verticalDistanceOutsideDockPx = 0f,
+                cancelVerticalThresholdPx = cancelThresholdPx,
+                isSystemCancelled = false,
+            ),
+        )
+
+        // Within vertical tolerance (<= 64dp) on a different tab -> still commits
+        assertEquals(
+            DockScrubReleaseDecision.CommitTab(2),
+            resolveDockScrubRelease(
+                currentTabIndex = 0,
+                highlightPosition = 2.1f,
+                verticalDistanceOutsideDockPx = cancelThresholdPx,
+                cancelVerticalThresholdPx = cancelThresholdPx,
+                isSystemCancelled = false,
+            ),
+        )
+
+        // Same tab -> does nothing
+        assertEquals(
+            DockScrubReleaseDecision.SameTab,
+            resolveDockScrubRelease(
+                currentTabIndex = 1,
+                highlightPosition = 1.3f,
+                verticalDistanceOutsideDockPx = 0f,
+                cancelVerticalThresholdPx = cancelThresholdPx,
+                isSystemCancelled = false,
+            ),
+        )
+
+        // System cancel -> cancels even when highlight is on another tab
+        assertEquals(
+            DockScrubReleaseDecision.Cancel,
+            resolveDockScrubRelease(
+                currentTabIndex = 0,
+                highlightPosition = 4.0f,
+                verticalDistanceOutsideDockPx = 0f,
+                cancelVerticalThresholdPx = cancelThresholdPx,
+                isSystemCancelled = true,
+            ),
+        )
+
+        // Released far outside dock bounds (> 64dp above or below) -> cancels
+        val outsideAbove = computeVerticalDistanceOutsideBounds(fingerY = -200f, boundsTop = 0f, boundsBottom = 100f)
+        val outsideBelow = computeVerticalDistanceOutsideBounds(fingerY = 300f, boundsTop = 0f, boundsBottom = 100f)
+        assertEquals(200f, outsideAbove, 0.001f)
+        assertEquals(200f, outsideBelow, 0.001f)
+        assertEquals(
+            DockScrubReleaseDecision.Cancel,
+            resolveDockScrubRelease(
+                currentTabIndex = 0,
+                highlightPosition = 3.2f,
+                verticalDistanceOutsideDockPx = outsideAbove,
+                cancelVerticalThresholdPx = cancelThresholdPx,
+                isSystemCancelled = false,
+            ),
+        )
+        assertEquals(
+            DockScrubReleaseDecision.Cancel,
+            resolveDockScrubRelease(
+                currentTabIndex = 0,
+                highlightPosition = 3.2f,
+                verticalDistanceOutsideDockPx = outsideBelow,
+                cancelVerticalThresholdPx = cancelThresholdPx,
+                isSystemCancelled = false,
+            ),
+        )
+    }
+
+    @Test
     fun computeDockOverlayClearance_usesMeasuredHeightsAcrossStates() {
         // Both nav bar and mini player visible (normal scale)
         assertEquals(

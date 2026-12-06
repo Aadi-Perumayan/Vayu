@@ -3,6 +3,8 @@ package com.example.vayu.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,9 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,12 +35,16 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -58,16 +70,117 @@ import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
 import com.example.vayu.ui.navigation.VayuDestination
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Pure target position in tab order (`0f..4f`) for the dock indicator.
  */
 internal fun resolveDockIndicatorTarget(destination: VayuDestination): Float =
     VayuDestination.entries.indexOf(destination).coerceAtLeast(0).toFloat()
+
+internal sealed interface DockScrubReleaseDecision {
+    data class CommitTab(val targetIndex: Int) : DockScrubReleaseDecision
+    data object SameTab : DockScrubReleaseDecision
+    data object Cancel : DockScrubReleaseDecision
+}
+
+/**
+ * Maps a horizontal finger position [fingerX] within dock bounds `[dockLeft, dockLeft + dockWidth]`
+ * (or measured [tabCentersX]) to a continuous highlight position clamped to `0..(tabCount - 1)`.
+ */
+internal fun dockFingerXToHighlightPosition(
+    fingerX: Float,
+    dockLeft: Float,
+    dockWidth: Float,
+    tabCount: Int = VayuDestination.entries.size,
+    tabCentersX: FloatArray? = null,
+): Float {
+    if (tabCount <= 1 || !fingerX.isFinite()) return 0f
+    val maxPos = (tabCount - 1).toFloat()
+    if (tabCentersX != null && tabCentersX.size == tabCount && hasMonotonicCenters(tabCentersX)) {
+        if (fingerX <= tabCentersX[0]) return 0f
+        if (fingerX >= tabCentersX[tabCount - 1]) return maxPos
+        for (i in 0 until tabCount - 1) {
+            val leftCenter = tabCentersX[i]
+            val rightCenter = tabCentersX[i + 1]
+            if (fingerX <= rightCenter) {
+                val span = rightCenter - leftCenter
+                return if (span > 0f) {
+                    (i + (fingerX - leftCenter) / span).coerceIn(0f, maxPos)
+                } else {
+                    i.toFloat()
+                }
+            }
+        }
+        return maxPos
+    }
+    if (dockWidth <= 0f) return 0f
+    val tabWidth = dockWidth / tabCount.toFloat()
+    val firstCenter = dockLeft + tabWidth * 0.5f
+    return ((fingerX - firstCenter) / tabWidth).coerceIn(0f, maxPos)
+}
+
+private fun hasMonotonicCenters(centersX: FloatArray): Boolean {
+    if (centersX.isEmpty() || centersX[0] <= 0f) return false
+    for (i in 1 until centersX.size) {
+        if (centersX[i] <= centersX[i - 1]) return false
+    }
+    return true
+}
+
+/**
+ * Maps a continuous highlight position to the nearest tab index in `0 until tabCount`.
+ */
+internal fun highlightPositionToNearestTab(
+    highlightPosition: Float,
+    tabCount: Int = VayuDestination.entries.size,
+): Int {
+    if (tabCount <= 1 || !highlightPosition.isFinite()) return 0
+    return highlightPosition.roundToInt().coerceIn(0, tabCount - 1)
+}
+
+/**
+ * Computes vertical distance in pixels outside `[boundsTop, boundsBottom]`, or `0f` when inside.
+ */
+internal fun computeVerticalDistanceOutsideBounds(
+    fingerY: Float,
+    boundsTop: Float,
+    boundsBottom: Float,
+): Float = when {
+    fingerY < boundsTop -> boundsTop - fingerY
+    fingerY > boundsBottom -> fingerY - boundsBottom
+    else -> 0f
+}
+
+/**
+ * Pure decision on dock scrub release or cancellation.
+ */
+internal fun resolveDockScrubRelease(
+    currentTabIndex: Int,
+    highlightPosition: Float,
+    verticalDistanceOutsideDockPx: Float,
+    cancelVerticalThresholdPx: Float,
+    isSystemCancelled: Boolean,
+    tabCount: Int = VayuDestination.entries.size,
+): DockScrubReleaseDecision {
+    if (isSystemCancelled || verticalDistanceOutsideDockPx > cancelVerticalThresholdPx) {
+        return DockScrubReleaseDecision.Cancel
+    }
+    val nearestIndex = highlightPositionToNearestTab(highlightPosition, tabCount)
+    return if (nearestIndex != currentTabIndex) {
+        DockScrubReleaseDecision.CommitTab(nearestIndex)
+    } else {
+        DockScrubReleaseDecision.SameTab
+    }
+}
 
 private class DockIndicatorAnchors(count: Int) {
     var rowCoordinates: LayoutCoordinates? = null
@@ -100,7 +213,24 @@ fun VayuNavigationDock(
     val destinations = VayuDestination.entries
     val targetIndicatorPosition = resolveDockIndicatorTarget(currentDestination)
     val selectedIndex = targetIndicatorPosition.toInt().coerceIn(0, destinations.lastIndex)
+    var scrubNearestIndex by remember { mutableStateOf<Int?>(null) }
+    val visualSelectedIndex = scrubNearestIndex ?: selectedIndex
     val indicatorPosition = remember { Animatable(targetIndicatorPosition) }
+    val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val cancelVerticalThresholdPx = with(density) { NAV_SCRUB_CANCEL_VERTICAL_THRESHOLD.toPx() }
+    val dockPaddingPx = with(density) { spacing.iconGap.toPx() }
+    val latestCurrentIndex by rememberUpdatedState(selectedIndex)
+    val latestMotion by rememberUpdatedState(motion)
+    val latestOnSelectDestination by rememberUpdatedState(onSelectDestination)
+
+    LaunchedEffect(selectedIndex) {
+        if (scrubNearestIndex == selectedIndex) {
+            scrubNearestIndex = null
+        }
+    }
+
     LaunchedEffect(targetIndicatorPosition, motion.reducedMotion) {
         if (motion.reducedMotion) {
             indicatorPosition.snapTo(targetIndicatorPosition)
@@ -120,6 +250,7 @@ fun VayuNavigationDock(
 
     val surfaceModifier = Modifier
         .fillMaxWidth()
+        .systemGestureExclusion()
         .let { base ->
             if (onBarHeightChanged != null) {
                 base.onSizeChanged { size -> onBarHeightChanged(size.height) }
@@ -127,6 +258,8 @@ fun VayuNavigationDock(
                 base
             }
         }
+
+    var settleJob by remember { mutableStateOf<Job?>(null) }
 
     GlassSurface(
         style = GlassStyle.Floating,
@@ -138,7 +271,7 @@ fun VayuNavigationDock(
             .then(surfaceModifier),
     ) {
         VayuNavBarRow(
-            selectedIndex = selectedIndex,
+            selectedIndex = visualSelectedIndex,
             isLargeFontScale = isLargeFontScale,
             minUnselectedColumnWidth = spacing.minTouchTarget,
             minRowHeight = spacing.minTouchTarget,
@@ -146,6 +279,170 @@ fun VayuNavigationDock(
                 .fillMaxWidth()
                 .padding(spacing.iconGap)
                 .onPlaced { coordinates -> anchors.rowCoordinates = coordinates }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial,
+                        )
+                        val touchSlop = viewConfiguration.touchSlop
+                        var inScrubMode = false
+                        var systemCancelled = false
+                        var lastPosition = down.position
+                        var lastNearestTab = latestCurrentIndex
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null) {
+                                    systemCancelled = true
+                                    break
+                                }
+                                lastPosition = change.position
+                                if (change.isConsumed) {
+                                    systemCancelled = true
+                                    break
+                                }
+                                if (!change.pressed) {
+                                    if (inScrubMode) {
+                                        change.consume()
+                                    }
+                                    break
+                                }
+
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+
+                                if (!inScrubMode) {
+                                    val absDx = abs(dx)
+                                    val absDy = abs(dy)
+                                    if (absDx > touchSlop && absDx > absDy) {
+                                        inScrubMode = true
+                                        settleJob?.cancel()
+                                        settleJob = null
+                                        change.consume()
+
+                                        val pos = dockFingerXToHighlightPosition(
+                                            fingerX = change.position.x,
+                                            dockLeft = 0f,
+                                            dockWidth = size.width.toFloat(),
+                                            tabCount = destinations.size,
+                                            tabCentersX = anchors.centersX,
+                                        )
+                                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                            indicatorPosition.snapTo(pos)
+                                        }
+                                        val nearest = highlightPositionToNearestTab(pos, destinations.size)
+                                        lastNearestTab = nearest
+                                        scrubNearestIndex = if (nearest != latestCurrentIndex) nearest else null
+                                    } else if (absDy > touchSlop && absDy >= absDx) {
+                                        // Vertical gesture: leave unconsumed and stop tracking scrub.
+                                        break
+                                    }
+                                } else {
+                                    change.consume()
+                                    val pos = dockFingerXToHighlightPosition(
+                                        fingerX = change.position.x,
+                                        dockLeft = 0f,
+                                        dockWidth = size.width.toFloat(),
+                                        tabCount = destinations.size,
+                                        tabCentersX = anchors.centersX,
+                                    )
+                                    coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        indicatorPosition.snapTo(pos)
+                                    }
+                                    val nearest = highlightPositionToNearestTab(pos, destinations.size)
+                                    if (nearest != lastNearestTab) {
+                                        lastNearestTab = nearest
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        scrubNearestIndex = if (nearest != latestCurrentIndex) nearest else null
+                                    }
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            if (inScrubMode) {
+                                scrubNearestIndex = null
+                                val fallbackTarget = latestCurrentIndex.toFloat()
+                                settleJob = coroutineScope.launch {
+                                    if (latestMotion.reducedMotion) {
+                                        indicatorPosition.snapTo(fallbackTarget)
+                                    } else {
+                                        indicatorPosition.animateTo(
+                                            targetValue = fallbackTarget,
+                                            animationSpec = latestMotion.floatSpring(),
+                                        )
+                                    }
+                                }
+                            }
+                            throw e
+                        }
+
+                        if (inScrubMode) {
+                            val verticalOutsidePx = computeVerticalDistanceOutsideBounds(
+                                fingerY = lastPosition.y,
+                                boundsTop = -dockPaddingPx,
+                                boundsBottom = size.height.toFloat() + dockPaddingPx,
+                            )
+                            val decision = resolveDockScrubRelease(
+                                currentTabIndex = latestCurrentIndex,
+                                highlightPosition = indicatorPosition.value,
+                                verticalDistanceOutsideDockPx = verticalOutsidePx,
+                                cancelVerticalThresholdPx = cancelVerticalThresholdPx,
+                                isSystemCancelled = systemCancelled,
+                                tabCount = destinations.size,
+                            )
+                            when (decision) {
+                                is DockScrubReleaseDecision.CommitTab -> {
+                                    val targetIndex = decision.targetIndex
+                                    scrubNearestIndex = targetIndex
+                                    latestOnSelectDestination(destinations[targetIndex])
+                                    settleJob = coroutineScope.launch {
+                                        val targetPos = targetIndex.toFloat()
+                                        if (latestMotion.reducedMotion) {
+                                            indicatorPosition.snapTo(targetPos)
+                                        } else {
+                                            indicatorPosition.animateTo(
+                                                targetValue = targetPos,
+                                                animationSpec = latestMotion.floatSpring(),
+                                            )
+                                        }
+                                        if (latestCurrentIndex != targetIndex) {
+                                            val revertPos = latestCurrentIndex.toFloat()
+                                            if (latestMotion.reducedMotion) {
+                                                indicatorPosition.snapTo(revertPos)
+                                            } else {
+                                                indicatorPosition.animateTo(
+                                                    targetValue = revertPos,
+                                                    animationSpec = latestMotion.floatSpring(),
+                                                )
+                                            }
+                                        }
+                                        if (scrubNearestIndex == targetIndex) {
+                                            scrubNearestIndex = null
+                                        }
+                                    }
+                                }
+                                DockScrubReleaseDecision.SameTab,
+                                DockScrubReleaseDecision.Cancel,
+                                -> {
+                                    scrubNearestIndex = null
+                                    val targetPos = latestCurrentIndex.toFloat()
+                                    settleJob = coroutineScope.launch {
+                                        if (latestMotion.reducedMotion) {
+                                            indicatorPosition.snapTo(targetPos)
+                                        } else {
+                                            indicatorPosition.animateTo(
+                                                targetValue = targetPos,
+                                                animationSpec = latestMotion.floatSpring(),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 .drawBehind {
                     val count = destinations.size
                     if (count <= 0) return@drawBehind
@@ -171,11 +468,13 @@ fun VayuNavigationDock(
         ) {
             destinations.forEachIndexed { index, destination ->
                 val isSelected = destination == currentDestination
-                val showLabel = !isLargeFontScale || isSelected
+                val isVisuallySelected = index == visualSelectedIndex
+                val showLabel = !isLargeFontScale || isVisuallySelected
                 VayuNavBarItem(
                     index = index,
                     destination = destination,
                     isSelected = isSelected,
+                    isVisuallySelected = isVisuallySelected,
                     showLabel = showLabel,
                     labelStyle = labelStyle,
                     indicatorPosition = { indicatorPosition.value },
@@ -304,6 +603,7 @@ private fun VayuNavBarItem(
     index: Int,
     destination: VayuDestination,
     isSelected: Boolean,
+    isVisuallySelected: Boolean,
     showLabel: Boolean,
     labelStyle: androidx.compose.ui.text.TextStyle,
     indicatorPosition: () -> Float,
@@ -383,7 +683,7 @@ private fun VayuNavBarItem(
                         itemSelectionFraction(),
                     )
                 },
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (isVisuallySelected) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false,
@@ -401,6 +701,7 @@ internal const val NAV_BAR_LIGHT_VEIL_ALPHA = MINI_PLAYER_LIGHT_VEIL_ALPHA
 private val NAV_INDICATOR_WIDTH = 48.dp
 private val NAV_INDICATOR_HEIGHT = 28.dp
 private val NAV_ICON_SIZE = 20.dp
+private val NAV_SCRUB_CANCEL_VERTICAL_THRESHOLD = 64.dp
 
 @Composable
 private fun VayuNavigationDockPreviewHost(
