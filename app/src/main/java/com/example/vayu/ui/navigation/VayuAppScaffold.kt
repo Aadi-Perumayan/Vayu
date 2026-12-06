@@ -67,12 +67,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.DarkSurfaceContext
 import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
 import com.example.vayu.core.designsystem.NowPlayingDefaultDarkVayuColors
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.ui.theme.CoverGradientRoute
+import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.LibraryScopeConfig
@@ -138,6 +143,7 @@ fun VayuAppScaffold(
     embeddedArtworkLoader: EmbeddedArtworkLoader,
     lyricsCoordinator: LyricsSessionCoordinator,
     dynamicArtworkEnabled: Boolean,
+    coverGradientEnabled: Boolean = true,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     focusKeepScreenOn: Boolean,
@@ -155,6 +161,9 @@ fun VayuAppScaffold(
     modifier: Modifier = Modifier,
     hasDynamicPalette: Boolean = false,
     isDarkAppearance: Boolean = false,
+    lastPlayedTrack: Track? = null,
+    newestAlbumTrack: Track? = null,
+    hasLibraryTracks: Boolean = false,
     onDarkSurfaceContextChanged: (DarkSurfaceContext) -> Unit = {},
 ) {
     val navController = rememberNavController()
@@ -407,6 +416,38 @@ fun VayuAppScaffold(
                 isBedsideVisible = isBedsideShowing,
             )
 
+            val coverAppearance = if (isDarkAppearance) CoverAppearance.DARK else CoverAppearance.LIGHT
+            val rootGradientRoute = if (currentRoute == VayuDestination.HOME.route) {
+                CoverGradientRoute.HOME
+            } else {
+                CoverGradientRoute.TAB
+            }
+            val rootGradientSource = remember(
+                rootGradientRoute,
+                playbackState.currentTrack,
+                lastPlayedTrack,
+                newestAlbumTrack,
+                hasLibraryTracks,
+            ) {
+                resolveCoverGradientSource(
+                    route = rootGradientRoute,
+                    currentTrack = playbackState.currentTrack,
+                    lastPlayedTrack = lastPlayedTrack,
+                    homeHeroFallbackTrack = if (hasLibraryTracks) newestAlbumTrack else null,
+                )
+            }
+            val rootGradientColor = rememberCoverGradientColor(
+                source = rootGradientSource,
+                enabled = coverGradientEnabled,
+                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                appearance = coverAppearance,
+                embeddedArtworkLoader = embeddedArtworkLoader,
+            )
+            CoverGradientBackground(
+                targetColor = rootGradientColor,
+                isVisible = isMainTabRoute(currentRoute) && !isBedsideShowing,
+            )
+
             Row(modifier = Modifier.fillMaxSize()) {
                 if (adaptive.useNavigationRail) {
                     androidx.compose.animation.AnimatedVisibility(visible = showRail) {
@@ -559,6 +600,10 @@ fun VayuAppScaffold(
                         contentPadding = detailDockClearancePadding,
                         onNavigateBack = { navController.popBackStack() },
                         focusLibrary = focusLibrary,
+                        coverGradientSourceTrack = playbackState.currentTrack ?: lastPlayedTrack,
+                        dynamicArtworkEnabled = dynamicArtworkEnabled,
+                        isDarkAppearance = isDarkAppearance,
+                        embeddedArtworkLoader = embeddedArtworkLoader,
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenSleepTimer = { showSleepTimerSheet = true },
                         onOpenPlaybackSettings = { showPlaybackSettingsSheet = true },
@@ -674,6 +719,10 @@ fun VayuAppScaffold(
                             albumKey = albumKey,
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
+                            coverGradientEnabled = coverGradientEnabled,
+                            dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            isDarkAppearance = isDarkAppearance,
+                            embeddedArtworkLoader = embeddedArtworkLoader,
                             onNavigateBack = { navController.popBackStack() },
                             onOpenArtist = navigateToArtist,
                             onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
@@ -861,6 +910,10 @@ fun VayuAppScaffold(
                             playlistId = playlistId,
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
+                            coverGradientEnabled = coverGradientEnabled,
+                            dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            isDarkAppearance = isDarkAppearance,
+                            embeddedArtworkLoader = embeddedArtworkLoader,
                             onNavigateBack = { navController.popBackStack() },
                             onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                             onSetFavorites = onSetFavorites,
@@ -913,6 +966,10 @@ fun VayuAppScaffold(
                             smartPlaylistType = smartType,
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
+                            coverGradientEnabled = coverGradientEnabled,
+                            dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            isDarkAppearance = isDarkAppearance,
+                            embeddedArtworkLoader = embeddedArtworkLoader,
                             onNavigateBack = { navController.popBackStack() },
                             onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                             onSetFavorites = onSetFavorites,

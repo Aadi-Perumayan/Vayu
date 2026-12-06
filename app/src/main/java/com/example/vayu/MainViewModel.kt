@@ -19,7 +19,9 @@ import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.screens.selectRecentlyAddedAlbums
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,6 +29,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -78,6 +83,49 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = NowPlayingBackground.COVER_FILL,
+        )
+
+    val coverGradientEnabled: StateFlow<Boolean> = preferencesRepository.coverGradientEnabled
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    val lastPlayedTrack: StateFlow<Track?> = libraryRepository.observeRecentlyPlayed(limit = 1)
+        .map { it.firstOrNull() }
+        .distinctUntilChanged { old, new ->
+            old?.mediaStoreId == new?.mediaStoreId &&
+                old?.albumArtUri == new?.albumArtUri &&
+                old?.dateModifiedSec == new?.dateModifiedSec
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
+    val newestAlbumTrack: StateFlow<Track?> = libraryRepository.tracks
+        .map { tracks -> selectRecentlyAddedAlbums(tracks, limit = 1).firstOrNull()?.representativeTrack }
+        .distinctUntilChanged { old, new ->
+            old?.mediaStoreId == new?.mediaStoreId &&
+                old?.albumArtUri == new?.albumArtUri &&
+                old?.dateModifiedSec == new?.dateModifiedSec
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
+    val hasLibraryTracks: StateFlow<Boolean> = libraryRepository.tracks
+        .map { it.isNotEmpty() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
         )
 
     val lyricsStyle: StateFlow<LyricsStyle> = preferencesRepository.lyricsStyle

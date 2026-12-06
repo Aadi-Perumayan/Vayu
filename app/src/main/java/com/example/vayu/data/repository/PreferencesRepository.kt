@@ -26,6 +26,7 @@ interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val dynamicArtworkEnabled: Flow<Boolean>
     val nowPlayingBackground: Flow<NowPlayingBackground>
+    val coverGradientEnabled: Flow<Boolean>
     val lyricsStyle: Flow<LyricsStyle>
     val focusKeepScreenOn: Flow<Boolean>
     val bedsideTimerMinutes: Flow<Int>
@@ -53,6 +54,7 @@ interface PreferencesRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicArtworkEnabled(enabled: Boolean)
     suspend fun setNowPlayingBackground(background: NowPlayingBackground)
+    suspend fun setCoverGradientEnabled(enabled: Boolean)
     suspend fun setLyricsStyle(style: LyricsStyle)
     suspend fun setFocusKeepScreenOn(enabled: Boolean)
     suspend fun setBedsideTimerMinutes(minutes: Int)
@@ -92,6 +94,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
     override val nowPlayingBackground: Flow<NowPlayingBackground> = dataStore.nowPlayingBackground
+    override val coverGradientEnabled: Flow<Boolean> = dataStore.coverGradientEnabled
     override val lyricsStyle: Flow<LyricsStyle> = dataStore.lyricsStyle
     override val focusKeepScreenOn: Flow<Boolean> = dataStore.focusKeepScreenOn
     override val bedsideTimerMinutes: Flow<Int> = dataStore.bedsideTimerMinutes
@@ -143,6 +146,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setNowPlayingBackground(background: NowPlayingBackground) {
         dataStore.setNowPlayingBackground(background)
+    }
+
+    override suspend fun setCoverGradientEnabled(enabled: Boolean) {
+        dataStore.setCoverGradientEnabled(enabled)
     }
 
     override suspend fun setLyricsStyle(style: LyricsStyle) {

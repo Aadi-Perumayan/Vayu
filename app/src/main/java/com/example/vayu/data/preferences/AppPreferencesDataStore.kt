@@ -71,6 +71,10 @@ class AppPreferencesDataStore internal constructor(
         NowPlayingBackground.fromStoredValue(prefs[KEY_NOW_PLAYING_BACKGROUND])
     }
 
+    val coverGradientEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_COVER_GRADIENT_ENABLED] ?: true
+    }
+
     val lyricsStyle: Flow<LyricsStyle> = dataStore.data.map { prefs ->
         LyricsStyle.fromStoredValue(prefs[KEY_LYRICS_STYLE])
     }
@@ -250,6 +254,12 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setNowPlayingBackground(background: NowPlayingBackground) {
         dataStore.edit { prefs ->
             prefs[KEY_NOW_PLAYING_BACKGROUND] = background.name
+        }
+    }
+
+    suspend fun setCoverGradientEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_COVER_GRADIENT_ENABLED] = enabled
         }
     }
 
@@ -506,6 +516,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_DYNAMIC_ARTWORK_ENABLED = booleanPreferencesKey("dynamic_artwork_enabled")
         val KEY_THEME_ENGINE_DYNAMIC_ARTWORK = booleanPreferencesKey("theme_engine_dynamic_artwork")
         val KEY_NOW_PLAYING_BACKGROUND = stringPreferencesKey("now_playing_background")
+        val KEY_COVER_GRADIENT_ENABLED = booleanPreferencesKey("cover_gradient_enabled")
         val KEY_LYRICS_STYLE = stringPreferencesKey("lyrics_style")
         val KEY_FOCUS_KEEP_SCREEN_ON = booleanPreferencesKey("focus_keep_screen_on")
         val KEY_BEDSIDE_TIMER_MINUTES = intPreferencesKey("bedside_timer_minutes")

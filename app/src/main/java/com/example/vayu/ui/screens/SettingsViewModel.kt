@@ -49,6 +49,7 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicArtworkEnabled: Boolean = true,
     val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
+    val coverGradientEnabled: Boolean = true,
     val lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     val resumePlaybackEnabled: Boolean = true,
     val replayGainEnabled: Boolean = false,
@@ -266,9 +267,14 @@ class SettingsViewModel @Inject constructor(
         countsFlow,
         scopeFlow,
         preferencesRepository.nowPlayingBackground,
-        preferencesRepository.lyricsStyle,
-    ) { base, counts, scope, nowPlayingBg, lyricsStyle ->
-        TopGroupTuple(base, counts, scope, nowPlayingBg, lyricsStyle)
+        combine(
+            preferencesRepository.coverGradientEnabled,
+            preferencesRepository.lyricsStyle,
+        ) { coverGradientEnabled, lyricsStyle ->
+            coverGradientEnabled to lyricsStyle
+        },
+    ) { base, counts, scope, nowPlayingBg, (coverGradientEnabled, lyricsStyle) ->
+        TopGroupTuple(base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle)
     }
 
     private val bottomGroupFlow = combine(
@@ -280,7 +286,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(topGroupFlow, bottomGroupFlow) { top, bottom ->
-        val (base, counts, scope, nowPlayingBg, lyricsStyle) = top
+        val (base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle) = top
         val (audioTools, providers, cache) = bottom
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
@@ -294,6 +300,7 @@ class SettingsViewModel @Inject constructor(
             themeMode = base.themeMode,
             dynamicArtworkEnabled = base.dynamicArtworkEnabled,
             nowPlayingBackground = nowPlayingBg,
+            coverGradientEnabled = coverGradientEnabled,
             lyricsStyle = lyricsStyle,
             resumePlaybackEnabled = base.resumePlaybackEnabled,
             replayGainEnabled = base.replayGainEnabled,
@@ -358,6 +365,12 @@ class SettingsViewModel @Inject constructor(
     fun setNowPlayingBackground(background: NowPlayingBackground) {
         viewModelScope.launch {
             preferencesRepository.setNowPlayingBackground(background)
+        }
+    }
+
+    fun setCoverGradientEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setCoverGradientEnabled(enabled)
         }
     }
 
@@ -626,6 +639,7 @@ class SettingsViewModel @Inject constructor(
         val counts: LibraryCountsSnapshot,
         val scope: ScopeSettingsSnapshot,
         val nowPlayingBackground: NowPlayingBackground,
+        val coverGradientEnabled: Boolean,
         val lyricsStyle: LyricsStyle,
     )
 

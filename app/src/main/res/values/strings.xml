@@ -123,6 +123,9 @@
     <string name="settings_now_playing_background_gradient_mesh">Gradient mesh</string>
     <string name="settings_now_playing_background_plain_black">Plain black</string>
 
+    <string name="settings_cover_gradient_title">Cover gradient backgrounds</string>
+    <string name="settings_cover_gradient_desc">Add a soft color wash from the cover behind screens</string>
+
     <string name="settings_library_scope_title">Library scope</string>
     <string name="settings_library_scope_sheet_title">Library scope</string>
     <string name="settings_library_scope_all">All music</string>

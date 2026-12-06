@@ -142,6 +142,11 @@ import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPaletteCacheKey
+import com.example.vayu.core.designsystem.CoverGradientBackground
+import com.example.vayu.playback.EmbeddedArtworkLoader
+import com.example.vayu.ui.theme.CoverGradientRoute
+import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
 import com.example.vayu.ui.components.ActionGroupDivider
@@ -1410,6 +1415,10 @@ fun PlaylistDetailScreen(
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true,
     smartPlaylistType: SmartPlaylistType? = null,
+    coverGradientEnabled: Boolean = true,
+    dynamicArtworkEnabled: Boolean = true,
+    isDarkAppearance: Boolean = false,
+    embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
     viewModel: PlaylistsViewModel = hiltViewModel(),
 ) {
     val isReadOnly = smartPlaylistType != null
@@ -1527,8 +1536,43 @@ fun PlaylistDetailScreen(
         }
     }
 
+    val currentDetails = details
+    val coverAppearance = if (isDarkAppearance) CoverAppearance.DARK else CoverAppearance.LIGHT
+    val firstTrack = remember(remoteEntries) { remoteEntries.firstOrNull()?.track }
+    val gradientSource = remember(
+        isReadOnly,
+        currentDetails?.playlist?.customCoverPath,
+        currentDetails?.playlist?.updatedAtMs,
+        firstTrack,
+    ) {
+        if (currentDetails == null) {
+            resolveCoverGradientSource(route = CoverGradientRoute.OTHER)
+        } else if (isReadOnly) {
+            resolveCoverGradientSource(
+                route = CoverGradientRoute.SMART_LIST_DETAIL,
+                smartListFirstTrack = firstTrack,
+            )
+        } else {
+            resolveCoverGradientSource(
+                route = CoverGradientRoute.PLAYLIST_DETAIL,
+                playlistCustomCoverPath = currentDetails.playlist.customCoverPath,
+                playlistUpdatedAtMs = currentDetails.playlist.updatedAtMs,
+                playlistFirstTrack = firstTrack,
+            )
+        }
+    }
+    val gradientColor = rememberCoverGradientColor(
+        source = gradientSource,
+        enabled = coverGradientEnabled && showBackButton,
+        dynamicArtworkEnabled = dynamicArtworkEnabled,
+        appearance = coverAppearance,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+    )
+
     Box(modifier = modifier.fillMaxSize()) {
-        val currentDetails = details
+        if (showBackButton) {
+            CoverGradientBackground(targetColor = gradientColor)
+        }
         if (currentDetails == null) {
             Box(
                 modifier = Modifier

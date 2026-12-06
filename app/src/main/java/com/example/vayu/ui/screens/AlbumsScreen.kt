@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -81,7 +82,12 @@ import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.theme.CoverGradientRoute
+import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
 import com.example.vayu.ui.components.ActionRow
@@ -446,6 +452,10 @@ fun AlbumDetailScreen(
     onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true,
+    coverGradientEnabled: Boolean = true,
+    dynamicArtworkEnabled: Boolean = true,
+    isDarkAppearance: Boolean = false,
+    embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
     viewModel: AlbumsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -498,7 +508,26 @@ fun AlbumDetailScreen(
         }
     }
 
+    val albumCoverTrack = albumSummary?.representativeTrack ?: albumTracks.firstOrNull()
+    val coverAppearance = if (isDarkAppearance) CoverAppearance.DARK else CoverAppearance.LIGHT
+    val gradientSource = remember(albumCoverTrack) {
+        resolveCoverGradientSource(
+            route = CoverGradientRoute.ALBUM_DETAIL,
+            albumCoverTrack = albumCoverTrack,
+        )
+    }
+    val gradientColor = rememberCoverGradientColor(
+        source = gradientSource,
+        enabled = coverGradientEnabled && showBackButton,
+        dynamicArtworkEnabled = dynamicArtworkEnabled,
+        appearance = coverAppearance,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+    )
+
     Box(modifier = modifier.fillMaxSize()) {
+        if (showBackButton) {
+            CoverGradientBackground(targetColor = gradientColor)
+        }
         if (albumTracks.isEmpty()) {
             Box(
                 modifier = Modifier

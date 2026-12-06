@@ -74,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -91,6 +92,12 @@ import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.playback.EmbeddedArtworkLoader
+import com.example.vayu.ui.theme.CoverGradientRoute
+import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.DetailFloatingTopBar
@@ -140,6 +147,7 @@ private enum class SettingsEntryKey {
     APPEARANCE_THEME_MODE,
     APPEARANCE_ARTWORK,
     APPEARANCE_NOW_PLAYING_BACKGROUND,
+    APPEARANCE_COVER_GRADIENT,
     LIBRARY_SCOPE,
     LIBRARY_FILTER_BANNER,
     LIBRARY_EXCLUSIONS,
@@ -182,6 +190,10 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     focusLibrary: Boolean = false,
+    coverGradientSourceTrack: Track? = null,
+    dynamicArtworkEnabled: Boolean = true,
+    isDarkAppearance: Boolean = false,
+    embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
     onOpenEqualizer: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
@@ -235,6 +247,7 @@ fun SettingsScreen(
                         SettingsEntryKey.APPEARANCE_THEME_MODE,
                         SettingsEntryKey.APPEARANCE_ARTWORK,
                         SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
+                        SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
                     ),
                 ),
                 SettingsSectionSpec(
@@ -383,8 +396,24 @@ fun SettingsScreen(
     }
 
     val settingsTitle = stringResource(R.string.settings_title)
+    val coverAppearance = if (isDarkAppearance) CoverAppearance.DARK else CoverAppearance.LIGHT
+    val gradientSource = remember(coverGradientSourceTrack) {
+        resolveCoverGradientSource(
+            route = CoverGradientRoute.SETTINGS,
+            currentTrack = coverGradientSourceTrack,
+        )
+    }
+    val gradientColor = rememberCoverGradientColor(
+        source = gradientSource,
+        enabled = uiState.coverGradientEnabled,
+        dynamicArtworkEnabled = uiState.dynamicArtworkEnabled && dynamicArtworkEnabled,
+        appearance = coverAppearance,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+    )
 
     Box(modifier = modifier.fillMaxSize()) {
+        CoverGradientBackground(targetColor = gradientColor)
+
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -443,6 +472,7 @@ fun SettingsScreen(
                                     onSelectThemeMode = viewModel::setThemeMode,
                                     onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
                                     onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
+                                    onSetCoverGradientEnabled = viewModel::setCoverGradientEnabled,
                                     onSelectLyricsStyle = viewModel::setLyricsStyle,
                                     onOpenSheet = { activeSheet = it },
                                     onOpenConfirm = { activeConfirm = it },
@@ -697,6 +727,7 @@ private fun SettingsEntryRow(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectDynamicArtwork: (Boolean) -> Unit,
     onSelectNowPlayingBackground: (NowPlayingBackground) -> Unit,
+    onSetCoverGradientEnabled: (Boolean) -> Unit,
     onSelectLyricsStyle: (LyricsStyle) -> Unit,
     onOpenSheet: (SettingsSheetState) -> Unit,
     onOpenConfirm: (SettingsConfirmAction) -> Unit,
@@ -798,6 +829,18 @@ private fun SettingsEntryRow(
                         },
                     )
                 },
+            )
+        }
+
+        SettingsEntryKey.APPEARANCE_COVER_GRADIENT -> {
+            SettingsRow(
+                icon = VayuIcons.Palette,
+                title = stringResource(R.string.settings_cover_gradient_title),
+                description = stringResource(R.string.settings_cover_gradient_desc),
+                trailing = SettingsRowTrailing.Switch(
+                    checked = uiState.coverGradientEnabled,
+                    onCheckedChange = onSetCoverGradientEnabled,
+                ),
             )
         }
 

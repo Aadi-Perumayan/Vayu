@@ -66,6 +66,10 @@ class MainActivity : ComponentActivity() {
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
             val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
             val nowPlayingBackground by mainViewModel.nowPlayingBackground.collectAsStateWithLifecycle()
+            val coverGradientEnabled by mainViewModel.coverGradientEnabled.collectAsStateWithLifecycle()
+            val lastPlayedTrack by mainViewModel.lastPlayedTrack.collectAsStateWithLifecycle()
+            val newestAlbumTrack by mainViewModel.newestAlbumTrack.collectAsStateWithLifecycle()
+            val hasLibraryTracks by mainViewModel.hasLibraryTracks.collectAsStateWithLifecycle()
             val lyricsStyle by mainViewModel.lyricsStyle.collectAsStateWithLifecycle()
             val focusKeepScreenOn by mainViewModel.focusKeepScreenOn.collectAsStateWithLifecycle()
             val bedsideTimerMinutes by mainViewModel.bedsideTimerMinutes.collectAsStateWithLifecycle()
@@ -193,10 +197,14 @@ class MainActivity : ComponentActivity() {
                             embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            coverGradientEnabled = coverGradientEnabled,
                             nowPlayingBackground = nowPlayingBackground,
                             lyricsStyle = lyricsStyle,
                             hasDynamicPalette = activeCoverPalette != null,
                             isDarkAppearance = coverAppearance == CoverAppearance.DARK,
+                            lastPlayedTrack = lastPlayedTrack,
+                            newestAlbumTrack = newestAlbumTrack,
+                            hasLibraryTracks = hasLibraryTracks,
                             focusKeepScreenOn = focusKeepScreenOn,
                             bedsideTimerMinutes = bedsideTimerMinutes,
                             bedsideBrightness = bedsideBrightness,
