@@ -21,7 +21,10 @@ import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.FolderScopeRuleCodec
+import com.example.vayu.core.model.HomeLayoutConfig
+import com.example.vayu.core.model.HomeSectionId
 import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.mergeHomeLayout
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
@@ -182,6 +185,16 @@ class AppPreferencesDataStore internal constructor(
 
     val disabledLyricsProviders: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_DISABLED_LYRICS_PROVIDERS] ?: emptySet()
+    }
+
+    val homeLayoutConfig: Flow<HomeLayoutConfig> = dataStore.data.map { prefs ->
+        val rawOrder = prefs[KEY_HOME_SECTION_ORDER]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        val rawHidden = prefs[KEY_HOME_HIDDEN_SECTIONS].orEmpty()
+        mergeHomeLayout(storedOrder = rawOrder, storedHiddenIds = rawHidden)
     }
 
     val albumsSortSpec: Flow<AlbumSortSpec> = dataStore.data.map { prefs ->
@@ -474,6 +487,36 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    suspend fun setHomeSectionOrder(order: List<String>) {
+        val normalized = mergeHomeLayout(storedOrder = order, storedHiddenIds = emptySet()).order
+        dataStore.edit { prefs ->
+            prefs[KEY_HOME_SECTION_ORDER] = normalized.joinToString(",")
+        }
+    }
+
+    suspend fun setHomeSectionHidden(sectionId: String, hidden: Boolean) {
+        if (HomeSectionId.fromId(sectionId)?.canHide != true) return
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_HOME_HIDDEN_SECTIONS]
+                ?.filter { HomeSectionId.fromId(it)?.canHide == true }
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            if (hidden) {
+                current.add(sectionId)
+            } else {
+                current.remove(sectionId)
+            }
+            prefs[KEY_HOME_HIDDEN_SECTIONS] = current
+        }
+    }
+
+    suspend fun resetHomeLayout() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_HOME_SECTION_ORDER)
+            prefs.remove(KEY_HOME_HIDDEN_SECTIONS)
+        }
+    }
+
     private fun normalizeProviderOrder(rawOrder: List<String>): List<String> {
         val known = DEFAULT_LYRICS_PROVIDER_ORDER.toSet()
         val seen = LinkedHashSet<String>()
@@ -550,6 +593,8 @@ class AppPreferencesDataStore internal constructor(
         val KEY_HAS_SEEN_SCOPE_EXPLANATION = booleanPreferencesKey("has_seen_scope_explanation")
         val KEY_LYRICS_PROVIDER_ORDER = stringPreferencesKey("lyrics_provider_order")
         val KEY_DISABLED_LYRICS_PROVIDERS = stringSetPreferencesKey("disabled_lyrics_providers")
+        val KEY_HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
+        val KEY_HOME_HIDDEN_SECTIONS = stringSetPreferencesKey("home_hidden_sections")
         val KEY_TRACKS_SORT_OPTION = stringPreferencesKey("sort_tracks_option")
         val KEY_TRACKS_SORT_ASC = booleanPreferencesKey("sort_tracks_asc")
         val KEY_ALBUMS_SORT_OPTION = stringPreferencesKey("sort_albums_option")

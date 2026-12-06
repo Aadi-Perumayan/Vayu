@@ -7,6 +7,7 @@ import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.HomeLayoutConfig
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
@@ -47,6 +48,7 @@ interface PreferencesRepository {
     val libraryBannerState: Flow<LibraryFilterBannerState>
     val lyricsProviderOrder: Flow<List<String>>
     val disabledLyricsProviders: Flow<Set<String>>
+    val homeLayoutConfig: Flow<HomeLayoutConfig>
     val albumsSortSpec: Flow<AlbumSortSpec>
     fun observeTrackSortSpec(screen: SortScreen): Flow<TrackSortSpec>
     suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec)
@@ -85,6 +87,9 @@ interface PreferencesRepository {
     suspend fun setHasSeenScopeExplanation(seen: Boolean)
     suspend fun setLyricsProviderOrder(order: List<String>)
     suspend fun setLyricsProviderEnabled(providerId: String, enabled: Boolean)
+    suspend fun setHomeSectionOrder(order: List<String>)
+    suspend fun setHomeSectionHidden(sectionId: String, hidden: Boolean)
+    suspend fun resetHomeLayout()
 }
 
 @Singleton
@@ -123,6 +128,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     }
     override val lyricsProviderOrder: Flow<List<String>> = dataStore.lyricsProviderOrder
     override val disabledLyricsProviders: Flow<Set<String>> = dataStore.disabledLyricsProviders
+    override val homeLayoutConfig: Flow<HomeLayoutConfig> = dataStore.homeLayoutConfig
     override val albumsSortSpec: Flow<AlbumSortSpec> = dataStore.albumsSortSpec
 
     override fun observeTrackSortSpec(screen: SortScreen): Flow<TrackSortSpec> =
@@ -271,5 +277,17 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setLyricsProviderEnabled(providerId: String, enabled: Boolean) {
         dataStore.setLyricsProviderEnabled(providerId, enabled)
+    }
+
+    override suspend fun setHomeSectionOrder(order: List<String>) {
+        dataStore.setHomeSectionOrder(order)
+    }
+
+    override suspend fun setHomeSectionHidden(sectionId: String, hidden: Boolean) {
+        dataStore.setHomeSectionHidden(sectionId, hidden)
+    }
+
+    override suspend fun resetHomeLayout() {
+        dataStore.resetHomeLayout()
     }
 }

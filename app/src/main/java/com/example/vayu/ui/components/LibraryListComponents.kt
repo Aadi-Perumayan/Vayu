@@ -553,21 +553,19 @@ fun LibraryCircleIconButton(
 }
 
 /**
- * Convenience tool row pairing [LibraryPlayPausePill], optional [LibraryShufflePill], and Sort /
- * Filters [LibraryCircleIconButton]s. Wraps cleanly onto multiple rows at large font scales.
+ * Convenience tool row pairing [LibraryShufflePill] and Sort / Filters [LibraryCircleIconButton]s.
+ * Shuffle expands to fill the leading space alongside the trailing buttons on a single row, and
+ * wraps cleanly onto multiple rows at large font scales.
  */
 @Composable
 fun LibraryToolRow(
-    isPlaying: Boolean,
     isFilterActive: Boolean,
     activeFilterCount: Int,
-    onTogglePlayPause: () -> Unit,
     onOpenSort: () -> Unit,
     onOpenFilters: () -> Unit,
     modifier: Modifier = Modifier,
-    playEnabled: Boolean = true,
-    onShuffle: (() -> Unit)? = null,
-    shuffleEnabled: Boolean = playEnabled,
+    onShuffle: () -> Unit = {},
+    shuffleEnabled: Boolean = true,
 ) {
     val spacing = VayuThemeTokens.spacing
     val filterDescription = if (isFilterActive && activeFilterCount > 0) {
@@ -580,17 +578,10 @@ fun LibraryToolRow(
     Layout(
         modifier = modifier.fillMaxWidth(),
         content = {
-            LibraryPlayPausePill(
-                isPlaying = isPlaying,
-                enabled = playEnabled,
-                onClick = onTogglePlayPause,
+            LibraryShufflePill(
+                enabled = shuffleEnabled,
+                onClick = onShuffle,
             )
-            if (onShuffle != null) {
-                LibraryShufflePill(
-                    enabled = shuffleEnabled,
-                    onClick = onShuffle,
-                )
-            }
             LibraryCircleIconButton(
                 icon = VayuIcons.Sort,
                 contentDescription = "Sort tracks",
@@ -605,24 +596,38 @@ fun LibraryToolRow(
         },
     ) { measurables, constraints ->
         val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val placeables = measurables.map { it.measure(childConstraints) }
-        val maxWidth = constraints.maxWidth
-        val totalWidth = placeables.sumOf { it.width } + gapPx * (placeables.size - 1).coerceAtLeast(0)
+        val trailingCount = 2
+        val trailingStartIndex = (measurables.size - trailingCount).coerceAtLeast(0)
+        val trailingPlaceables = measurables.subList(trailingStartIndex, measurables.size)
+            .map { it.measure(childConstraints) }
+        val leadingMeasurables = measurables.subList(0, trailingStartIndex)
+        val intrinsicLeadingPlaceables = leadingMeasurables.map { it.measure(childConstraints) }
 
-        if (maxWidth != Constraints.Infinity && totalWidth <= maxWidth && placeables.size >= 3) {
+        val maxWidth = constraints.maxWidth
+        val allIntrinsic = intrinsicLeadingPlaceables + trailingPlaceables
+        val totalIntrinsicWidth = allIntrinsic.sumOf { it.width } +
+            gapPx * (allIntrinsic.size - 1).coerceAtLeast(0)
+
+        if (maxWidth != Constraints.Infinity &&
+            totalIntrinsicWidth <= maxWidth &&
+            leadingMeasurables.size == 1
+        ) {
+            val trailingWidth = trailingPlaceables.sumOf { it.width } +
+                gapPx * trailingPlaceables.size
+            val availableLeadingWidth = (maxWidth - trailingWidth).coerceAtLeast(0)
+            val expandedShuffle = leadingMeasurables[0].measure(
+                childConstraints.copy(
+                    minWidth = availableLeadingWidth,
+                    maxWidth = availableLeadingWidth,
+                ),
+            )
+            val placeables = listOf(expandedShuffle) + trailingPlaceables
             val rowHeight = placeables.maxOfOrNull { it.height } ?: 0
-            val trailingCount = 2
-            val leadingCount = placeables.size - trailingCount
             layout(maxWidth, rowHeight) {
-                var x = 0
-                for (i in 0 until leadingCount) {
-                    val p = placeables[i]
-                    p.placeRelative(x, (rowHeight - p.height) / 2)
-                    x += p.width + gapPx
-                }
+                expandedShuffle.placeRelative(0, (rowHeight - expandedShuffle.height) / 2)
                 var endX = maxWidth
-                for (i in placeables.lastIndex downTo leadingCount) {
-                    val p = placeables[i]
+                for (i in trailingPlaceables.lastIndex downTo 0) {
+                    val p = trailingPlaceables[i]
                     endX -= p.width
                     p.placeRelative(endX, (rowHeight - p.height) / 2)
                     endX -= gapPx
@@ -632,7 +637,7 @@ fun LibraryToolRow(
             val rows = mutableListOf<MutableList<Placeable>>()
             var currentRow = mutableListOf<Placeable>()
             var currentWidth = 0
-            for (p in placeables) {
+            for (p in allIntrinsic) {
                 val needed = if (currentRow.isEmpty()) p.width else currentWidth + gapPx + p.width
                 if (currentRow.isNotEmpty() && maxWidth != Constraints.Infinity && needed > maxWidth) {
                     rows.add(currentRow)
@@ -1040,7 +1045,6 @@ private fun LibraryListComponentsPreviewHost(
     themeMode: ThemeMode,
     dynamicArtworkEnabled: Boolean,
     useMeshBackdrop: Boolean,
-    isPlaying: Boolean = false,
     isFilterActive: Boolean = true,
     searchQuery: String = "",
 ) {
@@ -1078,10 +1082,8 @@ private fun LibraryListComponentsPreviewHost(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 LibraryToolRow(
-                    isPlaying = isPlaying,
                     isFilterActive = isFilterActive,
                     activeFilterCount = if (isFilterActive) 2 else 0,
-                    onTogglePlayPause = {},
                     onShuffle = {},
                     onOpenSort = {},
                     onOpenFilters = {},
@@ -1123,7 +1125,6 @@ private fun LibraryListComponentsDefaultLightPreview() {
         themeMode = ThemeMode.LIGHT,
         dynamicArtworkEnabled = false,
         useMeshBackdrop = false,
-        isPlaying = false,
         isFilterActive = true,
         searchQuery = "",
     )
@@ -1136,7 +1137,6 @@ private fun LibraryListComponentsDefaultDarkPreview() {
         themeMode = ThemeMode.DARK,
         dynamicArtworkEnabled = false,
         useMeshBackdrop = false,
-        isPlaying = true,
         isFilterActive = false,
         searchQuery = "Debussy",
     )
@@ -1149,7 +1149,6 @@ private fun LibraryListComponentsDynamicLightMeshPreview() {
         themeMode = ThemeMode.LIGHT,
         dynamicArtworkEnabled = true,
         useMeshBackdrop = true,
-        isPlaying = false,
         isFilterActive = true,
         searchQuery = "Chopin",
     )
@@ -1162,7 +1161,6 @@ private fun LibraryListComponentsDynamicDarkMeshPreview() {
         themeMode = ThemeMode.DARK,
         dynamicArtworkEnabled = true,
         useMeshBackdrop = true,
-        isPlaying = true,
         isFilterActive = true,
         searchQuery = "",
     )
@@ -1175,7 +1173,6 @@ private fun LibraryListComponentsLargeFontPreview() {
         themeMode = ThemeMode.DARK,
         dynamicArtworkEnabled = true,
         useMeshBackdrop = true,
-        isPlaying = true,
         isFilterActive = true,
         searchQuery = "Lossless Piano",
     )

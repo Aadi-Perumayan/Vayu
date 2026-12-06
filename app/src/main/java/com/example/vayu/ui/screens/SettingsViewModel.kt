@@ -11,6 +11,7 @@ import com.example.vayu.core.model.DefaultExclusionItem
 import com.example.vayu.core.model.EqualizerDeviceCapabilities
 import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.HomeLayoutConfig
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.LibraryScopeMode
@@ -51,6 +52,7 @@ data class SettingsUiState(
     val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     val coverGradientEnabled: Boolean = true,
     val lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
+    val homeLayout: HomeLayoutConfig = HomeLayoutConfig(),
     val resumePlaybackEnabled: Boolean = true,
     val replayGainEnabled: Boolean = false,
     val replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
@@ -270,11 +272,12 @@ class SettingsViewModel @Inject constructor(
         combine(
             preferencesRepository.coverGradientEnabled,
             preferencesRepository.lyricsStyle,
-        ) { coverGradientEnabled, lyricsStyle ->
-            coverGradientEnabled to lyricsStyle
+            preferencesRepository.homeLayoutConfig,
+        ) { coverGradientEnabled, lyricsStyle, homeLayout ->
+            Triple(coverGradientEnabled, lyricsStyle, homeLayout)
         },
-    ) { base, counts, scope, nowPlayingBg, (coverGradientEnabled, lyricsStyle) ->
-        TopGroupTuple(base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle)
+    ) { base, counts, scope, nowPlayingBg, (coverGradientEnabled, lyricsStyle, homeLayout) ->
+        TopGroupTuple(base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle, homeLayout)
     }
 
     private val bottomGroupFlow = combine(
@@ -286,7 +289,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(topGroupFlow, bottomGroupFlow) { top, bottom ->
-        val (base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle) = top
+        val (base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle, homeLayout) = top
         val (audioTools, providers, cache) = bottom
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
@@ -302,6 +305,7 @@ class SettingsViewModel @Inject constructor(
             nowPlayingBackground = nowPlayingBg,
             coverGradientEnabled = coverGradientEnabled,
             lyricsStyle = lyricsStyle,
+            homeLayout = homeLayout,
             resumePlaybackEnabled = base.resumePlaybackEnabled,
             replayGainEnabled = base.replayGainEnabled,
             replayGainMode = base.replayGainMode,
@@ -377,6 +381,24 @@ class SettingsViewModel @Inject constructor(
     fun setLyricsStyle(style: LyricsStyle) {
         viewModelScope.launch {
             preferencesRepository.setLyricsStyle(style)
+        }
+    }
+
+    fun setHomeSectionOrder(order: List<String>) {
+        viewModelScope.launch {
+            preferencesRepository.setHomeSectionOrder(order)
+        }
+    }
+
+    fun setHomeSectionVisible(sectionId: String, visible: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setHomeSectionHidden(sectionId, !visible)
+        }
+    }
+
+    fun resetHomeLayout() {
+        viewModelScope.launch {
+            preferencesRepository.resetHomeLayout()
         }
     }
 
@@ -641,6 +663,7 @@ class SettingsViewModel @Inject constructor(
         val nowPlayingBackground: NowPlayingBackground,
         val coverGradientEnabled: Boolean,
         val lyricsStyle: LyricsStyle,
+        val homeLayout: HomeLayoutConfig,
     )
 
     private data class TimerConfigTuple(

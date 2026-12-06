@@ -1,7 +1,10 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.vayu.ui.screens
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,8 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,11 +62,10 @@ import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
-import com.example.vayu.core.model.AlbumSummary
+import com.example.vayu.core.model.HomeSectionId
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
-import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.HomeHero
 import com.example.vayu.ui.components.HomeHeroTopHeader
@@ -70,9 +73,6 @@ import com.example.vayu.ui.components.LibraryActionPill
 import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackRow
-import com.example.vayu.ui.navigation.SharedCoverType
-import com.example.vayu.ui.navigation.buildSharedCoverKey
-import com.example.vayu.ui.navigation.sharedCoverBounds
 import kotlin.math.roundToInt
 
 @Composable
@@ -83,14 +83,12 @@ fun HomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenNowPlaying: () -> Unit,
-    onOpenAlbumsTab: () -> Unit,
-    onOpenAlbum: (String) -> Unit,
+    onOpenRecentlyAdded: () -> Unit,
     onOpenMostPlayed: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     dynamicArtworkEnabled: Boolean = true,
     embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
-    enableSharedElement: Boolean = true,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -101,6 +99,9 @@ fun HomeScreen(
 
     val listState = rememberLazyListState()
     val hasHero = uiState.isLibraryLoaded && uiState.trackCount > 0 && uiState.heroSubject != null
+    val visibleSections = remember(uiState.homeLayout) {
+        uiState.homeLayout.visibleSections()
+    }
 
     LazyColumn(
         state = listState,
@@ -205,138 +206,199 @@ fun HomeScreen(
             }
         } else {
             val heroSubject = uiState.heroSubject!!
-            item(key = "home_hero", contentType = "home_hero") {
-                HomeHero(
-                    subject = heroSubject,
-                    activeTrackId = uiState.activeTrackId,
-                    isPlaying = uiState.isPlaying,
-                    onPlayClick = { viewModel.onHeroPlayClick(onOpenNowPlaying) },
-                    onOpenSettings = onOpenSettings,
-                    dynamicArtworkEnabled = dynamicArtworkEnabled,
-                    embeddedArtworkLoader = embeddedArtworkLoader,
-                )
-            }
+            val heroIsFirst = visibleSections.firstOrNull() == HomeSectionId.HERO
 
-            item(key = "home_pills_row", contentType = "home_pills_row") {
-                HomeActionPillsRow(
-                    favoriteCount = uiState.favoriteCount,
-                    onShuffleAll = viewModel::shuffleAll,
-                    onOpenFavorites = onOpenFavorites,
-                    onOpenHistory = onOpenHistory,
-                    modifier = Modifier.padding(vertical = spacing.component),
-                )
-            }
-
-            if (uiState.bannerState.shouldShow) {
-                item(key = "home_filter_indicator", contentType = "scope_banner") {
-                    LibraryFilterIndicator(
-                        bannerState = uiState.bannerState,
-                        onClick = onOpenLibrarySettings,
+            if (!heroIsFirst) {
+                item(key = "home_top_header", contentType = "header") {
+                    HomeHeroTopHeader(
+                        onOpenSettings = onOpenSettings,
+                        isSplashLogoTarget = true,
                     )
-                    Spacer(modifier = Modifier.height(spacing.component))
+                    Spacer(modifier = Modifier.height(spacing.standard))
+                }
+                if (uiState.bannerState.shouldShow) {
+                    item(key = "home_filter_indicator", contentType = "scope_banner") {
+                        LibraryFilterIndicator(
+                            bannerState = uiState.bannerState,
+                            onClick = onOpenLibrarySettings,
+                        )
+                        Spacer(modifier = Modifier.height(spacing.component))
+                    }
                 }
             }
 
-            if (uiState.recentlyAddedAlbums.isNotEmpty()) {
-                item(key = "home_recently_added_header", contentType = "section_header") {
-                    HomeSectionHeader(
-                        title = stringResource(R.string.home_section_recently_added),
-                        actionLabel = stringResource(R.string.home_section_see_all),
-                        onActionClick = onOpenAlbumsTab,
-                    )
-                    Spacer(modifier = Modifier.height(spacing.compact))
-                }
+            visibleSections.forEachIndexed { sectionIndex, sectionId ->
+                val isLastSection = sectionIndex == visibleSections.lastIndex
+                when (sectionId) {
+                    HomeSectionId.HERO -> {
+                        item(key = "home_hero", contentType = "home_hero") {
+                            HomeHero(
+                                subject = heroSubject,
+                                activeTrackId = uiState.activeTrackId,
+                                isPlaying = uiState.isPlaying,
+                                onPlayClick = { viewModel.onHeroPlayClick(onOpenNowPlaying) },
+                                onOpenSettings = onOpenSettings,
+                                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                                embeddedArtworkLoader = embeddedArtworkLoader,
+                                showTopHeader = heroIsFirst,
+                            )
+                            if (!isLastSection) {
+                                Spacer(
+                                    modifier = Modifier.height(
+                                        if (heroIsFirst) spacing.component else spacing.section,
+                                    ),
+                                )
+                            }
+                        }
 
-                item(key = "home_recently_added_shelf", contentType = "recently_added_shelf") {
-                    RecentlyAddedAlbumsShelf(
-                        albums = uiState.recentlyAddedAlbums,
-                        onOpenAlbum = onOpenAlbum,
-                        enableSharedElement = enableSharedElement,
-                    )
-                    Spacer(modifier = Modifier.height(spacing.section))
-                }
-            }
+                        if (heroIsFirst && uiState.bannerState.shouldShow) {
+                            item(key = "home_filter_indicator", contentType = "scope_banner") {
+                                LibraryFilterIndicator(
+                                    bannerState = uiState.bannerState,
+                                    onClick = onOpenLibrarySettings,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.component))
+                            }
+                        }
+                    }
 
-            if (uiState.onRepeatTracks.isNotEmpty()) {
-                item(key = "home_on_repeat_header", contentType = "section_header") {
-                    HomeSectionHeader(
-                        title = stringResource(R.string.home_section_on_repeat),
-                        actionLabel = stringResource(R.string.home_section_see_all),
-                        onActionClick = onOpenMostPlayed,
-                    )
-                    Spacer(modifier = Modifier.height(spacing.compact))
-                }
-
-                itemsIndexed(
-                    items = uiState.onRepeatTracks,
-                    key = { _, track -> "on_repeat_${track.mediaStoreId}" },
-                    contentType = { _, _ -> "on_repeat_track" },
-                ) { index, track ->
-                    TrackRow(
-                        track = track,
-                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
-                        isPlaying = track.mediaStoreId == uiState.activeTrackId && uiState.isPlaying,
-                        onClick = { viewModel.playOnRepeatAt(index) },
-                        onMoreClick = { onOpenTrackOptions(track, uiState.mostPlayedTracks) },
-                    )
-                }
-
-                item(key = "home_on_repeat_spacer", contentType = "section_spacer") {
-                    Spacer(modifier = Modifier.height(spacing.section))
-                }
-            }
-
-            item(key = "home_recent_header", contentType = "section_header") {
-                HomeSectionHeader(
-                    title = "Recently played",
-                    actionLabel = "History",
-                    onActionClick = onOpenHistory,
-                )
-                Spacer(modifier = Modifier.height(spacing.compact))
-            }
-
-            if (uiState.recentTracks.isEmpty()) {
-                item(key = "home_recent_empty", contentType = "empty_state") {
-                    VayuColorText(
-                        text = "Tracks you listen to will appear here.",
-                        style = typography.body,
-                        color = { colors.secondaryText },
-                        modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
-                    )
-                }
-            } else {
-                item(key = "home_recent_carousel", contentType = "recent_carousel") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.standard),
-                    ) {
-                        itemsIndexed(
-                            items = uiState.recentTracks.take(6),
-                            key = { _, track -> "recent_card_${track.mediaStoreId}" },
-                            contentType = { _, _ -> "recent_card" },
-                        ) { index, track ->
-                            HomeTrackCard(
-                                track = track,
-                                isCurrent = track.mediaStoreId == uiState.activeTrackId,
-                                onClick = { viewModel.playRecentAt(index) },
+                    HomeSectionId.QUICK_ACTIONS -> {
+                        item(key = "home_pills_row", contentType = "home_pills_row") {
+                            HomeActionPillsRow(
+                                favoriteCount = uiState.favoriteCount,
+                                onShuffleAll = viewModel::shuffleAll,
+                                onOpenFavorites = onOpenFavorites,
+                                onOpenHistory = onOpenHistory,
+                                modifier = Modifier.padding(bottom = spacing.component),
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(spacing.component))
-                }
 
-                itemsIndexed(
-                    items = uiState.recentTracks,
-                    key = { _, track -> "recent_row_${track.mediaStoreId}" },
-                    contentType = { _, _ -> "recent_track" },
-                ) { index, track ->
-                    TrackRow(
-                        track = track,
-                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
-                        isPlaying = track.mediaStoreId == uiState.activeTrackId && uiState.isPlaying,
-                        onClick = { viewModel.playRecentAt(index) },
-                        onMoreClick = { onOpenTrackOptions(track, uiState.recentTracks) },
-                    )
+                    HomeSectionId.RECENTLY_ADDED -> {
+                        if (uiState.recentlyAddedTracks.isNotEmpty()) {
+                            item(key = "home_recently_added_header", contentType = "section_header") {
+                                HomeSectionHeader(
+                                    title = stringResource(R.string.home_section_recently_added),
+                                    actionLabel = stringResource(R.string.home_section_see_all),
+                                    onActionClick = onOpenRecentlyAdded,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                            }
+
+                            item(key = "home_recently_added_shelf", contentType = "recently_added_shelf") {
+                                RecentlyAddedSongsShelf(
+                                    tracks = uiState.recentlyAddedTracks,
+                                    activeTrackId = uiState.activeTrackId,
+                                    isPlaying = uiState.isPlaying,
+                                    onPlayTrackAt = viewModel::playRecentlyAddedAt,
+                                    onLongPressTrack = { track ->
+                                        onOpenTrackOptions(track, uiState.recentlyAddedTracks)
+                                    },
+                                )
+                                if (!isLastSection) {
+                                    Spacer(modifier = Modifier.height(spacing.section))
+                                }
+                            }
+                        }
+                    }
+
+                    HomeSectionId.ON_REPEAT -> {
+                        if (uiState.onRepeatTracks.isNotEmpty()) {
+                            item(key = "home_on_repeat_header", contentType = "section_header") {
+                                HomeSectionHeader(
+                                    title = stringResource(R.string.home_section_on_repeat),
+                                    actionLabel = stringResource(R.string.home_section_see_all),
+                                    onActionClick = onOpenMostPlayed,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.compact))
+                            }
+
+                            itemsIndexed(
+                                items = uiState.onRepeatTracks,
+                                key = { _, track -> "on_repeat_${track.mediaStoreId}" },
+                                contentType = { _, _ -> "on_repeat_track" },
+                            ) { index, track ->
+                                TrackRow(
+                                    track = track,
+                                    isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
+                                    isPlaying = track.mediaStoreId == uiState.activeTrackId && uiState.isPlaying,
+                                    onClick = { viewModel.playOnRepeatAt(index) },
+                                    onMoreClick = { onOpenTrackOptions(track, uiState.mostPlayedTracks) },
+                                )
+                            }
+
+                            if (!isLastSection) {
+                                item(key = "home_on_repeat_spacer", contentType = "section_spacer") {
+                                    Spacer(modifier = Modifier.height(spacing.section))
+                                }
+                            }
+                        }
+                    }
+
+                    HomeSectionId.RECENTLY_PLAYED -> {
+                        item(key = "home_recent_header", contentType = "section_header") {
+                            HomeSectionHeader(
+                                title = "Recently played",
+                                actionLabel = "History",
+                                onActionClick = onOpenHistory,
+                            )
+                            Spacer(modifier = Modifier.height(spacing.compact))
+                        }
+
+                        if (uiState.recentTracks.isEmpty()) {
+                            item(key = "home_recent_empty", contentType = "empty_state") {
+                                VayuColorText(
+                                    text = "Tracks you listen to will appear here.",
+                                    style = typography.body,
+                                    color = { colors.secondaryText },
+                                    modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+                                )
+                                if (!isLastSection) {
+                                    Spacer(modifier = Modifier.height(spacing.section))
+                                }
+                            }
+                        } else {
+                            item(key = "home_recent_carousel", contentType = "recent_carousel") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+                                ) {
+                                    itemsIndexed(
+                                        items = uiState.recentTracks.take(6),
+                                        key = { _, track -> "recent_card_${track.mediaStoreId}" },
+                                        contentType = { _, _ -> "recent_card" },
+                                    ) { index, track ->
+                                        HomeTrackCard(
+                                            track = track,
+                                            isCurrent = track.mediaStoreId == uiState.activeTrackId,
+                                            onClick = { viewModel.playRecentAt(index) },
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(spacing.component))
+                            }
+
+                            itemsIndexed(
+                                items = uiState.recentTracks,
+                                key = { _, track -> "recent_row_${track.mediaStoreId}" },
+                                contentType = { _, _ -> "recent_track" },
+                            ) { index, track ->
+                                TrackRow(
+                                    track = track,
+                                    isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
+                                    isPlaying = track.mediaStoreId == uiState.activeTrackId && uiState.isPlaying,
+                                    onClick = { viewModel.playRecentAt(index) },
+                                    onMoreClick = { onOpenTrackOptions(track, uiState.recentTracks) },
+                                )
+                            }
+
+                            if (!isLastSection) {
+                                item(key = "home_recent_spacer", contentType = "section_spacer") {
+                                    Spacer(modifier = Modifier.height(spacing.section))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -463,11 +525,13 @@ private fun HomeSectionHeader(
 }
 
 @Composable
-private fun RecentlyAddedAlbumsShelf(
-    albums: List<AlbumSummary>,
-    onOpenAlbum: (String) -> Unit,
+private fun RecentlyAddedSongsShelf(
+    tracks: List<Track>,
+    activeTrackId: Long?,
+    isPlaying: Boolean,
+    onPlayTrackAt: (Int) -> Unit,
+    onLongPressTrack: (Track) -> Unit,
     modifier: Modifier = Modifier,
-    enableSharedElement: Boolean = true,
 ) {
     val spacing = VayuThemeTokens.spacing
     val density = LocalDensity.current
@@ -490,17 +554,20 @@ private fun RecentlyAddedAlbumsShelf(
             contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
             horizontalArrangement = Arrangement.spacedBy(spacing.standard),
         ) {
-            items(
-                items = albums,
-                key = { album -> "added_album_${album.albumKey}" },
-                contentType = { "recently_added_album" },
-            ) { album ->
-                RecentAlbumCard(
-                    album = album,
+            itemsIndexed(
+                items = tracks,
+                key = { _, track -> track.mediaStoreId },
+                contentType = { _, _ -> "recently_added_song" },
+            ) { index, track ->
+                val isCurrent = track.mediaStoreId == activeTrackId
+                RecentSongCard(
+                    track = track,
+                    isCurrent = isCurrent,
+                    isPlaying = isCurrent && isPlaying,
                     cardWidth = cardWidth,
                     coverMaxDimPx = coverMaxDimPx,
-                    enableSharedElement = enableSharedElement,
-                    onClick = { onOpenAlbum(album.albumKey) },
+                    onClick = { onPlayTrackAt(index) },
+                    onLongClick = { onLongPressTrack(track) },
                 )
             }
         }
@@ -508,12 +575,14 @@ private fun RecentlyAddedAlbumsShelf(
 }
 
 @Composable
-private fun RecentAlbumCard(
-    album: AlbumSummary,
+private fun RecentSongCard(
+    track: Track,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
     cardWidth: Dp,
     coverMaxDimPx: Int,
     onClick: () -> Unit,
-    enableSharedElement: Boolean = true,
+    onLongClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -535,47 +604,48 @@ private fun RecentAlbumCard(
             fontWeight = FontWeight.Normal,
         )
     }
+    val cardDescription = remember(track.title, track.artist) {
+        "${track.title}, ${track.artist}"
+    }
 
     Column(
         modifier = Modifier
             .width(cardWidth)
             .pressScale(interactionSource)
-            .clickable(
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = indication,
                 role = Role.Button,
                 onClick = onClick,
+                onLongClick = onLongClick,
             )
-            .semantics(mergeDescendants = true) {},
+            .semantics(mergeDescendants = true) {
+                contentDescription = cardDescription
+                if (isCurrent) {
+                    stateDescription = if (isPlaying) "Playing" else "Current track"
+                }
+            },
     ) {
-        val sharedCoverKey = remember(album.albumKey) {
-            buildSharedCoverKey(SharedCoverType.ALBUM, album.albumKey)
-        }
-        AlbumArtworkBox(
-            album = album,
+        TrackArtworkBox(
+            track = track,
+            fallbackSeed = track.album + track.artist,
             shape = ShelfCoverShape,
             largePlaceholder = true,
             maxDimensionPx = coverMaxDimPx,
-            sharedCoverKey = sharedCoverKey,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .sharedCoverBounds(
-                    sharedKey = if (enableSharedElement) sharedCoverKey else null,
-                    shape = ShelfCoverShape,
-                    zIndexInOverlay = 0f,
-                ),
+                .aspectRatio(1f),
         )
         Spacer(modifier = Modifier.height(spacing.compact))
         VayuColorText(
-            text = album.title,
+            text = track.title,
             style = titleStyle,
-            color = { colors.primaryText },
-            maxLines = 2,
+            color = { if (isCurrent) colors.accentText else colors.primaryText },
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         VayuColorText(
-            text = album.artist,
+            text = track.artist,
             style = artistStyle,
             color = { colors.secondaryText },
             maxLines = 1,

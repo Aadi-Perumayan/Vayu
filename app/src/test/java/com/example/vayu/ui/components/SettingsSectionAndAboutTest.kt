@@ -64,6 +64,7 @@ class SettingsSectionAndAboutTest {
             SettingsSectionSpec(SettingsSectionId.PLAYBACK, listOf("resume")),
             SettingsSectionSpec(SettingsSectionId.LYRICS, emptyList()),
             SettingsSectionSpec(SettingsSectionId.APPEARANCE, listOf("theme")),
+            SettingsSectionSpec(SettingsSectionId.HOME_LAYOUT, listOf("home_layout")),
             SettingsSectionSpec(SettingsSectionId.LIBRARY, listOf("scope")),
         )
 
@@ -72,6 +73,7 @@ class SettingsSectionAndAboutTest {
         assertEquals(
             listOf(
                 SettingsSectionId.APPEARANCE,
+                SettingsSectionId.HOME_LAYOUT,
                 SettingsSectionId.LIBRARY,
                 SettingsSectionId.PLAYBACK,
                 SettingsSectionId.ABOUT,

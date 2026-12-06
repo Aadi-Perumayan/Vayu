@@ -9,6 +9,7 @@ import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.HomeLayoutConfig
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
@@ -459,6 +460,7 @@ class LyricsResolutionChainTest {
         private val _disabled = MutableStateFlow(disabled)
         override val lyricsProviderOrder: Flow<List<String>> = _order
         override val disabledLyricsProviders: Flow<Set<String>> = _disabled
+        override val homeLayoutConfig: Flow<HomeLayoutConfig> = MutableStateFlow(HomeLayoutConfig())
         override val albumsSortSpec: Flow<AlbumSortSpec> = MutableStateFlow(AlbumSortSpec())
 
         override fun observeTrackSortSpec(screen: SortScreen): Flow<TrackSortSpec> =
@@ -508,5 +510,9 @@ class LyricsResolutionChainTest {
             if (enabled) next.remove(providerId) else next.add(providerId)
             _disabled.value = next
         }
+
+        override suspend fun setHomeSectionOrder(order: List<String>) = Unit
+        override suspend fun setHomeSectionHidden(sectionId: String, hidden: Boolean) = Unit
+        override suspend fun resetHomeLayout() = Unit
     }
 }

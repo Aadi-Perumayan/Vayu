@@ -57,6 +57,7 @@ import kotlin.math.max
  */
 enum class SettingsSectionId {
     APPEARANCE,
+    HOME_LAYOUT,
     LIBRARY,
     PLAYBACK,
     LYRICS,
@@ -158,6 +159,7 @@ internal fun resolveRuntimeVersionName(context: Context): String? = runCatching 
 fun SettingsSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -169,16 +171,35 @@ fun SettingsSectionHeader(
             fontWeight = FontWeight.Bold,
         )
     }
+    val subtitleStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
 
-    VayuColorText(
-        text = title,
-        style = headerStyle,
-        color = { colors.accentText },
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp)
-            .semantics { heading() },
-    )
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
+    ) {
+        VayuColorText(
+            text = title,
+            style = headerStyle,
+            color = { colors.accentText },
+            modifier = Modifier.semantics { heading() },
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            VayuColorText(
+                text = subtitle,
+                style = subtitleStyle,
+                color = { colors.secondaryText },
+            )
+        }
+    }
 }
 
 /**

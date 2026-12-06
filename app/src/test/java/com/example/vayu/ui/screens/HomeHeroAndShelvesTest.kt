@@ -280,4 +280,27 @@ class HomeHeroAndShelvesTest {
         assertTrue(emptyMostPlayed.isEmpty())
         assertTrue(selectOnRepeatTracks(emptyMostPlayed).isEmpty())
     }
+
+    @Test
+    fun selectRecentlyAddedTracks_takesNewestTwelveDescendingWithIdTieBreaker() {
+        val tracks = (1L..16L).map { id ->
+            val dateAdded = when (id) {
+                14L, 15L, 16L -> 5_000L
+                else -> id * 100L
+            }
+            sampleTrack(
+                id = id,
+                title = "Song $id",
+                dateAddedSec = dateAdded,
+            )
+        }
+
+        val recent = selectRecentlyAddedTracks(tracks)
+        assertEquals(12, recent.size)
+        assertEquals(
+            listOf(16L, 15L, 14L, 13L, 12L, 11L, 10L, 9L, 8L, 7L, 6L, 5L),
+            recent.map { it.mediaStoreId },
+        )
+        assertTrue(selectRecentlyAddedTracks(emptyList()).isEmpty())
+    }
 }

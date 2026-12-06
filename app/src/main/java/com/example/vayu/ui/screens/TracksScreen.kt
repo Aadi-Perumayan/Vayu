@@ -141,7 +141,6 @@ fun TracksScreen(
         contentPadding.calculateBottomPadding() + spacing.compact
     }
 
-    val onPlayAll = remember(viewModel) { { viewModel.playTrackAt(0) } }
     val onShuffleAll = remember(viewModel) { viewModel::shuffleAll }
     val onScanLibrary = remember(viewModel) { viewModel::scanLibrary }
     val onShowAllMusic = remember(viewModel) { viewModel::showAllMusic }
@@ -209,13 +208,10 @@ fun TracksScreen(
                             modifier = Modifier.onSizeChanged { toolRowHeightPx = it.height },
                         ) {
                             LibraryToolRow(
-                                isPlaying = false,
                                 isFilterActive = isFilterActive,
                                 activeFilterCount = activeFilterCount,
-                                onTogglePlayPause = onPlayAll,
                                 onOpenSort = { showSortSheet = true },
                                 onOpenFilters = { showFilterSheet = true },
-                                playEnabled = hasTracks,
                                 onShuffle = onShuffleAll,
                                 shuffleEnabled = hasTracks,
                                 modifier = Modifier.padding(horizontal = spacing.screenHorizontal),

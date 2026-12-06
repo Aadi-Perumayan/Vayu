@@ -100,11 +100,20 @@ fun HomeHero(
     modifier: Modifier = Modifier,
     dynamicArtworkEnabled: Boolean = true,
     embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
+    showTopHeader: Boolean = true,
 ) {
     val motion = VayuThemeTokens.motion
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = if (showTopHeader) {
+        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    } else {
+        0.dp
+    }
     val minHeight = HOME_HERO_MIN_HEIGHT + statusBarTop
-    val topHeaderClearance = statusBarTop + HOME_HERO_HEADER_TOP_PADDING + 48.dp + 16.dp
+    val topHeaderClearance = if (showTopHeader) {
+        statusBarTop + HOME_HERO_HEADER_TOP_PADDING + 48.dp + 16.dp
+    } else {
+        HOME_HERO_STANDALONE_TOP_PADDING
+    }
 
     val latestActiveTrackId by rememberUpdatedState(activeTrackId)
     val latestIsPlaying by rememberUpdatedState(isPlaying)
@@ -138,10 +147,12 @@ fun HomeHero(
         }
     }
 
+    val heroShape = if (showTopHeader) HomeHeroShape else HomeHeroStandaloneShape
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(HomeHeroShape),
+            .clip(heroShape),
     ) {
         Crossfade(
             targetState = subject,
@@ -248,12 +259,14 @@ fun HomeHero(
             }
         }
 
-        HomeHeroTopHeader(
-            onOpenSettings = onOpenSettings,
-            logoColors = logoColors,
-            isSplashLogoTarget = true,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
+        if (showTopHeader) {
+            HomeHeroTopHeader(
+                onOpenSettings = onOpenSettings,
+                logoColors = logoColors,
+                isSplashLogoTarget = true,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
     }
 }
 
@@ -482,11 +495,13 @@ private val HOME_HERO_MIN_HEIGHT = 430.dp
 private val HOME_HERO_HORIZONTAL_PADDING = 20.dp
 private val HOME_HERO_HEADER_END_PADDING = 18.dp
 private val HOME_HERO_HEADER_TOP_PADDING = 12.dp
+private val HOME_HERO_STANDALONE_TOP_PADDING = 32.dp
 private val HOME_HERO_BOTTOM_PADDING = 24.dp
 private val HOME_HERO_TILE_GAP = 12.dp
 private val HOME_HERO_TILE_CORNER_RADIUS = 26.dp
 
 private val HomeHeroShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+private val HomeHeroStandaloneShape = RoundedCornerShape(28.dp)
 private val HomeHeroTileShape = RoundedCornerShape(HOME_HERO_TILE_CORNER_RADIUS)
 
 private val HomeHeroFallbackSurfaceColor = Color(0xFF171513)

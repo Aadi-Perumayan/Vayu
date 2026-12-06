@@ -103,6 +103,7 @@ import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.DetailFloatingTopBar
 import com.example.vayu.ui.components.FolderPickerSheet
 import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
+import com.example.vayu.ui.components.HomeLayoutSettingsContent
 import com.example.vayu.ui.components.SettingsCard
 import com.example.vayu.ui.components.SettingsRow
 import com.example.vayu.ui.components.SettingsRowDivider
@@ -148,6 +149,7 @@ private enum class SettingsEntryKey {
     APPEARANCE_ARTWORK,
     APPEARANCE_NOW_PLAYING_BACKGROUND,
     APPEARANCE_COVER_GRADIENT,
+    HOME_LAYOUT_EDITOR,
     LIBRARY_SCOPE,
     LIBRARY_FILTER_BANNER,
     LIBRARY_EXCLUSIONS,
@@ -207,6 +209,7 @@ fun SettingsScreen(
     val spacing = VayuThemeTokens.spacing
 
     val listState = rememberLazyListState()
+    var isReorderingHomeLayout by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<SettingsSheetState?>(null) }
     var activeConfirm by remember { mutableStateOf<SettingsConfirmAction?>(null) }
     var showFolderPicker by remember { mutableStateOf(false) }
@@ -249,6 +252,10 @@ fun SettingsScreen(
                         SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
                         SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
                     ),
+                ),
+                SettingsSectionSpec(
+                    id = SettingsSectionId.HOME_LAYOUT,
+                    items = listOf(SettingsEntryKey.HOME_LAYOUT_EDITOR),
                 ),
                 SettingsSectionSpec(
                     id = SettingsSectionId.LIBRARY,
@@ -416,6 +423,7 @@ fun SettingsScreen(
 
         LazyColumn(
             state = listState,
+            userScrollEnabled = !isReorderingHomeLayout,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = listBottomPadding),
         ) {
@@ -455,7 +463,10 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .widthIn(max = SETTINGS_MAX_CONTENT_WIDTH),
                     ) {
-                        SettingsSectionHeader(title = sectionTitle(section.id))
+                        SettingsSectionHeader(
+                            title = sectionTitle(section.id),
+                            subtitle = sectionSubtitle(section.id),
+                        )
                         SettingsCard {
                             section.items.forEachIndexed { index, entry ->
                                 if (index > 0) {
@@ -473,6 +484,10 @@ fun SettingsScreen(
                                     onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
                                     onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
                                     onSetCoverGradientEnabled = viewModel::setCoverGradientEnabled,
+                                    onSaveHomeSectionOrder = viewModel::setHomeSectionOrder,
+                                    onSetHomeSectionVisible = viewModel::setHomeSectionVisible,
+                                    onResetHomeLayout = viewModel::resetHomeLayout,
+                                    onHomeLayoutDragActiveChange = { isReorderingHomeLayout = it },
                                     onSelectLyricsStyle = viewModel::setLyricsStyle,
                                     onOpenSheet = { activeSheet = it },
                                     onOpenConfirm = { activeConfirm = it },
@@ -707,12 +722,19 @@ fun SettingsScreen(
 @Composable
 private fun sectionTitle(id: SettingsSectionId): String = when (id) {
     SettingsSectionId.APPEARANCE -> stringResource(R.string.settings_section_appearance)
+    SettingsSectionId.HOME_LAYOUT -> stringResource(R.string.settings_section_home_layout)
     SettingsSectionId.LIBRARY -> stringResource(R.string.settings_section_library)
     SettingsSectionId.PLAYBACK -> stringResource(R.string.settings_section_playback)
     SettingsSectionId.LYRICS -> stringResource(R.string.settings_section_lyrics)
     SettingsSectionId.OTHER -> ""
     SettingsSectionId.ABOUT -> stringResource(R.string.settings_section_about)
     SettingsSectionId.DANGER_ZONE -> stringResource(R.string.settings_section_danger_zone)
+}
+
+@Composable
+private fun sectionSubtitle(id: SettingsSectionId): String? = when (id) {
+    SettingsSectionId.HOME_LAYOUT -> stringResource(R.string.settings_home_layout_subtitle)
+    else -> null
 }
 
 @Composable
@@ -728,6 +750,10 @@ private fun SettingsEntryRow(
     onSelectDynamicArtwork: (Boolean) -> Unit,
     onSelectNowPlayingBackground: (NowPlayingBackground) -> Unit,
     onSetCoverGradientEnabled: (Boolean) -> Unit,
+    onSaveHomeSectionOrder: (List<String>) -> Unit,
+    onSetHomeSectionVisible: (String, Boolean) -> Unit,
+    onResetHomeLayout: () -> Unit,
+    onHomeLayoutDragActiveChange: (Boolean) -> Unit,
     onSelectLyricsStyle: (LyricsStyle) -> Unit,
     onOpenSheet: (SettingsSheetState) -> Unit,
     onOpenConfirm: (SettingsConfirmAction) -> Unit,
@@ -841,6 +867,16 @@ private fun SettingsEntryRow(
                     checked = uiState.coverGradientEnabled,
                     onCheckedChange = onSetCoverGradientEnabled,
                 ),
+            )
+        }
+
+        SettingsEntryKey.HOME_LAYOUT_EDITOR -> {
+            HomeLayoutSettingsContent(
+                homeLayout = uiState.homeLayout,
+                onSaveOrder = onSaveHomeSectionOrder,
+                onToggleSectionVisible = onSetHomeSectionVisible,
+                onResetToDefault = onResetHomeLayout,
+                onDragActiveChange = onHomeLayoutDragActiveChange,
             )
         }
 

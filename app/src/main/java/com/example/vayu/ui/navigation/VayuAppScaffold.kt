@@ -606,32 +606,19 @@ fun VayuAppScaffold(
                         modifier = Modifier.fillMaxSize(),
                     ) {
             composable(VayuDestination.HOME.route) {
-                val tabTransition = this@composable.transition
-                val enableHomeSharedElement = shouldEnableTabSharedElement(
-                    tab = VayuDestination.HOME,
-                    selectedTabRoute = currentRoute,
-                    isTabSettled = tabTransition.currentState == EnterExitState.Visible &&
-                        tabTransition.targetState == EnterExitState.Visible,
-                    isDetailTransitionForThisTab = !hasMultipleMainTabsComposed &&
-                        hasFlyingDetailVisible &&
-                        visibleMainTabRoutes.singleOrNull() == VayuDestination.HOME.route,
-                    hasMultipleMainTabsComposed = hasMultipleMainTabsComposed,
-                )
                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
                     CenteredMaxWidthContainer {
                         HomeScreen(
                             contentPadding = tabDockClearancePadding,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             embeddedArtworkLoader = embeddedArtworkLoader,
-                            enableSharedElement = enableHomeSharedElement,
                             onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
                             onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                             onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
                             onOpenHistory = { navController.navigate(ROUTE_HISTORY) },
                             onOpenNowPlaying = { isNowPlayingOpen = true },
-                            onOpenAlbumsTab = { onSelectTab(VayuDestination.ALBUMS) },
-                            onOpenAlbum = { albumKey ->
-                                navController.navigate("album/${Uri.encode(albumKey)}")
+                            onOpenRecentlyAdded = {
+                                navController.navigate("smart_playlist/${SmartPlaylistType.RECENTLY_ADDED.routeKey}")
                             },
                             onOpenMostPlayed = {
                                 navController.navigate("smart_playlist/${SmartPlaylistType.MOST_PLAYED.routeKey}")

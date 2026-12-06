@@ -7,6 +7,7 @@ import com.example.vayu.core.model.AlbumSortOption
 import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.FolderHierarchyBuilder
+import com.example.vayu.core.model.HomeLayoutConfig
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 internal const val HOME_RECENTLY_ADDED_ALBUMS_LIMIT = 10
+internal const val HOME_RECENTLY_ADDED_TRACKS_LIMIT = 12
 internal const val HOME_ON_REPEAT_TRACKS_LIMIT = 3
 
 enum class HomeHeroEyebrow {
@@ -81,6 +83,19 @@ internal sealed interface HomeHeroAction {
     data class StartPlayedTrack(val track: Track) : HomeHeroAction
     data class StartAlbum(val albumTracks: List<Track>) : HomeHeroAction
     data object None : HomeHeroAction
+}
+
+internal fun selectRecentlyAddedTracks(
+    tracks: List<Track>,
+    limit: Int = HOME_RECENTLY_ADDED_TRACKS_LIMIT,
+): List<Track> {
+    if (tracks.isEmpty() || limit <= 0) return emptyList()
+    return tracks.sortedWith(
+        Comparator { a, b ->
+            val dateCmp = b.dateAddedSec.compareTo(a.dateAddedSec)
+            if (dateCmp != 0) dateCmp else b.mediaStoreId.compareTo(a.mediaStoreId)
+        },
+    ).take(limit)
 }
 
 internal fun selectRecentlyAddedAlbums(
@@ -181,13 +196,14 @@ data class HomeUiState(
     val heroSubject: HomeHeroSubject? = null,
     val isPlaying: Boolean = false,
     val recentTracks: List<Track> = emptyList(),
-    val recentlyAddedAlbums: List<AlbumSummary> = emptyList(),
+    val recentlyAddedTracks: List<Track> = emptyList(),
     val mostPlayedTracks: List<Track> = emptyList(),
     val onRepeatTracks: List<Track> = emptyList(),
     val favoriteCount: Int = 0,
     val syncState: SyncState = SyncState(),
     val bannerState: LibraryFilterBannerState = LibraryFilterBannerState(),
     val activeTrackId: Long? = null,
+    val homeLayout: HomeLayoutConfig = HomeLayoutConfig(),
 )
 
 private data class HomeLibrarySnapshot(
@@ -239,8 +255,10 @@ class HomeViewModel @Inject constructor(
         libraryRepository.syncState,
         preferencesRepository.libraryBannerState,
         playbackHeroFlow,
-    ) { snapshot, syncState, bannerState, (currentTrack, isPlaying) ->
-        val recentlyAddedAlbums = selectRecentlyAddedAlbums(snapshot.allTracks)
+        preferencesRepository.homeLayoutConfig,
+    ) { snapshot, syncState, bannerState, (currentTrack, isPlaying), homeLayout ->
+        val newestAlbumsForHero = selectRecentlyAddedAlbums(snapshot.allTracks, limit = 1)
+        val recentlyAddedTracks = selectRecentlyAddedTracks(snapshot.allTracks)
         val mostPlayedTracks = selectMostPlayedTracks(
             tracks = snapshot.allTracks,
             playStats = snapshot.playStats,
@@ -250,7 +268,7 @@ class HomeViewModel @Inject constructor(
         val heroSubject = selectHomeHeroSubject(
             currentTrack = currentTrack,
             recentTracks = snapshot.recentTracks,
-            newestAlbums = recentlyAddedAlbums,
+            newestAlbums = newestAlbumsForHero,
             allTracks = snapshot.allTracks,
             albumDetailSortSpec = snapshot.albumDetailSortSpec,
             playStats = snapshot.playStats,
@@ -261,13 +279,14 @@ class HomeViewModel @Inject constructor(
             heroSubject = heroSubject,
             isPlaying = isPlaying,
             recentTracks = snapshot.recentTracks,
-            recentlyAddedAlbums = recentlyAddedAlbums,
+            recentlyAddedTracks = recentlyAddedTracks,
             mostPlayedTracks = mostPlayedTracks,
             onRepeatTracks = onRepeatTracks,
             favoriteCount = snapshot.favoriteCount,
             syncState = syncState,
             bannerState = bannerState,
             activeTrackId = currentTrack?.mediaStoreId,
+            homeLayout = homeLayout,
         )
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -312,6 +331,13 @@ class HomeViewModel @Inject constructor(
         val recents = uiState.value.recentTracks
         if (index in recents.indices) {
             playbackController.playTracks(recents, index)
+        }
+    }
+
+    fun playRecentlyAddedAt(index: Int) {
+        val recentlyAdded = uiState.value.recentlyAddedTracks
+        if (index in recentlyAdded.indices) {
+            playbackController.playTracks(recentlyAdded, index)
         }
     }
 
