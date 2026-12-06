@@ -124,6 +124,7 @@
     <string name="settings_section_lyrics">Lyrics</string>
     <string name="settings_section_about">About</string>
     <string name="settings_section_danger_zone">Danger zone</string>
+    <string name="settings_section_listening_history">Listening history</string>
 
     <string name="settings_theme_mode_title">Theme</string>
     <string name="settings_theme_mode_desc">Choose light, dark, or follow your device setting</string>
@@ -308,6 +309,17 @@
     <string name="settings_clear_lyrics_desc_many">%1$s · %2$d cached entries (keeps imported &amp; pasted)</string>
     <string name="settings_clear_lyrics_dialog_title">Clear lyrics cache?</string>
     <string name="settings_clear_lyrics_dialog_body">This removes cached online and local lookups so tracks will be searched again when played. Lyrics you imported or pasted manually stay saved.</string>
+
+    <string name="settings_record_listening_history_title">Record listening history</string>
+    <string name="settings_record_listening_history_desc">Stored only on this phone</string>
+    <plurals name="settings_listening_history_count">
+        <item quantity="one">%1$d play recorded</item>
+        <item quantity="other">%1$d plays recorded</item>
+    </plurals>
+    <string name="settings_listening_history_count_desc">A play counts after 30 seconds of listening.</string>
+    <string name="settings_clear_listening_history_title">Clear listening history</string>
+    <string name="settings_clear_listening_history_dialog_title">Clear listening history?</string>
+    <string name="settings_clear_listening_history_dialog_body">This deletes all recorded plays and can\'t be undone. Your music and playlists are not affected.</string>
 
     <string name="playlists_smart_lists_title">Smart lists</string>
     <string name="playlists_smart_lists_expanded">Expanded</string>

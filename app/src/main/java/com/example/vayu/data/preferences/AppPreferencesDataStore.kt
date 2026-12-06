@@ -106,6 +106,10 @@ class AppPreferencesDataStore internal constructor(
         prefs[KEY_RESUME_PLAYBACK_ENABLED] ?: true
     }
 
+    val recordListeningHistory: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_RECORD_LISTENING_HISTORY] ?: true
+    }
+
     val sleepTimerDefaultMinutes: Flow<Int> = dataStore.data.map { prefs ->
         SleepTimerMath.clampTimerMinutes(
             prefs[KEY_SLEEP_TIMER_DEFAULT_MINUTES] ?: SleepTimerState.DEFAULT_TIMER_MINUTES,
@@ -309,6 +313,12 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setResumePlaybackEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_RESUME_PLAYBACK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setRecordListeningHistory(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_RECORD_LISTENING_HISTORY] = enabled
         }
     }
 
@@ -566,6 +576,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_BEDSIDE_BRIGHTNESS = stringPreferencesKey("bedside_brightness")
         val KEY_BEDSIDE_CLOCK_FORMAT = stringPreferencesKey("bedside_clock_format")
         val KEY_RESUME_PLAYBACK_ENABLED = booleanPreferencesKey("resume_playback_enabled")
+        val KEY_RECORD_LISTENING_HISTORY = booleanPreferencesKey("record_listening_history")
         val KEY_SLEEP_TIMER_DEFAULT_MINUTES = intPreferencesKey("sleep_timer_default_minutes")
         val KEY_SLEEP_TIMER_DEFAULT_END_OF_TRACK = booleanPreferencesKey("sleep_timer_default_end_of_track")
         val KEY_SLEEP_TIMER_FADE_ENABLED = booleanPreferencesKey("sleep_timer_fade_enabled")

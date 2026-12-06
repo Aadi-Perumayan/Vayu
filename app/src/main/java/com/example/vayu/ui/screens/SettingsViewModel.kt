@@ -28,6 +28,7 @@ import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.lyrics.repository.LyricsRepository
 import com.example.vayu.lyrics.session.LyricsSessionCoordinator
+import com.example.vayu.playback.ListeningHistoryRecorder
 import com.example.vayu.playback.PlaybackAudioToolsBridge
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.ui.player.BlurredCoverBitmapCache
@@ -145,6 +146,7 @@ class SettingsViewModel @Inject constructor(
     private val queueDao: QueueDao,
     private val playbackController: PlaybackController,
     private val audioToolsBridge: PlaybackAudioToolsBridge,
+    private val listeningHistoryRecorder: ListeningHistoryRecorder,
 ) : ViewModel() {
 
     private val folderStats = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -158,6 +160,20 @@ class SettingsViewModel @Inject constructor(
     init {
         refreshCacheStats()
     }
+
+    val recordListeningHistory: StateFlow<Boolean> =
+        preferencesRepository.recordListeningHistory.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = true,
+        )
+
+    val recordedPlaysCount: StateFlow<Int> =
+        listeningHistoryRecorder.observeCountedPlayCount().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = 0,
+        )
 
     private val baseFlow = combine(
         preferencesRepository.themeMode,
@@ -405,6 +421,18 @@ class SettingsViewModel @Inject constructor(
     fun setResumePlaybackEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setResumePlaybackEnabled(enabled)
+        }
+    }
+
+    fun setRecordListeningHistory(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setRecordListeningHistory(enabled)
+        }
+    }
+
+    fun clearListeningHistory() {
+        viewModelScope.launch {
+            listeningHistoryRecorder.clearHistory()
         }
     }
 

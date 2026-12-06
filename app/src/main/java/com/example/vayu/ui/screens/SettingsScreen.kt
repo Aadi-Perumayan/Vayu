@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -142,6 +143,7 @@ private enum class SettingsConfirmAction {
     CLEAR_QUEUE,
     CLEAR_ARTWORK_CACHE,
     CLEAR_LYRICS_CACHE,
+    CLEAR_LISTENING_HISTORY,
 }
 
 private enum class SettingsEntryKey {
@@ -183,6 +185,9 @@ private enum class SettingsEntryKey {
     DANGER_CLEAR_QUEUE,
     DANGER_CLEAR_ARTWORK,
     DANGER_CLEAR_LYRICS,
+    LISTENING_HISTORY_RECORD,
+    LISTENING_HISTORY_COUNT,
+    LISTENING_HISTORY_CLEAR,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -202,6 +207,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val recordListeningHistory by viewModel.recordListeningHistory.collectAsStateWithLifecycle()
+    val recordedPlaysCount by viewModel.recordedPlaysCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val density = LocalDensity.current
     val colors = VayuThemeTokens.colors
@@ -323,6 +330,14 @@ fun SettingsScreen(
                         SettingsEntryKey.DANGER_CLEAR_QUEUE,
                         SettingsEntryKey.DANGER_CLEAR_ARTWORK,
                         SettingsEntryKey.DANGER_CLEAR_LYRICS,
+                    ),
+                ),
+                SettingsSectionSpec(
+                    id = SettingsSectionId.LISTENING_HISTORY,
+                    items = listOf(
+                        SettingsEntryKey.LISTENING_HISTORY_RECORD,
+                        SettingsEntryKey.LISTENING_HISTORY_COUNT,
+                        SettingsEntryKey.LISTENING_HISTORY_CLEAR,
                     ),
                 ),
             ),
@@ -475,6 +490,8 @@ fun SettingsScreen(
                                 SettingsEntryRow(
                                     entry = entry,
                                     uiState = uiState,
+                                    recordListeningHistory = recordListeningHistory,
+                                    recordedPlaysCount = recordedPlaysCount,
                                     context = context,
                                     runtimeVersionName = runtimeVersionName,
                                     hasAudioPermission = hasAudioPermission,
@@ -509,6 +526,7 @@ fun SettingsScreen(
                                     onOpenAppSettings = openAppSettings,
                                     onOpenAllFilesSettings = openAllFilesSettings,
                                     onOpenGitHub = openGitHubRepo,
+                                    onSetRecordListeningHistory = viewModel::setRecordListeningHistory,
                                 )
                             }
                         }
@@ -715,6 +733,20 @@ fun SettingsScreen(
                 onDismissRequest = { activeConfirm = null },
             )
         }
+        SettingsConfirmAction.CLEAR_LISTENING_HISTORY -> {
+            VayuDialog(
+                title = stringResource(R.string.settings_clear_listening_history_dialog_title),
+                body = stringResource(R.string.settings_clear_listening_history_dialog_body),
+                confirmLabel = stringResource(R.string.action_clear),
+                dismissLabel = stringResource(R.string.action_cancel),
+                isDestructive = true,
+                onConfirm = {
+                    activeConfirm = null
+                    viewModel.clearListeningHistory()
+                },
+                onDismissRequest = { activeConfirm = null },
+            )
+        }
         null -> Unit
     }
 }
@@ -729,6 +761,7 @@ private fun sectionTitle(id: SettingsSectionId): String = when (id) {
     SettingsSectionId.OTHER -> ""
     SettingsSectionId.ABOUT -> stringResource(R.string.settings_section_about)
     SettingsSectionId.DANGER_ZONE -> stringResource(R.string.settings_section_danger_zone)
+    SettingsSectionId.LISTENING_HISTORY -> stringResource(R.string.settings_section_listening_history)
 }
 
 @Composable
@@ -741,6 +774,8 @@ private fun sectionSubtitle(id: SettingsSectionId): String? = when (id) {
 private fun SettingsEntryRow(
     entry: SettingsEntryKey,
     uiState: SettingsUiState,
+    recordListeningHistory: Boolean,
+    recordedPlaysCount: Int,
     context: Context,
     runtimeVersionName: String?,
     hasAudioPermission: Boolean,
@@ -772,6 +807,7 @@ private fun SettingsEntryRow(
     onOpenAppSettings: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onOpenGitHub: () -> Unit,
+    onSetRecordListeningHistory: (Boolean) -> Unit,
 ) {
     when (entry) {
         SettingsEntryKey.APPEARANCE_THEME_MODE -> {
@@ -1408,6 +1444,40 @@ private fun SettingsEntryRow(
                 trailing = SettingsRowTrailing.Chevron(),
                 isDestructive = true,
                 onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_LYRICS_CACHE) },
+            )
+        }
+
+        SettingsEntryKey.LISTENING_HISTORY_RECORD -> {
+            SettingsRow(
+                icon = VayuIcons.Restore,
+                title = stringResource(R.string.settings_record_listening_history_title),
+                description = stringResource(R.string.settings_record_listening_history_desc),
+                trailing = SettingsRowTrailing.Switch(
+                    checked = recordListeningHistory,
+                    onCheckedChange = onSetRecordListeningHistory,
+                ),
+            )
+        }
+
+        SettingsEntryKey.LISTENING_HISTORY_COUNT -> {
+            SettingsRow(
+                icon = VayuIcons.Info,
+                title = pluralStringResource(
+                    R.plurals.settings_listening_history_count,
+                    recordedPlaysCount,
+                    recordedPlaysCount,
+                ),
+                description = stringResource(R.string.settings_listening_history_count_desc),
+            )
+        }
+
+        SettingsEntryKey.LISTENING_HISTORY_CLEAR -> {
+            SettingsRow(
+                icon = VayuIcons.Delete,
+                title = stringResource(R.string.settings_clear_listening_history_title),
+                trailing = SettingsRowTrailing.Chevron(),
+                isDestructive = true,
+                onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_LISTENING_HISTORY) },
             )
         }
     }

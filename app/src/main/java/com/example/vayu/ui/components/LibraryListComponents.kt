@@ -552,6 +552,26 @@ fun LibraryCircleIconButton(
     }
 }
 
+internal data class LibraryToolRowSingleLinePlan(
+    val availableLeadingWidth: Int,
+)
+
+internal fun resolveLibraryToolRowSingleLinePlan(
+    maxWidth: Int,
+    leadingIntrinsicWidth: Int,
+    trailingWidths: List<Int>,
+    gapPx: Int,
+): LibraryToolRowSingleLinePlan? {
+    if (maxWidth == Constraints.Infinity) return null
+    val itemCount = 1 + trailingWidths.size
+    val totalGaps = gapPx * (itemCount - 1).coerceAtLeast(0)
+    val trailingContentWidth = trailingWidths.sum()
+    val totalIntrinsicWidth = leadingIntrinsicWidth + trailingContentWidth + totalGaps
+    if (totalIntrinsicWidth > maxWidth) return null
+    val availableLeadingWidth = (maxWidth - trailingContentWidth - totalGaps).coerceAtLeast(0)
+    return LibraryToolRowSingleLinePlan(availableLeadingWidth = availableLeadingWidth)
+}
+
 /**
  * Convenience tool row pairing [LibraryShufflePill] and Sort / Filters [LibraryCircleIconButton]s.
  * Shuffle expands to fill the leading space alongside the trailing buttons on a single row, and
@@ -601,24 +621,25 @@ fun LibraryToolRow(
         val trailingPlaceables = measurables.subList(trailingStartIndex, measurables.size)
             .map { it.measure(childConstraints) }
         val leadingMeasurables = measurables.subList(0, trailingStartIndex)
-        val intrinsicLeadingPlaceables = leadingMeasurables.map { it.measure(childConstraints) }
 
         val maxWidth = constraints.maxWidth
-        val allIntrinsic = intrinsicLeadingPlaceables + trailingPlaceables
-        val totalIntrinsicWidth = allIntrinsic.sumOf { it.width } +
-            gapPx * (allIntrinsic.size - 1).coerceAtLeast(0)
+        val singleLinePlan = if (leadingMeasurables.size == 1) {
+            val leadingIntrinsicWidth = leadingMeasurables[0].maxIntrinsicWidth(constraints.maxHeight)
+            resolveLibraryToolRowSingleLinePlan(
+                maxWidth = maxWidth,
+                leadingIntrinsicWidth = leadingIntrinsicWidth,
+                trailingWidths = trailingPlaceables.map { it.width },
+                gapPx = gapPx,
+            )
+        } else {
+            null
+        }
 
-        if (maxWidth != Constraints.Infinity &&
-            totalIntrinsicWidth <= maxWidth &&
-            leadingMeasurables.size == 1
-        ) {
-            val trailingWidth = trailingPlaceables.sumOf { it.width } +
-                gapPx * trailingPlaceables.size
-            val availableLeadingWidth = (maxWidth - trailingWidth).coerceAtLeast(0)
+        if (singleLinePlan != null) {
             val expandedShuffle = leadingMeasurables[0].measure(
                 childConstraints.copy(
-                    minWidth = availableLeadingWidth,
-                    maxWidth = availableLeadingWidth,
+                    minWidth = singleLinePlan.availableLeadingWidth,
+                    maxWidth = singleLinePlan.availableLeadingWidth,
                 ),
             )
             val placeables = listOf(expandedShuffle) + trailingPlaceables
@@ -634,10 +655,11 @@ fun LibraryToolRow(
                 }
             }
         } else {
+            val allPlaceables = leadingMeasurables.map { it.measure(childConstraints) } + trailingPlaceables
             val rows = mutableListOf<MutableList<Placeable>>()
             var currentRow = mutableListOf<Placeable>()
             var currentWidth = 0
-            for (p in allIntrinsic) {
+            for (p in allPlaceables) {
                 val needed = if (currentRow.isEmpty()) p.width else currentWidth + gapPx + p.width
                 if (currentRow.isNotEmpty() && maxWidth != Constraints.Infinity && needed > maxWidth) {
                     rows.add(currentRow)

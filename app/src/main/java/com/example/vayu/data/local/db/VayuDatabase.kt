@@ -2,6 +2,7 @@ package com.example.vayu.data.local.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -12,20 +13,23 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecentPlayEntity::class,
         FavoriteEntity::class,
         PlaybackHistoryEntity::class,
+        PlayHistoryEntity::class,
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
         LyricsContentEntity::class,
         TrackLyricsEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
+@TypeConverters(PlayHistoryConverters::class)
 abstract class VayuDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun queueDao(): QueueDao
     abstract fun recentPlayDao(): RecentPlayDao
     abstract fun favoriteDao(): FavoriteDao
     abstract fun playbackHistoryDao(): PlaybackHistoryDao
+    abstract fun playHistoryDao(): PlayHistoryDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun lyricsDao(): LyricsDao
 
@@ -211,6 +215,32 @@ abstract class VayuDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_playback_history_playedAtMs` ON `playback_history` (`playedAtMs`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_playback_history_mediaStoreId` ON `playback_history` (`mediaStoreId`)")
+            }
+        }
+
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `play_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `trackId` INTEGER,
+                        `title` TEXT,
+                        `artist` TEXT,
+                        `album` TEXT,
+                        `genre` TEXT,
+                        `trackAddedAt` INTEGER,
+                        `startedAt` INTEGER NOT NULL,
+                        `utcOffsetMinutes` INTEGER NOT NULL,
+                        `listenedMs` INTEGER NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `endReason` TEXT NOT NULL,
+                        `counted` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_startedAt` ON `play_history` (`startedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_trackId` ON `play_history` (`trackId`)")
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.example.vayu.ui.components
 
+import androidx.compose.ui.unit.Constraints
 import com.example.vayu.core.designsystem.DarkVayuColors
 import com.example.vayu.core.designsystem.LightVayuColors
 import com.example.vayu.core.designsystem.VayuGlassContrast
@@ -8,6 +9,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackFilterState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,6 +60,51 @@ class SharedListComponentsTest {
             assertTrue("primaryOnSelected=$primaryOnSelected", primaryOnSelected >= 4.5f)
             assertTrue("secondaryOnSelected=$secondaryOnSelected", secondaryOnSelected >= 4.5f)
         }
+    }
+
+    @Test
+    fun resolveLibraryToolRowSingleLinePlan_expandsLeadingWhenFitsOnSingleRow() {
+        val plan = resolveLibraryToolRowSingleLinePlan(
+            maxWidth = 900,
+            leadingIntrinsicWidth = 260,
+            trailingWidths = listOf(144, 144),
+            gapPx = 24,
+        )
+
+        assertEquals(LibraryToolRowSingleLinePlan(availableLeadingWidth = 564), plan)
+    }
+
+    @Test
+    fun resolveLibraryToolRowSingleLinePlan_fitsExactBoundary() {
+        // 260 + 144 + 144 + 2 * 24 = 596
+        val plan = resolveLibraryToolRowSingleLinePlan(
+            maxWidth = 596,
+            leadingIntrinsicWidth = 260,
+            trailingWidths = listOf(144, 144),
+            gapPx = 24,
+        )
+
+        assertEquals(LibraryToolRowSingleLinePlan(availableLeadingWidth = 260), plan)
+    }
+
+    @Test
+    fun resolveLibraryToolRowSingleLinePlan_returnsNullWhenOverflowingOrUnbounded() {
+        assertNull(
+            resolveLibraryToolRowSingleLinePlan(
+                maxWidth = 595,
+                leadingIntrinsicWidth = 260,
+                trailingWidths = listOf(144, 144),
+                gapPx = 24,
+            ),
+        )
+        assertNull(
+            resolveLibraryToolRowSingleLinePlan(
+                maxWidth = Constraints.Infinity,
+                leadingIntrinsicWidth = 260,
+                trailingWidths = listOf(144, 144),
+                gapPx = 24,
+            ),
+        )
     }
 
     private fun sampleTrack(

@@ -6,6 +6,8 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.vayu.playback.SessionEndReason
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -90,6 +92,7 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_3_4,
                 VayuDatabase.MIGRATION_4_5,
                 VayuDatabase.MIGRATION_5_6,
+                VayuDatabase.MIGRATION_6_7,
             )
             .build()
 
@@ -129,6 +132,116 @@ class VayuDatabaseMigrationTest {
                 assertEquals(500, historyDao.countSync())
                 assertEquals(505L, historyDao.getAllSync().first().playedAtMs)
                 assertEquals(6L, historyDao.getAllSync().last().playedAtMs)
+            }
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun migrate6To7_preservesExistingDataAndCreatesPlayHistory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(dbName)
+
+        val callback = object : SupportSQLiteOpenHelper.Callback(6) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                createV5Schema(db)
+                VayuDatabase.MIGRATION_5_6.migrate(db)
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build(),
+        )
+
+        helper.writableDatabase.use { db ->
+            db.execSQL(
+                """
+                INSERT INTO tracks VALUES (
+                    202, 'content://media/external/audio/media/202', 'Track Two', 'Artist Two', 2,
+                    'Album Two', 20, NULL, 'Ambient', 2, 2023, 240000, 234567, 'audio/flac', 'FLAC',
+                    'track_two.flac', 'Music/Ambient/', 'Music/Ambient', 1, 2000, 2000, 1, NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("INSERT INTO recent_plays (mediaStoreId, playedAtMs, playCount) VALUES (202, 8888, 3)")
+            db.execSQL("INSERT INTO playback_history (id, mediaStoreId, playedAtMs) VALUES (1, 202, 8888)")
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, VayuDatabase::class.java, dbName)
+            .addMigrations(
+                VayuDatabase.MIGRATION_1_2,
+                VayuDatabase.MIGRATION_2_3,
+                VayuDatabase.MIGRATION_3_4,
+                VayuDatabase.MIGRATION_4_5,
+                VayuDatabase.MIGRATION_5_6,
+                VayuDatabase.MIGRATION_6_7,
+            )
+            .build()
+
+        try {
+            val openHelper = migratedDb.openHelper.writableDatabase
+            openHelper.query("SELECT title FROM tracks WHERE mediaStoreId = 202").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Track Two", c.getString(0))
+            }
+            openHelper.query("SELECT playCount FROM recent_plays WHERE mediaStoreId = 202").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(3, c.getInt(0))
+            }
+            openHelper.query("SELECT mediaStoreId FROM playback_history WHERE id = 1").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(202L, c.getLong(0))
+            }
+
+            runBlocking {
+                val playHistoryDao = migratedDb.playHistoryDao()
+                val insertedId = playHistoryDao.upsertById(
+                    PlayHistoryEntity(
+                        trackId = 202L,
+                        title = "Track Two",
+                        artist = "Artist Two",
+                        album = "Album Two",
+                        genre = "Ambient",
+                        trackAddedAt = 2_000_000L,
+                        startedAt = 10_000L,
+                        utcOffsetMinutes = 330,
+                        listenedMs = 15_000L,
+                        durationMs = 240_000L,
+                        endReason = SessionEndReason.STOPPED,
+                        counted = false,
+                    ),
+                )
+                assertTrue(insertedId > 0L)
+                assertEquals(0, playHistoryDao.observeCountedPlayCount().first())
+
+                val updatedId = playHistoryDao.upsertById(
+                    PlayHistoryEntity(
+                        id = insertedId,
+                        trackId = 202L,
+                        title = "Track Two",
+                        artist = "Artist Two",
+                        album = "Album Two",
+                        genre = "Ambient",
+                        trackAddedAt = 2_000_000L,
+                        startedAt = 10_000L,
+                        utcOffsetMinutes = 330,
+                        listenedMs = 45_000L,
+                        durationMs = 240_000L,
+                        endReason = SessionEndReason.FINISHED,
+                        counted = true,
+                    ),
+                )
+                assertEquals(insertedId, updatedId)
+                assertEquals(1, playHistoryDao.observeCountedPlayCount().first())
+
+                playHistoryDao.deleteAll()
+                assertEquals(0, playHistoryDao.observeCountedPlayCount().first())
             }
         } finally {
             migratedDb.close()

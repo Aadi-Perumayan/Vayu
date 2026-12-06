@@ -9,6 +9,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -65,6 +66,9 @@ class VayuPlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var audioToolsBridge: PlaybackAudioToolsBridge
+
+    @Inject
+    lateinit var listeningHistoryRecorder: ListeningHistoryRecorder
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
@@ -137,6 +141,8 @@ class VayuPlaybackService : MediaSessionService() {
         restoreSavedStateAndQueue(player)
         observeReplayGainPreferences(player)
         observeEqualizerPreferences(player)
+        observeListeningHistoryPreference(player)
+        listeningHistoryRecorder.tracker.onPlaybackSpeedChanged(player.playbackParameters.speed)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -145,11 +151,15 @@ class VayuPlaybackService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
+            listeningHistoryRecorder.tracker.onStoppedOrDestroyed()
             stopSelf()
+        } else {
+            listeningHistoryRecorder.tracker.onCheckpoint()
         }
     }
 
     override fun onDestroy() {
+        listeningHistoryRecorder.tracker.onStoppedOrDestroyed()
         playThresholdJob?.cancel()
         replayGainJob?.cancel()
         sleepTimerJob?.cancel()
@@ -233,6 +243,24 @@ class VayuPlaybackService : MediaSessionService() {
                     latestEqSettings = settings
                     syncEqualizerEffects(player, settings, sheetOpen)
                 }
+        }
+    }
+
+    private fun observeListeningHistoryPreference(player: ExoPlayer) {
+        serviceScope.launch {
+            var isFirst = true
+            preferencesRepository.recordListeningHistory.collect { enabled ->
+                if (isFirst) {
+                    isFirst = false
+                    listeningHistoryRecorder.tracker.setInitialRecordingEnabled(enabled)
+                } else {
+                    listeningHistoryRecorder.tracker.onRecordingEnabledChanged(
+                        enabled = enabled,
+                        currentTrack = player.currentMediaItem?.toListeningTrackSnapshot(player),
+                        isPlaying = player.isPlaying,
+                    )
+                }
+            }
         }
     }
 
@@ -612,6 +640,10 @@ class VayuPlaybackService : MediaSessionService() {
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val player = mediaSession?.player ?: return
+            listeningHistoryRecorder.tracker.onIsPlayingChanged(
+                isPlaying = isPlaying,
+                currentTrack = player.currentMediaItem?.toListeningTrackSnapshot(player),
+            )
             if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
                 rescheduleEndOfTrackFade(player)
             }
@@ -647,6 +679,9 @@ class VayuPlaybackService : MediaSessionService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val player = mediaSession?.player ?: return
+            if (playbackState == Player.STATE_ENDED) {
+                listeningHistoryRecorder.tracker.onEndedNaturally()
+            }
             if (playbackState == Player.STATE_ENDED &&
                 sleepTimerState.isActive &&
                 sleepTimerState.mode == SleepTimerMode.END_OF_TRACK
@@ -656,6 +691,7 @@ class VayuPlaybackService : MediaSessionService() {
                 consecutiveErrorSkips = 0
                 val durationMs = resolvePlayerDurationMs(player)
                 if (durationMs > 0L) {
+                    listeningHistoryRecorder.tracker.onDurationKnown(durationMs)
                     playSessionTracker.onDurationKnown(durationMs)
                     if (player.isPlaying) {
                         schedulePlayThresholdTimer(player)
@@ -731,8 +767,19 @@ class VayuPlaybackService : MediaSessionService() {
                 schedulePlayThresholdTimer(player)
             }
             if (!isRestoringState) {
+                val naturalEnd = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                listeningHistoryRecorder.tracker.onItemTransition(
+                    newTrack = mediaItem?.toListeningTrackSnapshot(player),
+                    naturalEnd = naturalEnd,
+                    isPlaying = player.isPlaying,
+                )
                 persistStateAsync(player)
             }
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            listeningHistoryRecorder.tracker.onPlaybackSpeedChanged(playbackParameters.speed)
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -851,6 +898,19 @@ class VayuPlaybackService : MediaSessionService() {
         serviceScope.launch(Dispatchers.IO) {
             persistenceManager.recordQualifiedPlay(mediaStoreId)
         }
+    }
+
+    private fun MediaItem.toListeningTrackSnapshot(player: Player): ListeningTrackSnapshot {
+        val track = MediaItemMapper.toTrack(this)
+        val meta = mediaMetadata
+        return ListeningTrackSnapshot(
+            trackId = track.mediaStoreId.takeIf { it > 0L },
+            title = meta.title?.toString()?.takeIf { it.isNotBlank() },
+            artist = meta.artist?.toString()?.takeIf { it.isNotBlank() },
+            album = meta.albumTitle?.toString()?.takeIf { it.isNotBlank() },
+            genre = meta.genre?.toString()?.takeIf { it.isNotBlank() },
+            durationMs = resolvePlayerDurationMs(player, track),
+        )
     }
 
     private fun resolvePlayerDurationMs(
