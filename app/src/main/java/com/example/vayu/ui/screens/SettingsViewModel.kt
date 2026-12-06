@@ -7,6 +7,7 @@ import coil3.SingletonImageLoader
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.DefaultExclusionItem
 import com.example.vayu.core.model.EqualizerDeviceCapabilities
 import com.example.vayu.core.model.EqualizerSettingsState
@@ -52,6 +53,7 @@ data class SettingsUiState(
     val dynamicArtworkEnabled: Boolean = true,
     val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     val coverGradientEnabled: Boolean = true,
+    val coverGradientStrength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     val lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     val homeLayout: HomeLayoutConfig = HomeLayoutConfig(),
     val resumePlaybackEnabled: Boolean = true,
@@ -287,13 +289,23 @@ class SettingsViewModel @Inject constructor(
         preferencesRepository.nowPlayingBackground,
         combine(
             preferencesRepository.coverGradientEnabled,
+            preferencesRepository.coverGradientStrength,
             preferencesRepository.lyricsStyle,
             preferencesRepository.homeLayoutConfig,
-        ) { coverGradientEnabled, lyricsStyle, homeLayout ->
-            Triple(coverGradientEnabled, lyricsStyle, homeLayout)
+        ) { coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout ->
+            AppearanceExtraTuple(coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout)
         },
-    ) { base, counts, scope, nowPlayingBg, (coverGradientEnabled, lyricsStyle, homeLayout) ->
-        TopGroupTuple(base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle, homeLayout)
+    ) { base, counts, scope, nowPlayingBg, extra ->
+        TopGroupTuple(
+            base = base,
+            counts = counts,
+            scope = scope,
+            nowPlayingBackground = nowPlayingBg,
+            coverGradientEnabled = extra.coverGradientEnabled,
+            coverGradientStrength = extra.coverGradientStrength,
+            lyricsStyle = extra.lyricsStyle,
+            homeLayout = extra.homeLayout,
+        )
     }
 
     private val bottomGroupFlow = combine(
@@ -305,7 +317,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(topGroupFlow, bottomGroupFlow) { top, bottom ->
-        val (base, counts, scope, nowPlayingBg, coverGradientEnabled, lyricsStyle, homeLayout) = top
+        val (base, counts, scope, nowPlayingBg, coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout) = top
         val (audioTools, providers, cache) = bottom
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
@@ -320,6 +332,7 @@ class SettingsViewModel @Inject constructor(
             dynamicArtworkEnabled = base.dynamicArtworkEnabled,
             nowPlayingBackground = nowPlayingBg,
             coverGradientEnabled = coverGradientEnabled,
+            coverGradientStrength = coverGradientStrength,
             lyricsStyle = lyricsStyle,
             homeLayout = homeLayout,
             resumePlaybackEnabled = base.resumePlaybackEnabled,
@@ -391,6 +404,12 @@ class SettingsViewModel @Inject constructor(
     fun setCoverGradientEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setCoverGradientEnabled(enabled)
+        }
+    }
+
+    fun setCoverGradientStrength(strength: CoverGradientStrength) {
+        viewModelScope.launch {
+            preferencesRepository.setCoverGradientStrength(strength)
         }
     }
 
@@ -690,6 +709,14 @@ class SettingsViewModel @Inject constructor(
         val scope: ScopeSettingsSnapshot,
         val nowPlayingBackground: NowPlayingBackground,
         val coverGradientEnabled: Boolean,
+        val coverGradientStrength: CoverGradientStrength,
+        val lyricsStyle: LyricsStyle,
+        val homeLayout: HomeLayoutConfig,
+    )
+
+    private data class AppearanceExtraTuple(
+        val coverGradientEnabled: Boolean,
+        val coverGradientStrength: CoverGradientStrength,
         val lyricsStyle: LyricsStyle,
         val homeLayout: HomeLayoutConfig,
     )

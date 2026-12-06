@@ -60,11 +60,13 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
@@ -101,6 +103,7 @@ fun FoldersScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val listState = rememberLazyListState()
 
     val titleStyle = remember(typography.screenTitle) {
@@ -206,7 +209,12 @@ fun FoldersScreen(
             val directTracks = contents.directTracks
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalEdgeFade(
+                        listState = listState,
+                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                    ),
                 contentPadding = PaddingValues(
                     top = spacing.compact,
                     bottom = contentPadding.calculateBottomPadding() + spacing.component,

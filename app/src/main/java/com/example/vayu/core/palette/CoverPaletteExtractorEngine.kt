@@ -180,6 +180,15 @@ internal object CoverPaletteExtractorEngine {
             appearance = appearance,
         )
 
+        val rawDominant = saturationWeightedMean(validCells)
+        val rawPrimaryArgb = PaletteColorMath.hslToArgb(rawDominant.h, rawDominant.s, rawDominant.l)
+        val rawGradientColors = CoverGradientSampler.extractRawGradientColors(
+            argb = normalizedPixels.argb,
+            width = normalizedPixels.width,
+            height = normalizedPixels.height,
+            primaryHintArgb = rawPrimaryArgb,
+        )
+
         return CoverPalette(
             meshTopLeft = bgColors[0],
             meshTopRight = bgColors[1],
@@ -199,6 +208,9 @@ internal object CoverPaletteExtractorEngine {
             appearance = appearance,
             validCellCount = validCells.size,
             usedSoftFloor = usedSoftFloor,
+            gradientPrimary = rawGradientColors.primary,
+            gradientSecondary = rawGradientColors.secondary,
+            gradientAccent = rawGradientColors.accent,
         )
     }
 

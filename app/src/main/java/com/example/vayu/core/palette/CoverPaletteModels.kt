@@ -76,6 +76,9 @@ data class CoverPalette(
     val appearance: CoverAppearance,
     val validCellCount: Int = 0,
     val usedSoftFloor: Boolean = false,
+    val gradientPrimary: Int = FALLBACK_BG_LIGHT_TILE,
+    val gradientSecondary: Int = FALLBACK_BG_DARK_TILE,
+    val gradientAccent: Int = FALLBACK_ACCENT,
 ) {
     val meshColors: List<Int>
         get() = listOf(meshTopLeft, meshTopRight, meshBottomLeft, meshBottomRight)

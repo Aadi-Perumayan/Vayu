@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
@@ -90,6 +91,13 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = true,
+        )
+
+    val coverGradientStrength: StateFlow<CoverGradientStrength> = preferencesRepository.coverGradientStrength
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = CoverGradientStrength.NORMAL,
         )
 
     val lastPlayedTrack: StateFlow<Track?> = libraryRepository.observeRecentlyPlayed(limit = 1)

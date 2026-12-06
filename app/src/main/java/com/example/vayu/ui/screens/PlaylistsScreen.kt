@@ -122,12 +122,14 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.resolveCoverAppearance
+import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.PlaylistTrackEntry
@@ -145,7 +147,7 @@ import com.example.vayu.core.palette.CoverPaletteCacheKey
 import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.ui.theme.CoverGradientRoute
-import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.rememberCoverGradientStops
 import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
@@ -193,6 +195,7 @@ fun PlaylistsScreen(
     val coverAppearance = resolveCoverAppearance(tabState.themeMode)
     val spacing = VayuThemeTokens.spacing
     val adaptive = LocalVayuAdaptiveLayout.current
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val enableSharedCover = enableSharedElement && !adaptive.useTwoPaneMasterDetail
     val compactListState = rememberLazyListState()
     val wideGridState = rememberLazyGridState()
@@ -245,7 +248,12 @@ fun PlaylistsScreen(
         } else if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
             LazyColumn(
                 state = compactListState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalEdgeFade(
+                        listState = compactListState,
+                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                    ),
                 contentPadding = PaddingValues(
                     start = spacing.screenHorizontal,
                     end = spacing.screenHorizontal,
@@ -313,7 +321,12 @@ fun PlaylistsScreen(
                 LazyVerticalGrid(
                     state = wideGridState,
                     columns = GridCells.Fixed(cols),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalEdgeFade(
+                            gridState = wideGridState,
+                            bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                        ),
                     contentPadding = PaddingValues(
                         start = spacing.screenHorizontal,
                         end = spacing.screenHorizontal,
@@ -1417,6 +1430,7 @@ fun PlaylistDetailScreen(
     showBackButton: Boolean = true,
     smartPlaylistType: SmartPlaylistType? = null,
     coverGradientEnabled: Boolean = true,
+    coverGradientStrength: com.example.vayu.core.model.CoverGradientStrength = com.example.vayu.core.model.CoverGradientStrength.NORMAL,
     dynamicArtworkEnabled: Boolean = true,
     isDarkAppearance: Boolean = false,
     embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
@@ -1520,6 +1534,7 @@ fun PlaylistDetailScreen(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
     val listState = rememberLazyListState()
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val statusBarTopPx = WindowInsets.statusBars.getTop(density)
     val compactBarTitleThresholdPx = remember(density, statusBarTopPx) {
         statusBarTopPx + with(density) { (HERO_COMPACT_BAR_HEIGHT_DP + 28).dp.roundToPx() }
@@ -1562,17 +1577,18 @@ fun PlaylistDetailScreen(
             )
         }
     }
-    val gradientColor = rememberCoverGradientColor(
+    val gradientStops = rememberCoverGradientStops(
         source = gradientSource,
         enabled = coverGradientEnabled && showBackButton,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
         appearance = coverAppearance,
         embeddedArtworkLoader = embeddedArtworkLoader,
+        strength = coverGradientStrength,
     )
 
     Box(modifier = modifier.fillMaxSize()) {
         if (showBackButton) {
-            CoverGradientBackground(targetColor = gradientColor)
+            CoverGradientBackground(targetStops = gradientStops)
         }
         if (currentDetails == null) {
             Box(
@@ -1628,7 +1644,14 @@ fun PlaylistDetailScreen(
                     state = listState,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .verticalEdgeFade(
+                            listState = listState,
+                            topEdgeInsetPx = { if (selection.isActive) 0f else statusBarTopPx.toFloat() },
+                            bottomEdgeInsetPx = {
+                                if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                            },
+                        ),
                     contentPadding = PaddingValues(
                         bottom = if (selection.isActive) {
                             spacing.component

@@ -6,12 +6,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPaletteOptions
 import com.example.vayu.core.palette.CoverPixels
+import com.example.vayu.core.palette.OklabMath
 import com.example.vayu.data.preferences.AppPreferencesDataStore
 import com.example.vayu.ui.theme.CoverGradientRoute
 import com.example.vayu.ui.theme.CoverGradientSource
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -76,6 +80,68 @@ class CoverGradientTest {
     }
 
     @Test
+    fun settingParse_coverGradientStrengthDefaultsNormalAndPersists() = runBlocking {
+        val state = MutableStateFlow(emptyPreferences())
+        val fakeStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = state
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                state.updateAndGet { current -> transform(current) }
+        }
+        val prefs = AppPreferencesDataStore(fakeStore)
+
+        assertEquals(CoverGradientStrength.NORMAL, prefs.coverGradientStrength.first())
+
+        prefs.setCoverGradientStrength(CoverGradientStrength.SOFT)
+        assertEquals(CoverGradientStrength.SOFT, prefs.coverGradientStrength.first())
+
+        prefs.setCoverGradientStrength(CoverGradientStrength.VIVID)
+        assertEquals(CoverGradientStrength.VIVID, prefs.coverGradientStrength.first())
+
+        fakeStore.updateData { current ->
+            current.toMutablePreferences().apply {
+                remove(stringPreferencesKey("cover_gradient_strength"))
+            }
+        }
+        assertEquals(CoverGradientStrength.NORMAL, prefs.coverGradientStrength.first())
+    }
+
+    @Test
+    fun gradientStrength_softUnchangedChromaOrderingAndInGamutHuePreservation() {
+        // Moderate unsaturated color so Soft < Normal < Vivid strictly increases chroma
+        val base = Color(0.55f, 0.42f, 0.36f)
+        val soft = applyCoverGradientStrength(base, CoverGradientStrength.SOFT)
+        val normal = applyCoverGradientStrength(base, CoverGradientStrength.NORMAL)
+        val vivid = applyCoverGradientStrength(base, CoverGradientStrength.VIVID)
+
+        assertEquals(base, soft)
+
+        val cSoft = OklabMath.chroma(soft.toOklab().let { com.example.vayu.core.palette.Oklab(it.l, it.a, it.b) })
+        val cNormal = OklabMath.chroma(normal.toOklab().let { com.example.vayu.core.palette.Oklab(it.l, it.a, it.b) })
+        val cVivid = OklabMath.chroma(vivid.toOklab().let { com.example.vayu.core.palette.Oklab(it.l, it.a, it.b) })
+        assertTrue("Expected Soft ($cSoft) < Normal ($cNormal)", cSoft < cNormal)
+        assertTrue("Expected Normal ($cNormal) < Vivid ($cVivid)", cNormal < cVivid)
+
+        // Saturated color pushed out of gamut by 1.5x must clamp cleanly into sRGB without shifting hue
+        val saturated = Color(0.92f, 0.25f, 0.18f)
+        val satLab = saturated.toOklab().let { com.example.vayu.core.palette.Oklab(it.l, it.a, it.b) }
+        assertFalse(OklabMath.isInLinearSrgbGamut(satLab.l, satLab.a * 1.5f, satLab.b * 1.5f))
+
+        val clampedVivid = applyCoverGradientStrength(saturated, CoverGradientStrength.VIVID)
+        assertTrue(clampedVivid.red in 0f..1f)
+        assertTrue(clampedVivid.green in 0f..1f)
+        assertTrue(clampedVivid.blue in 0f..1f)
+
+        val clampedLab = clampedVivid.toOklab().let { com.example.vayu.core.palette.Oklab(it.l, it.a, it.b) }
+        val origHue = OklabMath.hueDegrees(satLab)
+        val clampedHue = OklabMath.hueDegrees(clampedLab)
+        val hueDiff = kotlin.math.min(
+            kotlin.math.abs(origHue - clampedHue),
+            360f - kotlin.math.abs(origHue - clampedHue),
+        )
+        assertTrue("Expected hue shift <= 1.5 deg after gamut reduction, got $hueDiff", hueDiff <= 1.5f)
+    }
+
+    @Test
     fun gradientColorSelection_coversSettingOffDefaultAndDynamicModes() {
         val lightPalette = CoverPalette.extract(
             pixels = solidPixels(235, 145, 36),
@@ -108,16 +174,18 @@ class CoverGradientTest {
         assertNull(resolveCoverGradientColor(true, true, false, CoverPalette.FALLBACK))
         assertNull(resolveCoverGradientColor(true, true, true, CoverPalette.FALLBACK))
 
-        // Dynamic mode with usable palette -> pastel in Light, deep dark in Dark
-        val dynamicLight = resolveCoverGradientColor(true, true, false, lightPalette)
-        assertNotNull(dynamicLight)
-        assertEquals(CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA, dynamicLight!!.alpha, 1f / 255f)
-        assertEquals(computeCoverMeshMeanColor(lightPalette).copy(alpha = CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA), dynamicLight)
+        // Dynamic mode with usable palette -> pastel in Light, deep dark in Dark, 3 stops
+        val lightStops = resolveCoverGradientColors(true, true, false, lightPalette, CoverGradientStrength.NORMAL)
+        assertNotNull(lightStops)
+        assertEquals(CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA, lightStops!!.primary.alpha, 1f / 255f)
+        assertEquals(CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA, lightStops.secondary.alpha, 1f / 255f)
+        assertEquals(CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA, lightStops.accent.alpha, 1f / 255f)
 
-        val dynamicDark = resolveCoverGradientColor(true, true, true, darkPalette)
-        assertNotNull(dynamicDark)
-        assertEquals(CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA, dynamicDark!!.alpha, 1f / 255f)
-        assertEquals(computeCoverMeshMeanColor(darkPalette).copy(alpha = CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA), dynamicDark)
+        val darkStops = resolveCoverGradientColors(true, true, true, darkPalette, CoverGradientStrength.NORMAL)
+        assertNotNull(darkStops)
+        assertEquals(CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA, darkStops!!.primary.alpha, 1f / 255f)
+        assertEquals(CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA, darkStops.secondary.alpha, 1f / 255f)
+        assertEquals(CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA, darkStops.accent.alpha, 1f / 255f)
     }
 
     @Test
@@ -244,14 +312,23 @@ class CoverGradientTest {
 
     @Test
     fun stopPositionsAndAlphas_fadeMonotonicallyToZeroByConfiguredHeightFraction() {
-        val topColor = Color(0xFFA77C61).copy(alpha = 0.25f)
-        val stops = buildCoverGradientStops(topColor)
+        val multiStops = CoverGradientStops(
+            primary = Color(0xFF2855C8).copy(alpha = 0.22f),
+            secondary = Color(0xFFE6397A).copy(alpha = 0.22f),
+            accent = Color(0xFFE68A2E).copy(alpha = 0.22f),
+        )
+        val stops = buildCoverGradientStops(multiStops)
 
-        assertTrue("Expected multi-stop eased ramp (>= 4 stops)", stops.size >= 4)
+        assertTrue("Expected 6..8 stops, got ${stops.size}", stops.size in 6..8)
         assertEquals(0f, stops.first().first, 1e-6f)
-        assertEquals(topColor.alpha, stops.first().second.alpha, 1e-6f)
+        assertEquals(multiStops.primary.alpha, stops.first().second.alpha, 1e-6f)
         assertEquals(CoverGradientSpec.GRADIENT_HEIGHT_FRACTION, stops.last().first, 1e-6f)
         assertEquals(0f, stops.last().second.alpha, 1e-6f)
+
+        // Intermediate OKLab stop between blue (primary) and pink (secondary) retains chroma (not muddy grey)
+        val midOklab = stops[1].second.toOklab()
+        val midChroma = OklabMath.chroma(com.example.vayu.core.palette.Oklab(midOklab.l, midOklab.a, midOklab.b))
+        assertTrue("Expected OKLab intermediate stop to stay chromatic, was $midChroma", midChroma > 0.08f)
 
         for (i in 1 until stops.size) {
             assertTrue(
@@ -264,8 +341,8 @@ class CoverGradientTest {
             )
         }
 
-        val halfStops = buildCoverGradientStops(topColor, alphaMultiplier = 0.5f)
-        assertEquals(topColor.alpha * 0.5f, halfStops.first().second.alpha, 1e-6f)
+        val halfStops = buildCoverGradientStops(multiStops, alphaMultiplier = 0.5f)
+        assertEquals(multiStops.primary.alpha * 0.5f, halfStops.first().second.alpha, 1e-6f)
         assertEquals(0f, halfStops.last().second.alpha, 1e-6f)
     }
 
@@ -298,26 +375,50 @@ class CoverGradientTest {
             isDefaultTheme = true,
         )
 
-        // Synthetic covers in Dynamic Light & Dark
-        for (cover in syntheticCovers) {
-            val pixels = solidPixels(cover.r, cover.g, cover.b)
+        // Synthetic covers in Dynamic Light & Dark across Primary, Secondary, and Accent at VIVID
+        val multiColorGrid = multiColorGridPixels()
+        val coverCases = syntheticCovers.map { it.name to solidPixels(it.r, it.g, it.b) } +
+            listOf("multi_color_grid" to multiColorGrid)
 
+        for ((name, pixels) in coverCases) {
             val lightPalette = CoverPalette.extract(pixels, CoverAppearance.LIGHT, CoverPaletteOptions())
-            val lightGrad = resolveCoverGradientColor(true, true, false, lightPalette)
-            if (lightGrad != null) {
+            val lightStops = resolveCoverGradientColors(
+                enabled = true,
+                dynamicArtworkEnabled = true,
+                isDarkAppearance = false,
+                palette = lightPalette,
+                strength = CoverGradientStrength.VIVID,
+            )
+            if (lightStops != null) {
                 val dynamicLightColors = lightPalette.toVayuColors()
-                // Against dynamic light tokens AND against Default Light tokens (detail screen when nothing is playing)
-                assertGradientContrast("DynamicLight[${cover.name}]", lightGrad, dynamicLightColors, isDefaultTheme = false)
-                assertGradientContrast("DynamicLightOnDefault[${cover.name}]", lightGrad, LightVayuColors, isDefaultTheme = true)
+                for ((stopLabel, stopColor) in listOf(
+                    "primary" to lightStops.primary,
+                    "secondary" to lightStops.secondary,
+                    "accent" to lightStops.accent,
+                )) {
+                    assertGradientContrast("DynamicLight[$name][$stopLabel]", stopColor, dynamicLightColors, isDefaultTheme = false)
+                    assertGradientContrast("DynamicLightOnDefault[$name][$stopLabel]", stopColor, LightVayuColors, isDefaultTheme = true)
+                }
             }
 
             val darkPalette = CoverPalette.extract(pixels, CoverAppearance.DARK, CoverPaletteOptions())
-            val darkGrad = resolveCoverGradientColor(true, true, true, darkPalette)
-            if (darkGrad != null) {
+            val darkStops = resolveCoverGradientColors(
+                enabled = true,
+                dynamicArtworkEnabled = true,
+                isDarkAppearance = true,
+                palette = darkPalette,
+                strength = CoverGradientStrength.VIVID,
+            )
+            if (darkStops != null) {
                 val dynamicDarkColors = darkPalette.toVayuColors()
-                // Against dynamic dark tokens AND against Default Dark tokens (detail screen when nothing is playing)
-                assertGradientContrast("DynamicDark[${cover.name}]", darkGrad, dynamicDarkColors, isDefaultTheme = false)
-                assertGradientContrast("DynamicDarkOnDefault[${cover.name}]", darkGrad, DarkVayuColors, isDefaultTheme = true)
+                for ((stopLabel, stopColor) in listOf(
+                    "primary" to darkStops.primary,
+                    "secondary" to darkStops.secondary,
+                    "accent" to darkStops.accent,
+                )) {
+                    assertGradientContrast("DynamicDark[$name][$stopLabel]", stopColor, dynamicDarkColors, isDefaultTheme = false)
+                    assertGradientContrast("DynamicDarkOnDefault[$name][$stopLabel]", stopColor, DarkVayuColors, isDefaultTheme = true)
+                }
             }
         }
     }
@@ -379,6 +480,25 @@ class CoverGradientTest {
     private fun solidPixels(r: Int, g: Int, b: Int, width: Int = 64, height: Int = 64): CoverPixels {
         val argb = (0xFF shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
         return CoverPixels(width, height, IntArray(width * height) { argb })
+    }
+
+    private fun multiColorGridPixels(): CoverPixels {
+        val zoneColors = intArrayOf(
+            0xFF2855B8.toInt(), 0xFF3A6EC8.toInt(), 0xFF24499E.toInt(),
+            0xFFD96432.toInt(), 0xFF2A58B0.toInt(), 0xFFE6397A.toInt(),
+            0xFF2E8B57.toInt(), 0xFF244890.toInt(), 0xFF335CA8.toInt(),
+        )
+        val w = 24
+        val h = 24
+        val out = IntArray(w * h)
+        for (y in 0 until h) {
+            val row = (y * 3) / h
+            for (x in 0 until w) {
+                val col = (x * 3) / w
+                out[y * w + x] = zoneColors[row * 3 + col]
+            }
+        }
+        return CoverPixels(w, h, out)
     }
 
     private fun dummyTrack(id: Long, title: String): Track = Track(

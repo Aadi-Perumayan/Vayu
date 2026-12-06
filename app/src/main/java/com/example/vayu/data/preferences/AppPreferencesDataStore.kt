@@ -15,6 +15,7 @@ import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.EqualizerMapper
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerPresetType
@@ -76,6 +77,10 @@ class AppPreferencesDataStore internal constructor(
 
     val coverGradientEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_COVER_GRADIENT_ENABLED] ?: true
+    }
+
+    val coverGradientStrength: Flow<CoverGradientStrength> = dataStore.data.map { prefs ->
+        CoverGradientStrength.fromStoredValue(prefs[KEY_COVER_GRADIENT_STRENGTH])
     }
 
     val lyricsStyle: Flow<LyricsStyle> = dataStore.data.map { prefs ->
@@ -277,6 +282,12 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setCoverGradientEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_COVER_GRADIENT_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setCoverGradientStrength(strength: CoverGradientStrength) {
+        dataStore.edit { prefs ->
+            prefs[KEY_COVER_GRADIENT_STRENGTH] = strength.name
         }
     }
 
@@ -570,6 +581,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_THEME_ENGINE_DYNAMIC_ARTWORK = booleanPreferencesKey("theme_engine_dynamic_artwork")
         val KEY_NOW_PLAYING_BACKGROUND = stringPreferencesKey("now_playing_background")
         val KEY_COVER_GRADIENT_ENABLED = booleanPreferencesKey("cover_gradient_enabled")
+        val KEY_COVER_GRADIENT_STRENGTH = stringPreferencesKey("cover_gradient_strength")
         val KEY_LYRICS_STYLE = stringPreferencesKey("lyrics_style")
         val KEY_FOCUS_KEEP_SCREEN_ON = booleanPreferencesKey("focus_keep_screen_on")
         val KEY_BEDSIDE_TIMER_MINUTES = intPreferencesKey("bedside_timer_minutes")

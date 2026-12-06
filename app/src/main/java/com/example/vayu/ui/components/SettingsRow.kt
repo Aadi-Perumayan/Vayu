@@ -295,6 +295,7 @@ fun SettingsRow(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     actionContentDescription: String? = null,
+    dimBelowContent: Boolean = true,
     belowContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
@@ -373,17 +374,21 @@ fun SettingsRow(
         }
     }
 
+    val rowAlpha = if (enabled || !dimBelowContent) 1f else 0.38f
+    val headerAlpha = if (enabled) 1f else 0.38f
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.38f)
+            .alpha(rowAlpha)
             .then(interactionModifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 32.dp),
+                .heightIn(min = 32.dp)
+                .alpha(if (dimBelowContent) 1f else headerAlpha),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             VayuTintedIcon(

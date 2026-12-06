@@ -9,7 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.example.vayu.core.designsystem.CoverGradientSpec
-import com.example.vayu.core.designsystem.resolveCoverGradientColor
+import com.example.vayu.core.designsystem.CoverGradientStops
+import com.example.vayu.core.designsystem.resolveCoverGradientColors
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
@@ -77,25 +79,28 @@ fun resolveCoverGradientSource(
 }
 
 /**
- * Lazily resolves the top gradient [Color] for [source] using [ThemePaletteCache]
+ * Lazily resolves the multi-stop [CoverGradientStops] for [source] using [ThemePaletteCache]
  * at ~64px without performing off-screen work or blocking composition.
+ * Strength ([CoverGradientStrength]) is applied at resolve/brush-build time, never stored in cache.
  */
 @Composable
-fun rememberCoverGradientColor(
+fun rememberCoverGradientStops(
     source: CoverGradientSource,
     enabled: Boolean,
     dynamicArtworkEnabled: Boolean,
     appearance: CoverAppearance,
     embeddedArtworkLoader: EmbeddedArtworkLoader?,
-): Color? {
+    strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
+): CoverGradientStops? {
     val isDarkAppearance = appearance == CoverAppearance.DARK
     if (!enabled) return null
     if (!dynamicArtworkEnabled) {
-        return resolveCoverGradientColor(
+        return resolveCoverGradientColors(
             enabled = true,
             dynamicArtworkEnabled = false,
             isDarkAppearance = isDarkAppearance,
             palette = null,
+            strength = strength,
         )
     }
 
@@ -168,10 +173,30 @@ fun rememberCoverGradientColor(
         else -> null
     }
 
-    return resolveCoverGradientColor(
-        enabled = true,
-        dynamicArtworkEnabled = true,
-        isDarkAppearance = isDarkAppearance,
-        palette = resolvedPalette,
-    )
+    return remember(resolvedPalette, isDarkAppearance, strength) {
+        resolveCoverGradientColors(
+            enabled = true,
+            dynamicArtworkEnabled = true,
+            isDarkAppearance = isDarkAppearance,
+            palette = resolvedPalette,
+            strength = strength,
+        )
+    }
 }
+
+@Composable
+fun rememberCoverGradientColor(
+    source: CoverGradientSource,
+    enabled: Boolean,
+    dynamicArtworkEnabled: Boolean,
+    appearance: CoverAppearance,
+    embeddedArtworkLoader: EmbeddedArtworkLoader?,
+    strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
+): Color? = rememberCoverGradientStops(
+    source = source,
+    enabled = enabled,
+    dynamicArtworkEnabled = dynamicArtworkEnabled,
+    appearance = appearance,
+    embeddedArtworkLoader = embeddedArtworkLoader,
+    strength = strength,
+)?.primary

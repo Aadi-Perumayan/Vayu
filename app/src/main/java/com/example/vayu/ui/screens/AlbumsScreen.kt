@@ -75,18 +75,21 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.CoverGradientBackground
+import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.AlbumSummary
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.theme.CoverGradientRoute
-import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.rememberCoverGradientStops
 import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
@@ -130,6 +133,7 @@ fun AlbumsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = VayuThemeTokens.spacing
     val adaptive = LocalVayuAdaptiveLayout.current
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val enableSharedCover = enableSharedElement && !adaptive.useTwoPaneMasterDetail
     var showSortSheet by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
@@ -208,7 +212,12 @@ fun AlbumsScreen(
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(columnCount),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalEdgeFade(
+                            gridState = gridState,
+                            bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                        ),
                     contentPadding = PaddingValues(
                         start = spacing.screenHorizontal,
                         end = spacing.screenHorizontal,
@@ -454,6 +463,7 @@ fun AlbumDetailScreen(
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true,
     coverGradientEnabled: Boolean = true,
+    coverGradientStrength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     dynamicArtworkEnabled: Boolean = true,
     isDarkAppearance: Boolean = false,
     embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
@@ -491,6 +501,7 @@ fun AlbumDetailScreen(
     }
 
     val listState = rememberLazyListState()
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val density = LocalDensity.current
     val statusBarTopPx = WindowInsets.statusBars.getTop(density)
     val compactBarTitleThresholdPx = remember(density, statusBarTopPx) {
@@ -517,17 +528,18 @@ fun AlbumDetailScreen(
             albumCoverTrack = albumCoverTrack,
         )
     }
-    val gradientColor = rememberCoverGradientColor(
+    val gradientStops = rememberCoverGradientStops(
         source = gradientSource,
         enabled = coverGradientEnabled && showBackButton,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
         appearance = coverAppearance,
         embeddedArtworkLoader = embeddedArtworkLoader,
+        strength = coverGradientStrength,
     )
 
     Box(modifier = modifier.fillMaxSize()) {
         if (showBackButton) {
-            CoverGradientBackground(targetColor = gradientColor)
+            CoverGradientBackground(targetStops = gradientStops)
         }
         if (albumTracks.isEmpty()) {
             Box(
@@ -578,7 +590,14 @@ fun AlbumDetailScreen(
                     state = listState,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .verticalEdgeFade(
+                            listState = listState,
+                            topEdgeInsetPx = { if (selection.isActive) 0f else statusBarTopPx.toFloat() },
+                            bottomEdgeInsetPx = {
+                                if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                            },
+                        ),
                     contentPadding = PaddingValues(
                         bottom = if (selection.isActive) {
                             spacing.component
@@ -729,6 +748,8 @@ fun ArtistDetailScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
+    val listState = rememberLazyListState()
 
     Column(
         modifier = modifier
@@ -773,7 +794,13 @@ fun ArtistDetailScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalEdgeFade(
+                        listState = listState,
+                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false) },
+                    ),
                 contentPadding = PaddingValues(
                     bottom = contentPadding.calculateBottomPadding() + spacing.component,
                 ),

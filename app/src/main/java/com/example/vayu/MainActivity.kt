@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
             val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
             val nowPlayingBackground by mainViewModel.nowPlayingBackground.collectAsStateWithLifecycle()
             val coverGradientEnabled by mainViewModel.coverGradientEnabled.collectAsStateWithLifecycle()
+            val coverGradientStrength by mainViewModel.coverGradientStrength.collectAsStateWithLifecycle()
             val lastPlayedTrack by mainViewModel.lastPlayedTrack.collectAsStateWithLifecycle()
             val newestAlbumTrack by mainViewModel.newestAlbumTrack.collectAsStateWithLifecycle()
             val hasLibraryTracks by mainViewModel.hasLibraryTracks.collectAsStateWithLifecycle()
@@ -233,6 +234,7 @@ class MainActivity : ComponentActivity() {
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             coverGradientEnabled = coverGradientEnabled,
+                            coverGradientStrength = coverGradientStrength,
                             nowPlayingBackground = nowPlayingBackground,
                             lyricsStyle = lyricsStyle,
                             hasDynamicPalette = activeCoverPalette != null,

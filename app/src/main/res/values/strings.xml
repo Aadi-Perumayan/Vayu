@@ -145,6 +145,11 @@
 
     <string name="settings_cover_gradient_title">Cover gradient backgrounds</string>
     <string name="settings_cover_gradient_desc">Add a soft color wash from the cover behind screens</string>
+    <string name="settings_cover_gradient_strength_title">Gradient colour strength</string>
+    <string name="settings_cover_gradient_strength_desc">How vivid the cover colours look</string>
+    <string name="settings_cover_gradient_strength_soft">Soft</string>
+    <string name="settings_cover_gradient_strength_normal">Normal</string>
+    <string name="settings_cover_gradient_strength_vivid">Vivid</string>
 
     <string name="settings_library_scope_title">Library scope</string>
     <string name="settings_library_scope_sheet_title">Library scope</string>

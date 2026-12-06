@@ -4,6 +4,7 @@ import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
@@ -437,6 +438,7 @@ class LyricsResolutionChainTest {
         override val dynamicArtworkEnabled: Flow<Boolean> = MutableStateFlow(true)
         override val nowPlayingBackground: Flow<NowPlayingBackground> = MutableStateFlow(NowPlayingBackground.COVER_FILL)
         override val coverGradientEnabled: Flow<Boolean> = MutableStateFlow(true)
+        override val coverGradientStrength: Flow<CoverGradientStrength> = MutableStateFlow(CoverGradientStrength.NORMAL)
         override val lyricsStyle: Flow<LyricsStyle> = MutableStateFlow(LyricsStyle.FANCY)
         override val focusKeepScreenOn: Flow<Boolean> = MutableStateFlow(false)
         override val bedsideTimerMinutes: Flow<Int> = MutableStateFlow(BedsideDefaults.DEFAULT_TIMER_MINUTES)
@@ -474,6 +476,7 @@ class LyricsResolutionChainTest {
         override suspend fun setDynamicArtworkEnabled(enabled: Boolean) = Unit
         override suspend fun setNowPlayingBackground(background: NowPlayingBackground) = Unit
         override suspend fun setCoverGradientEnabled(enabled: Boolean) = Unit
+        override suspend fun setCoverGradientStrength(strength: CoverGradientStrength) = Unit
         override suspend fun setLyricsStyle(style: LyricsStyle) = Unit
         override suspend fun setFocusKeepScreenOn(enabled: Boolean) = Unit
         override suspend fun setBedsideTimerMinutes(minutes: Int) = Unit

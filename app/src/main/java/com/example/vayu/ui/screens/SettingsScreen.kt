@@ -83,6 +83,7 @@ import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.DefaultExclusionItem
 import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.FolderScopeRule
@@ -97,7 +98,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.ui.theme.CoverGradientRoute
-import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.rememberCoverGradientStops
 import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.ui.components.ActionRow
@@ -151,6 +152,7 @@ private enum class SettingsEntryKey {
     APPEARANCE_ARTWORK,
     APPEARANCE_NOW_PLAYING_BACKGROUND,
     APPEARANCE_COVER_GRADIENT,
+    APPEARANCE_COVER_GRADIENT_STRENGTH,
     HOME_LAYOUT_EDITOR,
     LIBRARY_SCOPE,
     LIBRARY_FILTER_BANNER,
@@ -258,6 +260,7 @@ fun SettingsScreen(
                         SettingsEntryKey.APPEARANCE_ARTWORK,
                         SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
                         SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
+                        SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH,
                     ),
                 ),
                 SettingsSectionSpec(
@@ -425,16 +428,17 @@ fun SettingsScreen(
             currentTrack = coverGradientSourceTrack,
         )
     }
-    val gradientColor = rememberCoverGradientColor(
+    val gradientStops = rememberCoverGradientStops(
         source = gradientSource,
         enabled = uiState.coverGradientEnabled,
         dynamicArtworkEnabled = uiState.dynamicArtworkEnabled && dynamicArtworkEnabled,
         appearance = coverAppearance,
         embeddedArtworkLoader = embeddedArtworkLoader,
+        strength = uiState.coverGradientStrength,
     )
 
     Box(modifier = modifier.fillMaxSize()) {
-        CoverGradientBackground(targetColor = gradientColor)
+        CoverGradientBackground(targetStops = gradientStops)
 
         LazyColumn(
             state = listState,
@@ -501,6 +505,7 @@ fun SettingsScreen(
                                     onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
                                     onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
                                     onSetCoverGradientEnabled = viewModel::setCoverGradientEnabled,
+                                    onSelectCoverGradientStrength = viewModel::setCoverGradientStrength,
                                     onSaveHomeSectionOrder = viewModel::setHomeSectionOrder,
                                     onSetHomeSectionVisible = viewModel::setHomeSectionVisible,
                                     onResetHomeLayout = viewModel::resetHomeLayout,
@@ -785,6 +790,7 @@ private fun SettingsEntryRow(
     onSelectDynamicArtwork: (Boolean) -> Unit,
     onSelectNowPlayingBackground: (NowPlayingBackground) -> Unit,
     onSetCoverGradientEnabled: (Boolean) -> Unit,
+    onSelectCoverGradientStrength: (CoverGradientStrength) -> Unit,
     onSaveHomeSectionOrder: (List<String>) -> Unit,
     onSetHomeSectionVisible: (String, Boolean) -> Unit,
     onResetHomeLayout: () -> Unit,
@@ -903,6 +909,41 @@ private fun SettingsEntryRow(
                     checked = uiState.coverGradientEnabled,
                     onCheckedChange = onSetCoverGradientEnabled,
                 ),
+            )
+        }
+
+        SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH -> {
+            val options = listOf(
+                stringResource(R.string.settings_cover_gradient_strength_soft),
+                stringResource(R.string.settings_cover_gradient_strength_normal),
+                stringResource(R.string.settings_cover_gradient_strength_vivid),
+            )
+            val selectedIdx = when (uiState.coverGradientStrength) {
+                CoverGradientStrength.SOFT -> 0
+                CoverGradientStrength.NORMAL -> 1
+                CoverGradientStrength.VIVID -> 2
+            }
+            SettingsRow(
+                icon = VayuIcons.Palette,
+                title = stringResource(R.string.settings_cover_gradient_strength_title),
+                description = stringResource(R.string.settings_cover_gradient_strength_desc),
+                enabled = uiState.coverGradientEnabled,
+                dimBelowContent = false,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        enabled = uiState.coverGradientEnabled,
+                        onSelect = { idx ->
+                            val next = when (idx) {
+                                0 -> CoverGradientStrength.SOFT
+                                2 -> CoverGradientStrength.VIVID
+                                else -> CoverGradientStrength.NORMAL
+                            }
+                            onSelectCoverGradientStrength(next)
+                        },
+                    )
+                },
             )
         }
 

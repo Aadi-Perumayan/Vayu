@@ -74,16 +74,19 @@ import androidx.navigation.navArgument
 import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.DarkSurfaceContext
 import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
+import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.NowPlayingDefaultDarkVayuColors
+import com.example.vayu.core.designsystem.VayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.ui.theme.CoverGradientRoute
-import com.example.vayu.ui.theme.rememberCoverGradientColor
+import com.example.vayu.ui.theme.rememberCoverGradientStops
 import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.LyricsStyle
@@ -148,6 +151,7 @@ fun VayuAppScaffold(
     lyricsCoordinator: LyricsSessionCoordinator,
     dynamicArtworkEnabled: Boolean,
     coverGradientEnabled: Boolean = true,
+    coverGradientStrength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     focusKeepScreenOn: Boolean,
@@ -372,6 +376,16 @@ fun VayuAppScaffold(
         miniToNavGap = spacing.compact,
         emptyClearance = spacing.component,
     )
+    val dockOverlayMetrics = remember { VayuDockOverlayMetrics() }
+    with(density) {
+        dockOverlayMetrics.hasBottomNavBar = !adaptive.useNavigationRail
+        dockOverlayMetrics.hasMiniPlayer = playbackState.isLoaded
+        dockOverlayMetrics.navBarBottomInsetPx = navBarBottom.toPx()
+        dockOverlayMetrics.bottomMarginPx = spacing.standard.toPx()
+        dockOverlayMetrics.miniToNavGapPx = spacing.compact.toPx()
+        dockOverlayMetrics.navBarHeightPx = effectiveNavBarHeightDp.toPx()
+        dockOverlayMetrics.miniPlayerHeightPx = effectiveMiniPlayerHeightDp.toPx()
+    }
 
     val tabEnterSpec = if (motion.reducedMotion) {
         EnterTransition.None
@@ -447,7 +461,10 @@ fun VayuAppScaffold(
     }
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
+        CompositionLocalProvider(
+            LocalSharedTransitionScope provides this@SharedTransitionLayout,
+            LocalVayuDockOverlayMetrics provides dockOverlayMetrics,
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -481,15 +498,16 @@ fun VayuAppScaffold(
                     homeHeroFallbackTrack = if (hasLibraryTracks) newestAlbumTrack else null,
                 )
             }
-            val rootGradientColor = rememberCoverGradientColor(
+            val rootGradientStops = rememberCoverGradientStops(
                 source = rootGradientSource,
                 enabled = coverGradientEnabled,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 appearance = coverAppearance,
                 embeddedArtworkLoader = embeddedArtworkLoader,
+                strength = coverGradientStrength,
             )
             CoverGradientBackground(
-                targetColor = rootGradientColor,
+                targetStops = rootGradientStops,
                 isVisible = isMainTabRoute(currentRoute) && !isBedsideShowing,
             )
 
@@ -821,6 +839,7 @@ fun VayuAppScaffold(
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
                             coverGradientEnabled = coverGradientEnabled,
+                            coverGradientStrength = coverGradientStrength,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             isDarkAppearance = isDarkAppearance,
                             embeddedArtworkLoader = embeddedArtworkLoader,
@@ -1025,6 +1044,7 @@ fun VayuAppScaffold(
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
                             coverGradientEnabled = coverGradientEnabled,
+                            coverGradientStrength = coverGradientStrength,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             isDarkAppearance = isDarkAppearance,
                             embeddedArtworkLoader = embeddedArtworkLoader,
@@ -1081,6 +1101,7 @@ fun VayuAppScaffold(
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
                             coverGradientEnabled = coverGradientEnabled,
+                            coverGradientStrength = coverGradientStrength,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             isDarkAppearance = isDarkAppearance,
                             embeddedArtworkLoader = embeddedArtworkLoader,

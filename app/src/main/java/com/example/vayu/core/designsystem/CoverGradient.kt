@@ -15,7 +15,38 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.palette.CoverPalette
+import com.example.vayu.core.palette.Oklab
+import com.example.vayu.core.palette.OklabMath
+
+/**
+ * Three-color cover gradient stops (`primary` at top, `secondary` around 18%,
+ * `accent` around 30%, fading to transparent by 45% of screen height).
+ */
+@Immutable
+data class CoverGradientStops(
+    val primary: Color,
+    val secondary: Color,
+    val accent: Color,
+) {
+    fun withAlpha(alpha: Float): CoverGradientStops {
+        val a = alpha.coerceIn(0f, 1f)
+        return CoverGradientStops(
+            primary = primary.copy(alpha = a),
+            secondary = secondary.copy(alpha = a),
+            accent = accent.copy(alpha = a),
+        )
+    }
+
+    companion object {
+        val Transparent: CoverGradientStops = CoverGradientStops(
+            primary = Color.Transparent,
+            secondary = Color.Transparent,
+            accent = Color.Transparent,
+        )
+    }
+}
 
 /**
  * Centralized stop positions, eased alpha curve, and mode top-alpha caps for the
@@ -38,29 +69,41 @@ object CoverGradientSpec {
     /** Contrast-capped top alpha for Default Dark mode (warm accent #C69A7D). */
     const val DEFAULT_DARK_TOP_ALPHA: Float = 0.16f
 
-    /** Contrast-capped top alpha for Dynamic Light mode (pastel cover mesh mean). */
+    /** Contrast-capped top alpha for Dynamic Light mode (pastel cover gradient stops). */
     const val DYNAMIC_LIGHT_TOP_ALPHA: Float = 0.24f
 
-    /** Contrast-capped top alpha for Dynamic Dark mode (deep dark cover mesh mean). */
+    /** Contrast-capped top alpha for Dynamic Dark mode (deep rich cover gradient stops). */
     const val DYNAMIC_DARK_TOP_ALPHA: Float = 0.22f
 
-    /** Named eased stop positions (fraction of window height) ending at [GRADIENT_HEIGHT_FRACTION]. */
+    /** Appearance-safe OKLab lightness windows for gradient stops. */
+    const val DARK_MIN_OKLAB_L: Float = 0.22f
+    const val DARK_MAX_OKLAB_L: Float = 0.44f
+    const val LIGHT_MIN_OKLAB_L: Float = 0.87f
+    const val LIGHT_MAX_OKLAB_L: Float = 0.94f
+
+    /**
+     * Named eased stop positions (fraction of window height) ending at [GRADIENT_HEIGHT_FRACTION]:
+     * primary at 0%, OKLab intermediates at 6% and 12%, secondary at 18%, OKLab intermediate at 24%,
+     * accent at 30%, eased fade-out through 38% to transparent at 45%.
+     */
     const val STOP_0_POSITION: Float = 0.00f
     const val STOP_1_POSITION: Float = 0.06f
-    const val STOP_2_POSITION: Float = 0.13f
-    const val STOP_3_POSITION: Float = 0.21f
-    const val STOP_4_POSITION: Float = 0.30f
-    const val STOP_5_POSITION: Float = 0.38f
-    const val STOP_6_POSITION: Float = GRADIENT_HEIGHT_FRACTION
+    const val STOP_2_POSITION: Float = 0.12f
+    const val STOP_3_POSITION: Float = 0.18f
+    const val STOP_4_POSITION: Float = 0.24f
+    const val STOP_5_POSITION: Float = 0.30f
+    const val STOP_6_POSITION: Float = 0.38f
+    const val STOP_7_POSITION: Float = GRADIENT_HEIGHT_FRACTION
 
-    /** Named eased alpha weights (monotonic smoothstep falloff to 0 at [STOP_6_POSITION]). */
+    /** Named eased alpha weights (monotonic smoothstep falloff to 0 at [STOP_7_POSITION]). */
     const val STOP_0_ALPHA_WEIGHT: Float = 1.00f
     const val STOP_1_ALPHA_WEIGHT: Float = 0.94f
-    const val STOP_2_ALPHA_WEIGHT: Float = 0.78f
-    const val STOP_3_ALPHA_WEIGHT: Float = 0.55f
-    const val STOP_4_ALPHA_WEIGHT: Float = 0.31f
-    const val STOP_5_ALPHA_WEIGHT: Float = 0.12f
-    const val STOP_6_ALPHA_WEIGHT: Float = 0.00f
+    const val STOP_2_ALPHA_WEIGHT: Float = 0.80f
+    const val STOP_3_ALPHA_WEIGHT: Float = 0.64f
+    const val STOP_4_ALPHA_WEIGHT: Float = 0.47f
+    const val STOP_5_ALPHA_WEIGHT: Float = 0.31f
+    const val STOP_6_ALPHA_WEIGHT: Float = 0.12f
+    const val STOP_7_ALPHA_WEIGHT: Float = 0.00f
 
     val STOP_POSITIONS: FloatArray = floatArrayOf(
         STOP_0_POSITION,
@@ -70,6 +113,7 @@ object CoverGradientSpec {
         STOP_4_POSITION,
         STOP_5_POSITION,
         STOP_6_POSITION,
+        STOP_7_POSITION,
     )
 
     val STOP_ALPHA_WEIGHTS: FloatArray = floatArrayOf(
@@ -80,95 +124,236 @@ object CoverGradientSpec {
         STOP_4_ALPHA_WEIGHT,
         STOP_5_ALPHA_WEIGHT,
         STOP_6_ALPHA_WEIGHT,
+        STOP_7_ALPHA_WEIGHT,
     )
 }
 
 /**
- * Computes the average of the four mesh corner tokens from [CoverPalette] without
- * modifying the palette extraction algorithm.
+ * Applies [strength] by multiplying OKLab chroma and clamping back into the sRGB gamut
+ * by reducing chroma (never channel-clipping), so hues do not shift.
  */
-internal fun computeCoverMeshMeanColor(palette: CoverPalette): Color {
-    val tl = Color(palette.meshTopLeft)
-    val tr = Color(palette.meshTopRight)
-    val bl = Color(palette.meshBottomLeft)
-    val br = Color(palette.meshBottomRight)
-    return Color(
-        red = (tl.red + tr.red + bl.red + br.red) * 0.25f,
-        green = (tl.green + tr.green + bl.green + br.green) * 0.25f,
-        blue = (tl.blue + tr.blue + bl.blue + br.blue) * 0.25f,
-        alpha = 1f,
+fun applyCoverGradientStrength(
+    color: Color,
+    strength: CoverGradientStrength,
+): Color {
+    if (strength.chromaMultiplier == 1.0f) return color
+    val lab = OklabMath.rgbFloatToOklab(color.red, color.green, color.blue)
+    val boosted = OklabMath.boostChromaInGamut(lab, strength.chromaMultiplier)
+    return OklabColor(l = boosted.l, a = boosted.a, b = boosted.b, alpha = color.alpha).toComposeColor()
+}
+
+private fun adaptRawStopForAppearance(
+    rawArgb: Int,
+    strength: CoverGradientStrength,
+    isDarkAppearance: Boolean,
+    topAlpha: Float,
+): Color {
+    val rawLab = OklabMath.rgbFloatToOklab(
+        r = ((rawArgb ushr 16) and 0xFF) / 255f,
+        g = ((rawArgb ushr 8) and 0xFF) / 255f,
+        b = (rawArgb and 0xFF) / 255f,
     )
+    val boosted = OklabMath.boostChromaInGamut(rawLab, strength.chromaMultiplier)
+    val adaptedL = if (isDarkAppearance) {
+        boosted.l.coerceIn(CoverGradientSpec.DARK_MIN_OKLAB_L, CoverGradientSpec.DARK_MAX_OKLAB_L)
+    } else {
+        boosted.l.coerceIn(CoverGradientSpec.LIGHT_MIN_OKLAB_L, CoverGradientSpec.LIGHT_MAX_OKLAB_L)
+    }
+    val inGamut = OklabMath.clampToSrgbGamutByChroma(adaptedL, boosted.a, boosted.b)
+    return OklabColor(
+        l = inGamut.l,
+        a = inGamut.a,
+        b = inGamut.b,
+        alpha = topAlpha,
+    ).toComposeColor()
 }
 
 /**
- * Selects the top gradient color (including its contrast-capped alpha) for the current
- * theme mode, artwork setting, and resolved [CoverPalette].
+ * Selects the three gradient stop colors (including their contrast-capped alpha and
+ * [strength] chroma boost) for the current theme mode, artwork setting, and [CoverPalette].
  *
  * Returns `null` when the gradient is disabled or when Dynamic artwork mode is active
  * without a usable cover palette (missing artwork or neutral fallback).
+ */
+fun resolveCoverGradientColors(
+    enabled: Boolean,
+    dynamicArtworkEnabled: Boolean,
+    isDarkAppearance: Boolean,
+    palette: CoverPalette?,
+    strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
+): CoverGradientStops? {
+    if (!enabled) return null
+    if (!dynamicArtworkEnabled) {
+        val defaultColor = if (isDarkAppearance) {
+            DarkVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA)
+        } else {
+            LightVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA)
+        }
+        return CoverGradientStops(
+            primary = defaultColor,
+            secondary = defaultColor,
+            accent = defaultColor,
+        )
+    }
+    if (palette == null || palette.isFallback) return null
+
+    val topAlpha = if (isDarkAppearance) {
+        CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA
+    } else {
+        CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA
+    }
+
+    return CoverGradientStops(
+        primary = adaptRawStopForAppearance(palette.gradientPrimary, strength, isDarkAppearance, topAlpha),
+        secondary = adaptRawStopForAppearance(palette.gradientSecondary, strength, isDarkAppearance, topAlpha),
+        accent = adaptRawStopForAppearance(palette.gradientAccent, strength, isDarkAppearance, topAlpha),
+    )
+}
+
+/**
+ * Convenience accessor returning the top gradient color for the current theme mode,
+ * artwork setting, and [CoverPalette].
  */
 fun resolveCoverGradientColor(
     enabled: Boolean,
     dynamicArtworkEnabled: Boolean,
     isDarkAppearance: Boolean,
     palette: CoverPalette?,
-): Color? {
-    if (!enabled) return null
-    if (!dynamicArtworkEnabled) {
-        return if (isDarkAppearance) {
-            DarkVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA)
-        } else {
-            LightVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA)
-        }
-    }
-    if (palette == null || palette.isFallback) return null
-    val baseColor = computeCoverMeshMeanColor(palette)
-    val topAlpha = if (isDarkAppearance) {
-        CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA
-    } else {
-        CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA
-    }
-    return baseColor.copy(alpha = topAlpha)
-}
+    strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
+): Color? = resolveCoverGradientColors(
+    enabled = enabled,
+    dynamicArtworkEnabled = dynamicArtworkEnabled,
+    isDarkAppearance = isDarkAppearance,
+    palette = palette,
+    strength = strength,
+)?.primary
 
 /**
- * Builds the multi-stop eased vertical gradient color stops for [topColor].
+ * Builds the 8-stop eased vertical gradient color stops from [stops], interpolating
+ * between primary -> secondary -> accent in OKLab so hues never go muddy.
  */
 internal fun buildCoverGradientStops(
-    topColor: Color,
+    stops: CoverGradientStops,
     alphaMultiplier: Float = 1f,
+    destination: Array<Pair<Float, Color>>? = null,
 ): Array<Pair<Float, Color>> {
     val clampedMultiplier = alphaMultiplier.coerceIn(0f, 1f)
     val positions = CoverGradientSpec.STOP_POSITIONS
     val weights = CoverGradientSpec.STOP_ALPHA_WEIGHTS
-    return Array(positions.size) { index ->
-        val stopAlpha = (topColor.alpha * clampedMultiplier * weights[index]).coerceIn(0f, 1f)
-        positions[index] to topColor.copy(alpha = stopAlpha)
+    val out = if (destination != null && destination.size == positions.size) {
+        destination
+    } else {
+        Array(positions.size) { 0f to Color.Transparent }
+    }
+
+    val pLab = stops.primary.toOklab()
+    val sLab = stops.secondary.toOklab()
+    val aLab = stops.accent.toOklab()
+
+    val stop0Color = stops.primary
+    val stop1Color = lerpOklab(pLab, sLab, 1f / 3f)
+    val stop2Color = lerpOklab(pLab, sLab, 2f / 3f)
+    val stop3Color = stops.secondary
+    val stop4Color = lerpOklab(sLab, aLab, 0.5f)
+    val stop5Color = stops.accent
+    val stop6Color = stops.accent
+    val stop7Color = stops.accent
+
+    val rawColors = arrayOf(
+        stop0Color,
+        stop1Color,
+        stop2Color,
+        stop3Color,
+        stop4Color,
+        stop5Color,
+        stop6Color,
+        stop7Color,
+    )
+
+    for (index in positions.indices) {
+        val base = rawColors[index]
+        val stopAlpha = (base.alpha * clampedMultiplier * weights[index]).coerceIn(0f, 1f)
+        out[index] = positions[index] to base.copy(alpha = stopAlpha)
+    }
+    return out
+}
+
+internal fun buildCoverGradientStops(
+    topColor: Color,
+    alphaMultiplier: Float = 1f,
+): Array<Pair<Float, Color>> = buildCoverGradientStops(
+    stops = CoverGradientStops(topColor, topColor, topColor),
+    alphaMultiplier = alphaMultiplier,
+)
+
+private class GradientBrushCache {
+    var lastStops: CoverGradientStops? = null
+    var lastVisibility: Float = -1f
+    var lastHeight: Float = -1f
+    var cachedBrush: Brush? = null
+    val stopBuffer: Array<Pair<Float, Color>> = Array(CoverGradientSpec.STOP_POSITIONS.size) {
+        0f to Color.Transparent
+    }
+
+    fun getOrBuild(
+        stops: CoverGradientStops,
+        visibility: Float,
+        height: Float,
+    ): Brush {
+        val currentBrush = cachedBrush
+        if (currentBrush != null &&
+            lastStops == stops &&
+            lastVisibility == visibility &&
+            lastHeight == height
+        ) {
+            return currentBrush
+        }
+        val builtStops = buildCoverGradientStops(
+            stops = stops,
+            alphaMultiplier = visibility,
+            destination = stopBuffer,
+        )
+        val brush = Brush.verticalGradient(
+            colorStops = builtStops,
+            startY = 0f,
+            endY = height,
+        )
+        lastStops = stops
+        lastVisibility = visibility
+        lastHeight = height
+        cachedBrush = brush
+        return brush
     }
 }
 
 /**
  * Draws a fixed, edge-to-edge vertical cover-gradient wash in the top 45% of the screen.
  *
- * Crossfades color and on/off visibility over [VayuMotion.PALETTE_TRANSITION_DURATION_MS]
- * using OKLab shortest-hue interpolation read strictly in the Draw phase.
+ * Crossfades all three stops and on/off visibility over [VayuMotion.PALETTE_TRANSITION_DURATION_MS]
+ * using a single progress value and OKLab shortest-hue interpolation read strictly in the Draw phase.
+ * Rebuilds the underlying [Brush] only when colors, visibility, or height change.
  */
 @Composable
 fun CoverGradientBackground(
-    targetColor: Color?,
+    targetStops: CoverGradientStops?,
     modifier: Modifier = Modifier,
     isVisible: Boolean = true,
 ) {
     val motion = VayuThemeTokens.motion
-    val colorState = remember { mutableStateOf(targetColor ?: Color.Transparent) }
+    val stopsState = remember { mutableStateOf(targetStops ?: CoverGradientStops.Transparent) }
     val colorProgress = remember { Animatable(1f) }
     val visibilityAlpha = remember { Animatable(if (isVisible) 1f else 0f) }
+    val brushCache = remember { GradientBrushCache() }
 
-    LaunchedEffect(targetColor, motion.reducedMotion) {
-        val current = colorState.value
-        val resolvedTarget = targetColor
-        if (resolvedTarget == null && current.alpha <= 0.0001f) {
-            colorState.value = Color.Transparent
+    LaunchedEffect(targetStops, motion.reducedMotion) {
+        val current = stopsState.value
+        val resolvedTarget = targetStops
+        val currentInvisible = current.primary.alpha <= 0.0001f &&
+            current.secondary.alpha <= 0.0001f &&
+            current.accent.alpha <= 0.0001f
+
+        if (resolvedTarget == null && currentInvisible) {
+            stopsState.value = CoverGradientStops.Transparent
             colorProgress.snapTo(1f)
             return@LaunchedEffect
         }
@@ -178,18 +363,23 @@ fun CoverGradientBackground(
         }
         if (motion.reducedMotion) {
             colorProgress.snapTo(1f)
-            colorState.value = resolvedTarget ?: Color.Transparent
+            stopsState.value = resolvedTarget ?: CoverGradientStops.Transparent
             return@LaunchedEffect
         }
 
-        val fromColor = if (current.alpha <= 0.0001f && resolvedTarget != null) {
-            resolvedTarget.copy(alpha = 0f)
+        val fromStops = if (currentInvisible && resolvedTarget != null) {
+            resolvedTarget.withAlpha(0f)
         } else {
             current
         }
-        val toColor = resolvedTarget ?: current.copy(alpha = 0f)
-        val fromOklab = fromColor.toOklab()
-        val toOklab = toColor.toOklab()
+        val toStops = resolvedTarget ?: current.withAlpha(0f)
+
+        val fromP = fromStops.primary.toOklab()
+        val fromS = fromStops.secondary.toOklab()
+        val fromA = fromStops.accent.toOklab()
+        val toP = toStops.primary.toOklab()
+        val toS = toStops.secondary.toOklab()
+        val toA = toStops.accent.toOklab()
 
         colorProgress.snapTo(0f)
         colorProgress.animateTo(
@@ -199,9 +389,13 @@ fun CoverGradientBackground(
                 easing = EaseOut,
             ),
         ) {
-            colorState.value = lerpOklab(fromOklab, toOklab, value)
+            stopsState.value = CoverGradientStops(
+                primary = lerpOklab(fromP, toP, value),
+                secondary = lerpOklab(fromS, toS, value),
+                accent = lerpOklab(fromA, toA, value),
+            )
         }
-        colorState.value = resolvedTarget ?: Color.Transparent
+        stopsState.value = resolvedTarget ?: CoverGradientStops.Transparent
     }
 
     LaunchedEffect(isVisible, motion.reducedMotion) {
@@ -226,20 +420,35 @@ fun CoverGradientBackground(
             .graphicsLayer()
             .drawBehind {
                 if (size.width <= 0f || size.height <= 0f) return@drawBehind
-                val drawColor = colorState.value
+                val drawStops = stopsState.value
                 val vis = visibilityAlpha.value.coerceIn(0f, 1f)
-                if (drawColor.alpha * vis <= 0.001f) return@drawBehind
-                val stops = buildCoverGradientStops(
-                    topColor = drawColor,
-                    alphaMultiplier = vis,
+                val maxAlpha = maxOf(
+                    drawStops.primary.alpha,
+                    maxOf(drawStops.secondary.alpha, drawStops.accent.alpha),
                 )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = stops,
-                        startY = 0f,
-                        endY = size.height,
-                    ),
+                if (maxAlpha * vis <= 0.001f) return@drawBehind
+                val brush = brushCache.getOrBuild(
+                    stops = drawStops,
+                    visibility = vis,
+                    height = size.height,
                 )
+                drawRect(brush = brush)
             },
+    )
+}
+
+@Composable
+fun CoverGradientBackground(
+    targetColor: Color?,
+    modifier: Modifier = Modifier,
+    isVisible: Boolean = true,
+) {
+    val stops = remember(targetColor) {
+        targetColor?.let { CoverGradientStops(primary = it, secondary = it, accent = it) }
+    }
+    CoverGradientBackground(
+        targetStops = stops,
+        modifier = modifier,
+        isVisible = isVisible,
     )
 }

@@ -42,9 +42,11 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.ALPHABET_STRIP_END_INSET
@@ -83,6 +85,7 @@ fun TracksScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
 
     var headerMenuExpanded by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
@@ -174,7 +177,14 @@ fun TracksScreen(
         ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalEdgeFade(
+                        listState = listState,
+                        bottomEdgeInsetPx = {
+                            if (selectionActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true)
+                        },
+                    ),
                 contentPadding = PaddingValues(
                     top = if (selectionActive) spacing.compact else spacing.component,
                     bottom = if (selectionActive) {
