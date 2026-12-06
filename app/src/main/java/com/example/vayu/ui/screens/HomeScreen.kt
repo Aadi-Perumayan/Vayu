@@ -1,27 +1,31 @@
 package com.example.vayu.ui.screens
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Shuffle
@@ -29,32 +33,43 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.R
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.Track
+import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.HomeHero
+import com.example.vayu.ui.components.HomeHeroTopHeader
+import com.example.vayu.ui.components.LibraryActionPill
 import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackRow
-import java.util.Calendar
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -63,6 +78,10 @@ fun HomeScreen(
     onOpenLibrarySettings: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenNowPlaying: () -> Unit,
+    onOpenAlbumsTab: () -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenMostPlayed: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
@@ -73,86 +92,43 @@ fun HomeScreen(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
 
-    val greeting = remember { timeOfDayGreeting() }
     val listState = rememberLazyListState()
+    val hasHero = uiState.isLibraryLoaded && uiState.trackCount > 0 && uiState.heroSubject != null
 
     LazyColumn(
         state = listState,
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = spacing.component,
             bottom = contentPadding.calculateBottomPadding() + spacing.component,
         ),
     ) {
-        item(key = "home_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = greeting,
-                        style = typography.screenTitle,
-                        color = colors.primaryText,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    val trackLabel = when {
-                        uiState.trackCount > 0 -> {
-                            val suffix = if (uiState.trackCount == 1) "track" else "tracks"
-                            "${uiState.trackCount} $suffix on device"
-                        }
-                        uiState.syncState.isScanning -> "Scanning your library…"
-                        else -> "Your local music sanctuary"
-                    }
-                    Text(
-                        text = trackLabel,
-                        style = typography.artistMetadata,
-                        color = colors.secondaryText,
-                    )
-                }
-
-                val settingsInteractionSource = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = onOpenSettings,
-                    interactionSource = settingsInteractionSource,
-                    modifier = Modifier
-                        .size(spacing.minTouchTarget)
-                        .pressScale(settingsInteractionSource),
-                ) {
-                    Icon(
-                        imageVector = VayuIcons.Settings,
-                        contentDescription = "Settings",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+        if (!uiState.isLibraryLoaded) {
+            item(key = "home_loading_header", contentType = "header") {
+                HomeHeroTopHeader(
+                    onOpenSettings = onOpenSettings,
+                    wordmarkColor = colors.primaryText,
+                )
             }
-            Spacer(modifier = Modifier.height(spacing.compact))
-        }
-
-        if (uiState.bannerState.shouldShow) {
-            item(key = "home_filter_indicator") {
-                LibraryFilterIndicator(
-                    bannerState = uiState.bannerState,
-                    onClick = onOpenLibrarySettings,
+        } else if (!hasHero) {
+            item(key = "home_empty_header", contentType = "header") {
+                HomeHeroTopHeader(
+                    onOpenSettings = onOpenSettings,
+                    wordmarkColor = colors.primaryText,
                 )
                 Spacer(modifier = Modifier.height(spacing.standard))
             }
-        } else {
-            item(key = "home_header_spacer") {
-                Spacer(modifier = Modifier.height(spacing.standard))
-            }
-        }
 
-        if (!uiState.isLibraryLoaded) {
-            // Wait for Room's initial emission so Home does not flash the empty card on frame 1.
-        } else if (uiState.trackCount == 0) {
-            item(key = "home_empty") {
+            if (uiState.bannerState.shouldShow) {
+                item(key = "home_filter_indicator", contentType = "scope_banner") {
+                    LibraryFilterIndicator(
+                        bannerState = uiState.bannerState,
+                        onClick = onOpenLibrarySettings,
+                    )
+                    Spacer(modifier = Modifier.height(spacing.standard))
+                }
+            }
+
+            item(key = "home_empty", contentType = "empty_state") {
                 if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
                     EmptyFilteredLibraryContent(
                         scopeConfig = uiState.bannerState.scopeConfig,
@@ -223,107 +199,105 @@ fun HomeScreen(
                 }
             }
         } else {
-            item(key = "home_shuffle_all") {
-                val shuffleInteractionSource = remember { MutableInteractionSource() }
-                Button(
-                    onClick = viewModel::shuffleAll,
-                    interactionSource = shuffleInteractionSource,
-                    shape = shapes.card,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                    contentPadding = PaddingValues(
-                        horizontal = spacing.section,
-                        vertical = spacing.component,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.screenHorizontal)
-                        .pressScale(shuffleInteractionSource)
-                        .heightIn(min = 56.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(spacing.standard))
-                    Text(
-                        text = "Shuffle all",
-                        style = typography.trackTitle,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Spacer(modifier = Modifier.height(spacing.standard))
+            val heroSubject = uiState.heroSubject!!
+            item(key = "home_hero", contentType = "home_hero") {
+                HomeHero(
+                    subject = heroSubject,
+                    activeTrackId = uiState.activeTrackId,
+                    isPlaying = uiState.isPlaying,
+                    onPlayClick = { viewModel.onHeroPlayClick(onOpenNowPlaying) },
+                    onOpenSettings = onOpenSettings,
+                )
             }
 
-            item(key = "home_quick_entries") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.screenHorizontal),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.standard),
-                ) {
-                    HomeQuickEntryTile(
-                        icon = VayuIcons.Favorite,
-                        title = "Favorites",
-                        subtitle = if (uiState.favoriteCount == 1) "1 track" else "${uiState.favoriteCount} tracks",
-                        onClick = onOpenFavorites,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HomeQuickEntryTile(
-                        icon = Icons.Rounded.History,
-                        title = "History",
-                        subtitle = "Songs & albums",
-                        onClick = onOpenHistory,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(modifier = Modifier.height(spacing.largeSection))
+            item(key = "home_pills_row", contentType = "home_pills_row") {
+                HomeActionPillsRow(
+                    favoriteCount = uiState.favoriteCount,
+                    onShuffleAll = viewModel::shuffleAll,
+                    onOpenFavorites = onOpenFavorites,
+                    onOpenHistory = onOpenHistory,
+                    modifier = Modifier.padding(vertical = spacing.component),
+                )
             }
 
-            item(key = "home_recent_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = spacing.screenHorizontal, end = spacing.compact),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Recently played",
-                        style = typography.sectionHeading,
-                        color = colors.primaryText,
-                        modifier = Modifier.semantics { heading() },
+            if (uiState.bannerState.shouldShow) {
+                item(key = "home_filter_indicator", contentType = "scope_banner") {
+                    LibraryFilterIndicator(
+                        bannerState = uiState.bannerState,
+                        onClick = onOpenLibrarySettings,
                     )
-                    TextButton(
-                        onClick = onOpenHistory,
-                        modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                    ) {
-                        Text(
-                            text = "History",
-                            style = typography.supportingLabel,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.accent,
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(spacing.component))
                 }
+            }
+
+            if (uiState.recentlyAddedAlbums.isNotEmpty()) {
+                item(key = "home_recently_added_header", contentType = "section_header") {
+                    HomeSectionHeader(
+                        title = stringResource(R.string.home_section_recently_added),
+                        actionLabel = stringResource(R.string.home_section_see_all),
+                        onActionClick = onOpenAlbumsTab,
+                    )
+                    Spacer(modifier = Modifier.height(spacing.compact))
+                }
+
+                item(key = "home_recently_added_shelf", contentType = "recently_added_shelf") {
+                    RecentlyAddedAlbumsShelf(
+                        albums = uiState.recentlyAddedAlbums,
+                        onOpenAlbum = onOpenAlbum,
+                    )
+                    Spacer(modifier = Modifier.height(spacing.section))
+                }
+            }
+
+            if (uiState.onRepeatTracks.isNotEmpty()) {
+                item(key = "home_on_repeat_header", contentType = "section_header") {
+                    HomeSectionHeader(
+                        title = stringResource(R.string.home_section_on_repeat),
+                        actionLabel = stringResource(R.string.home_section_see_all),
+                        onActionClick = onOpenMostPlayed,
+                    )
+                    Spacer(modifier = Modifier.height(spacing.compact))
+                }
+
+                itemsIndexed(
+                    items = uiState.onRepeatTracks,
+                    key = { _, track -> "on_repeat_${track.mediaStoreId}" },
+                    contentType = { _, _ -> "on_repeat_track" },
+                ) { index, track ->
+                    TrackRow(
+                        track = track,
+                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
+                        isPlaying = track.mediaStoreId == uiState.activeTrackId && uiState.isPlaying,
+                        onClick = { viewModel.playOnRepeatAt(index) },
+                        onMoreClick = { onOpenTrackOptions(track, uiState.mostPlayedTracks) },
+                    )
+                }
+
+                item(key = "home_on_repeat_spacer", contentType = "section_spacer") {
+                    Spacer(modifier = Modifier.height(spacing.section))
+                }
+            }
+
+            item(key = "home_recent_header", contentType = "section_header") {
+                HomeSectionHeader(
+                    title = "Recently played",
+                    actionLabel = "History",
+                    onActionClick = onOpenHistory,
+                )
                 Spacer(modifier = Modifier.height(spacing.compact))
             }
 
             if (uiState.recentTracks.isEmpty()) {
-                item(key = "home_recent_empty") {
-                    Text(
+                item(key = "home_recent_empty", contentType = "empty_state") {
+                    VayuColorText(
                         text = "Tracks you listen to will appear here.",
                         style = typography.body,
-                        color = colors.secondaryText,
+                        color = { colors.secondaryText },
                         modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
                     )
-                    Spacer(modifier = Modifier.height(spacing.largeSection))
                 }
             } else {
-                item(key = "home_recent_carousel") {
+                item(key = "home_recent_carousel", contentType = "recent_carousel") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
                         horizontalArrangement = Arrangement.spacedBy(spacing.standard),
@@ -340,7 +314,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(spacing.section))
+                    Spacer(modifier = Modifier.height(spacing.component))
                 }
 
                 itemsIndexed(
@@ -351,42 +325,10 @@ fun HomeScreen(
                     TrackRow(
                         track = track,
                         isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
+                        isPlaying = track.mediaStoreId == uiState.activeTrackId && uiState.isPlaying,
                         onClick = { viewModel.playRecentAt(index) },
                         onMoreClick = { onOpenTrackOptions(track, uiState.recentTracks) },
                     )
-                }
-            }
-
-            if (uiState.recentlyAddedTracks.isNotEmpty()) {
-                item(key = "home_recently_added_header") {
-                    Spacer(modifier = Modifier.height(spacing.largeSection))
-                    Text(
-                        text = "Recently added",
-                        style = typography.sectionHeading,
-                        color = colors.primaryText,
-                        modifier = Modifier
-                            .padding(horizontal = spacing.screenHorizontal)
-                            .semantics { heading() },
-                    )
-                    Spacer(modifier = Modifier.height(spacing.standard))
-                }
-                item(key = "home_recently_added_carousel") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.standard),
-                    ) {
-                        itemsIndexed(
-                            items = uiState.recentlyAddedTracks,
-                            key = { _, track -> "added_card_${track.mediaStoreId}" },
-                            contentType = { _, _ -> "added_card" },
-                        ) { index, track ->
-                            HomeTrackCard(
-                                track = track,
-                                isCurrent = track.mediaStoreId == uiState.activeTrackId,
-                                onClick = { viewModel.playRecentlyAddedAt(index) },
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -394,53 +336,231 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeQuickEntryTile(
-    icon: ImageVector,
+private fun HomeActionPillsRow(
+    favoriteCount: Int,
+    onShuffleAll: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenHistory: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = VayuThemeTokens.spacing
+    val favoritesLabel = if (favoriteCount > 0) "Favorites · $favoriteCount" else "Favorites"
+    val favoritesDescription = if (favoriteCount == 1) {
+        "Favorites, 1 track"
+    } else {
+        "Favorites, $favoriteCount tracks"
+    }
+
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+    ) {
+        item(key = "pill_shuffle_all", contentType = "home_pill") {
+            LibraryActionPill(
+                icon = Icons.Rounded.Shuffle,
+                label = "Shuffle all",
+                highlighted = true,
+                onClick = onShuffleAll,
+            )
+        }
+        item(key = "pill_favorites", contentType = "home_pill") {
+            LibraryActionPill(
+                icon = VayuIcons.Favorite,
+                label = favoritesLabel,
+                contentDescription = favoritesDescription,
+                onClick = onOpenFavorites,
+            )
+        }
+        item(key = "pill_history", contentType = "home_pill") {
+            LibraryActionPill(
+                icon = Icons.Rounded.History,
+                label = "History",
+                contentDescription = "History, songs and albums",
+                onClick = onOpenHistory,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionHeader(
     title: String,
-    subtitle: String,
-    onClick: () -> Unit,
+    actionLabel: String,
+    onActionClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
 
-    Surface(
-        shape = shapes.card,
-        color = colors.primarySurface,
+    val headingStyle = remember(typography.sectionHeading) {
+        typography.sectionHeading.copy(
+            fontSize = 20.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val actionStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val actionInteractionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Row(
         modifier = modifier
-            .heightIn(min = 60.dp)
-            .clickable(onClick = onClick),
+            .fillMaxWidth()
+            .padding(start = spacing.screenHorizontal, end = spacing.standard),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.standard),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(spacing.compact))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = typography.trackTitle,
-                    color = colors.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        VayuColorText(
+            text = title,
+            style = headingStyle,
+            color = { colors.primaryText },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+
+        Box(
+            modifier = Modifier
+                .heightIn(min = spacing.minTouchTarget)
+                .pressScale(actionInteractionSource)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = actionInteractionSource,
+                    indication = indication,
+                    role = Role.Button,
+                    onClick = onActionClick,
                 )
-                Text(
-                    text = subtitle,
-                    style = typography.supportingLabel,
-                    color = colors.secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                .padding(horizontal = spacing.compact),
+            contentAlignment = Alignment.Center,
+        ) {
+            VayuColorText(
+                text = actionLabel,
+                style = actionStyle,
+                color = { colors.accentText },
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentlyAddedAlbumsShelf(
+    albums: List<AlbumSummary>,
+    onOpenAlbum: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = VayuThemeTokens.spacing
+    val density = LocalDensity.current
+    val shelfState = rememberLazyListState()
+    val snapFlingBehavior = rememberSnapFlingBehavior(lazyListState = shelfState)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val cardWidth = (maxWidth * RECENTLY_ADDED_CARD_WIDTH_FRACTION)
+            .coerceAtLeast(RECENTLY_ADDED_CARD_MIN_WIDTH)
+        val coverMaxDimPx = remember(cardWidth, density) {
+            with(density) {
+                cardWidth.toPx().roundToInt()
+                    .coerceIn(TrackArtworkRequest.THUMBNAIL_DIM_PX, TrackArtworkRequest.ALBUM_CARD_DIM_PX)
+            }
+        }
+
+        LazyRow(
+            state = shelfState,
+            flingBehavior = snapFlingBehavior,
+            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+        ) {
+            items(
+                items = albums,
+                key = { album -> "added_album_${album.albumKey}" },
+                contentType = { "recently_added_album" },
+            ) { album ->
+                RecentAlbumCard(
+                    album = album,
+                    cardWidth = cardWidth,
+                    coverMaxDimPx = coverMaxDimPx,
+                    onClick = { onOpenAlbum(album.albumKey) },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RecentAlbumCard(
+    album: AlbumSummary,
+    cardWidth: Dp,
+    coverMaxDimPx: Int,
+    onClick: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val titleStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val artistStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .width(cardWidth)
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {},
+    ) {
+        AlbumArtworkBox(
+            album = album,
+            shape = ShelfCoverShape,
+            largePlaceholder = true,
+            maxDimensionPx = coverMaxDimPx,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+        )
+        Spacer(modifier = Modifier.height(spacing.compact))
+        VayuColorText(
+            text = album.title,
+            style = titleStyle,
+            color = { colors.primaryText },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        VayuColorText(
+            text = album.artist,
+            style = artistStyle,
+            color = { colors.secondaryText },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -453,8 +573,23 @@ private fun HomeTrackCard(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
     val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val titleStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val artistStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -462,41 +597,38 @@ private fun HomeTrackCard(
             .pressScale(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = indication,
+                role = Role.Button,
                 onClick = onClick,
-            ),
+            )
+            .semantics(mergeDescendants = true) {},
     ) {
         TrackArtworkBox(
             track = track,
             fallbackSeed = track.album + track.artist,
-            shape = shapes.card,
+            shape = ShelfCoverShape,
             largePlaceholder = true,
+            maxDimensionPx = TrackArtworkRequest.ALBUM_CARD_DIM_PX,
             modifier = Modifier.size(128.dp),
         )
         Spacer(modifier = Modifier.height(spacing.compact))
-        Text(
+        VayuColorText(
             text = track.title,
-            style = typography.trackTitle,
-            color = if (isCurrent) colors.accent else colors.primaryText,
+            style = titleStyle,
+            color = { if (isCurrent) colors.accentText else colors.primaryText },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
+        VayuColorText(
             text = track.artist,
-            style = typography.artistMetadata,
-            color = colors.secondaryText,
+            style = artistStyle,
+            color = { colors.secondaryText },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-private fun timeOfDayGreeting(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when (hour) {
-        in 5..11 -> "Good morning"
-        in 12..16 -> "Good afternoon"
-        in 17..21 -> "Good evening"
-        else -> "Good night"
-    }
-}
+private const val RECENTLY_ADDED_CARD_WIDTH_FRACTION = 0.39f
+private val RECENTLY_ADDED_CARD_MIN_WIDTH = 112.dp
+private val ShelfCoverShape = RoundedCornerShape(21.dp)

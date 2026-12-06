@@ -16,4 +16,12 @@
     <string name="detail_menu_reorder">Reorder</string>
     <string name="detail_menu_sort">Sort tracks</string>
     <string name="detail_menu_delete_playlist">Delete playlist</string>
+    <string name="home_action_settings">Settings</string>
+    <string name="home_hero_eyebrow_continue_listening">CONTINUE LISTENING</string>
+    <string name="home_hero_eyebrow_just_added">JUST ADDED</string>
+    <string name="home_hero_play_now">Play now</string>
+    <string name="home_hero_now_playing">Now playing</string>
+    <string name="home_section_recently_added">Recently added</string>
+    <string name="home_section_on_repeat">On repeat</string>
+    <string name="home_section_see_all">See all</string>
 </resources>

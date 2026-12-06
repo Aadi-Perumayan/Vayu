@@ -360,6 +360,45 @@ class PlaybackController @Inject constructor(
         }
     }
 
+    fun playCurrent() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            if (controller.mediaItemCount == 0) return@launch
+            if (controller.playbackState == Player.STATE_IDLE) {
+                controller.prepare()
+            }
+            if (!controller.isPlaying) {
+                controller.play()
+            }
+            syncFromController(controller)
+        }
+    }
+
+    fun playTracksFromSavedOrFallback(
+        fallbackTracks: List<Track>,
+        targetTrack: Track,
+    ) {
+        scope.launch {
+            val savedQueue = persistenceManager.loadQueue()
+            val savedState = persistenceManager.loadPlaybackState()
+            val plan = resolveSavedQueueStartPlan(
+                savedQueue = savedQueue,
+                savedIndex = savedState.currentIndex,
+                savedPositionMs = savedState.positionMs,
+                fallbackTracks = fallbackTracks,
+                targetTrack = targetTrack,
+            )
+            if (plan.tracks.isEmpty()) return@launch
+            val controller = getOrConnectController() ?: return@launch
+            val mediaItems = plan.tracks.map { MediaItemMapper.toMediaItem(it) }
+            controller.setMediaItems(mediaItems, plan.startIndex, plan.positionMs)
+            controller.prepare()
+            controller.play()
+            syncFromController(controller)
+            persistQueueSnapshot(controller)
+        }
+    }
+
     fun togglePlayPause() {
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
@@ -966,6 +1005,40 @@ class PlaybackController @Inject constructor(
         const val POSITION_POLL_INTERVAL_MS = 300L
         const val MESSAGE_AUTO_DISMISS_MS = 3_500L
     }
+}
+
+internal data class SavedQueueStartPlan(
+    val tracks: List<Track>,
+    val startIndex: Int,
+    val positionMs: Long,
+)
+
+internal fun resolveSavedQueueStartPlan(
+    savedQueue: List<Track>,
+    savedIndex: Int,
+    savedPositionMs: Long,
+    fallbackTracks: List<Track>,
+    targetTrack: Track,
+): SavedQueueStartPlan {
+    val savedAtIndex = savedQueue.getOrNull(savedIndex)
+    if (savedQueue.isNotEmpty() && savedAtIndex?.mediaStoreId == targetTrack.mediaStoreId) {
+        return SavedQueueStartPlan(
+            tracks = savedQueue,
+            startIndex = savedIndex,
+            positionMs = savedPositionMs.coerceAtLeast(0L),
+        )
+    }
+    val fallbackQueue = if (fallbackTracks.any { it.mediaStoreId == targetTrack.mediaStoreId }) {
+        fallbackTracks
+    } else {
+        listOf(targetTrack)
+    }
+    val index = fallbackQueue.indexOfFirst { it.mediaStoreId == targetTrack.mediaStoreId }.coerceAtLeast(0)
+    return SavedQueueStartPlan(
+        tracks = fallbackQueue,
+        startIndex = index,
+        positionMs = 0L,
+    )
 }
 
 private suspend fun <T> ListenableFuture<T>.awaitOnMain(context: Context): T =

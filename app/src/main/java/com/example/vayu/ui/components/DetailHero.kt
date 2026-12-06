@@ -126,14 +126,23 @@ internal fun selectHeroCollage(
     }
 }
 
-internal fun resolveDetailHeroTitleSizeSp(title: String): Int {
+internal fun resolveHeroTitleSizeSp(
+    title: String,
+    longTitleSizeSp: Int = 30,
+): Int {
     val length = title.trim().length
     return when {
         length <= 18 -> 44
         length <= 36 -> 36
-        else -> 30
+        else -> longTitleSizeSp
     }
 }
+
+internal fun resolveDetailHeroTitleSizeSp(title: String): Int =
+    resolveHeroTitleSizeSp(title = title, longTitleSizeSp = 30)
+
+internal fun resolveHomeHeroTitleSizeSp(title: String): Int =
+    resolveHeroTitleSizeSp(title = title, longTitleSizeSp = 32)
 
 @Composable
 fun DetailHero(
@@ -444,7 +453,7 @@ private fun HeroFallbackMusicGlyph() {
     )
 }
 
-private fun buildTrackHeroRequest(
+internal fun buildTrackHeroRequest(
     context: android.content.Context,
     track: Track,
     maxDimensionPx: Int,

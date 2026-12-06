@@ -387,6 +387,14 @@ fun VayuAppScaffold(
                         onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                         onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
                         onOpenHistory = { navController.navigate(ROUTE_HISTORY) },
+                        onOpenNowPlaying = { isNowPlayingOpen = true },
+                        onOpenAlbumsTab = { onSelectTab(VayuDestination.ALBUMS) },
+                        onOpenAlbum = { albumKey ->
+                            navController.navigate("album/${Uri.encode(albumKey)}")
+                        },
+                        onOpenMostPlayed = {
+                            navController.navigate("smart_playlist/${SmartPlaylistType.MOST_PLAYED.routeKey}")
+                        },
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                     )
                 }

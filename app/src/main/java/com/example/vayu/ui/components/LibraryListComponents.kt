@@ -396,13 +396,14 @@ fun LibraryShufflePill(
 }
 
 @Composable
-private fun LibraryActionPill(
+fun LibraryActionPill(
     icon: ImageVector,
     label: String,
-    highlighted: Boolean,
-    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    enabled: Boolean = true,
+    contentDescription: String? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -462,7 +463,11 @@ private fun LibraryActionPill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .semantics(mergeDescendants = true) {}
+            .semantics(mergeDescendants = true) {
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            }
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
