@@ -79,9 +79,9 @@ class VayuNavigationTransitionsTest {
     @Test
     fun resolveBackTarget_enforcesExpectedPriorityOrder() {
         assertEquals(
-            VayuBackTarget.MODES_PANEL,
+            VayuBackTarget.DOCK_PANEL,
             resolveBackTarget(
-                isModesPanelOpen = true,
+                isDockPanelOpen = true,
                 hasOpenSheetOrDialog = true,
                 isMultiSelectActive = true,
                 isReorderModeActive = true,

@@ -10,6 +10,7 @@ import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
@@ -23,6 +24,7 @@ import javax.inject.Singleton
 interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val dynamicArtworkEnabled: Flow<Boolean>
+    val nowPlayingBackground: Flow<NowPlayingBackground>
     val focusKeepScreenOn: Flow<Boolean>
     val bedsideTimerMinutes: Flow<Int>
     val bedsideBrightness: Flow<BedsideBrightness>
@@ -48,6 +50,7 @@ interface PreferencesRepository {
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicArtworkEnabled(enabled: Boolean)
+    suspend fun setNowPlayingBackground(background: NowPlayingBackground)
     suspend fun setFocusKeepScreenOn(enabled: Boolean)
     suspend fun setBedsideTimerMinutes(minutes: Int)
     suspend fun setBedsideBrightness(brightness: BedsideBrightness)
@@ -85,6 +88,7 @@ class PreferencesRepositoryImpl @Inject constructor(
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
+    override val nowPlayingBackground: Flow<NowPlayingBackground> = dataStore.nowPlayingBackground
     override val focusKeepScreenOn: Flow<Boolean> = dataStore.focusKeepScreenOn
     override val bedsideTimerMinutes: Flow<Int> = dataStore.bedsideTimerMinutes
     override val bedsideBrightness: Flow<BedsideBrightness> = dataStore.bedsideBrightness
@@ -131,6 +135,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setDynamicArtworkEnabled(enabled: Boolean) {
         dataStore.setDynamicArtworkEnabled(enabled)
+    }
+
+    override suspend fun setNowPlayingBackground(background: NowPlayingBackground) {
+        dataStore.setNowPlayingBackground(background)
     }
 
     override suspend fun setFocusKeepScreenOn(enabled: Boolean) {

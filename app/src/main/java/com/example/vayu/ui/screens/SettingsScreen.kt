@@ -85,6 +85,7 @@ import com.example.vayu.core.model.DefaultExclusionItem
 import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
@@ -137,6 +138,7 @@ private enum class SettingsConfirmAction {
 private enum class SettingsEntryKey {
     APPEARANCE_THEME_MODE,
     APPEARANCE_ARTWORK,
+    APPEARANCE_NOW_PLAYING_BACKGROUND,
     LIBRARY_SCOPE,
     LIBRARY_FILTER_BANNER,
     LIBRARY_EXCLUSIONS,
@@ -230,6 +232,7 @@ fun SettingsScreen(
                     items = listOf(
                         SettingsEntryKey.APPEARANCE_THEME_MODE,
                         SettingsEntryKey.APPEARANCE_ARTWORK,
+                        SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
                     ),
                 ),
                 SettingsSectionSpec(
@@ -436,6 +439,7 @@ fun SettingsScreen(
                                     hasAllFilesAccess = hasAllFilesAccess,
                                     onSelectThemeMode = viewModel::setThemeMode,
                                     onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
+                                    onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
                                     onOpenSheet = { activeSheet = it },
                                     onOpenConfirm = { activeConfirm = it },
                                     onOpenFolderPicker = {
@@ -688,6 +692,7 @@ private fun SettingsEntryRow(
     hasAllFilesAccess: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectDynamicArtwork: (Boolean) -> Unit,
+    onSelectNowPlayingBackground: (NowPlayingBackground) -> Unit,
     onOpenSheet: (SettingsSheetState) -> Unit,
     onOpenConfirm: (SettingsConfirmAction) -> Unit,
     onOpenFolderPicker: () -> Unit,
@@ -754,6 +759,38 @@ private fun SettingsEntryRow(
                         options = options,
                         selectedIndex = selectedIdx,
                         onSelect = { idx -> onSelectDynamicArtwork(idx == 1) },
+                    )
+                },
+            )
+        }
+
+        SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND -> {
+            val options = listOf(
+                stringResource(R.string.settings_now_playing_background_cover_fill),
+                stringResource(R.string.settings_now_playing_background_gradient_mesh),
+                stringResource(R.string.settings_now_playing_background_plain_black),
+            )
+            val selectedIdx = when (uiState.nowPlayingBackground) {
+                NowPlayingBackground.COVER_FILL -> 0
+                NowPlayingBackground.GRADIENT_MESH -> 1
+                NowPlayingBackground.PLAIN_BLACK -> 2
+            }
+            SettingsRow(
+                icon = VayuIcons.Image,
+                title = stringResource(R.string.settings_now_playing_background_title),
+                description = stringResource(R.string.settings_now_playing_background_desc),
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            val next = when (idx) {
+                                1 -> NowPlayingBackground.GRADIENT_MESH
+                                2 -> NowPlayingBackground.PLAIN_BLACK
+                                else -> NowPlayingBackground.COVER_FILL
+                            }
+                            onSelectNowPlayingBackground(next)
+                        },
                     )
                 },
             )

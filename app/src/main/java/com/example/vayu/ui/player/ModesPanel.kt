@@ -274,71 +274,116 @@ fun NowPlayingModesOverlay(
                 .testTag("modes_panel")
                 .semantics { paneTitle = paneTitleText },
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 8.dp)
-                    .graphicsLayer {
-                        val p = revealProgress.value.coerceIn(0f, 1f)
-                        alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f)
+            ModesPanelContent(
+                visible = visible,
+                sleepTimerState = sleepTimerState,
+                repeatMode = repeatMode,
+                onDismiss = onDismiss,
+                onOpenFocusMode = onOpenFocusMode,
+                onOpenBedsideMode = onOpenBedsideMode,
+                onOpenSleepTimer = onOpenSleepTimer,
+                onCycleRepeat = onCycleRepeat,
+                modifier = Modifier.graphicsLayer {
+                    val p = revealProgress.value.coerceIn(0f, 1f)
+                    alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ModesPanelContent(
+    visible: Boolean,
+    sleepTimerState: SleepTimerState,
+    repeatMode: RepeatMode,
+    onDismiss: () -> Unit,
+    onOpenFocusMode: () -> Unit,
+    onOpenBedsideMode: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var nowElapsedMs by remember(visible) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(
+        lifecycleOwner,
+        visible,
+        sleepTimerState.isActive,
+        sleepTimerState.mode,
+        sleepTimerState.endElapsedMs,
+    ) {
+        if (visible && sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.TIMED) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    nowElapsedMs = SystemClock.elapsedRealtime()
+                    delay(MODES_PANEL_TIMER_POLL_MS)
+                }
+            }
+        }
+    }
+
+    val rowModels = remember { buildModesPanelRowModels() }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 8.dp),
+    ) {
+        rowModels.forEachIndexed { index, row ->
+            if (index > 0 && rowModels[index - 1].group != row.group) {
+                ActionGroupDivider()
+            }
+            when (row.id) {
+                ModesPanelItemId.FOCUS -> ActionRow(
+                    icon = VayuIcons.Focus,
+                    label = stringResource(R.string.modes_focus_label),
+                    onClick = {
+                        onDismiss()
+                        onOpenFocusMode()
                     },
-            ) {
-                rowModels.forEachIndexed { index, row ->
-                    if (index > 0 && rowModels[index - 1].group != row.group) {
-                        ActionGroupDivider()
-                    }
-                    when (row.id) {
-                        ModesPanelItemId.FOCUS -> ActionRow(
-                            icon = VayuIcons.Focus,
-                            label = stringResource(R.string.modes_focus_label),
-                            onClick = {
-                                onDismiss()
-                                onOpenFocusMode()
-                            },
-                        )
+                )
 
-                        ModesPanelItemId.BEDSIDE -> ActionRow(
-                            icon = VayuIcons.Bedside,
-                            label = stringResource(R.string.modes_bedside_label),
-                            onClick = {
-                                onDismiss()
-                                onOpenBedsideMode()
-                            },
-                        )
+                ModesPanelItemId.BEDSIDE -> ActionRow(
+                    icon = VayuIcons.Bedside,
+                    label = stringResource(R.string.modes_bedside_label),
+                    onClick = {
+                        onDismiss()
+                        onOpenBedsideMode()
+                    },
+                )
 
-                        ModesPanelItemId.SLEEP_TIMER -> {
-                            val timerStatus = formatModesSleepTimerStatus(
-                                sleepTimerState = sleepTimerState,
-                                nowElapsedMs = nowElapsedMs,
-                            )
-                            ActionRow(
-                                icon = VayuIcons.Moon,
-                                label = stringResource(R.string.modes_sleep_timer_label),
-                                trailingText = timerStatus,
-                                accentHighlight = sleepTimerState.isActive,
-                                onClick = {
-                                    onDismiss()
-                                    onOpenSleepTimer()
-                                },
-                            )
-                        }
+                ModesPanelItemId.SLEEP_TIMER -> {
+                    val timerStatus = formatModesSleepTimerStatus(
+                        sleepTimerState = sleepTimerState,
+                        nowElapsedMs = nowElapsedMs,
+                    )
+                    ActionRow(
+                        icon = VayuIcons.Moon,
+                        label = stringResource(R.string.modes_sleep_timer_label),
+                        trailingText = timerStatus,
+                        accentHighlight = sleepTimerState.isActive,
+                        onClick = {
+                            onDismiss()
+                            onOpenSleepTimer()
+                        },
+                    )
+                }
 
-                        ModesPanelItemId.REPEAT -> {
-                            val repeatStatus = formatModesRepeatStatus(repeatMode)
-                            ActionRow(
-                                icon = if (repeatMode == RepeatMode.ONE) {
-                                    VayuIcons.RepeatOne
-                                } else {
-                                    VayuIcons.Repeat
-                                },
-                                label = stringResource(R.string.modes_repeat_label),
-                                trailingText = repeatStatus,
-                                accentHighlight = repeatMode != RepeatMode.OFF,
-                                onClick = onCycleRepeat,
-                            )
-                        }
-                    }
+                ModesPanelItemId.REPEAT -> {
+                    val repeatStatus = formatModesRepeatStatus(repeatMode)
+                    ActionRow(
+                        icon = if (repeatMode == RepeatMode.ONE) {
+                            VayuIcons.RepeatOne
+                        } else {
+                            VayuIcons.Repeat
+                        },
+                        label = stringResource(R.string.modes_repeat_label),
+                        trailingText = repeatStatus,
+                        accentHighlight = repeatMode != RepeatMode.OFF,
+                        onClick = onCycleRepeat,
+                    )
                 }
             }
         }

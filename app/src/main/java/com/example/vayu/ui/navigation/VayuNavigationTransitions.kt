@@ -91,7 +91,7 @@ internal fun selectTransitionKind(
 }
 
 internal enum class VayuBackTarget {
-    MODES_PANEL,
+    DOCK_PANEL,
     OVERLAY_SHEET_OR_DIALOG,
     MULTI_SELECT,
     REORDER_MODE,
@@ -103,6 +103,7 @@ internal enum class VayuBackTarget {
 }
 
 internal fun resolveBackTarget(
+    isDockPanelOpen: Boolean = false,
     isModesPanelOpen: Boolean = false,
     hasOpenSheetOrDialog: Boolean = false,
     isMultiSelectActive: Boolean = false,
@@ -113,7 +114,7 @@ internal fun resolveBackTarget(
     isNowPlayingOpen: Boolean = false,
     canPopNavBackStack: Boolean = false,
 ): VayuBackTarget? = when {
-    isModesPanelOpen -> VayuBackTarget.MODES_PANEL
+    isDockPanelOpen || isModesPanelOpen -> VayuBackTarget.DOCK_PANEL
     hasOpenSheetOrDialog -> VayuBackTarget.OVERLAY_SHEET_OR_DIALOG
     isMultiSelectActive -> VayuBackTarget.MULTI_SELECT
     isReorderModeActive -> VayuBackTarget.REORDER_MODE

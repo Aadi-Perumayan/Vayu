@@ -1,6 +1,5 @@
 package com.example.vayu.ui.player
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -8,9 +7,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -28,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +43,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -67,13 +65,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,6 +103,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.GlassStyle
+import com.example.vayu.core.designsystem.GlassSurface
 import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuColors
@@ -110,6 +113,7 @@ import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
@@ -137,6 +141,28 @@ internal data class LyricsFollowState(
 internal enum class LyricScrollMode {
     INSTANT,
     ANIMATED,
+}
+
+internal enum class LyricsBackgroundMode {
+    COVER_FILL,
+    GRADIENT_MESH,
+    PLAIN_BLACK,
+}
+
+internal fun selectLyricsBackgroundMode(
+    setting: NowPlayingBackground,
+): LyricsBackgroundMode = when (setting) {
+    NowPlayingBackground.COVER_FILL -> LyricsBackgroundMode.COVER_FILL
+    NowPlayingBackground.GRADIENT_MESH -> LyricsBackgroundMode.GRADIENT_MESH
+    NowPlayingBackground.PLAIN_BLACK -> LyricsBackgroundMode.PLAIN_BLACK
+}
+
+internal fun compositeLyricsCoverFillBackdrop(
+    backdropColor: Color = Color.White,
+    tintAlpha: Float = LYRICS_COVER_FILL_TINT_ALPHA,
+): Color {
+    val opaqueBackdrop = backdropColor.copy(alpha = 1f)
+    return Color.Black.copy(alpha = tintAlpha.coerceIn(0f, 1f)).compositeOver(opaqueBackdrop)
 }
 
 internal fun resolveActiveLyricLineIndex(
@@ -202,6 +228,7 @@ fun LyricsScreen(
     onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
     isVisible: Boolean = true,
+    nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     appColorsOverride: VayuColors? = null,
 ) {
     VayuAlwaysDarkScope(
@@ -215,6 +242,7 @@ fun LyricsScreen(
             lyricsState = lyricsState,
             positionMsFlow = positionMsFlow,
             dynamicArtworkEnabled = dynamicArtworkEnabled,
+            nowPlayingBackground = nowPlayingBackground,
             hasDarkPalette = darkCoverPalette != null,
             menuColors = menuColors,
             isVisible = isVisible,
@@ -239,6 +267,7 @@ private fun LyricsScreenContent(
     lyricsState: LyricsUiState,
     positionMsFlow: StateFlow<Long>,
     dynamicArtworkEnabled: Boolean,
+    nowPlayingBackground: NowPlayingBackground,
     hasDarkPalette: Boolean,
     menuColors: VayuColors,
     isVisible: Boolean,
@@ -253,10 +282,12 @@ private fun LyricsScreenContent(
     onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val backgroundMode = remember(nowPlayingBackground) {
+        selectLyricsBackgroundMode(nowPlayingBackground)
+    }
 
     val safeDurationMs = playbackState.durationMs.coerceAtLeast(0L)
     val currentDurationMs by rememberUpdatedState(safeDurationMs)
@@ -264,7 +295,7 @@ private fun LyricsScreenContent(
 
     var toolsMenuExpanded by remember { mutableStateOf(false) }
     var manualSeekTick by remember { mutableLongStateOf(0L) }
-    var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
+    var bottomPillHeightPx by remember { mutableIntStateOf(0) }
 
     val observedPositionMsState = remember(trackId) {
         mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
@@ -351,8 +382,10 @@ private fun LyricsScreenContent(
         }
     }
 
-    val bottomControlsHeightDp = with(density) { bottomControlsHeightPx.toDp() }
-    val listBottomPadding = bottomControlsHeightDp + LIST_BOTTOM_EXTRA_PADDING_DP
+    val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomPillHeightDp = with(density) { bottomPillHeightPx.toDp() }
+    val bottomClearanceFromScreenEdgeDp = navBarBottomDp + BOTTOM_CONTROLS_BOTTOM_PADDING_DP + bottomPillHeightDp
+    val listBottomPadding = bottomClearanceFromScreenEdgeDp + LIST_BOTTOM_EXTRA_PADDING_DP
     val backProgress = rememberPredictiveBackProgress(
         enabled = isVisible && !toolsMenuExpanded,
         reducedMotion = motion.reducedMotion,
@@ -372,12 +405,35 @@ private fun LyricsScreenContent(
                 }
             },
     ) {
-        VayuMeshBackground(
-            isDynamicMeshActive = dynamicArtworkEnabled && hasDarkPalette,
-            isDarkAppearance = true,
-            dynamicArtworkEnabled = dynamicArtworkEnabled,
-            isBedsideVisible = false,
-        )
+        when (backgroundMode) {
+            LyricsBackgroundMode.COVER_FILL -> {
+                BlurredCoverBackdrop(track = track)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            drawRect(Color.Black.copy(alpha = LYRICS_COVER_FILL_TINT_ALPHA))
+                        },
+                )
+            }
+
+            LyricsBackgroundMode.GRADIENT_MESH -> {
+                VayuMeshBackground(
+                    isDynamicMeshActive = dynamicArtworkEnabled && hasDarkPalette,
+                    isDarkAppearance = true,
+                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    isBedsideVisible = false,
+                )
+            }
+
+            LyricsBackgroundMode.PLAIN_BLACK -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind { drawRect(Color.Black) },
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -389,6 +445,7 @@ private fun LyricsScreenContent(
         ) {
             LyricsTopBar(
                 track = track,
+                isCoverFill = backgroundMode == LyricsBackgroundMode.COVER_FILL,
                 toolsMenuExpanded = toolsMenuExpanded,
                 menuColors = menuColors,
                 onCollapse = onCollapse,
@@ -415,7 +472,7 @@ private fun LyricsScreenContent(
                     when (lyricsState.status) {
                         LyricsDisplayStatus.LOADING -> {
                             LyricsLoadingState(
-                                bottomClearance = bottomControlsHeightDp,
+                                bottomClearance = bottomClearanceFromScreenEdgeDp,
                             )
                         }
 
@@ -426,7 +483,7 @@ private fun LyricsScreenContent(
                                     lines = lyricsState.syncedLines,
                                     observedPositionMsState = observedPositionMsState,
                                     listBottomPadding = listBottomPadding,
-                                    jumpPillBottomOffset = bottomControlsHeightDp + JUMP_PILL_GAP_ABOVE_CONTROLS_DP,
+                                    jumpPillBottomOffset = bottomClearanceFromScreenEdgeDp + JUMP_PILL_GAP_ABOVE_CONTROLS_DP,
                                     onSeekToLine = handleSeekFromLine,
                                 )
                             } else {
@@ -442,7 +499,7 @@ private fun LyricsScreenContent(
                                 title = stringResource(R.string.lyrics_state_instrumental_title),
                                 subtitle = stringResource(R.string.lyrics_state_instrumental_subtitle),
                                 showChooseResult = true,
-                                bottomClearance = bottomControlsHeightDp,
+                                bottomClearance = bottomClearanceFromScreenEdgeDp,
                                 onRetry = onRetryLyrics,
                                 onChooseAnotherResult = onChooseAnotherResult,
                                 onImportLrc = onImportLrc,
@@ -455,7 +512,7 @@ private fun LyricsScreenContent(
                                 title = stringResource(R.string.lyrics_state_offline_title),
                                 subtitle = stringResource(R.string.lyrics_state_offline_subtitle),
                                 showChooseResult = false,
-                                bottomClearance = bottomControlsHeightDp,
+                                bottomClearance = bottomClearanceFromScreenEdgeDp,
                                 onRetry = onRetryLyrics,
                                 onChooseAnotherResult = onChooseAnotherResult,
                                 onImportLrc = onImportLrc,
@@ -468,7 +525,7 @@ private fun LyricsScreenContent(
                                 title = stringResource(R.string.lyrics_state_not_found_title),
                                 subtitle = stringResource(R.string.lyrics_state_not_found_subtitle),
                                 showChooseResult = true,
-                                bottomClearance = bottomControlsHeightDp,
+                                bottomClearance = bottomClearanceFromScreenEdgeDp,
                                 onRetry = onRetryLyrics,
                                 onChooseAnotherResult = onChooseAnotherResult,
                                 onImportLrc = onImportLrc,
@@ -481,7 +538,7 @@ private fun LyricsScreenContent(
                                 title = stringResource(R.string.lyrics_state_idle_title),
                                 subtitle = stringResource(R.string.lyrics_state_idle_subtitle),
                                 showChooseResult = true,
-                                bottomClearance = bottomControlsHeightDp,
+                                bottomClearance = bottomClearanceFromScreenEdgeDp,
                                 onRetry = onRetryLyrics,
                                 onChooseAnotherResult = onChooseAnotherResult,
                                 onImportLrc = onImportLrc,
@@ -491,28 +548,29 @@ private fun LyricsScreenContent(
                     }
                 }
 
-                LyricsBottomControlsBar(
-                    isPlaying = playbackState.isPlaying,
-                    durationMs = safeDurationMs,
-                    progressFractionProvider = { progressAnimatable.value },
-                    displayedSecondMsState = displayedSecondMsState,
-                    onSkipPrevious = onSkipPrevious,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSkipNext = onSkipNext,
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .onSizeChanged { bottomControlsHeightPx = it.height }
-                        .drawBehind {
-                            drawRect(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Transparent,
-                                    0.32f to colors.background.copy(alpha = 0.72f),
-                                    1.0f to colors.background.copy(alpha = 0.92f),
-                                ),
-                            )
-                        },
-                )
+                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                        .padding(horizontal = BOTTOM_CONTROLS_HORIZONTAL_PADDING_DP)
+                        .padding(bottom = BOTTOM_CONTROLS_BOTTOM_PADDING_DP),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LyricsFloatingGlassPill(
+                        isPlaying = playbackState.isPlaying,
+                        durationMs = safeDurationMs,
+                        progressFractionProvider = { progressAnimatable.value },
+                        displayedSecondMsState = displayedSecondMsState,
+                        onSkipPrevious = onSkipPrevious,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onSkipNext = onSkipNext,
+                        modifier = Modifier
+                            .widthIn(max = LYRICS_MAX_CONTENT_WIDTH_DP)
+                            .fillMaxWidth()
+                            .onSizeChanged { bottomPillHeightPx = it.height },
+                    )
+                }
             }
         }
     }
@@ -521,6 +579,7 @@ private fun LyricsScreenContent(
 @Composable
 private fun LyricsTopBar(
     track: Track,
+    isCoverFill: Boolean,
     toolsMenuExpanded: Boolean,
     menuColors: VayuColors,
     onCollapse: () -> Unit,
@@ -531,7 +590,6 @@ private fun LyricsTopBar(
     onImportLrc: () -> Unit,
     onPasteLyrics: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
     val backCd = stringResource(R.string.lyrics_back)
     val moreCd = stringResource(R.string.lyrics_more_options)
 
@@ -559,6 +617,7 @@ private fun LyricsTopBar(
         LyricsHeaderCircleButton(
             icon = VayuIcons.Back,
             contentDescription = backCd,
+            isCoverFill = isCoverFill,
             onClick = onCollapse,
         )
 
@@ -571,7 +630,7 @@ private fun LyricsTopBar(
             VayuColorText(
                 text = track.title,
                 style = titleStyle,
-                color = { colors.primaryText },
+                color = { NowPlayingPrimaryWhite },
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -579,7 +638,7 @@ private fun LyricsTopBar(
             VayuColorText(
                 text = track.artist,
                 style = artistStyle,
-                color = { colors.secondaryText },
+                color = { NowPlayingSecondaryWhite },
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -590,6 +649,7 @@ private fun LyricsTopBar(
             LyricsHeaderCircleButton(
                 icon = VayuIcons.More,
                 contentDescription = moreCd,
+                isCoverFill = isCoverFill,
                 onClick = onOpenMenu,
             )
         }
@@ -641,6 +701,7 @@ private fun LyricsTopBar(
 private fun LyricsHeaderCircleButton(
     icon: ImageVector,
     contentDescription: String,
+    isCoverFill: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -669,14 +730,20 @@ private fun LyricsHeaderCircleButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    drawCircle(color = colors.primaryText.copy(alpha = 0.10f))
+                    drawCircle(
+                        color = if (isCoverFill) {
+                            NowPlayingTopBarCircleBlack
+                        } else {
+                            colors.primaryText.copy(alpha = 0.10f)
+                        },
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {
             VayuTintedIcon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = { colors.primaryText },
+                tint = { if (isCoverFill) NowPlayingPrimaryWhite else colors.primaryText },
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -796,6 +863,7 @@ private fun SyncedLyricsBody(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .lyricsVerticalEdgeFade()
                 .nestedScroll(userScrollPauseConnection),
             contentPadding = PaddingValues(
                 start = LYRIC_HORIZONTAL_PADDING_DP,
@@ -922,9 +990,8 @@ private fun SyncedLyricLineItem(
 
     val targetAlpha = when {
         isPlaceholder && isActive -> 0.75f
-        isPlaceholder -> 0.38f
-        isActive -> 1.0f
-        else -> 0.45f
+        isActive -> LYRICS_ACTIVE_LINE_ALPHA
+        else -> LYRICS_INACTIVE_LINE_ALPHA
     }
     val targetScale = if (isActive) ACTIVE_LINE_SCALE else 1.0f
 
@@ -967,7 +1034,7 @@ private fun SyncedLyricLineItem(
         VayuColorText(
             text = displayText,
             style = textStyle,
-            color = { colors.primaryText },
+            color = { NowPlayingPrimaryWhite },
             modifier = Modifier
                 .fillMaxWidth(LYRIC_LINE_CONTENT_WIDTH_FRACTION)
                 .graphicsLayer {
@@ -1031,7 +1098,6 @@ private fun PlainLyricsBody(
     lines: List<String>,
     listBottomPadding: Dp,
 ) {
-    val colors = VayuThemeTokens.colors
     val lineTextStyle = remember {
         TextStyle(
             fontSize = LYRIC_LINE_FONT_SIZE_SP,
@@ -1042,7 +1108,9 @@ private fun PlainLyricsBody(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .lyricsVerticalEdgeFade(),
         contentPadding = PaddingValues(
             start = LYRIC_HORIZONTAL_PADDING_DP,
             end = LYRIC_HORIZONTAL_PADDING_DP,
@@ -1062,7 +1130,7 @@ private fun PlainLyricsBody(
                 VayuColorText(
                     text = line,
                     style = lineTextStyle,
-                    color = { colors.primaryText.copy(alpha = PLAIN_LINE_ALPHA) },
+                    color = { NowPlayingPrimaryWhite.copy(alpha = PLAIN_LINE_ALPHA) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1070,8 +1138,31 @@ private fun PlainLyricsBody(
     }
 }
 
+private fun Modifier.lyricsVerticalEdgeFade(
+    topFadeDp: Dp = 16.dp,
+    bottomFadeDp: Dp = 28.dp,
+): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val h = size.height
+        if (h > 0f) {
+            val topFrac = (topFadeDp.toPx() / h).coerceIn(0.01f, 0.25f)
+            val bottomStartFrac = (1f - (bottomFadeDp.toPx() / h)).coerceIn(topFrac + 0.01f, 0.99f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    topFrac to Color.Black,
+                    bottomStartFrac to Color.Black,
+                    1.0f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
 @Composable
-private fun LyricsBottomControlsBar(
+private fun LyricsFloatingGlassPill(
     isPlaying: Boolean,
     durationMs: Long,
     progressFractionProvider: () -> Float,
@@ -1081,42 +1172,21 @@ private fun LyricsBottomControlsBar(
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = VayuThemeTokens.colors
-    val spacing = VayuThemeTokens.spacing
-    val motion = VayuThemeTokens.motion
-
-    val playButtonScale = remember { Animatable(1f) }
-    var prevIsPlaying by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(isPlaying, motion.reducedMotion) {
-        val prev = prevIsPlaying
-        prevIsPlaying = isPlaying
-        if (prev != null && prev != isPlaying) {
-            if (motion.reducedMotion) {
-                playButtonScale.snapTo(1f)
-            } else {
-                playButtonScale.snapTo(1.10f)
-                playButtonScale.animateTo(1f, animationSpec = motion.floatSpring())
-            }
-        }
-    }
-
+    val playButtonScale = rememberPlayButtonBounceScale(isPlaying)
     val prevCd = stringResource(R.string.now_playing_previous)
     val nextCd = stringResource(R.string.now_playing_next)
-    val playPauseCd = stringResource(
-        if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play,
-    )
 
-    Box(
-        modifier = modifier
-            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-            .padding(top = 12.dp, bottom = BOTTOM_CONTROLS_BOTTOM_PADDING_DP),
-        contentAlignment = Alignment.Center,
+    GlassSurface(
+        style = GlassStyle.Floating,
+        shape = RoundedCornerShape(BOTTOM_PILL_CORNER_RADIUS_DP),
+        immersiveDark = true,
+        veilAlphaOverride = LYRICS_BOTTOM_PILL_VEIL_ALPHA,
+        modifier = modifier,
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = LYRICS_MAX_CONTENT_WIDTH_DP)
                 .fillMaxWidth()
-                .padding(horizontal = BOTTOM_CONTROLS_HORIZONTAL_PADDING_DP),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Canvas(
@@ -1140,7 +1210,7 @@ private fun LyricsBottomControlsBar(
                 val railHeightPx = size.height
                 val corner = CornerRadius(railHeightPx * 0.5f, railHeightPx * 0.5f)
                 drawRoundRect(
-                    color = colors.rail,
+                    color = NowPlayingSeekTrackWhite,
                     topLeft = Offset.Zero,
                     size = size,
                     cornerRadius = corner,
@@ -1149,7 +1219,7 @@ private fun LyricsBottomControlsBar(
                 val fillWidth = (size.width * fraction).coerceIn(0f, size.width)
                 if (fillWidth > 0f) {
                     drawRoundRect(
-                        color = colors.accent,
+                        color = NowPlayingPrimaryWhite,
                         topLeft = Offset.Zero,
                         size = Size(fillWidth, railHeightPx),
                         cornerRadius = corner,
@@ -1157,105 +1227,45 @@ private fun LyricsBottomControlsBar(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val prevInteraction = remember { MutableInteractionSource() }
-                val prevIndication = LocalIndication.current
-                Box(
-                    modifier = Modifier
-                        .size(spacing.minTouchTarget)
-                        .pressScale(prevInteraction, enabled = true)
-                        .clip(CircleShape)
-                        .clickable(
-                            enabled = true,
-                            interactionSource = prevInteraction,
-                            indication = prevIndication,
-                            role = Role.Button,
-                            onClick = onSkipPrevious,
-                        )
-                        .semantics { contentDescription = prevCd },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    VayuTintedIcon(
-                        imageVector = VayuIcons.Previous,
-                        contentDescription = null,
-                        tint = { colors.primaryText },
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                PlayerTransportIconButton(
+                    icon = VayuIcons.Previous,
+                    contentDescription = prevCd,
+                    onClick = onSkipPrevious,
+                    touchSize = BOTTOM_PILL_SKIP_TOUCH_SIZE_DP,
+                    iconSize = BOTTOM_PILL_SKIP_ICON_SIZE_DP,
+                    tintProvider = { NowPlayingPrimaryWhite },
+                    rippleColor = NowPlayingPrimaryWhite,
+                    rippleAlpha = TRANSPORT_RIPPLE_ALPHA,
+                )
 
-                val playInteraction = remember { MutableInteractionSource() }
-                val playIndication = LocalIndication.current
-                Box(
-                    modifier = Modifier
-                        .size(BOTTOM_PLAY_BUTTON_SIZE_DP)
-                        .scale(playButtonScale.value)
-                        .pressScale(playInteraction, enabled = true)
-                        .clip(CircleShape)
-                        .indication(playInteraction, playIndication)
-                        .drawBehind {
-                            drawCircle(color = colors.accent)
-                        }
-                        .clickable(
-                            enabled = true,
-                            interactionSource = playInteraction,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onTogglePlayPause,
-                        )
-                        .semantics { contentDescription = playPauseCd },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AnimatedContent(
-                        targetState = isPlaying,
-                        transitionSpec = {
-                            (fadeIn(motion.shortTween(140)) + scaleIn(
-                                initialScale = 0.85f,
-                                animationSpec = motion.floatSpring(),
-                            )) togetherWith (fadeOut(motion.shortTween(120)) + scaleOut(
-                                targetScale = 0.85f,
-                                animationSpec = motion.floatSpring(),
-                            ))
-                        },
-                        label = "lyricsPlayPauseIcon",
-                    ) { playing ->
-                        VayuTintedIcon(
-                            imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
-                            contentDescription = null,
-                            tint = { colors.onAccent },
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
+                PlayerPlayPauseButton(
+                    isPlaying = isPlaying,
+                    playButtonScale = playButtonScale,
+                    onTogglePlayPause = onTogglePlayPause,
+                    buttonSize = BOTTOM_PILL_PLAY_TOUCH_SIZE_DP,
+                    iconSize = BOTTOM_PILL_PLAY_ICON_SIZE_DP,
+                    containerColorProvider = { Color.Transparent },
+                    glyphTintProvider = { NowPlayingPrimaryWhite },
+                    rippleColor = NowPlayingPrimaryWhite,
+                    rippleAlpha = TRANSPORT_RIPPLE_ALPHA,
+                )
 
-                val nextInteraction = remember { MutableInteractionSource() }
-                val nextIndication = LocalIndication.current
-                Box(
-                    modifier = Modifier
-                        .size(spacing.minTouchTarget)
-                        .pressScale(nextInteraction, enabled = true)
-                        .clip(CircleShape)
-                        .clickable(
-                            enabled = true,
-                            interactionSource = nextInteraction,
-                            indication = nextIndication,
-                            role = Role.Button,
-                            onClick = onSkipNext,
-                        )
-                        .semantics { contentDescription = nextCd },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    VayuTintedIcon(
-                        imageVector = VayuIcons.Next,
-                        contentDescription = null,
-                        tint = { colors.primaryText },
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                PlayerTransportIconButton(
+                    icon = VayuIcons.Next,
+                    contentDescription = nextCd,
+                    onClick = onSkipNext,
+                    touchSize = BOTTOM_PILL_SKIP_TOUCH_SIZE_DP,
+                    iconSize = BOTTOM_PILL_SKIP_ICON_SIZE_DP,
+                    tintProvider = { NowPlayingPrimaryWhite },
+                    rippleColor = NowPlayingPrimaryWhite,
+                    rippleAlpha = TRANSPORT_RIPPLE_ALPHA,
+                )
             }
         }
     }
@@ -1288,7 +1298,7 @@ private fun LyricsLoadingState(
             VayuColorText(
                 text = stringResource(R.string.lyrics_loading_message),
                 style = typography.artistMetadata,
-                color = { colors.secondaryText },
+                color = { NowPlayingSecondaryWhite },
                 textAlign = TextAlign.Center,
             )
         }
@@ -1307,7 +1317,6 @@ private fun LyricsMessageState(
     onImportLrc: () -> Unit,
     onPasteLyrics: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
 
@@ -1327,21 +1336,21 @@ private fun LyricsMessageState(
             VayuTintedIcon(
                 imageVector = VayuIcons.Lyrics,
                 contentDescription = null,
-                tint = { colors.secondaryText },
+                tint = { NowPlayingSecondaryWhite },
                 modifier = Modifier.size(40.dp),
             )
             Spacer(modifier = Modifier.height(spacing.standard))
             VayuColorText(
                 text = title,
                 style = typography.sectionHeading,
-                color = { colors.primaryText },
+                color = { NowPlayingPrimaryWhite },
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(4.dp))
             VayuColorText(
                 text = subtitle,
                 style = typography.artistMetadata,
-                color = { colors.secondaryText },
+                color = { NowPlayingSecondaryWhite },
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(spacing.component))
@@ -1451,6 +1460,11 @@ private fun LyricsStatePillButton(
     }
 }
 
+internal const val LYRICS_ACTIVE_LINE_ALPHA = 1.0f
+internal const val LYRICS_INACTIVE_LINE_ALPHA = 0.45f
+internal const val LYRICS_COVER_FILL_TINT_ALPHA = 0.72f
+internal const val LYRICS_BOTTOM_PILL_VEIL_ALPHA = 0.72f
+
 private const val ACTIVE_LINE_SCALE = 1.12f
 private const val ACTIVE_LINE_VIEWPORT_FRACTION = 0.35f
 private const val LYRIC_LINE_CONTENT_WIDTH_FRACTION = 0.88f
@@ -1475,7 +1489,11 @@ private val PLAIN_PARAGRAPH_BREAK_HEIGHT_DP = 10.dp
 private val LYRICS_MAX_CONTENT_WIDTH_DP = 640.dp
 private val BOTTOM_CONTROLS_HORIZONTAL_PADDING_DP = 20.dp
 private val BOTTOM_CONTROLS_BOTTOM_PADDING_DP = 12.dp
+private val BOTTOM_PILL_CORNER_RADIUS_DP = 28.dp
 private val PROGRESS_RAIL_HEIGHT_DP = 3.dp
-private val BOTTOM_PLAY_BUTTON_SIZE_DP = 56.dp
+private val BOTTOM_PILL_SKIP_TOUCH_SIZE_DP = 72.dp
+private val BOTTOM_PILL_SKIP_ICON_SIZE_DP = 48.dp
+private val BOTTOM_PILL_PLAY_TOUCH_SIZE_DP = 80.dp
+private val BOTTOM_PILL_PLAY_ICON_SIZE_DP = 56.dp
 private val LIST_BOTTOM_EXTRA_PADDING_DP = 24.dp
-private val JUMP_PILL_GAP_ABOVE_CONTROLS_DP = 16.dp
+private val JUMP_PILL_GAP_ABOVE_CONTROLS_DP = 12.dp

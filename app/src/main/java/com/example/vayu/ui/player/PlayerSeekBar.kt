@@ -108,6 +108,11 @@ internal fun NowPlayingFlatSeekSection(
     isVisible: Boolean,
     manualSeekTick: Long,
     onSeekTo: (Long) -> Unit,
+    restHeight: Dp = SEEK_RAIL_REST_HEIGHT_DP,
+    dragHeight: Dp = SEEK_RAIL_DRAG_HEIGHT_DP,
+    trackColorProvider: (() -> Color)? = null,
+    activeColorProvider: (() -> Color)? = null,
+    timeTextColorProvider: (() -> Color)? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
@@ -193,8 +198,10 @@ internal fun NowPlayingFlatSeekSection(
         displayPositionMsProvider = {
             if (isScrubbing) scrubPositionMsState.longValue else displayedSecondMsState.longValue
         },
-        trackColorProvider = { colors.rail },
-        activeColorProvider = { colors.accent },
+        trackColorProvider = trackColorProvider ?: { colors.rail },
+        activeColorProvider = activeColorProvider ?: { colors.accent },
+        restHeight = restHeight,
+        dragHeight = dragHeight,
         onSeekPreview = { previewMs ->
             isScrubbing = true
             scrubPositionMsState.longValue = previewMs
@@ -230,7 +237,7 @@ internal fun NowPlayingFlatSeekSection(
     SeekTimeLabelsRow(
         displayedPositionMsState = displayedSecondMsState,
         durationMs = safeDurationMs,
-        textColorProvider = { colors.secondaryText },
+        textColorProvider = timeTextColorProvider ?: { colors.secondaryText },
     )
 }
 
@@ -241,6 +248,8 @@ private fun NowPlayingFlatSeekBar(
     displayPositionMsProvider: () -> Long,
     trackColorProvider: () -> Color,
     activeColorProvider: () -> Color,
+    restHeight: Dp,
+    dragHeight: Dp,
     onSeekPreview: (Long) -> Unit,
     onSeekFinished: (Long) -> Unit,
     onSeekCancel: () -> Unit,
@@ -251,7 +260,7 @@ private fun NowPlayingFlatSeekBar(
     var isDragging by remember { mutableStateOf(false) }
 
     val railHeightState: State<Dp> = animateDpAsState(
-        targetValue = if (isDragging) SEEK_RAIL_DRAG_HEIGHT_DP else SEEK_RAIL_REST_HEIGHT_DP,
+        targetValue = if (isDragging) dragHeight else restHeight,
         animationSpec = motion.dpSpring(),
         label = "seekRailHeight",
     )

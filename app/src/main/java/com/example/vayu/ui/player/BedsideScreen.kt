@@ -802,6 +802,7 @@ private fun BedsideTrackAndControls(
                     onClick = onSkipPrevious,
                     iconSize = 28.dp,
                     tintProvider = { BedsidePalette.GlyphAndOutline },
+                    rippleColor = BedsidePalette.Cream,
                     enabled = controlsVisible,
                 )
             }
@@ -816,6 +817,7 @@ private fun BedsideTrackAndControls(
                 borderWidth = 1.5.dp,
                 borderColorProvider = { BedsidePalette.GlyphAndOutline },
                 glyphTintProvider = { BedsidePalette.GlyphAndOutline },
+                rippleColor = BedsidePalette.Cream,
             )
 
             AnimatedVisibility(
@@ -829,6 +831,7 @@ private fun BedsideTrackAndControls(
                     onClick = onSkipNext,
                     iconSize = 28.dp,
                     tintProvider = { BedsidePalette.GlyphAndOutline },
+                    rippleColor = BedsidePalette.Cream,
                     enabled = controlsVisible,
                 )
             }

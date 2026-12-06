@@ -1,10 +1,13 @@
 package com.example.vayu.data.preferences
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.EqualizerSettingsState
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.ThemeMode
 import kotlinx.coroutines.flow.first
@@ -43,6 +46,7 @@ class Stage4SettingsPersistenceTest {
         assertTrue(prefs.sleepTimerFadeEnabled.first())
         assertEquals(30, prefs.sleepTimerFadeDurationSec.first())
         assertFalse(prefs.equalizerSettings.first().enabled)
+        assertEquals(NowPlayingBackground.COVER_FILL, prefs.nowPlayingBackground.first())
 
         // Update theme, playback, and timer defaults
         prefs.setThemeMode(ThemeMode.DARK)
@@ -68,6 +72,26 @@ class Stage4SettingsPersistenceTest {
 
         prefs.setSleepTimerFadeDurationSec(1) // clamped to 5
         assertEquals(5, prefs.sleepTimerFadeDurationSec.first())
+    }
+
+    @Test
+    fun nowPlayingBackground_roundTripsAndFallsBackToCoverFillWhenMissingOrUnknown() = runBlocking {
+        val file = File(tempFolder.root, "np_bg_prefs.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(produceFile = { file })
+        val prefs = AppPreferencesDataStore(dataStore)
+
+        assertEquals(NowPlayingBackground.COVER_FILL, prefs.nowPlayingBackground.first())
+
+        prefs.setNowPlayingBackground(NowPlayingBackground.GRADIENT_MESH)
+        assertEquals(NowPlayingBackground.GRADIENT_MESH, prefs.nowPlayingBackground.first())
+
+        prefs.setNowPlayingBackground(NowPlayingBackground.PLAIN_BLACK)
+        assertEquals(NowPlayingBackground.PLAIN_BLACK, prefs.nowPlayingBackground.first())
+
+        dataStore.edit { mutable ->
+            mutable[stringPreferencesKey("now_playing_background")] = "SOMETHING_UNKNOWN"
+        }
+        assertEquals(NowPlayingBackground.COVER_FILL, prefs.nowPlayingBackground.first())
     }
 
     @Test

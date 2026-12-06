@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -74,6 +75,7 @@ import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.lyrics.model.LyricsUiState
@@ -142,6 +144,7 @@ fun FocusModeScreen(
     modifier: Modifier = Modifier,
     lyricsState: LyricsUiState = LyricsUiState(),
     dynamicArtworkEnabled: Boolean = true,
+    nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     darkCoverPalette: CoverPalette? = null,
     onRetryLyrics: () -> Unit = {},
     onChooseLyricsResult: () -> Unit = {},
@@ -227,6 +230,7 @@ fun FocusModeScreen(
                     lyricsState = lyricsState,
                     positionMsFlow = positionMsFlow,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    nowPlayingBackground = nowPlayingBackground,
                     darkCoverPalette = darkCoverPalette,
                     isVisible = showLyrics,
                     appColorsOverride = appColors,
@@ -603,6 +607,7 @@ private fun FocusTransportControls(
             contentDescription = prevCd,
             onClick = onSkipPrevious,
             iconSize = 28.dp,
+            rippleColor = Color.White,
         )
 
         PlayerPlayPauseButton(
@@ -611,6 +616,7 @@ private fun FocusTransportControls(
             onTogglePlayPause = onTogglePlayPause,
             buttonSize = FOCUS_PLAY_BUTTON_SIZE_DP,
             iconSize = 28.dp,
+            rippleColor = Color.White,
         )
 
         PlayerTransportIconButton(
@@ -618,6 +624,7 @@ private fun FocusTransportControls(
             contentDescription = nextCd,
             onClick = onSkipNext,
             iconSize = 28.dp,
+            rippleColor = Color.White,
         )
     }
 }

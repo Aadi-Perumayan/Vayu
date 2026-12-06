@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -148,12 +150,70 @@ fun QueueSheet(
     onMoveTrack: (Int, Int) -> Unit,
     onClearQueue: () -> Unit,
 ) {
+    val sheetTitle = stringResource(R.string.queue_title_up_next)
+    var isSelectionActive by remember { mutableStateOf(false) }
+
+    VayuSheet(
+        onDismissRequest = onClose,
+        paneTitle = sheetTitle,
+        scrollable = false,
+        dismissOnBackPress = !isSelectionActive,
+    ) {
+        QueuePanelContent(
+            playbackState = playbackState,
+            scopeConfig = scopeConfig,
+            favoriteIds = favoriteIds,
+            onTapTrack = onTapTrack,
+            onUnavailableTap = onUnavailableTap,
+            onRemoveTrack = onRemoveTrack,
+            onRemoveIndices = onRemoveIndices,
+            onPlayTracks = onPlayTracks,
+            onPlayNextTracks = onPlayNextTracks,
+            onAddTracksToQueue = onAddTracksToQueue,
+            onAddTracksToPlaylist = onAddTracksToPlaylist,
+            onSaveQueueAsPlaylist = onSaveQueueAsPlaylist,
+            onSetFavorites = onSetFavorites,
+            onDeleteTracks = onDeleteTracks,
+            onMoveTrack = onMoveTrack,
+            onClearQueue = onClearQueue,
+            onSelectionActiveChanged = { isSelectionActive = it },
+        )
+    }
+}
+
+@Composable
+internal fun QueuePanelContent(
+    playbackState: PlaybackUiState,
+    scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
+    favoriteIds: Set<Long> = emptySet(),
+    scrollToCurrentOnOpen: Boolean = false,
+    topPadding: Dp = 0.dp,
+    bottomPadding: Dp = 0.dp,
+    onTapTrack: (Int) -> Unit,
+    onUnavailableTap: () -> Unit = {},
+    onRemoveTrack: (Int) -> Unit,
+    onRemoveIndices: (Set<Int>) -> Unit = {},
+    onPlayTracks: (List<Track>) -> Unit = {},
+    onPlayNextTracks: (List<Track>) -> Unit = {},
+    onAddTracksToQueue: (List<Track>) -> Unit = {},
+    onAddTracksToPlaylist: (List<Track>) -> Unit = {},
+    onSaveQueueAsPlaylist: () -> Unit = {},
+    onSetFavorites: (List<Track>, Boolean) -> Unit = { _, _ -> },
+    onDeleteTracks: (List<Track>) -> Unit = {},
+    onMoveTrack: (Int, Int) -> Unit,
+    onClearQueue: () -> Unit,
+    onSelectionActiveChanged: (Boolean) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val selection = rememberTrackSelectionState()
     val validUids = remember(playbackState.queue) {
         playbackState.queue.map { it.queueUid }.toSet()
     }
     LaunchedEffect(validUids) {
         selection.retainValid(validUids)
+    }
+    LaunchedEffect(selection.isActive) {
+        onSelectionActiveChanged(selection.isActive)
     }
 
     val colors = VayuThemeTokens.colors
@@ -174,11 +234,10 @@ fun QueueSheet(
         stringResource(R.string.queue_count_many, playbackState.queue.size)
     }
 
-    VayuSheet(
-        onDismissRequest = onClose,
-        paneTitle = sheetTitle,
-        scrollable = false,
-        dismissOnBackPress = !selection.isActive,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topPadding, bottom = bottomPadding),
     ) {
         BackHandler(enabled = selection.isActive) {
             selection.clear()
@@ -286,8 +345,21 @@ fun QueueSheet(
             val upNextEntries = sections.upNext
             val earlierEntries = sections.previouslyPlayed
             var previouslyPlayedExpanded by rememberSaveable { mutableStateOf(false) }
+            val listState = rememberLazyListState()
+
+            LaunchedEffect(scrollToCurrentOnOpen) {
+                if (scrollToCurrentOnOpen && currentEntry != null) {
+                    val targetIndex = when {
+                        earlierEntries.isEmpty() -> 0
+                        previouslyPlayedExpanded -> earlierEntries.size + 2
+                        else -> 1
+                    }
+                    listState.scrollToItem(targetIndex)
+                }
+            }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth(),

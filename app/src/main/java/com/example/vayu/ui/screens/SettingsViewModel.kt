@@ -14,6 +14,7 @@ import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.SyncState
@@ -27,6 +28,7 @@ import com.example.vayu.lyrics.repository.LyricsRepository
 import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.PlaybackAudioToolsBridge
 import com.example.vayu.playback.PlaybackController
+import com.example.vayu.ui.player.BlurredCoverBitmapCache
 import com.example.vayu.ui.theme.ArtworkPaletteCache
 import com.example.vayu.ui.theme.ThemePaletteCache
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,6 +47,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicArtworkEnabled: Boolean = true,
+    val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     val resumePlaybackEnabled: Boolean = true,
     val replayGainEnabled: Boolean = false,
     val replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
@@ -256,8 +259,13 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    private val topGroupFlow = combine(baseFlow, countsFlow, scopeFlow) { base, counts, scope ->
-        Triple(base, counts, scope)
+    private val topGroupFlow = combine(
+        baseFlow,
+        countsFlow,
+        scopeFlow,
+        preferencesRepository.nowPlayingBackground,
+    ) { base, counts, scope, nowPlayingBg ->
+        TopGroupTuple(base, counts, scope, nowPlayingBg)
     }
 
     private val bottomGroupFlow = combine(
@@ -269,7 +277,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(topGroupFlow, bottomGroupFlow) { top, bottom ->
-        val (base, counts, scope) = top
+        val (base, counts, scope, nowPlayingBg) = top
         val (audioTools, providers, cache) = bottom
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
@@ -282,6 +290,7 @@ class SettingsViewModel @Inject constructor(
         SettingsUiState(
             themeMode = base.themeMode,
             dynamicArtworkEnabled = base.dynamicArtworkEnabled,
+            nowPlayingBackground = nowPlayingBg,
             resumePlaybackEnabled = base.resumePlaybackEnabled,
             replayGainEnabled = base.replayGainEnabled,
             replayGainMode = base.replayGainMode,
@@ -339,6 +348,12 @@ class SettingsViewModel @Inject constructor(
     fun setDynamicArtworkEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setDynamicArtworkEnabled(enabled)
+        }
+    }
+
+    fun setNowPlayingBackground(background: NowPlayingBackground) {
+        viewModelScope.launch {
+            preferencesRepository.setNowPlayingBackground(background)
         }
     }
 
@@ -557,6 +572,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 ArtworkPaletteCache.clear()
                 ThemePaletteCache.clear()
+                BlurredCoverBitmapCache.clear()
                 deleteDirectoryContents(File(context.cacheDir, ARTWORK_CACHE_DIR))
             }
             refreshCacheStats()
@@ -594,6 +610,13 @@ class SettingsViewModel @Inject constructor(
             runCatching { child.deleteRecursively() }
         }
     }
+
+    private data class TopGroupTuple(
+        val base: BaseSettingsSnapshot,
+        val counts: LibraryCountsSnapshot,
+        val scope: ScopeSettingsSnapshot,
+        val nowPlayingBackground: NowPlayingBackground,
+    )
 
     private data class TimerConfigTuple(
         val defaultMinutes: Int,

@@ -77,6 +77,7 @@ import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.SmartPlaylistType
 import com.example.vayu.core.model.Track
@@ -103,7 +104,6 @@ import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.player.BedsideScreen
 import com.example.vayu.ui.player.FocusModeScreen
 import com.example.vayu.ui.player.NowPlayingScreen
-import com.example.vayu.ui.player.QueueSheet
 import com.example.vayu.ui.player.defaultQueuePlaylistName
 import com.example.vayu.ui.screens.AlbumDetailScreen
 import com.example.vayu.ui.screens.AlbumsScreen
@@ -137,6 +137,7 @@ fun VayuAppScaffold(
     embeddedArtworkLoader: EmbeddedArtworkLoader,
     lyricsCoordinator: LyricsSessionCoordinator,
     dynamicArtworkEnabled: Boolean,
+    nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     focusKeepScreenOn: Boolean,
     bedsideTimerMinutes: Int,
     bedsideBrightness: BedsideBrightness,
@@ -179,7 +180,6 @@ fun VayuAppScaffold(
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var isFocusModeOpen by rememberSaveable { mutableStateOf(false) }
     var isBedsideModeOpen by rememberSaveable { mutableStateOf(false) }
-    var isQueueOpen by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(playbackState.isLoaded) {
         if (!playbackState.isLoaded) {
             isFocusModeOpen = false
@@ -248,13 +248,11 @@ fun VayuAppScaffold(
 
     val navigateToAlbum: (Track) -> Unit = { track ->
         isNowPlayingOpen = false
-        isQueueOpen = false
         navController.navigate("album/${Uri.encode(track.albumGroupingKey())}")
     }
 
     val navigateToArtist: (String) -> Unit = { artistName ->
         isNowPlayingOpen = false
-        isQueueOpen = false
         navController.navigate("artist/${Uri.encode(artistName)}")
     }
 
@@ -1056,7 +1054,10 @@ fun VayuAppScaffold(
                     positionMsFlow = playbackController.positionMs,
                     lyricsState = lyricsState,
                     sleepTimerState = sleepTimerState,
+                    scopeConfig = scopeConfig,
+                    favoriteIds = favoriteIds,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    nowPlayingBackground = nowPlayingBackground,
                     darkCoverPalette = nowPlayingDarkPalette,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@AnimatedVisibility,
@@ -1064,7 +1065,42 @@ fun VayuAppScaffold(
                     isFavorite = playbackState.currentTrack?.mediaStoreId in favoriteIds,
                     backEnabled = isNowPlayingOpen && !isFocusModeOpen && !isBedsideModeOpen,
                     onCollapse = { isNowPlayingOpen = false },
-                onOpenQueue = { isQueueOpen = true },
+                    onTapQueueTrack = { index ->
+                        playbackController.jumpToQueueIndex(index) { track ->
+                            LibraryScopeFilter.isTrackVisible(
+                                relativePath = track.relativePath,
+                                displayName = track.displayName,
+                                config = scopeConfig,
+                            )
+                        }
+                    },
+                    onUnavailableQueueTap = {
+                        playbackController.showMessage("Track unavailable · folder hidden")
+                    },
+                    onRemoveQueueTrack = playbackController::removeFromQueue,
+                    onRemoveQueueIndices = playbackController::removeQueueIndices,
+                    onPlayTracks = { tracks -> playbackController.playTracks(tracks, 0) },
+                    onPlayNextTracks = playbackController::playNextTracks,
+                    onAddTracksToQueue = playbackController::addTracksToQueue,
+                    onAddTracksToPlaylist = { tracks ->
+                        saveQueueDefaultName = ""
+                        tracksForPlaylist = tracks
+                    },
+                    onSaveQueueAsPlaylist = {
+                        val queueTracks = playbackState.queue.map { it.track }
+                        if (queueTracks.isNotEmpty()) {
+                            saveQueueDefaultName = defaultQueuePlaylistName()
+                            tracksForPlaylist = queueTracks
+                        }
+                    },
+                    onSetFavorites = onSetFavorites,
+                    onMoveQueueTrack = playbackController::moveQueueItem,
+                    onClearQueue = {
+                        playbackController.clearQueue()
+                        isFocusModeOpen = false
+                        isBedsideModeOpen = false
+                        isNowPlayingOpen = false
+                    },
                 onOpenSleepTimer = { showSleepTimerSheet = true },
                 onOpenEqualizer = { showEqualizerSheet = true },
                 onOpenPlaybackSettings = { showPlaybackSettingsSheet = true },
@@ -1093,6 +1129,7 @@ fun VayuAppScaffold(
                 onShowTrackInfo = { track -> trackForInfo = track },
                 onShowAudioInfo = { track -> trackForAudioInfo = track },
                 onDeleteTrack = { track -> onRequestDeleteTracks(listOf(track)) },
+                onDeleteTracks = onRequestDeleteTracks,
                 onRetryLyrics = lyricsCoordinator::retryCurrentTrack,
                 onChooseLyricsResult = {
                     lyricsCoordinator.loadCandidatesForCurrentTrack()
@@ -1116,6 +1153,7 @@ fun VayuAppScaffold(
                 positionMsFlow = playbackController.positionMs,
                 lyricsState = lyricsState,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
+                nowPlayingBackground = nowPlayingBackground,
                 darkCoverPalette = nowPlayingDarkPalette,
                 keepScreenOnEnabled = focusKeepScreenOn,
                 onExit = { isFocusModeOpen = false },
@@ -1198,53 +1236,6 @@ fun VayuAppScaffold(
     }
 
     CompositionLocalProvider(LocalDarkSurfaceContext provides activeDarkSurfaceContext) {
-        if (isQueueOpen) {
-            QueueSheet(
-                playbackState = playbackState,
-                scopeConfig = scopeConfig,
-                favoriteIds = favoriteIds,
-                onClose = { isQueueOpen = false },
-                onTapTrack = { index ->
-                    playbackController.jumpToQueueIndex(index) { track ->
-                        LibraryScopeFilter.isTrackVisible(
-                            relativePath = track.relativePath,
-                            displayName = track.displayName,
-                            config = scopeConfig,
-                        )
-                    }
-                },
-                onUnavailableTap = {
-                    playbackController.showMessage("Track unavailable · folder hidden")
-                },
-                onRemoveTrack = playbackController::removeFromQueue,
-                onRemoveIndices = playbackController::removeQueueIndices,
-                onPlayTracks = { tracks -> playbackController.playTracks(tracks, 0) },
-                onPlayNextTracks = playbackController::playNextTracks,
-                onAddTracksToQueue = playbackController::addTracksToQueue,
-                onAddTracksToPlaylist = { tracks ->
-                    saveQueueDefaultName = ""
-                    tracksForPlaylist = tracks
-                },
-                onSaveQueueAsPlaylist = {
-                    val queueTracks = playbackState.queue.map { it.track }
-                    if (queueTracks.isNotEmpty()) {
-                        saveQueueDefaultName = defaultQueuePlaylistName()
-                        tracksForPlaylist = queueTracks
-                    }
-                },
-                onSetFavorites = onSetFavorites,
-                onDeleteTracks = onRequestDeleteTracks,
-                onMoveTrack = playbackController::moveQueueItem,
-                onClearQueue = {
-                    playbackController.clearQueue()
-                    isQueueOpen = false
-                    isFocusModeOpen = false
-                    isBedsideModeOpen = false
-                    isNowPlayingOpen = false
-                },
-            )
-        }
-
     trackForOptionsPayload?.let { (track, contextList) ->
         TrackOptionsSheet(
             track = track,

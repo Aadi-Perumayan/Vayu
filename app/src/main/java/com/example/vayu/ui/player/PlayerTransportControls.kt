@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -14,7 +15,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +59,7 @@ internal fun PlayerTopBarCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
+    iconSize: Dp = 20.dp,
     backgroundColorProvider: (() -> Color)? = null,
     enabled: Boolean = true,
 ) {
@@ -91,14 +99,46 @@ internal fun PlayerTopBarCircleButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = tintProvider,
-                modifier = iconModifier.size(20.dp),
+                modifier = iconModifier.size(iconSize),
             )
         }
     }
 }
 
+internal const val TRANSPORT_RIPPLE_ALPHA = 0.20f
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WithTransportRipple(
+    rippleColor: Color?,
+    rippleAlpha: Float,
+    content: @Composable (Indication) -> Unit,
+) {
+    if (rippleColor == null) {
+        content(LocalIndication.current)
+    } else {
+        val indication = remember(rippleColor) {
+            ripple(bounded = true, color = rippleColor)
+        }
+        val config = remember(rippleColor, rippleAlpha) {
+            RippleConfiguration(
+                color = rippleColor,
+                rippleAlpha = RippleAlpha(
+                    draggedAlpha = rippleAlpha,
+                    focusedAlpha = rippleAlpha,
+                    hoveredAlpha = rippleAlpha * 0.5f,
+                    pressedAlpha = rippleAlpha,
+                ),
+            )
+        }
+        CompositionLocalProvider(LocalRippleConfiguration provides config) {
+            content(indication)
+        }
+    }
+}
+
 /**
- * Shared 48dp touch-target transport icon button (Previous / Next).
+ * Shared circular touch-target transport icon button (Previous / Next).
  */
 @Composable
 internal fun PlayerTransportIconButton(
@@ -106,36 +146,41 @@ internal fun PlayerTransportIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    touchSize: Dp? = null,
     iconSize: Dp = 28.dp,
     tintProvider: (() -> Color)? = null,
+    rippleColor: Color? = null,
+    rippleAlpha: Float = TRANSPORT_RIPPLE_ALPHA,
     enabled: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
-    val indication = LocalIndication.current
+    val resolvedTouchSize = touchSize ?: spacing.minTouchTarget
 
-    Box(
-        modifier = modifier
-            .size(spacing.minTouchTarget)
-            .pressScale(interactionSource, enabled = enabled)
-            .clip(CircleShape)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = indication,
-                role = Role.Button,
-                onClick = onClick,
+    WithTransportRipple(rippleColor = rippleColor, rippleAlpha = rippleAlpha) { indication ->
+        Box(
+            modifier = modifier
+                .size(resolvedTouchSize)
+                .pressScale(interactionSource, enabled = enabled)
+                .clip(CircleShape)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = indication,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .semantics { this.contentDescription = contentDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            VayuTintedIcon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = { tintProvider?.invoke() ?: colors.primaryText },
+                modifier = Modifier.size(iconSize),
             )
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        VayuTintedIcon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = { tintProvider?.invoke() ?: colors.primaryText },
-            modifier = Modifier.size(iconSize),
-        )
+        }
     }
 }
 
@@ -154,70 +199,73 @@ internal fun PlayerPlayPauseButton(
     borderWidth: Dp = 0.dp,
     borderColorProvider: (() -> Color)? = null,
     glyphTintProvider: (() -> Color)? = null,
+    rippleColor: Color? = null,
+    rippleAlpha: Float = TRANSPORT_RIPPLE_ALPHA,
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
     val playInteraction = remember { MutableInteractionSource() }
-    val playIndication = LocalIndication.current
     val contentDesc = stringResource(
         if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play,
     )
 
-    Box(
-        modifier = modifier
-            .size(buttonSize)
-            .scale(playButtonScale)
-            .pressScale(playInteraction, enabled = true)
-            .clip(CircleShape)
-            .indication(playInteraction, playIndication)
-            .drawBehind {
-                val fillColor = containerColorProvider?.invoke() ?: colors.accent
-                if (fillColor.alpha > 0f) {
-                    drawCircle(color = fillColor)
-                }
-                if (borderWidth > 0.dp) {
-                    val strokePx = borderWidth.toPx()
-                    val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
-                    if (radius > 0f) {
-                        drawCircle(
-                            color = borderColorProvider?.invoke() ?: colors.primaryText,
-                            radius = radius,
-                            style = Stroke(width = strokePx),
-                        )
+    WithTransportRipple(rippleColor = rippleColor, rippleAlpha = rippleAlpha) { playIndication ->
+        Box(
+            modifier = modifier
+                .size(buttonSize)
+                .scale(playButtonScale)
+                .pressScale(playInteraction, enabled = true)
+                .clip(CircleShape)
+                .indication(playInteraction, playIndication)
+                .drawBehind {
+                    val fillColor = containerColorProvider?.invoke() ?: colors.accent
+                    if (fillColor.alpha > 0f) {
+                        drawCircle(color = fillColor)
+                    }
+                    if (borderWidth > 0.dp) {
+                        val strokePx = borderWidth.toPx()
+                        val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                        if (radius > 0f) {
+                            drawCircle(
+                                color = borderColorProvider?.invoke() ?: colors.primaryText,
+                                radius = radius,
+                                style = Stroke(width = strokePx),
+                            )
+                        }
                     }
                 }
+                .clickable(
+                    enabled = true,
+                    interactionSource = playInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onTogglePlayPause,
+                )
+                .semantics {
+                    contentDescription = contentDesc
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = {
+                    (fadeIn(motion.shortTween(140)) + scaleIn(
+                        initialScale = 0.85f,
+                        animationSpec = motion.floatSpring(),
+                    )) togetherWith (fadeOut(motion.shortTween(120)) + scaleOut(
+                        targetScale = 0.85f,
+                        animationSpec = motion.floatSpring(),
+                    ))
+                },
+                label = "playPauseIcon",
+            ) { playing ->
+                VayuTintedIcon(
+                    imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
+                    contentDescription = null,
+                    tint = { glyphTintProvider?.invoke() ?: colors.onAccent },
+                    modifier = Modifier.size(iconSize),
+                )
             }
-            .clickable(
-                enabled = true,
-                interactionSource = playInteraction,
-                indication = null,
-                role = Role.Button,
-                onClick = onTogglePlayPause,
-            )
-            .semantics {
-                contentDescription = contentDesc
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedContent(
-            targetState = isPlaying,
-            transitionSpec = {
-                (fadeIn(motion.shortTween(140)) + scaleIn(
-                    initialScale = 0.85f,
-                    animationSpec = motion.floatSpring(),
-                )) togetherWith (fadeOut(motion.shortTween(120)) + scaleOut(
-                    targetScale = 0.85f,
-                    animationSpec = motion.floatSpring(),
-                ))
-            },
-            label = "playPauseIcon",
-        ) { playing ->
-            VayuTintedIcon(
-                imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
-                contentDescription = null,
-                tint = { glyphTintProvider?.invoke() ?: colors.onAccent },
-                modifier = Modifier.size(iconSize),
-            )
         }
     }
 }

@@ -23,6 +23,7 @@ import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.FolderScopeRuleCodec
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerMath
@@ -63,6 +64,10 @@ class AppPreferencesDataStore internal constructor(
 
     val dynamicArtworkEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] ?: true
+    }
+
+    val nowPlayingBackground: Flow<NowPlayingBackground> = dataStore.data.map { prefs ->
+        NowPlayingBackground.fromStoredValue(prefs[KEY_NOW_PLAYING_BACKGROUND])
     }
 
     val focusKeepScreenOn: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -234,6 +239,12 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setDynamicArtworkEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] = enabled
+        }
+    }
+
+    suspend fun setNowPlayingBackground(background: NowPlayingBackground) {
+        dataStore.edit { prefs ->
+            prefs[KEY_NOW_PLAYING_BACKGROUND] = background.name
         }
     }
 
@@ -483,6 +494,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DYNAMIC_ARTWORK_ENABLED = booleanPreferencesKey("dynamic_artwork_enabled")
         val KEY_THEME_ENGINE_DYNAMIC_ARTWORK = booleanPreferencesKey("theme_engine_dynamic_artwork")
+        val KEY_NOW_PLAYING_BACKGROUND = stringPreferencesKey("now_playing_background")
         val KEY_FOCUS_KEEP_SCREEN_ON = booleanPreferencesKey("focus_keep_screen_on")
         val KEY_BEDSIDE_TIMER_MINUTES = intPreferencesKey("bedside_timer_minutes")
         val KEY_BEDSIDE_BRIGHTNESS = stringPreferencesKey("bedside_brightness")

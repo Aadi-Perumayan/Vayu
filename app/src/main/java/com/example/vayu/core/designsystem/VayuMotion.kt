@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 
 @Immutable
 data class VayuMotion(
@@ -54,6 +55,9 @@ data class VayuMotion(
 
     fun intOffsetSpring(): FiniteAnimationSpec<IntOffset> =
         if (reducedMotion) snap() else SpringIntOffset
+
+    fun intSizeSpring(): FiniteAnimationSpec<IntSize> =
+        if (reducedMotion) snap() else SpringIntSize
 
     fun pressInTween(): FiniteAnimationSpec<Float> =
         if (reducedMotion) snap() else PressInTween
@@ -143,6 +147,12 @@ data class VayuMotion(
             dampingRatio = SPRING_DAMPING_RATIO,
             stiffness = SPRING_STIFFNESS,
             visibilityThreshold = IntOffset.VisibilityThreshold,
+        )
+
+        val SpringIntSize: SpringSpec<IntSize> = spring(
+            dampingRatio = SPRING_DAMPING_RATIO,
+            stiffness = SPRING_STIFFNESS,
+            visibilityThreshold = IntSize.VisibilityThreshold,
         )
 
         val PressInTween: FiniteAnimationSpec<Float> = tween(

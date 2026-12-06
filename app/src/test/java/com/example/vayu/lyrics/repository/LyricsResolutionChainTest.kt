@@ -12,6 +12,7 @@ import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
@@ -331,6 +332,7 @@ class LyricsResolutionChainTest {
     ) : PreferencesRepository {
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.SYSTEM)
         override val dynamicArtworkEnabled: Flow<Boolean> = MutableStateFlow(true)
+        override val nowPlayingBackground: Flow<NowPlayingBackground> = MutableStateFlow(NowPlayingBackground.COVER_FILL)
         override val focusKeepScreenOn: Flow<Boolean> = MutableStateFlow(false)
         override val bedsideTimerMinutes: Flow<Int> = MutableStateFlow(BedsideDefaults.DEFAULT_TIMER_MINUTES)
         override val bedsideBrightness: Flow<BedsideBrightness> = MutableStateFlow(BedsideBrightness.LOW)
@@ -363,6 +365,7 @@ class LyricsResolutionChainTest {
 
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun setDynamicArtworkEnabled(enabled: Boolean) = Unit
+        override suspend fun setNowPlayingBackground(background: NowPlayingBackground) = Unit
         override suspend fun setFocusKeepScreenOn(enabled: Boolean) = Unit
         override suspend fun setBedsideTimerMinutes(minutes: Int) = Unit
         override suspend fun setBedsideBrightness(brightness: BedsideBrightness) = Unit

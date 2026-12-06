@@ -85,6 +85,10 @@
     <string name="dialog_paste_lyrics_placeholder">Paste plain lyrics or [mm:ss.xx] synced LRC lines…</string>
     <string name="dialog_paste_lyrics_save">Save lyrics</string>
     <string name="modes_panel_title">Playback modes</string>
+    <string name="lyrics_panel_title">Lyrics</string>
+    <string name="lyrics_panel_expand_cd">Open full screen lyrics</string>
+    <string name="lyrics_panel_loading_cd">Loading lyrics</string>
+    <string name="lyrics_panel_not_found_cd">No lyrics found</string>
     <string name="modes_focus_label">Focus</string>
     <string name="modes_bedside_label">Bedside</string>
     <string name="modes_sleep_timer_label">Sleep timer</string>
@@ -112,6 +116,12 @@
     <string name="settings_artwork_desc">Tint surfaces and controls from the current cover, or keep warm neutral colors</string>
     <string name="settings_artwork_default">Default</string>
     <string name="settings_artwork_dynamic">Dynamic</string>
+
+    <string name="settings_now_playing_background_title">Now Playing background</string>
+    <string name="settings_now_playing_background_desc">How the Now Playing screen background looks</string>
+    <string name="settings_now_playing_background_cover_fill">Cover fill</string>
+    <string name="settings_now_playing_background_gradient_mesh">Gradient mesh</string>
+    <string name="settings_now_playing_background_plain_black">Plain black</string>
 
     <string name="settings_library_scope_title">Library scope</string>
     <string name="settings_library_scope_sheet_title">Library scope</string>
