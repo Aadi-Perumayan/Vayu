@@ -2,6 +2,8 @@ package com.example.vayu.data.mediastore
 
 import android.content.ContentUris
 import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.provider.MediaStore
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.LibraryScopeConfig
@@ -41,6 +43,7 @@ class MediaStoreAudioSource @Inject constructor(
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.BITRATE,
             MediaStore.Audio.Media.MIME_TYPE,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.RELATIVE_PATH,
@@ -76,6 +79,7 @@ class MediaStoreAudioSource @Inject constructor(
             val yearCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+            val bitrateCol = cursor.getColumnIndex(MediaStore.Audio.Media.BITRATE)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val displayNameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val relativePathCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
@@ -146,14 +150,30 @@ class MediaStoreAudioSource @Inject constructor(
                 val contentUri = ContentUris.withAppendedId(
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                     id,
-                ).toString()
+                )
+                val msYear = cursor.getInt(yearCol).coerceAtLeast(0)
+                val msSize = cursor.getLong(sizeCol).coerceAtLeast(0L)
+                val msBitrate = if (bitrateCol >= 0) cursor.getInt(bitrateCol).coerceAtLeast(0) else 0
+                val fallback = if (msYear <= 0 || msSize <= 0L || msBitrate <= 0) {
+                    readFallbackStatsMetadata(
+                        contentUri = contentUri,
+                        needYear = msYear <= 0,
+                        needSize = msSize <= 0L,
+                        needBitrate = msBitrate <= 0,
+                    )
+                } else {
+                    null
+                }
+                val finalYear = if (msYear > 0) msYear else (fallback?.year ?: 0)
+                val finalSize = if (msSize > 0L) msSize else (fallback?.sizeBytes ?: 0L)
+                val finalBitrate = if (msBitrate > 0) msBitrate else (fallback?.bitrateBps ?: 0)
 
                 val normalizedPath = LibraryScopeFilter.normalizePath(relativePath)
                 val isVisible = LibraryScopeFilter.isScopeIncluded(relativePath, scopeConfig)
 
                 tracks += TrackEntity(
                     mediaStoreId = id,
-                    contentUri = contentUri,
+                    contentUri = contentUri.toString(),
                     title = cleanTitle,
                     artist = if (artistMissing) UNKNOWN_ARTIST else rawArtist,
                     artistId = cursor.getLong(artistIdCol),
@@ -162,9 +182,9 @@ class MediaStoreAudioSource @Inject constructor(
                     albumArtist = rawAlbumArtist,
                     genre = rawGenre,
                     trackNumber = normalizedTrack,
-                    year = cursor.getInt(yearCol).coerceAtLeast(0),
+                    year = finalYear,
                     durationMs = cursor.getLong(durationCol).coerceAtLeast(0L),
-                    sizeBytes = cursor.getLong(sizeCol).coerceAtLeast(0L),
+                    sizeBytes = finalSize,
                     mimeType = mimeType,
                     format = format.name,
                     displayName = displayName,
@@ -174,6 +194,7 @@ class MediaStoreAudioSource @Inject constructor(
                     dateAddedSec = cursor.getLong(dateAddedCol).coerceAtLeast(0L),
                     dateModifiedSec = cursor.getLong(dateModifiedCol).coerceAtLeast(0L),
                     isTagFallbackChecked = !needsTagFallback,
+                    bitrateBps = finalBitrate,
                 )
             }
         }
@@ -252,6 +273,67 @@ class MediaStoreAudioSource @Inject constructor(
             }
         }
         counts
+    }
+
+    private data class FallbackStatsMetadata(
+        val year: Int,
+        val sizeBytes: Long,
+        val bitrateBps: Int,
+    )
+
+    private fun readFallbackStatsMetadata(
+        contentUri: Uri,
+        needYear: Boolean,
+        needSize: Boolean,
+        needBitrate: Boolean,
+    ): FallbackStatsMetadata {
+        var resolvedYear = 0
+        var resolvedBitrate = 0
+        var resolvedSize = 0L
+
+        if (needYear || needBitrate) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, contentUri)
+                if (needYear) {
+                    val rawYear = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
+                    resolvedYear = parseMetadataYear(rawYear)
+                }
+                if (needBitrate) {
+                    resolvedBitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                        ?.trim()
+                        ?.toIntOrNull()
+                        ?.coerceAtLeast(0)
+                        ?: 0
+                }
+            } catch (_: Exception) {
+                // Keep 0 so scanned rows are not treated as unscanned (null).
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+
+        if (needSize) {
+            resolvedSize = runCatching {
+                context.contentResolver.openAssetFileDescriptor(contentUri, "r")?.use { afd ->
+                    afd.length.coerceAtLeast(0L)
+                } ?: 0L
+            }.getOrDefault(0L)
+        }
+
+        return FallbackStatsMetadata(
+            year = resolvedYear,
+            sizeBytes = resolvedSize,
+            bitrateBps = resolvedBitrate,
+        )
+    }
+
+    private fun parseMetadataYear(raw: String?): Int {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.length < 4) return 0
+        val fourDigits = trimmed.take(4)
+        return fourDigits.toIntOrNull()?.coerceAtLeast(0) ?: 0
     }
 
     private fun normalizeMediaStoreTrackNumber(rawTrack: Int): Int {

@@ -25,8 +25,12 @@ import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
+import com.example.vayu.ui.components.HeroVariant
+import com.example.vayu.ui.components.HomeHeroVariantStateHolder
+import com.example.vayu.ui.components.selectFanStackTracks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -34,6 +38,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -133,12 +138,16 @@ internal fun selectHomeHeroSubject(
     allTracks: List<Track>,
     albumDetailSortSpec: TrackSortSpec = TrackSortOption.defaultForScreen(SortScreen.ALBUM_DETAIL),
     playStats: Map<Long, TrackPlayStats> = emptyMap(),
+    lastHistoryTrack: Track? = null,
 ): HomeHeroSubject? {
     if (allTracks.isEmpty()) return null
     if (currentTrack != null) {
         return HomeHeroSubject.TrackSubject(track = currentTrack)
     }
-    val mostRecent = recentTracks.firstOrNull()
+    val historyFallback = lastHistoryTrack?.takeIf { history ->
+        allTracks.any { it.mediaStoreId == history.mediaStoreId }
+    }
+    val mostRecent = historyFallback ?: recentTracks.firstOrNull()
     if (mostRecent != null) {
         return HomeHeroSubject.TrackSubject(track = mostRecent)
     }
@@ -194,6 +203,8 @@ data class HomeUiState(
     val isLibraryLoaded: Boolean = false,
     val trackCount: Int = 0,
     val heroSubject: HomeHeroSubject? = null,
+    val heroVariant: HeroVariant = HeroVariant.COLLAGE,
+    val fanStackTracks: List<Track> = emptyList(),
     val isPlaying: Boolean = false,
     val recentTracks: List<Track> = emptyList(),
     val recentlyAddedTracks: List<Track> = emptyList(),
@@ -209,32 +220,46 @@ data class HomeUiState(
 private data class HomeLibrarySnapshot(
     val allTracks: List<Track>,
     val recentTracks: List<Track>,
+    val lastHistoryTrack: Track?,
     val playStats: Map<Long, TrackPlayStats>,
     val favoriteCount: Int,
     val scopeConfig: LibraryScopeConfig,
     val albumDetailSortSpec: TrackSortSpec,
 )
 
+private data class HomePlaybackSnapshot(
+    val currentTrack: Track?,
+    val isPlaying: Boolean,
+    val queueTracks: List<Track>,
+    val currentIndex: Int,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
+    private val heroVariantStateHolder: HomeHeroVariantStateHolder,
 ) : ViewModel() {
 
     private val librarySnapshotFlow = combine(
         libraryRepository.tracks,
-        libraryRepository.observeRecentlyPlayed(limit = 10),
+        combine(
+            libraryRepository.observeRecentlyPlayed(limit = 10),
+            libraryRepository.observeMostRecentPlayHistoryTrack(),
+        ) { recent, lastHistory -> recent to lastHistory },
         libraryRepository.observePlayStats(),
         libraryRepository.favoriteCount,
         combine(
             preferencesRepository.libraryScopeConfig,
             preferencesRepository.observeTrackSortSpec(SortScreen.ALBUM_DETAIL),
         ) { scopeConfig, albumSortSpec -> scopeConfig to albumSortSpec },
-    ) { allTracks, recentTracks, playStats, favoriteCount, (scopeConfig, albumSortSpec) ->
+    ) { allTracks, (recentTracks, lastHistoryTrack), playStats, favoriteCount, (scopeConfig, albumSortSpec) ->
         HomeLibrarySnapshot(
             allTracks = allTracks,
             recentTracks = recentTracks,
+            lastHistoryTrack = lastHistoryTrack,
             playStats = playStats,
             favoriteCount = favoriteCount,
             scopeConfig = scopeConfig,
@@ -243,11 +268,22 @@ class HomeViewModel @Inject constructor(
     }
 
     private val playbackHeroFlow = playbackController.uiState
-        .map { state -> state.currentTrack to state.isPlaying }
+        .map { state ->
+            HomePlaybackSnapshot(
+                currentTrack = state.currentTrack,
+                isPlaying = state.isPlaying,
+                queueTracks = state.queue.map { it.track },
+                currentIndex = state.currentIndex,
+            )
+        }
         .distinctUntilChanged { old, new ->
-            old.first?.mediaStoreId == new.first?.mediaStoreId &&
-                old.first?.contentUri == new.first?.contentUri &&
-                old.second == new.second
+            old.currentTrack?.mediaStoreId == new.currentTrack?.mediaStoreId &&
+                old.currentTrack?.contentUri == new.currentTrack?.contentUri &&
+                old.isPlaying == new.isPlaying &&
+                old.currentIndex == new.currentIndex &&
+                old.queueTracks.size == new.queueTracks.size &&
+                old.queueTracks.drop((old.currentIndex + 1).coerceAtLeast(0)).take(4).map { it.mediaStoreId } ==
+                new.queueTracks.drop((new.currentIndex + 1).coerceAtLeast(0)).take(4).map { it.mediaStoreId }
         }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -256,9 +292,10 @@ class HomeViewModel @Inject constructor(
         preferencesRepository.libraryBannerState,
         playbackHeroFlow,
         preferencesRepository.homeLayoutConfig,
-    ) { snapshot, syncState, bannerState, (currentTrack, isPlaying), homeLayout ->
+    ) { snapshot, syncState, bannerState, playback, homeLayout ->
         val newestAlbumsForHero = selectRecentlyAddedAlbums(snapshot.allTracks, limit = 1)
-        val recentlyAddedTracks = selectRecentlyAddedTracks(snapshot.allTracks)
+        val sortedByAddedTracks = selectRecentlyAddedTracks(snapshot.allTracks, limit = snapshot.allTracks.size)
+        val recentlyAddedTracks = sortedByAddedTracks.take(HOME_RECENTLY_ADDED_TRACKS_LIMIT)
         val mostPlayedTracks = selectMostPlayedTracks(
             tracks = snapshot.allTracks,
             playStats = snapshot.playStats,
@@ -266,18 +303,30 @@ class HomeViewModel @Inject constructor(
         )
         val onRepeatTracks = selectOnRepeatTracks(mostPlayedTracks)
         val heroSubject = selectHomeHeroSubject(
-            currentTrack = currentTrack,
+            currentTrack = playback.currentTrack,
             recentTracks = snapshot.recentTracks,
             newestAlbums = newestAlbumsForHero,
             allTracks = snapshot.allTracks,
             albumDetailSortSpec = snapshot.albumDetailSortSpec,
             playStats = snapshot.playStats,
+            lastHistoryTrack = snapshot.lastHistoryTrack,
         )
+        val fanStackTracks = if (heroSubject is HomeHeroSubject.TrackSubject) {
+            selectFanStackTracks(
+                currentTrack = heroSubject.track,
+                queueTracks = playback.queueTracks,
+                currentQueueIndex = playback.currentIndex,
+                libraryTracksByRecent = sortedByAddedTracks,
+            )
+        } else {
+            emptyList()
+        }
         HomeUiState(
             isLibraryLoaded = true,
             trackCount = snapshot.allTracks.size,
             heroSubject = heroSubject,
-            isPlaying = isPlaying,
+            fanStackTracks = fanStackTracks,
+            isPlaying = playback.isPlaying,
             recentTracks = snapshot.recentTracks,
             recentlyAddedTracks = recentlyAddedTracks,
             mostPlayedTracks = mostPlayedTracks,
@@ -285,9 +334,22 @@ class HomeViewModel @Inject constructor(
             favoriteCount = snapshot.favoriteCount,
             syncState = syncState,
             bannerState = bannerState,
-            activeTrackId = currentTrack?.mediaStoreId,
+            activeTrackId = playback.currentTrack?.mediaStoreId,
             homeLayout = homeLayout,
         )
+    }.mapLatest { baseState ->
+        val subject = baseState.heroSubject
+        if (subject is HomeHeroSubject.TrackSubject) {
+            val resetPrevious = baseState.activeTrackId == null && heroVariantStateHolder.state.value.trackId == null
+            val resolved = heroVariantStateHolder.onTrackChanged(
+                track = subject.track,
+                resetPrevious = resetPrevious,
+            )
+            baseState.copy(heroVariant = resolved.variant)
+        } else {
+            heroVariantStateHolder.onTrackChanged(track = null)
+            baseState.copy(heroVariant = HeroVariant.COLLAGE)
+        }
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

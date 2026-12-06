@@ -8,6 +8,7 @@ import com.example.vayu.core.model.FolderHierarchyBuilder
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
+import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackAndAlbumSorter
@@ -18,6 +19,7 @@ import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.data.local.db.FavoriteDao
 import com.example.vayu.data.local.db.FavoriteEntity
 import com.example.vayu.data.local.db.LyricsDao
+import com.example.vayu.data.local.db.PlayHistoryDao
 import com.example.vayu.data.local.db.PlaybackHistoryDao
 import com.example.vayu.data.local.db.PlaylistDao
 import com.example.vayu.data.local.db.QueueDao
@@ -26,6 +28,7 @@ import com.example.vayu.data.local.db.TrackDao
 import com.example.vayu.data.local.db.TrackEntity
 import com.example.vayu.data.local.db.TrackQueryBuilder
 import com.example.vayu.data.local.db.toDomain
+import com.example.vayu.data.local.db.toStatsRow
 import com.example.vayu.data.mediastore.FlacTagReader
 import com.example.vayu.data.mediastore.MediaStoreAudioSource
 import com.example.vayu.data.mediastore.NonMusicAudioFilter
@@ -57,6 +60,7 @@ class LibraryRepositoryImpl @Inject constructor(
     private val recentPlayDao: RecentPlayDao,
     private val favoriteDao: FavoriteDao,
     private val playbackHistoryDao: PlaybackHistoryDao,
+    private val playHistoryDao: PlayHistoryDao,
     private val playlistDao: PlaylistDao,
     private val queueDao: QueueDao,
     private val lyricsDao: LyricsDao,
@@ -112,6 +116,11 @@ class LibraryRepositoryImpl @Inject constructor(
             .flowOn(Dispatchers.Default)
     }
 
+    override fun observeStatsTracks(): Flow<List<StatsTrackRow>> =
+        trackDao.observeStatsTracks()
+            .map { projections -> projections.map { it.toStatsRow() } }
+            .flowOn(Dispatchers.Default)
+
     override fun observeRecentlyAdded(limit: Int): Flow<List<Track>> =
         trackDao.observeRecentlyAddedTracks(limit).map { entities ->
             entities.map { it.toDomain() }
@@ -154,6 +163,9 @@ class LibraryRepositoryImpl @Inject constructor(
         recentPlayDao.observeRecentTracks(limit).map { entities ->
             entities.map { it.toDomain() }
         }
+
+    override fun observeMostRecentPlayHistoryTrack(): Flow<Track?> =
+        playHistoryDao.observeMostRecentExistingTrack().map { it?.toDomain() }
 
     override suspend fun recordTrackPlayed(mediaStoreId: Long) {
         if (mediaStoreId <= 0L) return
@@ -432,6 +444,7 @@ class LibraryRepositoryImpl @Inject constructor(
 
                     val currentIds = HashSet<Long>(scanResult.tracks.size)
                     val toUpsert = mutableListOf<TrackEntity>()
+                    val toBackfillStats = mutableListOf<TrackDao.TrackStatsBackfill>()
 
                     for (scanned in scanResult.tracks) {
                         currentIds.add(scanned.mediaStoreId)
@@ -441,16 +454,24 @@ class LibraryRepositoryImpl @Inject constructor(
                             existing.sizeBytes != scanned.sizeBytes
                         ) {
                             toUpsert += scanned
+                        } else if (existing.bitrateBps == null) {
+                            toBackfillStats += TrackDao.TrackStatsBackfill(
+                                mediaStoreId = scanned.mediaStoreId,
+                                year = scanned.year,
+                                sizeBytes = scanned.sizeBytes,
+                                bitrateBps = scanned.bitrateBps ?: 0,
+                            )
                         }
                     }
 
                     val toDeleteIds = existingSnapshots.keys.filter { it !in currentIds }
 
-                    if (toUpsert.isNotEmpty() || toDeleteIds.isNotEmpty()) {
+                    if (toUpsert.isNotEmpty() || toBackfillStats.isNotEmpty() || toDeleteIds.isNotEmpty()) {
                         withContext(Dispatchers.IO) {
                             trackDao.applySyncDiff(
                                 toUpsert = toUpsert,
                                 toDeleteIds = toDeleteIds,
+                                toBackfillStats = toBackfillStats,
                             )
                         }
                     }

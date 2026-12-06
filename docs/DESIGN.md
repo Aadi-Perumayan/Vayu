@@ -106,7 +106,7 @@ Color palette and solid/mesh transitions use interruptible OKLab/OKLCH shortest-
 
 4. Navigation
 
-Five tabs, in this order: Home, Tracks, Albums, Folders, Playlists. The app opens on Home.
+Five tabs, in this order: Home, Tracks, Albums, Stats, Playlists. The app opens on Home.
 Navigation dock
 
     Floating rounded container (about 28dp corners) with subtle elevation, slightly different from the background.

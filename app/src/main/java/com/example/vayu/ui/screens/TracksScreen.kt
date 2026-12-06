@@ -1,8 +1,13 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,31 +17,60 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -46,6 +80,8 @@ import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
@@ -59,15 +95,14 @@ import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.LibraryNoMatchingContent
-import com.example.vayu.ui.components.LibraryToolRow
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackFilterBottomSheet
 import com.example.vayu.ui.components.TrackRow
 import com.example.vayu.ui.components.TrackSortBottomSheet
-import com.example.vayu.ui.components.VayuSearchPill
 import com.example.vayu.ui.components.formatActiveFiltersSummary
 import com.example.vayu.ui.components.rememberTrackSelectionState
+import kotlin.math.max
 
 @Composable
 fun TracksScreen(
@@ -75,6 +110,7 @@ fun TracksScreen(
     favoriteIds: Set<Long>,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     onOpenLibrarySettings: () -> Unit,
+    onOpenFolders: () -> Unit,
     onAddTracksToPlaylist: (List<Track>) -> Unit,
     onSetFavorites: (List<Track>, Boolean) -> Unit,
     onDeleteTracks: (List<Track>) -> Unit,
@@ -105,7 +141,6 @@ fun TracksScreen(
     }
 
     val listState = rememberLazyListState()
-    val density = LocalDensity.current
     val selectionActive = selection.isActive
     val activeTrackId = uiState.activeTrackId
     val activeFilterSummary = remember(uiState.filterState) {
@@ -118,26 +153,39 @@ fun TracksScreen(
     val showAlphabetStrip = uiState.alphabetIndex.isAvailable
     val stripExtraEndPadding = if (showAlphabetStrip) ALPHABET_STRIP_ROW_EXTRA_END_PADDING else 0.dp
 
-    var headerHeightPx by remember { mutableIntStateOf(0) }
-    var toolRowHeightPx by remember { mutableIntStateOf(0) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val searchFieldFocusRequester = remember { FocusRequester() }
+    val searchButtonFocusRequester = remember { FocusRequester() }
+    var wasSearchExpanded by remember { mutableStateOf(uiState.isSearchExpanded) }
+
+    LaunchedEffect(uiState.isSearchExpanded) {
+        if (uiState.isSearchExpanded) {
+            searchFieldFocusRequester.requestFocus()
+            keyboardController?.show()
+        } else if (wasSearchExpanded) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            searchButtonFocusRequester.requestFocus()
+        }
+        wasSearchExpanded = uiState.isSearchExpanded
+    }
+
+    BackHandler(enabled = !selectionActive && uiState.isSearchExpanded) {
+        viewModel.setSearchExpanded(false)
+    }
 
     val hasActiveFilterBanner = !selectionActive && activeFilterSummary.isNotBlank()
     val hasScopeBanner = uiState.bannerState.shouldShow
     val hasScanningBar = isScanning && uiState.totalVisibleTracks > 0
     val hasErrorBanner = uiState.syncState.errorMessage != null
     val headerItemCount =
-        (if (!selectionActive) 3 + (if (hasActiveFilterBanner) 1 else 0) else 0) +
+        (if (hasActiveFilterBanner) 1 else 0) +
             (if (hasScopeBanner) 1 else 0) +
             (if (hasScanningBar) 1 else 0) +
             (if (hasErrorBanner) 1 else 0)
 
-    val stripTopPadding = if (selectionActive) {
-        spacing.compact
-    } else if (headerHeightPx > 0 && toolRowHeightPx > 0) {
-        spacing.component + with(density) { (headerHeightPx + toolRowHeightPx).toDp() }
-    } else {
-        164.dp
-    }
+    val stripTopPadding = spacing.compact
     val stripBottomPadding = if (selectionActive) {
         spacing.compact
     } else {
@@ -148,11 +196,14 @@ fun TracksScreen(
     val onScanLibrary = remember(viewModel) { viewModel::scanLibrary }
     val onShowAllMusic = remember(viewModel) { viewModel::showAllMusic }
     val onSearchQueryChanged = remember(viewModel) { viewModel::onSearchQueryChanged }
-    val onClearSearch = remember(viewModel) { viewModel::clearSearch }
     val onClearAllFilters = remember(viewModel) { viewModel::clearAllFilters }
     val onPlayTrackAt = remember(viewModel) { viewModel::playTrackAt }
     val onToggleSelected = remember(selection) { selection::toggle }
     val onEnterSelection = remember(selection) { selection::enter }
+    val sortDescription = remember(uiState.sortSpec) {
+        val direction = if (uiState.sortSpec.ascending) "ascending" else "descending"
+        "Sort tracks, current: ${uiState.sortSpec.option.label}, $direction"
+    }
 
     Column(
         modifier = modifier
@@ -168,6 +219,38 @@ fun TracksScreen(
                     selection.toggleSelectAll(displayedTracks.map { it.mediaStoreId })
                 },
             )
+        } else {
+            Spacer(modifier = Modifier.height(spacing.component))
+            TracksHeader(
+                displayedCount = displayedTracks.size,
+                canShuffleAll = hasTracks,
+                isScanning = isScanning,
+                isFilterActive = isFilterActive,
+                activeFilterCount = activeFilterCount,
+                headerMenuExpanded = headerMenuExpanded,
+                onOpenHeaderMenu = { headerMenuExpanded = true },
+                onDismissHeaderMenu = { headerMenuExpanded = false },
+                onShuffleAll = onShuffleAll,
+                onOpenFilters = { showFilterSheet = true },
+                onScanLibrary = onScanLibrary,
+            )
+            Spacer(modifier = Modifier.height(spacing.standard))
+            TracksControlsRow(
+                searchQuery = uiState.searchQuery,
+                isSearchExpanded = uiState.isSearchExpanded,
+                shuffleEnabled = hasTracks,
+                sortContentDescription = sortDescription,
+                searchFieldFocusRequester = searchFieldFocusRequester,
+                searchButtonFocusRequester = searchButtonFocusRequester,
+                onShuffle = onShuffleAll,
+                onOpenSort = { showSortSheet = true },
+                onOpenFolders = onOpenFolders,
+                onOpenSearch = { viewModel.setSearchExpanded(true) },
+                onCloseSearch = { viewModel.setSearchExpanded(false) },
+                onSearchQueryChange = onSearchQueryChanged,
+                modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+            )
+            Spacer(modifier = Modifier.height(spacing.compact))
         }
 
         Box(
@@ -186,7 +269,7 @@ fun TracksScreen(
                         },
                     ),
                 contentPadding = PaddingValues(
-                    top = if (selectionActive) spacing.compact else spacing.component,
+                    top = spacing.compact,
                     bottom = if (selectionActive) {
                         spacing.component
                     } else {
@@ -194,70 +277,18 @@ fun TracksScreen(
                     },
                 ),
             ) {
-                if (!selectionActive) {
-                    item(key = "tracks_header", contentType = "header") {
-                        Column(
-                            modifier = Modifier.onSizeChanged { headerHeightPx = it.height },
-                        ) {
-                            TracksHeader(
-                                displayedCount = displayedTracks.size,
-                                canShuffleAll = hasTracks,
-                                isScanning = isScanning,
-                                headerMenuExpanded = headerMenuExpanded,
-                                onOpenHeaderMenu = { headerMenuExpanded = true },
-                                onDismissHeaderMenu = { headerMenuExpanded = false },
-                                onShuffleAll = onShuffleAll,
-                                onScanLibrary = onScanLibrary,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.standard))
-                        }
-                    }
-
-                    item(key = "tracks_tool_row", contentType = "tool_row") {
-                        Column(
-                            modifier = Modifier.onSizeChanged { toolRowHeightPx = it.height },
-                        ) {
-                            LibraryToolRow(
-                                isFilterActive = isFilterActive,
-                                activeFilterCount = activeFilterCount,
-                                onOpenSort = { showSortSheet = true },
-                                onOpenFilters = { showFilterSheet = true },
-                                onShuffle = onShuffleAll,
-                                shuffleEnabled = hasTracks,
-                                modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
-                            )
-                            Spacer(modifier = Modifier.height(spacing.standard))
-                        }
-                    }
-
-                    item(key = "tracks_search_pill", contentType = "search_pill") {
-                        VayuSearchPill(
-                            query = uiState.searchQuery,
-                            onQueryChange = onSearchQueryChanged,
-                            onClear = onClearSearch,
-                            placeholder = "Find a song by title or artist",
-                            contentDescription = "Find a song by title or artist",
+                if (!selectionActive && activeFilterSummary.isNotBlank()) {
+                    item(key = "tracks_active_filters", contentType = "active_filters") {
+                        ActiveFiltersBannerPill(
+                            summary = activeFilterSummary,
+                            onClear = onClearAllFilters,
+                            onClick = { showFilterSheet = true },
                             modifier = Modifier.padding(
                                 start = spacing.screenHorizontal,
                                 end = spacing.screenHorizontal + stripExtraEndPadding,
                             ),
                         )
-                        Spacer(modifier = Modifier.height(spacing.standard))
-                    }
-
-                    if (activeFilterSummary.isNotBlank()) {
-                        item(key = "tracks_active_filters", contentType = "active_filters") {
-                            ActiveFiltersBannerPill(
-                                summary = activeFilterSummary,
-                                onClear = onClearAllFilters,
-                                onClick = { showFilterSheet = true },
-                                modifier = Modifier.padding(
-                                    start = spacing.screenHorizontal,
-                                    end = spacing.screenHorizontal + stripExtraEndPadding,
-                                ),
-                            )
-                            Spacer(modifier = Modifier.height(spacing.compact))
-                        }
+                        Spacer(modifier = Modifier.height(spacing.compact))
                     }
                 }
 
@@ -452,10 +483,13 @@ private fun TracksHeader(
     displayedCount: Int,
     canShuffleAll: Boolean,
     isScanning: Boolean,
+    isFilterActive: Boolean,
+    activeFilterCount: Int,
     headerMenuExpanded: Boolean,
     onOpenHeaderMenu: () -> Unit,
     onDismissHeaderMenu: () -> Unit,
     onShuffleAll: () -> Unit,
+    onOpenFilters: () -> Unit,
     onScanLibrary: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
@@ -480,6 +514,11 @@ private fun TracksHeader(
     val countSuffix = if (displayedCount == 1) "track" else "tracks"
     val subtitleText = "On device · $displayedCount $countSuffix"
     val subtitleAnnouncement = "On device, $displayedCount $countSuffix"
+    val filterMenuText = if (isFilterActive && activeFilterCount > 0) {
+        "Filter tracks ($activeFilterCount active)"
+    } else {
+        "Filter tracks"
+    }
 
     Row(
         modifier = Modifier
@@ -530,6 +569,13 @@ private fun TracksHeader(
                     )
                 }
                 DropdownMenuItem(
+                    text = { Text(filterMenuText, color = colors.primaryText) },
+                    onClick = {
+                        onDismissHeaderMenu()
+                        onOpenFilters()
+                    },
+                )
+                DropdownMenuItem(
                     text = { Text("Scan library", color = colors.primaryText) },
                     enabled = !isScanning,
                     onClick = {
@@ -538,6 +584,357 @@ private fun TracksHeader(
                     },
                 )
             }
+        }
+    }
+}
+
+internal enum class TracksControlsShrinkStage {
+    FULL,
+    COMPACT_SHUFFLE,
+    COMPACT_ALL,
+}
+
+internal fun resolveTracksControlsShrinkStage(
+    maxWidthPx: Int,
+    shufflePillWidthPx: Int,
+    sortPillWidthPx: Int,
+    iconButtonSizePx: Int,
+    gapPx: Int,
+    isSearchExpanded: Boolean,
+    minSearchPillWidthPx: Int,
+): TracksControlsShrinkStage {
+    if (isSearchExpanded) {
+        val remainingWithSortLabel =
+            maxWidthPx - (iconButtonSizePx + sortPillWidthPx + iconButtonSizePx + 3 * gapPx)
+        return if (remainingWithSortLabel >= minSearchPillWidthPx) {
+            TracksControlsShrinkStage.COMPACT_SHUFFLE
+        } else {
+            TracksControlsShrinkStage.COMPACT_ALL
+        }
+    }
+    val totalFull = shufflePillWidthPx + sortPillWidthPx + 2 * iconButtonSizePx + 3 * gapPx
+    if (totalFull <= maxWidthPx) {
+        return TracksControlsShrinkStage.FULL
+    }
+    val totalCompactShuffle = iconButtonSizePx + sortPillWidthPx + 2 * iconButtonSizePx + 3 * gapPx
+    return if (totalCompactShuffle <= maxWidthPx) {
+        TracksControlsShrinkStage.COMPACT_SHUFFLE
+    } else {
+        TracksControlsShrinkStage.COMPACT_ALL
+    }
+}
+
+@Composable
+private fun TracksControlsRow(
+    searchQuery: String,
+    isSearchExpanded: Boolean,
+    shuffleEnabled: Boolean,
+    sortContentDescription: String,
+    searchFieldFocusRequester: FocusRequester,
+    searchButtonFocusRequester: FocusRequester,
+    onShuffle: () -> Unit,
+    onOpenSort: () -> Unit,
+    onOpenFolders: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+
+    val pillLabelStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        val maxWidthPx = with(density) { maxWidth.roundToPx() }
+        val gapPx = with(density) { spacing.compact.roundToPx() }
+        val iconButtonSizePx = with(density) { spacing.minTouchTarget.roundToPx() }
+        val minSearchPillWidthPx = with(density) { 136.dp.roundToPx() }
+        val pillChromePx = with(density) { (16.dp * 2 + 18.dp + spacing.compact).roundToPx() }
+
+        val shuffleTextWidthPx = remember(textMeasurer, pillLabelStyle, density.fontScale) {
+            textMeasurer.measure(text = "Shuffle", style = pillLabelStyle, maxLines = 1).size.width
+        }
+        val sortTextWidthPx = remember(textMeasurer, pillLabelStyle, density.fontScale) {
+            textMeasurer.measure(text = "Sort", style = pillLabelStyle, maxLines = 1).size.width
+        }
+
+        val shrinkStage = resolveTracksControlsShrinkStage(
+            maxWidthPx = maxWidthPx,
+            shufflePillWidthPx = maxOf(iconButtonSizePx, pillChromePx + shuffleTextWidthPx),
+            sortPillWidthPx = maxOf(iconButtonSizePx, pillChromePx + sortTextWidthPx),
+            iconButtonSizePx = iconButtonSizePx,
+            gapPx = gapPx,
+            isSearchExpanded = isSearchExpanded,
+            minSearchPillWidthPx = minSearchPillWidthPx,
+        )
+
+        val showShuffleLabel = shrinkStage == TracksControlsShrinkStage.FULL
+        val showSortLabel = shrinkStage != TracksControlsShrinkStage.COMPACT_ALL
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = motion.intSizeSpring()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+        ) {
+            TracksControlPill(
+                icon = Icons.Rounded.Shuffle,
+                label = "Shuffle",
+                showLabel = showShuffleLabel,
+                contentDescription = "Shuffle",
+                labelStyle = pillLabelStyle,
+                enabled = shuffleEnabled,
+                onClick = onShuffle,
+                modifier = Modifier.animateContentSize(animationSpec = motion.intSizeSpring()),
+            )
+
+            TracksControlPill(
+                icon = VayuIcons.Sort,
+                label = "Sort",
+                showLabel = showSortLabel,
+                contentDescription = sortContentDescription,
+                labelStyle = pillLabelStyle,
+                onClick = onOpenSort,
+                modifier = Modifier.animateContentSize(animationSpec = motion.intSizeSpring()),
+            )
+
+            LibraryCircleIconButton(
+                icon = VayuIcons.Folders,
+                contentDescription = "Folders",
+                onClick = onOpenFolders,
+            )
+
+            if (!isSearchExpanded) {
+                Spacer(modifier = Modifier.weight(1f))
+                LibraryCircleIconButton(
+                    icon = VayuIcons.Search,
+                    contentDescription = "Search tracks",
+                    onClick = onOpenSearch,
+                    modifier = Modifier.focusRequester(searchButtonFocusRequester),
+                )
+            } else {
+                TracksInlineSearchField(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    onClose = onCloseSearch,
+                    focusRequester = searchFieldFocusRequester,
+                    modifier = Modifier
+                        .weight(1f)
+                        .animateContentSize(animationSpec = motion.intSizeSpring()),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TracksControlPill(
+    icon: ImageVector,
+    label: String,
+    showLabel: Boolean,
+    contentDescription: String,
+    labelStyle: TextStyle,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Row(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .widthIn(min = spacing.minTouchTarget)
+            .alpha(if (enabled) 1f else 0.45f)
+            .pressScale(interactionSource, enabled = enabled)
+            .clip(CircleShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
+                val topLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = colors.border,
+                        topLeft = topLeft,
+                        size = borderSize,
+                        cornerRadius = corner,
+                        style = stroke,
+                    )
+                }
+            }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                this.contentDescription = contentDescription
+            }
+            .padding(
+                horizontal = if (showLabel) 16.dp else 0.dp,
+                vertical = 10.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = { colors.primaryText },
+            modifier = Modifier.size(if (showLabel) 18.dp else 20.dp),
+        )
+        if (showLabel) {
+            Spacer(modifier = Modifier.width(spacing.compact))
+            VayuColorText(
+                text = label,
+                style = labelStyle,
+                color = { colors.primaryText },
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TracksInlineSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var isFocused by remember { mutableStateOf(false) }
+
+    val inputStyle = typography.body.copy(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+        color = colors.primaryText,
+    )
+    val placeholderStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .clip(CircleShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
+                val topLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = if (isFocused) colors.accent else colors.border,
+                        topLeft = topLeft,
+                        size = borderSize,
+                        cornerRadius = corner,
+                        style = stroke,
+                    )
+                }
+            }
+            .padding(start = spacing.component),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
+                VayuColorText(
+                    text = "Search",
+                    style = placeholderStyle,
+                    color = { colors.secondaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = inputStyle,
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    },
+                    onDone = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { isFocused = it.isFocused }
+                    .semantics {
+                        contentDescription = "Search tracks by title or artist"
+                    },
+            )
+        }
+
+        IconButton(
+            onClick = onClose,
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = Color.Unspecified,
+                disabledContainerColor = Color.Transparent,
+                disabledContentColor = Color.Unspecified,
+            ),
+            modifier = Modifier.size(spacing.minTouchTarget),
+        ) {
+            VayuTintedIcon(
+                imageVector = VayuIcons.Close,
+                contentDescription = "Close search",
+                tint = { colors.primaryText },
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

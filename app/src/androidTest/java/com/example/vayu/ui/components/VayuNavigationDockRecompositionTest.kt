@@ -118,7 +118,7 @@ class VayuNavigationDockRecompositionTest {
         composeRule.onNodeWithText("Home").assertDoesNotExist()
         composeRule.onNodeWithText("Tracks").assertDoesNotExist()
         composeRule.onNodeWithText("Albums").assertDoesNotExist()
-        composeRule.onNodeWithText("Folders").assertDoesNotExist()
+        composeRule.onNodeWithText("Stats").assertDoesNotExist()
 
         // Unselected icons retain contentDescription for TalkBack, and all 5 tabs keep Role.Tab,
         // 48dp+ height, selection state, and strict left-to-right order.
@@ -136,9 +136,9 @@ class VayuNavigationDockRecompositionTest {
             } else {
                 composeRule.onNode(
                     SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and
-                        SemanticsMatcher("hasContentDesc:${destination.label}") { semantics ->
+                        SemanticsMatcher("hasContentDesc:${destination.contentDescription}") { semantics ->
                             val descList = semantics.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
-                            descList.any { it == destination.label }
+                            descList.any { it == destination.contentDescription }
                         },
                 )
             }
@@ -183,7 +183,7 @@ class VayuNavigationDockRecompositionTest {
         composeRule.onNodeWithText("Albums").assertIsDisplayed()
         composeRule.onNodeWithText("Home").assertDoesNotExist()
         composeRule.onNodeWithText("Tracks").assertDoesNotExist()
-        composeRule.onNodeWithText("Folders").assertDoesNotExist()
+        composeRule.onNodeWithText("Stats").assertDoesNotExist()
         composeRule.onNodeWithText("Playlists").assertDoesNotExist()
     }
 

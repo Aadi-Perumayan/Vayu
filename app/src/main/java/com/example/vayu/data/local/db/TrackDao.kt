@@ -34,8 +34,34 @@ interface TrackDao {
     @Query("SELECT COUNT(*) FROM tracks")
     fun observeTotalTrackCount(): Flow<Int>
 
-    @Query("SELECT mediaStoreId, dateModifiedSec, sizeBytes, isTagFallbackChecked, verifiedCodec FROM tracks")
+    @Query("SELECT mediaStoreId, dateModifiedSec, sizeBytes, isTagFallbackChecked, verifiedCodec, bitrateBps FROM tracks")
     suspend fun getSyncSnapshots(): List<TrackSyncSnapshot>
+
+    @Query(
+        """
+        SELECT mediaStoreId, title, artist, albumId, album, albumArtist, year, durationMs, sizeBytes, bitrateBps, mimeType, format, displayName
+        FROM tracks
+        WHERE isVisible = 1
+        ORDER BY mediaStoreId ASC
+        """,
+    )
+    fun observeStatsTracks(): Flow<List<TrackStatsProjection>>
+
+    @Query(
+        """
+        UPDATE tracks
+        SET year = :year,
+            sizeBytes = :sizeBytes,
+            bitrateBps = :bitrateBps
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun updateStatsMetadata(
+        mediaStoreId: Long,
+        year: Int,
+        sizeBytes: Long,
+        bitrateBps: Int,
+    )
 
     @Query("SELECT * FROM tracks WHERE mediaStoreId IN (:ids)")
     suspend fun getTracksByIdsSync(ids: List<Long>): List<TrackEntity>
@@ -147,9 +173,20 @@ interface TrackDao {
     suspend fun applySyncDiff(
         toUpsert: List<TrackEntity>,
         toDeleteIds: List<Long>,
+        toBackfillStats: List<TrackStatsBackfill> = emptyList(),
     ) {
         if (toUpsert.isNotEmpty()) {
             upsertTracks(toUpsert)
+        }
+        if (toBackfillStats.isNotEmpty()) {
+            for (item in toBackfillStats) {
+                updateStatsMetadata(
+                    mediaStoreId = item.mediaStoreId,
+                    year = item.year,
+                    sizeBytes = item.sizeBytes,
+                    bitrateBps = item.bitrateBps,
+                )
+            }
         }
         if (toDeleteIds.isNotEmpty()) {
             toDeleteIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
@@ -157,6 +194,13 @@ interface TrackDao {
             }
         }
     }
+
+    data class TrackStatsBackfill(
+        val mediaStoreId: Long,
+        val year: Int,
+        val sizeBytes: Long,
+        val bitrateBps: Int,
+    )
 
     companion object {
         private const val SQLITE_MAX_BIND_PARAMS = 500

@@ -7,6 +7,7 @@ enum class VayuDestination(
     val route: String,
     val label: String,
     val icon: ImageVector,
+    val contentDescription: String = label,
 ) {
     HOME(
         route = "home",
@@ -23,10 +24,11 @@ enum class VayuDestination(
         label = "Albums",
         icon = VayuIcons.Albums,
     ),
-    FOLDERS(
-        route = "folders",
-        label = "Folders",
-        icon = VayuIcons.Folders,
+    STATS(
+        route = "stats",
+        label = "Stats",
+        icon = VayuIcons.Stats,
+        contentDescription = "Statistics",
     ),
     PLAYLISTS(
         route = "playlists",

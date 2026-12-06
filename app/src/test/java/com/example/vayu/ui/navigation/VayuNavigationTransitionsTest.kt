@@ -166,8 +166,9 @@ class VayuNavigationTransitionsTest {
         assertEquals(0, tabIndexForRoute(VayuDestination.HOME.route))
         assertEquals(1, tabIndexForRoute(VayuDestination.TRACKS.route))
         assertEquals(2, tabIndexForRoute(VayuDestination.ALBUMS.route))
-        assertEquals(3, tabIndexForRoute(VayuDestination.FOLDERS.route))
+        assertEquals(3, tabIndexForRoute(VayuDestination.STATS.route))
         assertEquals(4, tabIndexForRoute(VayuDestination.PLAYLISTS.route))
+        assertEquals(-1, tabIndexForRoute("folders"))
         assertEquals(-1, tabIndexForRoute("album/{albumKey}"))
 
         // Forward

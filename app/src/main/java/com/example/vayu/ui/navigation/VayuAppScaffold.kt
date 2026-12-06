@@ -129,6 +129,7 @@ import com.example.vayu.ui.screens.HomeScreen
 import com.example.vayu.ui.screens.PlaylistDetailScreen
 import com.example.vayu.ui.screens.PlaylistsScreen
 import com.example.vayu.ui.screens.SettingsScreen
+import com.example.vayu.ui.screens.StatisticsScreen
 import com.example.vayu.ui.screens.TracksScreen
 
 private const val ROUTE_SETTINGS = "settings?focusLibrary={focusLibrary}"
@@ -136,6 +137,7 @@ private const val ROUTE_SETTINGS_DEFAULT = "settings?focusLibrary=false"
 private const val ROUTE_SETTINGS_LIBRARY = "settings?focusLibrary=true"
 private const val ROUTE_FAVORITES = "favorites"
 private const val ROUTE_HISTORY = "history"
+private const val ROUTE_FOLDERS = "folders"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumKey}"
 private const val ROUTE_ARTIST_DETAIL = "artist/{artistName}"
 private const val ROUTE_FOLDER_DETAIL = "folder?path={path}"
@@ -197,13 +199,14 @@ fun VayuAppScaffold(
         currentRoute == VayuDestination.HOME.route ||
             currentRoute == ROUTE_FAVORITES ||
             currentRoute == ROUTE_HISTORY ||
+            currentRoute == ROUTE_FOLDERS ||
+            currentRoute?.startsWith("folder?") == true ||
             currentRoute?.startsWith("settings") == true -> VayuDestination.HOME
         currentRoute == VayuDestination.TRACKS.route -> VayuDestination.TRACKS
         currentRoute == VayuDestination.ALBUMS.route ||
             currentRoute?.startsWith("album/") == true ||
             currentRoute?.startsWith("artist/") == true -> VayuDestination.ALBUMS
-        currentRoute == VayuDestination.FOLDERS.route ||
-            currentRoute?.startsWith("folder?") == true -> VayuDestination.FOLDERS
+        currentRoute == VayuDestination.STATS.route -> VayuDestination.STATS
         currentRoute == VayuDestination.PLAYLISTS.route ||
             currentRoute?.startsWith("playlist/") == true ||
             currentRoute?.startsWith("smart_playlist/") == true -> VayuDestination.PLAYLISTS
@@ -713,6 +716,7 @@ fun VayuAppScaffold(
                         onOpenEqualizer = { showEqualizerSheet = true },
                         onOpenSleepTimer = { showSleepTimerSheet = true },
                         onOpenPlaybackSettings = { showPlaybackSettingsSheet = true },
+                        onOpenFolders = { navController.navigate(ROUTE_FOLDERS) },
                     )
                 }
             }
@@ -723,6 +727,7 @@ fun VayuAppScaffold(
                         favoriteIds = favoriteIds,
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                         onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
+                        onOpenFolders = { navController.navigate(ROUTE_FOLDERS) },
                         onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                         onSetFavorites = onSetFavorites,
                         onDeleteTracks = onRequestDeleteTracks,
@@ -871,10 +876,25 @@ fun VayuAppScaffold(
                     )
                 }
             }
-            composable(VayuDestination.FOLDERS.route) {
+            composable(VayuDestination.STATS.route) {
+                CenteredMaxWidthContainer {
+                    StatisticsScreen(
+                        contentPadding = tabDockClearancePadding,
+                        isTabVisible = currentRoute == VayuDestination.STATS.route,
+                    )
+                }
+            }
+            composable(
+                route = ROUTE_FOLDERS,
+                enterTransition = { detailSlideSpec.enter },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = { detailSlideSpec.popExit },
+            ) {
                 CenteredMaxWidthContainer {
                     FoldersScreen(
-                        contentPadding = tabDockClearancePadding,
+                        contentPadding = detailDockClearancePadding,
+                        onNavigateBack = { navController.popBackStack() },
                         onOpenFolder = { path ->
                             navController.navigate("folder?path=${Uri.encode(path)}")
                         },
@@ -1616,7 +1636,7 @@ internal fun isMainTabRoute(route: String?): Boolean =
     route == VayuDestination.HOME.route ||
         route == VayuDestination.TRACKS.route ||
         route == VayuDestination.ALBUMS.route ||
-        route == VayuDestination.FOLDERS.route ||
+        route == VayuDestination.STATS.route ||
         route == VayuDestination.PLAYLISTS.route
 
 internal fun computeDockOverlayClearance(

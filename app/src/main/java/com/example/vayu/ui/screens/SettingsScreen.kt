@@ -154,6 +154,7 @@ private enum class SettingsEntryKey {
     APPEARANCE_COVER_GRADIENT,
     APPEARANCE_COVER_GRADIENT_STRENGTH,
     HOME_LAYOUT_EDITOR,
+    LIBRARY_FOLDERS,
     LIBRARY_SCOPE,
     LIBRARY_FILTER_BANNER,
     LIBRARY_EXCLUSIONS,
@@ -206,6 +207,7 @@ fun SettingsScreen(
     onOpenEqualizer: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
+    onOpenFolders: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -270,6 +272,7 @@ fun SettingsScreen(
                 SettingsSectionSpec(
                     id = SettingsSectionId.LIBRARY,
                     items = listOf(
+                        SettingsEntryKey.LIBRARY_FOLDERS,
                         SettingsEntryKey.LIBRARY_SCOPE,
                         SettingsEntryKey.LIBRARY_FILTER_BANNER,
                         SettingsEntryKey.LIBRARY_EXCLUSIONS,
@@ -517,6 +520,7 @@ fun SettingsScreen(
                                         viewModel.loadDeviceFolders()
                                         showFolderPicker = true
                                     },
+                                    onOpenFolders = onOpenFolders,
                                     onToggleFolderSubfolders = viewModel::toggleFolderIncludeSubfolders,
                                     onRemoveFolderRule = viewModel::removeFolderRule,
                                     onSetShowFilterBanner = viewModel::setShowFilterBanner,
@@ -799,6 +803,7 @@ private fun SettingsEntryRow(
     onOpenSheet: (SettingsSheetState) -> Unit,
     onOpenConfirm: (SettingsConfirmAction) -> Unit,
     onOpenFolderPicker: () -> Unit,
+    onOpenFolders: () -> Unit,
     onToggleFolderSubfolders: (LibraryScopeMode, String) -> Unit,
     onRemoveFolderRule: (LibraryScopeMode, String) -> Unit,
     onSetShowFilterBanner: (Boolean) -> Unit,
@@ -954,6 +959,16 @@ private fun SettingsEntryRow(
                 onToggleSectionVisible = onSetHomeSectionVisible,
                 onResetToDefault = onResetHomeLayout,
                 onDragActiveChange = onHomeLayoutDragActiveChange,
+            )
+        }
+
+        SettingsEntryKey.LIBRARY_FOLDERS -> {
+            SettingsRow(
+                icon = VayuIcons.Folders,
+                title = stringResource(R.string.settings_library_folders_action_title),
+                description = stringResource(R.string.settings_library_folders_action_desc),
+                trailing = SettingsRowTrailing.Chevron(),
+                onClick = onOpenFolders,
             )
         }
 

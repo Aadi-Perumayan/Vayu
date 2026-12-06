@@ -105,6 +105,37 @@ object VayuIcons {
         }
     }
 
+    val Stats: ImageVector by lazy {
+        vayuIcon(name = "Stats") {
+            // Baseline + three bar columns matching 24x24 1.5px stroke style
+            outlinePath {
+                moveTo(4f, 19.5f)
+                lineTo(20f, 19.5f)
+                // Left bar (medium)
+                moveTo(6f, 16.5f)
+                lineTo(6f, 11.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, 7f, 10.5f)
+                lineTo(8f, 10.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, 9f, 11.5f)
+                lineTo(9f, 16.5f)
+                // Center bar (tall)
+                moveTo(10.5f, 16.5f)
+                lineTo(10.5f, 5.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, 11.5f, 4.5f)
+                lineTo(12.5f, 4.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, 13.5f, 5.5f)
+                lineTo(13.5f, 16.5f)
+                // Right bar (short)
+                moveTo(15f, 16.5f)
+                lineTo(15f, 13.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, 16f, 12.5f)
+                lineTo(17f, 12.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, 18f, 13.5f)
+                lineTo(18f, 16.5f)
+            }
+        }
+    }
+
     /**
      * Deviation from spec (requested in 7b-5): three left-aligned lines of decreasing length,
      * with a small play-triangle cue at the lower right so the Playlists nav tab reads distinctly

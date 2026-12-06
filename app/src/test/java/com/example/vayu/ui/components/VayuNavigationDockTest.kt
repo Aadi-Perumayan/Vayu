@@ -36,6 +36,7 @@ class VayuNavigationDockTest {
         }
         assertFalse(isMainTabRoute("favorites"))
         assertFalse(isMainTabRoute("history"))
+        assertFalse(isMainTabRoute("folders"))
         assertFalse(isMainTabRoute("album/{albumKey}"))
         assertFalse(isMainTabRoute("artist/{artistName}"))
         assertFalse(isMainTabRoute("folder?path={path}"))
@@ -49,7 +50,7 @@ class VayuNavigationDockTest {
         assertEquals(0f, resolveDockIndicatorTarget(VayuDestination.HOME), 0.001f)
         assertEquals(1f, resolveDockIndicatorTarget(VayuDestination.TRACKS), 0.001f)
         assertEquals(2f, resolveDockIndicatorTarget(VayuDestination.ALBUMS), 0.001f)
-        assertEquals(3f, resolveDockIndicatorTarget(VayuDestination.FOLDERS), 0.001f)
+        assertEquals(3f, resolveDockIndicatorTarget(VayuDestination.STATS), 0.001f)
         assertEquals(4f, resolveDockIndicatorTarget(VayuDestination.PLAYLISTS), 0.001f)
     }
 

@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LyricsContentEntity::class,
         TrackLyricsEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 @TypeConverters(PlayHistoryConverters::class)
@@ -241,6 +241,12 @@ abstract class VayuDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_startedAt` ON `play_history` (`startedAt`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_trackId` ON `play_history` (`trackId`)")
+            }
+        }
+
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `bitrateBps` INTEGER DEFAULT NULL")
             }
         }
     }

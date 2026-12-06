@@ -93,6 +93,7 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_4_5,
                 VayuDatabase.MIGRATION_5_6,
                 VayuDatabase.MIGRATION_6_7,
+                VayuDatabase.MIGRATION_7_8,
             )
             .build()
 
@@ -181,6 +182,7 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_4_5,
                 VayuDatabase.MIGRATION_5_6,
                 VayuDatabase.MIGRATION_6_7,
+                VayuDatabase.MIGRATION_7_8,
             )
             .build()
 
@@ -242,6 +244,79 @@ class VayuDatabaseMigrationTest {
 
                 playHistoryDao.deleteAll()
                 assertEquals(0, playHistoryDao.observeCountedPlayCount().first())
+            }
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun migrate7To8_preservesTracksAndSetsBitrateNull() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(dbName)
+
+        val callback = object : SupportSQLiteOpenHelper.Callback(7) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                createV5Schema(db)
+                VayuDatabase.MIGRATION_5_6.migrate(db)
+                VayuDatabase.MIGRATION_6_7.migrate(db)
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build(),
+        )
+
+        helper.writableDatabase.use { db ->
+            db.execSQL(
+                """
+                INSERT INTO tracks VALUES (
+                    303, 'content://media/external/audio/media/303', 'Track Three', 'Artist Three', 3,
+                    'Album Three', 30, NULL, 'Electronic', 3, 2024, 300000, 345678, 'audio/flac', 'FLAC',
+                    'track_three.flac', 'Music/Electronic/', 'Music/Electronic', 1, 3000, 3000, 1, NULL
+                )
+                """.trimIndent(),
+            )
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, VayuDatabase::class.java, dbName)
+            .addMigrations(
+                VayuDatabase.MIGRATION_1_2,
+                VayuDatabase.MIGRATION_2_3,
+                VayuDatabase.MIGRATION_3_4,
+                VayuDatabase.MIGRATION_4_5,
+                VayuDatabase.MIGRATION_5_6,
+                VayuDatabase.MIGRATION_6_7,
+                VayuDatabase.MIGRATION_7_8,
+            )
+            .build()
+
+        try {
+            val openHelper = migratedDb.openHelper.writableDatabase
+            openHelper.query("SELECT title, bitrateBps FROM tracks WHERE mediaStoreId = 303").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Track Three", c.getString(0))
+                assertTrue(c.isNull(1))
+            }
+
+            runBlocking {
+                val snapshots = migratedDb.trackDao().getSyncSnapshots()
+                assertEquals(1, snapshots.size)
+                assertEquals(null, snapshots[0].bitrateBps)
+
+                migratedDb.trackDao().updateStatsMetadata(
+                    mediaStoreId = 303L,
+                    year = 2024,
+                    sizeBytes = 345678L,
+                    bitrateBps = 950_000,
+                )
+                val updatedSnapshots = migratedDb.trackDao().getSyncSnapshots()
+                assertEquals(950_000, updatedSnapshots[0].bitrateBps)
             }
         } finally {
             migratedDb.close()

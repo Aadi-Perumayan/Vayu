@@ -39,6 +39,7 @@ private val VayuIconEntries: List<VayuIconPreviewEntry> by lazy {
         VayuIconPreviewEntry("Home", VayuIcons.Home),
         VayuIconPreviewEntry("Tracks", VayuIcons.Tracks),
         VayuIconPreviewEntry("Albums", VayuIcons.Albums),
+        VayuIconPreviewEntry("Stats", VayuIcons.Stats),
         VayuIconPreviewEntry("Folders", VayuIcons.Folders),
         VayuIconPreviewEntry("Playlists*", VayuIcons.Playlists, note = "Spec deviation"),
         VayuIconPreviewEntry("Queue", VayuIcons.Queue),

@@ -3,6 +3,7 @@ package com.example.vayu.data.repository
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
+import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackFilterState
@@ -30,6 +31,8 @@ interface LibraryRepository {
         searchQuery: String,
     ): Flow<List<Track>>
 
+    fun observeStatsTracks(): Flow<List<StatsTrackRow>>
+
     fun observeRecentlyAdded(limit: Int = 12): Flow<List<Track>>
     fun observeAvailableGenres(): Flow<List<String>>
     fun observeAvailableFolders(): Flow<List<String>>
@@ -37,6 +40,7 @@ interface LibraryRepository {
     fun observePlayStats(): Flow<Map<Long, TrackPlayStats>>
     fun observePlaybackHistory(limit: Int = 500): Flow<List<PlaybackHistoryEntry>>
     fun observeRecentlyPlayed(limit: Int = 12): Flow<List<Track>>
+    fun observeMostRecentPlayHistoryTrack(): Flow<Track?>
 
     suspend fun recordTrackPlayed(mediaStoreId: Long)
     suspend fun toggleFavorite(track: Track): Boolean

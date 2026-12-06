@@ -89,6 +89,7 @@ import kotlin.math.max
 @Composable
 fun FoldersScreen(
     contentPadding: PaddingValues,
+    onNavigateBack: () -> Unit,
     onOpenFolder: (String) -> Unit,
     onOpenLibrarySettings: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
@@ -138,33 +139,41 @@ fun FoldersScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 76.dp)
                 .padding(
                     start = spacing.screenHorizontal,
                     end = spacing.screenHorizontal,
-                    top = spacing.component,
+                    top = spacing.compact,
                     bottom = spacing.compact,
                 ),
-            verticalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.standard),
         ) {
-            VayuColorText(
-                text = "Folders",
-                style = titleStyle,
-                color = { colors.primaryText },
-                modifier = Modifier.semantics { heading() },
+            LibraryCircleIconButton(
+                icon = VayuIcons.Back,
+                contentDescription = "Back",
+                onClick = onNavigateBack,
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            VayuColorText(
-                text = countLabel,
-                style = subtitleStyle,
-                color = { colors.secondaryText },
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                },
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                VayuColorText(
+                    text = "Folders",
+                    style = titleStyle,
+                    color = { colors.primaryText },
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                VayuColorText(
+                    text = countLabel,
+                    style = subtitleStyle,
+                    color = { colors.secondaryText },
+                    modifier = Modifier.semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
+            }
         }
 
         LibraryFilterIndicator(
@@ -213,7 +222,7 @@ fun FoldersScreen(
                     .fillMaxSize()
                     .verticalEdgeFade(
                         listState = listState,
-                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false) },
                     ),
                 contentPadding = PaddingValues(
                     top = spacing.compact,

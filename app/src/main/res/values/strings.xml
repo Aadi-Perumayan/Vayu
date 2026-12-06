@@ -151,6 +151,8 @@
     <string name="settings_cover_gradient_strength_normal">Normal</string>
     <string name="settings_cover_gradient_strength_vivid">Vivid</string>
 
+    <string name="settings_library_folders_action_title">Folders</string>
+    <string name="settings_library_folders_action_desc">Browse your music by folder</string>
     <string name="settings_library_scope_title">Library scope</string>
     <string name="settings_library_scope_sheet_title">Library scope</string>
     <string name="settings_library_scope_all">All music</string>
@@ -335,4 +337,21 @@
     <string name="tracks_alphabet_index_cd">Alphabet index</string>
     <string name="tracks_alphabet_jump_next">Jump to next letter</string>
     <string name="tracks_alphabet_jump_previous">Jump to previous letter</string>
+
+    <string name="stats_title">Statistics</string>
+    <string name="stats_empty_message">Add music to see your statistics</string>
+    <string name="stats_scanning_note">Some tracks are still being scanned</string>
+    <string name="stats_card_footprint">Footprint</string>
+    <string name="stats_card_audio_quality">Audio quality</string>
+    <string name="stats_card_musical_eras">Musical eras</string>
+    <string name="stats_card_length_extremes">Length extremes</string>
+    <string name="stats_card_storage_heavyweights">Storage heavyweights</string>
+    <plurals name="stats_tracks_count">
+        <item quantity="one">%1$s track</item>
+        <item quantity="other">%1$s tracks</item>
+    </plurals>
+    <plurals name="stats_artists_count">
+        <item quantity="one">%1$s artist</item>
+        <item quantity="other">%1$s artists</item>
+    </plurals>
 </resources>

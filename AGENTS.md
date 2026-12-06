@@ -9,4 +9,6 @@
 - Do not claim something works unless it was built. List anything unfinished.
 - Now Playing may show a precomputed blurred cover bitmap as its background (built once per track off the main thread); no live blur effects anywhere else.
 - List edge fades use a single mask per list through the shared modifier, with no per-row effects, and the gradient is built from three cached cover colours with the strength applied when the brush is built.
+- The Home hero has five looks fitting the same artwork bounds; the look is picked per song change by pickNextVariant, never repeats, and crossfades 420ms; no shared-element key may be composed twice.
+- Folders is a pushed page, the tabs are Home, Tracks, Albums, Stats and Playlists; statistics are computed on demand from one lightweight projection by pure functions, only while the Stats tab is visible, and tracks under MIN_STATS_TRACK_MS are ignored for shortest and average.
 

@@ -18,6 +18,17 @@ abstract class PlayHistoryDao {
     @Query("SELECT COUNT(*) FROM play_history WHERE counted = 1")
     abstract fun observeCountedPlayCount(): Flow<Int>
 
+    @Query(
+        """
+        SELECT t.* FROM play_history h
+        INNER JOIN tracks t ON h.trackId = t.mediaStoreId
+        WHERE t.isVisible = 1
+        ORDER BY h.startedAt DESC, h.id DESC
+        LIMIT 1
+        """,
+    )
+    abstract fun observeMostRecentExistingTrack(): Flow<TrackEntity?>
+
     @Query("DELETE FROM play_history")
     abstract suspend fun deleteAll()
 }

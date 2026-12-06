@@ -1,0 +1,1021 @@
+package com.example.vayu.ui.screens
+
+import android.text.format.Formatter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
+import com.example.vayu.core.designsystem.OklabColor
+import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuColors
+import com.example.vayu.core.designsystem.VayuGlassContrast
+import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.toComposeColor
+import com.example.vayu.core.designsystem.toOklab
+import com.example.vayu.core.designsystem.verticalEdgeFade
+import com.example.vayu.core.model.AudioQualityBucket
+import com.example.vayu.core.model.AudioQualitySegment
+import com.example.vayu.core.model.AudioQualityStats
+import com.example.vayu.core.model.LengthExtremesStats
+import com.example.vayu.core.model.LibraryStatistics
+import com.example.vayu.core.model.MusicalErasStats
+import com.example.vayu.core.model.StorageHeavyweightsStats
+import com.example.vayu.core.palette.CoverPalette
+import com.example.vayu.ui.components.SettingsCard
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+private const val DONUT_SWEEP_DURATION_MS = 420
+private const val CONTENT_FADE_DURATION_MS = 260
+
+@Composable
+fun StatisticsScreen(
+    contentPadding: PaddingValues,
+    isTabVisible: Boolean,
+    modifier: Modifier = Modifier,
+    viewModel: StatisticsViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(isTabVisible) {
+        viewModel.setTabVisible(isTabVisible)
+    }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.setTabVisible(false) }
+    }
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
+    val listState = rememberLazyListState()
+
+    val titleStyle = remember(typography.screenTitle) {
+        typography.screenTitle.copy(
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.05).em,
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 76.dp)
+                .padding(
+                    start = spacing.screenHorizontal,
+                    end = spacing.screenHorizontal,
+                    top = spacing.component,
+                    bottom = spacing.compact,
+                ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            VayuColorText(
+                text = stringResource(R.string.stats_title),
+                style = titleStyle,
+                color = { colors.primaryText },
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState is StatisticsUiState.Ready,
+            enter = if (motion.reducedMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(animationSpec = tween(durationMillis = CONTENT_FADE_DURATION_MS, easing = EaseOut))
+            },
+            exit = ExitTransition.None,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            val stats = (uiState as? StatisticsUiState.Ready)?.statistics ?: return@AnimatedVisibility
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalEdgeFade(
+                        listState = listState,
+                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                    ),
+                contentPadding = PaddingValues(
+                    top = spacing.compact,
+                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                ),
+                verticalArrangement = Arrangement.spacedBy(spacing.component),
+            ) {
+                if (stats.isEmpty) {
+                    item(key = "stats_empty", contentType = "stats_empty") {
+                        StatsCardContainer(title = stringResource(R.string.stats_title), showTitle = false) {
+                            VayuColorText(
+                                text = stringResource(R.string.stats_empty_message),
+                                style = typography.body,
+                                color = { colors.secondaryText },
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "stats_footprint", contentType = "stats_footprint") {
+                        FootprintCard(stats = stats)
+                    }
+                    item(key = "stats_audio_quality", contentType = "stats_audio_quality") {
+                        AudioQualityCard(stats = stats.audioQuality)
+                    }
+                    item(key = "stats_musical_eras", contentType = "stats_musical_eras") {
+                        MusicalErasCard(stats = stats.musicalEras)
+                    }
+                    item(key = "stats_length_extremes", contentType = "stats_length_extremes") {
+                        LengthExtremesCard(stats = stats.lengthExtremes)
+                    }
+                    item(key = "stats_storage_heavyweights", contentType = "stats_storage_heavyweights") {
+                        StorageHeavyweightsCard(stats = stats.storageHeavyweights)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsCardContainer(
+    title: String,
+    modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    val headingStyle = remember(typography.sectionHeading) {
+        TextStyle(
+            fontFamily = typography.sectionHeading.fontFamily,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    SettingsCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.standard),
+        ) {
+            if (showTitle) {
+                VayuColorText(
+                    text = title,
+                    style = headingStyle,
+                    color = { colors.primaryText },
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun FootprintCard(stats: LibraryStatistics) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+
+    val figureStyle = remember(typography.screenTitle) {
+        TextStyle(
+            fontFamily = typography.screenTitle.fontFamily,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val headlineStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    val tracksLabel = pluralStringResource(
+        R.plurals.stats_tracks_count,
+        stats.trackCount,
+        intFmt.format(stats.trackCount),
+    )
+    val artistsLabel = pluralStringResource(
+        R.plurals.stats_artists_count,
+        stats.artistCount,
+        intFmt.format(stats.artistCount),
+    )
+
+    StatsCardContainer(title = stringResource(R.string.stats_card_footprint)) {
+        VayuColorText(
+            text = stats.playtime.headline,
+            style = headlineStyle,
+            color = { colors.primaryText },
+        )
+        VayuColorText(
+            text = stats.playtime.detailedBreakdown,
+            style = secondaryStyle,
+            color = { colors.secondaryText },
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+            ) {
+                VayuColorText(
+                    text = intFmt.format(stats.trackCount),
+                    style = figureStyle,
+                    color = { colors.accentText },
+                )
+                VayuColorText(
+                    text = tracksLabel,
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+            ) {
+                VayuColorText(
+                    text = intFmt.format(stats.artistCount),
+                    style = figureStyle,
+                    color = { colors.accentText },
+                )
+                VayuColorText(
+                    text = artistsLabel,
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioQualityCard(stats: AudioQualityStats) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val motion = VayuThemeTokens.motion
+    val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+
+    val segmentColorMap = remember(
+        colors.accent,
+        colors.background,
+        colors.primarySurface,
+        colors.glassSurface,
+        colors.isLight,
+        colors.isDynamicPalette,
+        colors.meshTopLeft,
+        colors.meshTopRight,
+        colors.meshBottomLeft,
+        colors.meshBottomRight,
+    ) {
+        deriveDonutSegmentColorMap(colors)
+    }
+
+    val sweepProgress = remember { Animatable(if (motion.reducedMotion) 1f else 0f) }
+    LaunchedEffect(motion.reducedMotion, stats.segments.isNotEmpty()) {
+        if (motion.reducedMotion) {
+            sweepProgress.snapTo(1f)
+        } else if (stats.segments.isNotEmpty() && sweepProgress.value < 1f) {
+            sweepProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = DONUT_SWEEP_DURATION_MS, easing = EaseOut),
+            )
+        }
+    }
+
+    val centerPercentStyle = remember(typography.sectionHeading) {
+        TextStyle(
+            fontFamily = typography.sectionHeading.fontFamily,
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val labelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    val chartAccessibilitySummary = remember(stats) {
+        val parts = stats.segments.joinToString(", ") { seg ->
+            "${seg.bucket.label} ${seg.percentage}% (${seg.count})"
+        }
+        "${stats.losslessPercentage}% lossless. $parts"
+    }
+
+    StatsCardContainer(title = stringResource(R.string.stats_card_audio_quality)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(124.dp)
+                    .semantics { contentDescription = chartAccessibilitySummary },
+                contentAlignment = Alignment.Center,
+            ) {
+                DonutRingCanvas(
+                    segments = stats.segments,
+                    segmentColors = segmentColorMap,
+                    sweepFraction = { sweepProgress.value },
+                    trackColor = colors.rail,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    VayuColorText(
+                        text = "${intFmt.format(stats.losslessPercentage)}%",
+                        style = centerPercentStyle,
+                        color = { colors.primaryText },
+                    )
+                    VayuColorText(
+                        text = "lossless",
+                        style = secondaryStyle,
+                        color = { colors.secondaryText },
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                stats.segments.forEach { seg ->
+                    val segColor = segmentColorMap[seg.bucket] ?: colors.accent
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(segColor),
+                        )
+                        VayuColorText(
+                            text = seg.bucket.label,
+                            style = labelStyle,
+                            color = { colors.primaryText },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        VayuColorText(
+                            text = "${intFmt.format(seg.percentage)}% (${intFmt.format(seg.count)})",
+                            style = secondaryStyle,
+                            color = { colors.secondaryText },
+                        )
+                    }
+                }
+            }
+        }
+
+        val bitrateText = stats.averageBitrateKbps?.let { kbps ->
+            "Average bitrate: ${intFmt.format(kbps)} kbps"
+        } ?: "Average bitrate: -"
+        VayuColorText(
+            text = bitrateText,
+            style = secondaryStyle,
+            color = { colors.secondaryText },
+        )
+
+        if (stats.hasUnscannedBitrate) {
+            VayuColorText(
+                text = stringResource(R.string.stats_scanning_note),
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DonutRingCanvas(
+    segments: List<AudioQualitySegment>,
+    segmentColors: Map<AudioQualityBucket, Color>,
+    sweepFraction: () -> Float,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val strokeWidthPx = 14.dp.toPx()
+        val gapPx = 2.dp.toPx()
+        val diameter = (minOf(size.width, size.height) - strokeWidthPx).coerceAtLeast(1f)
+        val radius = diameter * 0.5f
+        val topLeft = Offset(
+            x = (size.width - diameter) * 0.5f,
+            y = (size.height - diameter) * 0.5f,
+        )
+        val arcSize = Size(diameter, diameter)
+        val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+
+        if (segments.isEmpty()) {
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = stroke,
+            )
+            return@Canvas
+        }
+
+        val totalCount = segments.sumOf { it.count }.coerceAtLeast(1)
+        val progress = sweepFraction().coerceIn(0f, 1f)
+        val totalAnimatedSweep = 360f * progress
+        val gapDeg = if (segments.size > 1 && radius > 0f) {
+            Math.toDegrees((gapPx / radius).toDouble()).toFloat().coerceIn(0f, 6f)
+        } else {
+            0f
+        }
+
+        var cursorAngle = -90f
+        for (segment in segments) {
+            val rawSweep = (segment.count.toFloat() / totalCount.toFloat()) * totalAnimatedSweep
+            val drawSweep = (rawSweep - gapDeg).coerceAtLeast(if (rawSweep > 0f) 1f else 0f)
+            val segColor = segmentColors[segment.bucket] ?: trackColor
+            if (drawSweep > 0f) {
+                drawArc(
+                    color = segColor,
+                    startAngle = cursorAngle + gapDeg * 0.5f,
+                    sweepAngle = drawSweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = stroke,
+                )
+            }
+            cursorAngle += rawSweep
+        }
+    }
+}
+
+@Composable
+private fun MusicalErasCard(stats: MusicalErasStats) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+
+    val labelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    StatsCardContainer(title = stringResource(R.string.stats_card_musical_eras)) {
+        stats.topDecadeLabel?.let { topDecade ->
+            VayuColorText(
+                text = "Most of your music is from the $topDecade",
+                style = labelStyle,
+                color = { colors.accentText },
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            stats.rows.forEach { row ->
+                val ratio = if (stats.maxCount > 0) {
+                    (row.count.toFloat() / stats.maxCount.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                Column(
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        VayuColorText(
+                            text = row.label,
+                            style = labelStyle,
+                            color = { colors.primaryText },
+                            modifier = Modifier.weight(1f),
+                        )
+                        VayuColorText(
+                            text = "${intFmt.format(row.count)} (${intFmt.format(row.percentage)}%)",
+                            style = secondaryStyle,
+                            color = { colors.secondaryText },
+                        )
+                    }
+                    StatsProportionBar(
+                        fraction = ratio,
+                        fillColor = if (row.decadeStart != null) colors.accent else colors.secondaryText,
+                        trackColor = colors.rail,
+                    )
+                }
+            }
+        }
+
+        if (stats.hasUnscannedYear) {
+            VayuColorText(
+                text = stringResource(R.string.stats_scanning_note),
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LengthExtremesCard(stats: LengthExtremesStats) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+
+    val labelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val valueStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    StatsCardContainer(title = stringResource(R.string.stats_card_length_extremes)) {
+        LengthStatRow(
+            label = "Longest track",
+            primaryValue = stats.longest?.title ?: "-",
+            secondaryValue = stats.longest?.artist,
+            duration = stats.longest?.formattedDuration,
+            labelStyle = labelStyle,
+            valueStyle = valueStyle,
+            secondaryStyle = secondaryStyle,
+        )
+        LengthStatRow(
+            label = "Shortest track",
+            primaryValue = stats.shortest?.title ?: "-",
+            secondaryValue = stats.shortest?.artist,
+            duration = stats.shortest?.formattedDuration,
+            labelStyle = labelStyle,
+            valueStyle = valueStyle,
+            secondaryStyle = secondaryStyle,
+        )
+        LengthStatRow(
+            label = "Average song length",
+            primaryValue = stats.averageDurationFormatted ?: "-",
+            secondaryValue = null,
+            duration = null,
+            labelStyle = labelStyle,
+            valueStyle = valueStyle,
+            secondaryStyle = secondaryStyle,
+        )
+        VayuColorText(
+            text = "Tracks under 1 minute are ignored",
+            style = secondaryStyle,
+            color = { colors.secondaryText },
+        )
+    }
+}
+
+@Composable
+private fun LengthStatRow(
+    label: String,
+    primaryValue: String,
+    secondaryValue: String?,
+    duration: String?,
+    labelStyle: TextStyle,
+    valueStyle: TextStyle,
+    secondaryStyle: TextStyle,
+) {
+    val colors = VayuThemeTokens.colors
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        VayuColorText(
+            text = label,
+            style = labelStyle,
+            color = { colors.secondaryText },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                VayuColorText(
+                    text = primaryValue,
+                    style = valueStyle,
+                    color = { colors.primaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!secondaryValue.isNullOrBlank()) {
+                    VayuColorText(
+                        text = secondaryValue,
+                        style = secondaryStyle,
+                        color = { colors.secondaryText },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (!duration.isNullOrBlank()) {
+                VayuColorText(
+                    text = duration,
+                    style = valueStyle,
+                    color = { colors.accentText },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageHeavyweightsCard(stats: StorageHeavyweightsStats) {
+    val context = LocalContext.current
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+
+    val sectionLabelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val rowTitleStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    val totalSizeFormatted = remember(stats.totalKnownSizeBytes, context) {
+        Formatter.formatShortFileSize(context, stats.totalKnownSizeBytes)
+    }
+
+    StatsCardContainer(title = stringResource(R.string.stats_card_storage_heavyweights)) {
+        VayuColorText(
+            text = "Total library size: $totalSizeFormatted",
+            style = secondaryStyle,
+            color = { colors.secondaryText },
+        )
+
+        if (stats.topArtists.isNotEmpty()) {
+            VayuColorText(
+                text = "Top artists",
+                style = sectionLabelStyle,
+                color = { colors.accentText },
+            )
+            val maxArtistSize = stats.topArtists.first().totalSizeBytes.coerceAtLeast(1L)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                stats.topArtists.forEach { artist ->
+                    val sizeText = Formatter.formatShortFileSize(context, artist.totalSizeBytes)
+                    val ratio = (artist.totalSizeBytes.toFloat() / maxArtistSize.toFloat()).coerceIn(0f, 1f)
+                    StorageHeavyweightRow(
+                        title = artist.name,
+                        subtitle = null,
+                        sizeAndShare = "$sizeText · ${intFmt.format(artist.sharePercentage)}%",
+                        barFraction = ratio,
+                        titleStyle = rowTitleStyle,
+                        secondaryStyle = secondaryStyle,
+                    )
+                }
+            }
+        }
+
+        if (stats.topAlbums.isNotEmpty()) {
+            VayuColorText(
+                text = "Top albums",
+                style = sectionLabelStyle,
+                color = { colors.accentText },
+            )
+            val maxAlbumSize = stats.topAlbums.first().totalSizeBytes.coerceAtLeast(1L)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                stats.topAlbums.forEach { album ->
+                    val sizeText = Formatter.formatShortFileSize(context, album.totalSizeBytes)
+                    val ratio = (album.totalSizeBytes.toFloat() / maxAlbumSize.toFloat()).coerceIn(0f, 1f)
+                    StorageHeavyweightRow(
+                        title = album.title,
+                        subtitle = album.artist,
+                        sizeAndShare = "$sizeText · ${intFmt.format(album.sharePercentage)}%",
+                        barFraction = ratio,
+                        titleStyle = rowTitleStyle,
+                        secondaryStyle = secondaryStyle,
+                    )
+                }
+            }
+        }
+
+        if (stats.hasUnknownSize) {
+            VayuColorText(
+                text = stringResource(R.string.stats_scanning_note),
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StorageHeavyweightRow(
+    title: String,
+    subtitle: String?,
+    sizeAndShare: String,
+    barFraction: Float,
+    titleStyle: TextStyle,
+    secondaryStyle: TextStyle,
+) {
+    val colors = VayuThemeTokens.colors
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                VayuColorText(
+                    text = title,
+                    style = titleStyle,
+                    color = { colors.primaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    VayuColorText(
+                        text = subtitle,
+                        style = secondaryStyle,
+                        color = { colors.secondaryText },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            VayuColorText(
+                text = sizeAndShare,
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+        }
+        StatsProportionBar(
+            fraction = barFraction,
+            fillColor = colors.accent,
+            trackColor = colors.rail,
+        )
+    }
+}
+
+@Composable
+private fun StatsProportionBar(
+    fraction: Float,
+    fillColor: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(CircleShape)
+            .background(trackColor),
+    ) {
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(fillColor),
+            )
+        }
+    }
+}
+
+internal fun deriveDonutSegmentColorMap(colors: VayuColors): Map<AudioQualityBucket, Color> {
+    val surfaces = buildCardContrastTargets(colors)
+    val accentLab = colors.accent.toOklab()
+    val accentChroma = hypot(accentLab.a, accentLab.b)
+    val baseHueRad = if (accentChroma < 0.02f) 0.65f else atan2(accentLab.b, accentLab.a)
+    val baseChroma = accentChroma.coerceIn(0.11f, 0.16f)
+
+    val specs = if (colors.isLight) {
+        listOf(
+            Triple(0f, 0.50f, baseChroma),
+            Triple(72f, 0.56f, baseChroma * 0.88f),
+            Triple(-72f, 0.44f, baseChroma * 0.96f),
+            Triple(160f, 0.53f, baseChroma * 0.74f),
+        )
+    } else {
+        listOf(
+            Triple(0f, 0.78f, baseChroma),
+            Triple(72f, 0.70f, baseChroma * 0.88f),
+            Triple(-72f, 0.84f, baseChroma * 0.96f),
+            Triple(160f, 0.66f, baseChroma * 0.74f),
+        )
+    }
+
+    val buckets = AudioQualityBucket.entries
+    return buildMap(buckets.size) {
+        buckets.forEachIndexed { idx, bucket ->
+            val (hueDeg, targetL, targetC) = specs[idx]
+            val hueRad = baseHueRad + (hueDeg * PI.toFloat() / 180f)
+            val adjusted = enforceContrastInOklab(
+                l = targetL,
+                a = targetC * cos(hueRad),
+                b = targetC * sin(hueRad),
+                isLight = colors.isLight,
+                targets = surfaces,
+            )
+            put(bucket, adjusted)
+        }
+    }
+}
+
+private fun buildCardContrastTargets(colors: VayuColors): List<Color> {
+    if (!colors.isDynamicPalette) {
+        return listOf(
+            colors.glassSurface.compositeOver(colors.background),
+            colors.primarySurface,
+            colors.background,
+        )
+    }
+    val scrim = if (colors.isLight) {
+        Color(CoverPalette.LIGHT_SCRIM_COLOR).copy(alpha = CoverPalette.SCRIM_OPACITY)
+    } else {
+        Color(CoverPalette.DARK_SCRIM_COLOR).copy(alpha = CoverPalette.SCRIM_OPACITY)
+    }
+    return buildList {
+        add(colors.glassSurface.compositeOver(colors.background))
+        add(colors.primarySurface)
+        listOf(
+            colors.meshTopLeft,
+            colors.meshTopRight,
+            colors.meshBottomLeft,
+            colors.meshBottomRight,
+        ).forEach { tile ->
+            val scrimmed = scrim.compositeOver(tile)
+            add(scrimmed)
+            add(colors.glassSurface.compositeOver(scrimmed))
+        }
+    }
+}
+
+private fun enforceContrastInOklab(
+    l: Float,
+    a: Float,
+    b: Float,
+    isLight: Boolean,
+    targets: List<Color>,
+    minContrast: Float = 3.05f,
+): Color {
+    var currentL = l.coerceIn(0.20f, 0.95f)
+    var candidate = OklabColor(l = currentL, a = a, b = b).toComposeColor()
+    var attempts = 0
+    while (attempts < 30 && targets.any { VayuGlassContrast.contrastRatio(candidate, it) < minContrast }) {
+        currentL = if (isLight) {
+            (currentL - 0.025f).coerceAtLeast(0.18f)
+        } else {
+            (currentL + 0.025f).coerceAtMost(0.96f)
+        }
+        candidate = OklabColor(l = currentL, a = a, b = b).toComposeColor()
+        attempts++
+    }
+    return candidate
+}

@@ -250,22 +250,25 @@ class NowPlayingHelpersTest {
             resolveReadabilityOverlayColor(dynamicArtworkEnabled = true, darkBackgroundToken = dynamicBgToken),
         )
         val alphas = listOf(READABILITY_ALPHA_AT_TITLE, READABILITY_ALPHA_AT_BOTTOM)
+        val backdrops = listOf(Color.White, Color(0xFFF5F1EA), Color(0xFF171513))
 
-        for (overlayColor in overlayTokens) {
-            for (alpha in alphas) {
-                val composite = compositeReadabilityBackground(
-                    backdropColor = Color.White,
-                    overlayColor = overlayColor,
-                    overlayAlpha = alpha,
-                )
-                // Title text (#FFFFFF) >= 4.5:1
-                assertTrue(VayuGlassContrast.contrastRatio(NowPlayingPrimaryWhite, composite) >= 4.5f)
-                // Artist text (75% white) >= 4.5:1
-                assertTrue(VayuGlassContrast.contrastRatio(NowPlayingSecondaryWhite, composite) >= 4.5f)
-                // Seek times (80% white) >= 4.5:1
-                assertTrue(VayuGlassContrast.contrastRatio(NowPlayingTimesWhite, composite) >= 4.5f)
-                // Transport & icon glyphs (#FFFFFF) >= 3.0:1
-                assertTrue(VayuGlassContrast.contrastRatio(NowPlayingPrimaryWhite, composite) >= 3.0f)
+        for (backdrop in backdrops) {
+            for (overlayColor in overlayTokens) {
+                for (alpha in alphas) {
+                    val composite = compositeReadabilityBackground(
+                        backdropColor = backdrop,
+                        overlayColor = overlayColor,
+                        overlayAlpha = alpha,
+                    )
+                    // Title text (#FFFFFF) >= 4.5:1
+                    assertTrue(VayuGlassContrast.contrastRatio(NowPlayingPrimaryWhite, composite) >= 4.5f)
+                    // Artist text (75% white) >= 4.5:1
+                    assertTrue(VayuGlassContrast.contrastRatio(NowPlayingSecondaryWhite, composite) >= 4.5f)
+                    // Seek times (80% white) >= 4.5:1
+                    assertTrue(VayuGlassContrast.contrastRatio(NowPlayingTimesWhite, composite) >= 4.5f)
+                    // Transport & icon glyphs (#FFFFFF) >= 3.0:1
+                    assertTrue(VayuGlassContrast.contrastRatio(NowPlayingPrimaryWhite, composite) >= 3.0f)
+                }
             }
         }
     }

@@ -238,6 +238,8 @@ fun HomeScreen(
                                 isPlaying = uiState.isPlaying,
                                 onPlayClick = { viewModel.onHeroPlayClick(onOpenNowPlaying) },
                                 onOpenSettings = onOpenSettings,
+                                variant = uiState.heroVariant,
+                                fanStackTracks = uiState.fanStackTracks,
                                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                                 embeddedArtworkLoader = embeddedArtworkLoader,
                                 showTopHeader = heroIsFirst,

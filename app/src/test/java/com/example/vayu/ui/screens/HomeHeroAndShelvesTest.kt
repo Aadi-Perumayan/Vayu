@@ -133,6 +133,32 @@ class HomeHeroAndShelvesTest {
     }
 
     @Test
+    fun selectHomeHeroSubject_prefersExistingPlayHistoryRowWhenNothingLoaded() {
+        val historyTrack = sampleTrack(10L, title = "From Play History", dateAddedSec = 100L)
+        val recentTrack = sampleTrack(20L, title = "From Recent Plays", dateAddedSec = 200L)
+        val deletedHistoryTrack = sampleTrack(999L, title = "Deleted Track")
+        val allTracks = listOf(historyTrack, recentTrack)
+
+        val subject = selectHomeHeroSubject(
+            currentTrack = null,
+            recentTracks = listOf(recentTrack),
+            newestAlbums = selectRecentlyAddedAlbums(allTracks),
+            allTracks = allTracks,
+            lastHistoryTrack = historyTrack,
+        )
+        assertEquals(HomeHeroSubject.TrackSubject(historyTrack), subject)
+
+        val fallbackSubject = selectHomeHeroSubject(
+            currentTrack = null,
+            recentTracks = listOf(recentTrack),
+            newestAlbums = selectRecentlyAddedAlbums(allTracks),
+            allTracks = allTracks,
+            lastHistoryTrack = deletedHistoryTrack,
+        )
+        assertEquals(HomeHeroSubject.TrackSubject(recentTrack), fallbackSubject)
+    }
+
+    @Test
     fun resolveHomeHeroAction_handlesPlayingPausedNotLoadedAndAlbumFallback() {
         val track = sampleTrack(10L)
         val trackSubject = HomeHeroSubject.TrackSubject(track)

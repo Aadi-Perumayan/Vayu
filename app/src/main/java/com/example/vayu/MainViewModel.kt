@@ -20,6 +20,7 @@ import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.components.HomeHeroVariantStateHolder
 import com.example.vayu.ui.screens.selectRecentlyAddedAlbums
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -52,6 +55,7 @@ class MainViewModel @Inject constructor(
     val playbackController: PlaybackController,
     val embeddedArtworkLoader: EmbeddedArtworkLoader,
     val lyricsSessionCoordinator: LyricsSessionCoordinator,
+    val heroVariantStateHolder: HomeHeroVariantStateHolder,
 ) : ViewModel() {
 
     private var syncTriggeredForSession = false
@@ -100,8 +104,12 @@ class MainViewModel @Inject constructor(
             initialValue = CoverGradientStrength.NORMAL,
         )
 
-    val lastPlayedTrack: StateFlow<Track?> = libraryRepository.observeRecentlyPlayed(limit = 1)
-        .map { it.firstOrNull() }
+    val lastPlayedTrack: StateFlow<Track?> = combine(
+        libraryRepository.observeMostRecentPlayHistoryTrack(),
+        libraryRepository.observeRecentlyPlayed(limit = 1).map { it.firstOrNull() },
+    ) { historyTrack, recentTrack ->
+        historyTrack ?: recentTrack
+    }
         .distinctUntilChanged { old, new ->
             old?.mediaStoreId == new?.mediaStoreId &&
                 old?.albumArtUri == new?.albumArtUri &&
@@ -201,6 +209,28 @@ class MainViewModel @Inject constructor(
         )
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState
+
+    init {
+        viewModelScope.launch {
+            combine(
+                playbackController.uiState
+                    .map { it.currentTrack }
+                    .distinctUntilChanged { a, b -> a?.mediaStoreId == b?.mediaStoreId },
+                lastPlayedTrack,
+            ) { currentTrack, fallbackTrack ->
+                val targetTrack = currentTrack ?: fallbackTrack
+                val resetPrevious = currentTrack == null && heroVariantStateHolder.state.value.trackId == null
+                targetTrack to resetPrevious
+            }
+                .distinctUntilChanged { a, b -> a.first?.mediaStoreId == b.first?.mediaStoreId }
+                .collectLatest { (targetTrack, resetPrevious) ->
+                    heroVariantStateHolder.onTrackChanged(
+                        track = targetTrack,
+                        resetPrevious = resetPrevious,
+                    )
+                }
+        }
+    }
 
     fun onAudioPermissionGranted() {
         playbackController.ensureConnected()

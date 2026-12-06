@@ -84,7 +84,7 @@ Dynamic OFF: neutral Default theme, no mesh. Bedside: pure black.
 
 \## 9. Screens
 
-Navigation: 5 bottom tabs (Home, Tracks, Albums, Folders, Playlists). Settings from the Home header. Now Playing from mini player or hero "Play now".
+Navigation: 5 bottom tabs (Home, Tracks, Albums, Stats, Playlists). Settings from the Home header. Now Playing from mini player or hero "Play now".
 
 
 

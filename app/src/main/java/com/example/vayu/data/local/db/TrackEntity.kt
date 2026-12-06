@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.Track
 
 @Entity(
@@ -52,6 +53,7 @@ data class TrackEntity(
     val dateModifiedSec: Long,
     val isTagFallbackChecked: Boolean,
     val verifiedCodec: String? = null,
+    val bitrateBps: Int? = null,
 )
 
 data class TrackSyncSnapshot(
@@ -60,6 +62,39 @@ data class TrackSyncSnapshot(
     val sizeBytes: Long,
     val isTagFallbackChecked: Boolean,
     val verifiedCodec: String? = null,
+    val bitrateBps: Int? = null,
+)
+
+data class TrackStatsProjection(
+    val mediaStoreId: Long,
+    val title: String,
+    val artist: String,
+    val albumId: Long,
+    val album: String,
+    val albumArtist: String?,
+    val year: Int,
+    val durationMs: Long,
+    val sizeBytes: Long,
+    val bitrateBps: Int?,
+    val mimeType: String,
+    val format: String,
+    val displayName: String,
+)
+
+fun TrackStatsProjection.toStatsRow(): StatsTrackRow = StatsTrackRow(
+    mediaStoreId = mediaStoreId,
+    title = title,
+    artist = artist,
+    albumId = albumId,
+    album = album,
+    albumArtist = albumArtist,
+    year = year,
+    durationMs = durationMs,
+    sizeBytes = sizeBytes,
+    bitrateBps = bitrateBps,
+    mimeType = mimeType,
+    format = format,
+    displayName = displayName,
 )
 
 fun TrackEntity.toDomain(): Track = Track(
@@ -84,4 +119,5 @@ fun TrackEntity.toDomain(): Track = Track(
     dateModifiedSec = dateModifiedSec,
     isTagFallbackChecked = isTagFallbackChecked,
     verifiedCodec = verifiedCodec,
+    bitrateBps = bitrateBps,
 )
