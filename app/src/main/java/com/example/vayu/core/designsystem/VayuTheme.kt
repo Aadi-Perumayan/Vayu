@@ -8,12 +8,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -171,6 +173,85 @@ fun VayuTheme(
             shapes = shapes.toMaterialShapes(),
             content = content,
         )
+    }
+}
+
+/**
+ * Provides an always-dark [LocalVayuColors] override (via [toNowPlayingDarkVayuColors]) with
+ * 420ms OKLab track transitions and light status/navigation bar icons restored on leave.
+ * Reused by Now Playing and Lyrics screens without duplicating state or system-bar handling.
+ */
+@Composable
+fun VayuAlwaysDarkScope(
+    darkCoverPalette: CoverPalette?,
+    dynamicArtworkEnabled: Boolean,
+    content: @Composable (appColors: VayuColors) -> Unit,
+) {
+    val appColors = VayuThemeTokens.colors
+    val motion = VayuThemeTokens.motion
+    val view = LocalView.current
+    val currentParentIsLight by rememberUpdatedState(appColors.isLight)
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = false
+                controller.isAppearanceLightNavigationBars = false
+            }
+        }
+        DisposableEffect(view) {
+            onDispose {
+                val window = (view.context as? Activity)?.window
+                if (window != null) {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = currentParentIsLight
+                    controller.isAppearanceLightNavigationBars = currentParentIsLight
+                }
+            }
+        }
+    }
+
+    val targetDarkColors = remember(darkCoverPalette, dynamicArtworkEnabled) {
+        darkCoverPalette.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
+    }
+    val darkColorState = remember { targetDarkColors.copyOf() }
+    val transitionProgress = remember { Animatable(1f) }
+    var lastDynamicArtworkEnabled by remember { mutableStateOf(dynamicArtworkEnabled) }
+
+    LaunchedEffect(targetDarkColors, motion.reducedMotion) {
+        val modeChanged = lastDynamicArtworkEnabled != dynamicArtworkEnabled
+        lastDynamicArtworkEnabled = dynamicArtworkEnabled
+
+        if (darkColorState.matchesColors(targetDarkColors)) {
+            transitionProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (motion.reducedMotion) {
+            transitionProgress.snapTo(1f)
+            darkColorState.updateFrom(targetDarkColors)
+            return@LaunchedEffect
+        }
+        val fromSnapshot = darkColorState.toOklabSnapshot()
+        val toSnapshot = targetDarkColors.toOklabSnapshot()
+        val durationMs = if (modeChanged) {
+            VayuMotion.MODE_TRANSITION_DURATION_MS
+        } else {
+            VayuMotion.PALETTE_TRANSITION_DURATION_MS
+        }
+        transitionProgress.snapTo(0f)
+        transitionProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = durationMs, easing = EaseOut),
+        ) {
+            darkColorState.interpolateOklabFrom(fromSnapshot, toSnapshot, value)
+        }
+        darkColorState.updateFrom(targetDarkColors)
+    }
+
+    CompositionLocalProvider(LocalVayuColors provides darkColorState) {
+        content(appColors)
     }
 }
 

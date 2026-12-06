@@ -2,7 +2,6 @@
 
 package com.example.vayu.ui.player
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -13,7 +12,6 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -64,10 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -99,7 +94,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -118,7 +112,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -126,7 +119,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
-import com.example.vayu.core.designsystem.LocalVayuColors
+import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuIcons
@@ -135,7 +128,6 @@ import com.example.vayu.core.designsystem.VayuMotion
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
-import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.SleepTimerMath
@@ -310,113 +302,79 @@ fun NowPlayingScreen(
         return
     }
 
-    val appColors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
-    val view = LocalView.current
-    val currentParentIsLight by rememberUpdatedState(appColors.isLight)
 
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = false
-                controller.isAppearanceLightNavigationBars = false
+    VayuAlwaysDarkScope(
+        darkCoverPalette = darkCoverPalette,
+        dynamicArtworkEnabled = dynamicArtworkEnabled,
+    ) { appColors ->
+        Box(modifier = modifier.fillMaxSize()) {
+            NowPlayingScreenContent(
+                track = track,
+                playbackState = playbackState,
+                positionMsFlow = positionMsFlow,
+                sleepTimerState = sleepTimerState,
+                dynamicVisuals = dynamicVisuals,
+                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                hasDarkPalette = darkCoverPalette != null,
+                appColors = appColors,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+                queuePulseTick = queuePulseTick,
+                isFavorite = isFavorite,
+                showLyrics = showLyrics,
+                isControlsVisible = !showLyrics,
+                onToggleLyrics = { showLyrics = !showLyrics },
+                onCollapse = onCollapse,
+                onOpenQueue = onOpenQueue,
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenEqualizer = onOpenEqualizer,
+                onOpenPlaybackSettings = onOpenPlaybackSettings,
+                onOpenFocusMode = onOpenFocusMode,
+                onOpenBedsideMode = onOpenBedsideMode,
+                onTogglePlayPause = onTogglePlayPause,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                onSeekTo = onSeekTo,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onToggleFavorite = onToggleFavorite,
+                onAddToQueue = onAddToQueue,
+                onAddToPlaylist = onAddToPlaylist,
+                onGoToAlbum = onGoToAlbum,
+                onGoToArtist = onGoToArtist,
+                onShowTrackInfo = onShowTrackInfo,
+                onShowAudioInfo = onShowAudioInfo,
+                onDeleteTrack = onDeleteTrack,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            AnimatedVisibility(
+                visible = showLyrics,
+                enter = fadeIn(motion.shortTween(200)),
+                exit = fadeOut(motion.shortTween(160)),
+            ) {
+                LyricsScreen(
+                    track = track,
+                    playbackState = playbackState,
+                    lyricsState = lyricsState,
+                    positionMsFlow = positionMsFlow,
+                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    darkCoverPalette = darkCoverPalette,
+                    isVisible = showLyrics,
+                    appColorsOverride = appColors,
+                    onCollapse = { showLyrics = false },
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onSeekTo = onSeekTo,
+                    onRetryLyrics = onRetryLyrics,
+                    onChooseAnotherResult = onChooseLyricsResult,
+                    onImportLrc = onImportLrcFile,
+                    onPasteLyrics = onPasteLyrics,
+                )
             }
         }
-        DisposableEffect(view) {
-            onDispose {
-                val window = (view.context as? Activity)?.window
-                if (window != null) {
-                    val controller = WindowCompat.getInsetsController(window, view)
-                    controller.isAppearanceLightStatusBars = currentParentIsLight
-                    controller.isAppearanceLightNavigationBars = currentParentIsLight
-                }
-            }
-        }
-    }
-
-    val targetDarkColors = remember(darkCoverPalette, dynamicArtworkEnabled) {
-        darkCoverPalette.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
-    }
-    val nowPlayingColorState = remember { targetDarkColors.copyOf() }
-    val transitionProgress = remember { Animatable(1f) }
-    var lastDynamicArtworkEnabled by remember { mutableStateOf(dynamicArtworkEnabled) }
-
-    LaunchedEffect(targetDarkColors, motion.reducedMotion) {
-        val modeChanged = lastDynamicArtworkEnabled != dynamicArtworkEnabled
-        lastDynamicArtworkEnabled = dynamicArtworkEnabled
-
-        if (nowPlayingColorState.matchesColors(targetDarkColors)) {
-            transitionProgress.snapTo(1f)
-            return@LaunchedEffect
-        }
-        if (motion.reducedMotion) {
-            transitionProgress.snapTo(1f)
-            nowPlayingColorState.updateFrom(targetDarkColors)
-            return@LaunchedEffect
-        }
-        val fromSnapshot = nowPlayingColorState.toOklabSnapshot()
-        val toSnapshot = targetDarkColors.toOklabSnapshot()
-        val durationMs = if (modeChanged) {
-            VayuMotion.MODE_TRANSITION_DURATION_MS
-        } else {
-            VayuMotion.PALETTE_TRANSITION_DURATION_MS
-        }
-        transitionProgress.snapTo(0f)
-        transitionProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = durationMs, easing = EaseOut),
-        ) {
-            nowPlayingColorState.interpolateOklabFrom(fromSnapshot, toSnapshot, value)
-        }
-        nowPlayingColorState.updateFrom(targetDarkColors)
-    }
-
-    CompositionLocalProvider(LocalVayuColors provides nowPlayingColorState) {
-        NowPlayingScreenContent(
-            track = track,
-            playbackState = playbackState,
-            positionMsFlow = positionMsFlow,
-            lyricsState = lyricsState,
-            sleepTimerState = sleepTimerState,
-            dynamicVisuals = dynamicVisuals,
-            dynamicArtworkEnabled = dynamicArtworkEnabled,
-            hasDarkPalette = darkCoverPalette != null,
-            appColors = appColors,
-            sharedTransitionScope = sharedTransitionScope,
-            animatedVisibilityScope = animatedVisibilityScope,
-            queuePulseTick = queuePulseTick,
-            isFavorite = isFavorite,
-            showLyrics = showLyrics,
-            onToggleLyrics = { showLyrics = !showLyrics },
-            onCollapse = onCollapse,
-            onOpenQueue = onOpenQueue,
-            onOpenSleepTimer = onOpenSleepTimer,
-            onOpenEqualizer = onOpenEqualizer,
-            onOpenPlaybackSettings = onOpenPlaybackSettings,
-            onOpenFocusMode = onOpenFocusMode,
-            onOpenBedsideMode = onOpenBedsideMode,
-            onTogglePlayPause = onTogglePlayPause,
-            onSkipNext = onSkipNext,
-            onSkipPrevious = onSkipPrevious,
-            onSeekTo = onSeekTo,
-            onToggleShuffle = onToggleShuffle,
-            onCycleRepeat = onCycleRepeat,
-            onToggleFavorite = onToggleFavorite,
-            onAddToQueue = onAddToQueue,
-            onAddToPlaylist = onAddToPlaylist,
-            onGoToAlbum = onGoToAlbum,
-            onGoToArtist = onGoToArtist,
-            onShowTrackInfo = onShowTrackInfo,
-            onShowAudioInfo = onShowAudioInfo,
-            onDeleteTrack = onDeleteTrack,
-            onRetryLyrics = onRetryLyrics,
-            onChooseLyricsResult = onChooseLyricsResult,
-            onImportLrcFile = onImportLrcFile,
-            onPasteLyrics = onPasteLyrics,
-            modifier = modifier,
-        )
     }
 }
 
@@ -425,7 +383,6 @@ private fun NowPlayingScreenContent(
     track: Track,
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
-    lyricsState: LyricsUiState,
     sleepTimerState: SleepTimerState,
     dynamicVisuals: DynamicNowPlayingVisuals,
     dynamicArtworkEnabled: Boolean,
@@ -436,6 +393,7 @@ private fun NowPlayingScreenContent(
     queuePulseTick: Int,
     isFavorite: Boolean,
     showLyrics: Boolean,
+    isControlsVisible: Boolean,
     onToggleLyrics: () -> Unit,
     onCollapse: () -> Unit,
     onOpenQueue: () -> Unit,
@@ -458,10 +416,6 @@ private fun NowPlayingScreenContent(
     onShowTrackInfo: (Track) -> Unit,
     onShowAudioInfo: (Track) -> Unit,
     onDeleteTrack: (Track) -> Unit,
-    onRetryLyrics: () -> Unit,
-    onChooseLyricsResult: () -> Unit,
-    onImportLrcFile: () -> Unit,
-    onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -629,64 +583,40 @@ private fun NowPlayingScreenContent(
                         onOpenSleepTimer = onOpenSleepTimer,
                     )
 
-                    AnimatedContent(
-                        targetState = showLyrics,
-                        transitionSpec = {
-                            fadeIn(motion.shortTween(200)) togetherWith fadeOut(motion.shortTween(160))
-                        },
-                        label = "nowPlayingCenterMode",
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(horizontal = SCREEN_CONTENT_PADDING_DP),
-                    ) { lyricsVisible ->
-                        if (lyricsVisible) {
-                            NowPlayingLyricsPanel(
+                            .padding(horizontal = SCREEN_CONTENT_PADDING_DP)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Spacer(modifier = Modifier.weight(0.45f, fill = true))
+
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val coverSize = minOf(maxWidth, coverMaxDp)
+                            NowPlayingSharedArtwork(
                                 track = track,
-                                lyricsState = lyricsState,
-                                positionMsFlow = positionMsFlow,
-                                tints = dynamicVisuals.tints,
-                                onSeekTo = handleSeekTo,
-                                onRetry = onRetryLyrics,
-                                onChooseAnotherResult = onChooseLyricsResult,
-                                onImportLrc = onImportLrcFile,
-                                onPasteLyrics = onPasteLyrics,
-                            )
-                        } else {
-                            Column(
+                                coverSizeDp = coverSize,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState()),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Spacer(modifier = Modifier.weight(0.45f, fill = true))
-
-                                BoxWithConstraints(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val coverSize = minOf(maxWidth, coverMaxDp)
-                                    NowPlayingSharedArtwork(
-                                        track = track,
-                                        coverSizeDp = coverSize,
-                                        sharedTransitionScope = sharedTransitionScope,
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                        modifier = Modifier
-                                            .size(coverSize)
-                                            .then(swipeToDismissModifier),
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.weight(0.55f, fill = true))
-                                Spacer(modifier = Modifier.height(spacing.component))
-
-                                NowPlayingTrackMetadata(
-                                    track = track,
-                                    codecTag = codecTag,
-                                    onShowAudioInfo = { onShowAudioInfo(track) },
-                                )
-                            }
+                                    .size(coverSize)
+                                    .then(swipeToDismissModifier),
+                            )
                         }
+
+                        Spacer(modifier = Modifier.weight(0.55f, fill = true))
+                        Spacer(modifier = Modifier.height(spacing.component))
+
+                        NowPlayingTrackMetadata(
+                            track = track,
+                            codecTag = codecTag,
+                            onShowAudioInfo = { onShowAudioInfo(track) },
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(spacing.compact))
@@ -702,7 +632,7 @@ private fun NowPlayingScreenContent(
                             positionMsFlow = positionMsFlow,
                             durationMs = rawDurationMs,
                             isPlaying = playbackState.isPlaying,
-                            isVisible = true,
+                            isVisible = isControlsVisible,
                             manualSeekTick = manualSeekTick,
                             onSeekTo = handleSeekTo,
                         )
@@ -764,50 +694,26 @@ private fun NowPlayingScreenContent(
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AnimatedContent(
-                        targetState = showLyrics,
-                        transitionSpec = {
-                            fadeIn(motion.shortTween(200)) togetherWith fadeOut(motion.shortTween(160))
-                        },
-                        label = "nowPlayingTwoPaneLeft",
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(0.95f)
-                            .fillMaxHeight(),
-                    ) { lyricsVisible ->
-                        if (lyricsVisible) {
-                            NowPlayingLyricsPanel(
-                                track = track,
-                                lyricsState = lyricsState,
-                                positionMsFlow = positionMsFlow,
-                                tints = dynamicVisuals.tints,
-                                onSeekTo = handleSeekTo,
-                                onRetry = onRetryLyrics,
-                                onChooseAnotherResult = onChooseLyricsResult,
-                                onImportLrc = onImportLrcFile,
-                                onPasteLyrics = onPasteLyrics,
-                            )
-                        } else {
-                            BoxWithConstraints(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(
-                                        horizontal = if (isExpanded) spacing.component else spacing.compact,
-                                        vertical = spacing.compact,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val artSize = minOf(maxWidth, maxHeight, coverMaxDp)
-                                NowPlayingSharedArtwork(
-                                    track = track,
-                                    coverSizeDp = artSize,
-                                    sharedTransitionScope = sharedTransitionScope,
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                    modifier = Modifier
-                                        .size(artSize)
-                                        .then(swipeToDismissModifier),
-                                )
-                            }
-                        }
+                            .fillMaxHeight()
+                            .padding(
+                                horizontal = if (isExpanded) spacing.component else spacing.compact,
+                                vertical = spacing.compact,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val artSize = minOf(maxWidth, maxHeight, coverMaxDp)
+                        NowPlayingSharedArtwork(
+                            track = track,
+                            coverSizeDp = artSize,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            modifier = Modifier
+                                .size(artSize)
+                                .then(swipeToDismissModifier),
+                        )
                     }
 
                     Box(
@@ -864,7 +770,7 @@ private fun NowPlayingScreenContent(
                                     positionMsFlow = positionMsFlow,
                                     durationMs = rawDurationMs,
                                     isPlaying = playbackState.isPlaying,
-                                    isVisible = true,
+                                    isVisible = isControlsVisible,
                                     manualSeekTick = manualSeekTick,
                                     onSeekTo = handleSeekTo,
                                 )
@@ -1310,7 +1216,7 @@ private fun NowPlayingFlatSeekSection(
     val progressAnimatable = remember(trackId) { Animatable(initialFraction) }
 
     // Sync immediately on track change, manual seek, or pause state transition without polling when paused/hidden.
-    LaunchedEffect(trackId, manualSeekTick, isPlaying, safeDurationMs) {
+    LaunchedEffect(trackId, manualSeekTick, isPlaying, isVisible, safeDurationMs) {
         if (!isScrubbing) {
             val pos = positionMsFlow.value.coerceAtLeast(0L)
             displayedSecondMsState.longValue = pos
