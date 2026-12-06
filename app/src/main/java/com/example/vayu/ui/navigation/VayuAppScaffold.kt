@@ -936,6 +936,7 @@ fun VayuAppScaffold(
                 bedsideTimerMinutes = bedsideTimerMinutes,
                 bedsideBrightness = bedsideBrightness,
                 bedsideClockFormat = bedsideClockFormat,
+                positionMsFlow = playbackController.positionMs,
                 onExit = { isBedsideModeOpen = false },
                 onTogglePlayPause = playbackController::togglePlayPause,
                 onSkipNext = playbackController::skipNext,

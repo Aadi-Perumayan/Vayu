@@ -60,4 +60,6 @@
     <string name="lyrics_action_import_lrc">Import .lrc</string>
     <string name="lyrics_action_paste">Paste</string>
     <string name="focus_exit">Exit Focus mode</string>
+    <string name="bedside_exit">Exit Bedside mode</string>
+    <string name="bedside_sleep_timer">Sleep timer settings</string>
 </resources>

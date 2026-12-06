@@ -37,15 +37,21 @@ object BedsideDefaults {
 }
 
 object BedsideMath {
+    const val MAX_BURN_IN_OFFSET_DP = 6
+
     private val BURN_IN_OFFSETS_DP = listOf(
         0 to 0,
-        4 to -4,
+        3 to -3,
         6 to 0,
-        4 to 6,
-        0 to 8,
-        -4 to 6,
+        3 to 3,
+        0 to 6,
+        -3 to 3,
         -6 to 0,
-        -4 to -4,
+        -3 to -3,
+        0 to -6,
+        4 to -2,
+        -4 to 2,
+        2 to 5,
     )
 
     val BURN_IN_PATTERN_SIZE: Int = BURN_IN_OFFSETS_DP.size
@@ -59,6 +65,11 @@ object BedsideMath {
     fun burnInOffsetDp(step: Int): Pair<Int, Int> {
         val safeIdx = ((step % BURN_IN_PATTERN_SIZE) + BURN_IN_PATTERN_SIZE) % BURN_IN_PATTERN_SIZE
         return BURN_IN_OFFSETS_DP[safeIdx]
+    }
+
+    fun burnInOffsetForTime(hour24: Int, minute: Int): Pair<Int, Int> {
+        val totalMinutes = (hour24.coerceIn(0, 23) * 60) + minute.coerceIn(0, 59)
+        return burnInOffsetDp(totalMinutes)
     }
 
     fun formatClock(

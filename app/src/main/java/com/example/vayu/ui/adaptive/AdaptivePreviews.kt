@@ -94,6 +94,7 @@ private fun BedsideLandscapePreview() {
                 bedsideTimerMinutes = 0,
                 bedsideBrightness = BedsideBrightness.LOW,
                 bedsideClockFormat = BedsideClockFormat.SYSTEM,
+                positionMsFlow = MutableStateFlow(84_000L),
                 onExit = {},
                 onTogglePlayPause = {},
                 onSkipNext = {},

@@ -7,11 +7,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,16 +24,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,29 +40,44 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.vayu.R
+import com.example.vayu.core.designsystem.DarkVayuColors
+import com.example.vayu.core.designsystem.LocalVayuColors
+import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
+import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockDisplay
 import com.example.vayu.core.model.BedsideClockFormat
@@ -72,10 +88,78 @@ import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
+import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import java.util.Calendar
 import kotlin.math.ceil
+
+internal object BedsidePalette {
+    val Background = Color(0xFF000000)
+    val Cream = Color(0xFFF5F1EA)
+
+    const val PRIMARY_TEXT_ALPHA = 0.60f
+    // 0.45f yields ~4.03:1 on #000000; 0.50f satisfies >= 4.5:1 while staying muted.
+    const val SECONDARY_TEXT_ALPHA = 0.50f
+    const val GLYPH_OUTLINE_ALPHA = 0.56f
+    const val CORNER_BUTTON_FILL_ALPHA = 0.08f
+    const val PROGRESS_TRACK_ALPHA = 0.15f
+    const val ACCENT_ALPHA = 0.65f
+
+    val PrimaryText = Cream.copy(alpha = PRIMARY_TEXT_ALPHA)
+    val SecondaryText = Cream.copy(alpha = SECONDARY_TEXT_ALPHA)
+    val GlyphAndOutline = Cream.copy(alpha = GLYPH_OUTLINE_ALPHA)
+    val CornerButtonFill = Cream.copy(alpha = CORNER_BUTTON_FILL_ALPHA)
+    val ProgressTrack = Cream.copy(alpha = PROGRESS_TRACK_ALPHA)
+    val ProgressFill = DarkVayuColors.accent.copy(alpha = ACCENT_ALPHA)
+
+    fun toVayuColors(): VayuColors = VayuColors(
+        background = Background,
+        primarySurface = Background,
+        secondarySurface = Background,
+        primaryText = PrimaryText,
+        secondaryText = SecondaryText,
+        accent = ProgressFill,
+        accentContainer = CornerButtonFill,
+        onAccent = Background,
+        onAccentContainer = PrimaryText,
+        divider = ProgressTrack,
+        error = DarkVayuColors.error,
+        onError = Background,
+        isLight = false,
+        glassSurface = CornerButtonFill,
+        selectedFill = CornerButtonFill,
+        border = GlyphAndOutline,
+        rim = GlyphAndOutline,
+        rimSubtle = ProgressTrack,
+        veil = Background,
+        glow = Color.Transparent,
+        accentText = PrimaryText,
+        rail = ProgressTrack,
+        switchOff = ProgressTrack,
+        meshTopLeft = Background,
+        meshTopRight = Background,
+        meshBottomLeft = Background,
+        meshBottomRight = Background,
+        isDynamicPalette = false,
+    )
+}
+
+internal enum class BedsideLayoutMode {
+    PORTRAIT,
+    TWO_PANE_LANDSCAPE,
+    TWO_PANE_EXPANDED,
+}
+
+internal fun selectBedsideLayoutMode(
+    adaptiveInfo: VayuAdaptiveLayoutInfo,
+): BedsideLayoutMode = when (selectNowPlayingLayoutMode(adaptiveInfo)) {
+    NowPlayingLayoutMode.PORTRAIT -> BedsideLayoutMode.PORTRAIT
+    NowPlayingLayoutMode.TWO_PANE_LANDSCAPE -> BedsideLayoutMode.TWO_PANE_LANDSCAPE
+    NowPlayingLayoutMode.TWO_PANE_EXPANDED -> BedsideLayoutMode.TWO_PANE_EXPANDED
+}
 
 @Composable
 fun BedsideScreen(
@@ -92,6 +176,7 @@ fun BedsideScreen(
     onStartTimedSleepTimer: (Int) -> Unit,
     onStartEndOfTrackSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
+    positionMsFlow: StateFlow<Long> = remember { MutableStateFlow(0L) },
 ) {
     BackHandler(onBack = onExit)
 
@@ -102,11 +187,8 @@ fun BedsideScreen(
     }
 
     val context = LocalContext.current
-    val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
-    val motion = VayuThemeTokens.motion
-    val typography = VayuThemeTokens.typography
     val adaptive = LocalVayuAdaptiveLayout.current
+    val layoutMode = remember(adaptive) { selectBedsideLayoutMode(adaptive) }
 
     // Reuse Stage 4 sleep timer in service if user configured a Bedside default and no timer is active.
     LaunchedEffect(Unit) {
@@ -140,7 +222,6 @@ fun BedsideScreen(
 
     var clockHour24 by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     var clockMinute by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MINUTE)) }
-    var burnInStep by remember { mutableIntStateOf(0) }
     var elapsedSnapshotMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -163,7 +244,6 @@ fun BedsideScreen(
                 millisecond = now.get(Calendar.MILLISECOND),
             )
             delay(delayMs)
-            burnInStep = (burnInStep + 1) % BedsideMath.BURN_IN_PATTERN_SIZE
         }
     }
 
@@ -190,232 +270,285 @@ fun BedsideScreen(
         )
     }
 
-    val (offsetXdp, offsetYdp) = remember(burnInStep) { BedsideMath.burnInOffsetDp(burnInStep) }
+    val passiveTimerLabel = bedsideTimerLabel(sleepTimerState, elapsedSnapshotMs)
+    val playButtonScale = rememberPlayButtonBounceScale(playbackState.isPlaying)
     val rootInteraction = remember { MutableInteractionSource() }
+    val bedsideColors = remember { BedsidePalette.toVayuColors() }
+    val density = LocalDensity.current
 
-    val clockColor = Color(0xFFB5ACA3)
-    val primaryMuted = Color(0xFF968E86)
-    val secondaryMuted = Color(0xFF6B645D)
-    val controlSurface = Color(0xFF1A1816)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .clickable(
-                interactionSource = rootInteraction,
-                indication = null,
-            ) {
-                controlsVisible = !controlsVisible
-                controlInteractionTick++
-            },
+    VayuAlwaysDarkScope(
+        darkCoverPalette = null,
+        dynamicArtworkEnabled = false,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .displayCutoutPadding()
-                .padding(horizontal = spacing.screenHorizontal)
-                .offset {
-                    IntOffset(
-                        x = offsetXdp.dp.roundToPx(),
-                        y = offsetYdp.dp.roundToPx(),
-                    )
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Top revealable bar (Exit + Timer chip)
+        CompositionLocalProvider(LocalVayuColors provides bedsideColors) {
+            val typography = VayuThemeTokens.typography
+            val spacing = VayuThemeTokens.spacing
+            val motion = VayuThemeTokens.motion
+
+            val exitCd = stringResource(R.string.bedside_exit)
+            val sleepTimerCd = stringResource(R.string.bedside_sleep_timer)
+
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = spacing.minTouchTarget)
-                    .padding(top = spacing.compact),
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = controlsVisible,
-                    enter = fadeIn(motion.shortTween(200)),
-                    exit = fadeOut(motion.shortTween(280)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(BedsidePalette.Background)
+                    .clickable(
+                        interactionSource = rootInteraction,
+                        indication = null,
                     ) {
-                        Surface(
-                            onClick = onExit,
-                            shape = shapes.pill,
-                            color = controlSurface,
-                            contentColor = clockColor,
-                            modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.compact),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = VayuIcons.Close,
-                                    contentDescription = "Exit Bedside mode",
-                                    tint = clockColor,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Exit",
-                                    style = typography.supportingLabel,
-                                    color = clockColor,
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = {
-                                controlInteractionTick++
-                                onOpenSleepTimer()
-                            },
-                            shape = shapes.pill,
-                            color = controlSurface,
-                            contentColor = primaryMuted,
-                            modifier = Modifier
-                                .heightIn(min = spacing.minTouchTarget)
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = "Sleep timer settings"
-                                },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.compact),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = VayuIcons.Moon,
-                                    contentDescription = null,
-                                    tint = primaryMuted,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = bedsideTimerLabel(sleepTimerState, elapsedSnapshotMs) ?: "Timer",
-                                    style = typography.supportingLabel,
-                                    color = primaryMuted,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            val passiveTimerLabel = bedsideTimerLabel(sleepTimerState, elapsedSnapshotMs)
-
-            if (adaptive.isLandscapeCompactHeight) {
-                Row(
+                        controlsVisible = !controlsVisible
+                        controlInteractionTick++
+                    },
+            ) {
+                // Reserve the max burn-in shift inside system/cutout insets so translation never clips or enters bars.
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.largeSection),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(BedsideMath.MAX_BURN_IN_OFFSET_DP.dp),
                 ) {
                     Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val (offsetXdp, offsetYdp) = BedsideMath.burnInOffsetForTime(
+                                    hour24 = clockHour24,
+                                    minute = clockMinute,
+                                )
+                                with(density) {
+                                    translationX = offsetXdp.dp.toPx()
+                                    translationY = offsetYdp.dp.toPx()
+                                }
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
                     ) {
-                        BedsideClockBlock(
-                            clockDisplay = clockDisplay,
-                            passiveTimerLabel = passiveTimerLabel,
-                            clockColor = clockColor,
-                            secondaryMuted = secondaryMuted,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = spacing.minTouchTarget + BEDSIDE_CORNER_INNER_PADDING_DP * 2)
+                                .padding(
+                                    horizontal = BEDSIDE_CORNER_INNER_PADDING_DP,
+                                    vertical = BEDSIDE_CORNER_INNER_PADDING_DP,
+                                ),
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = controlsVisible,
+                                enter = fadeIn(motion.shortTween(200)),
+                                exit = fadeOut(motion.shortTween(280)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    PlayerTopBarCircleButton(
+                                        icon = VayuIcons.Close,
+                                        contentDescription = exitCd,
+                                        tintProvider = { BedsidePalette.GlyphAndOutline },
+                                        backgroundColorProvider = { BedsidePalette.CornerButtonFill },
+                                        enabled = controlsVisible,
+                                        onClick = onExit,
+                                    )
+
+                                    PlayerTopBarCircleButton(
+                                        icon = VayuIcons.Moon,
+                                        contentDescription = sleepTimerCd,
+                                        tintProvider = { BedsidePalette.GlyphAndOutline },
+                                        backgroundColorProvider = { BedsidePalette.CornerButtonFill },
+                                        enabled = controlsVisible,
+                                        onClick = {
+                                            controlInteractionTick++
+                                            onOpenSleepTimer()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (layoutMode == BedsideLayoutMode.PORTRAIT) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val viewportHeight = maxHeight
+                                val isTightVertical = viewportHeight < BEDSIDE_TIGHT_HEIGHT_DP
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState()),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .widthIn(max = BEDSIDE_PORTRAIT_MAX_CONTENT_WIDTH_DP)
+                                            .fillMaxWidth()
+                                            .heightIn(min = viewportHeight)
+                                            .padding(horizontal = BEDSIDE_HORIZONTAL_PADDING_DP),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        BedsideClockBlock(
+                                            clockDisplay = clockDisplay,
+                                            passiveTimerLabel = passiveTimerLabel,
+                                        )
+
+                                        Spacer(
+                                            modifier = Modifier.height(
+                                                if (isTightVertical) 20.dp else 28.dp,
+                                            ),
+                                        )
+
+                                        BedsideTrackAndControls(
+                                            trackId = track.mediaStoreId,
+                                            trackTitle = track.title,
+                                            trackArtist = track.artist,
+                                            positionMsFlow = positionMsFlow,
+                                            durationMs = playbackState.durationMs,
+                                            isPlaying = playbackState.isPlaying,
+                                            isForeground = isForeground,
+                                            controlsVisible = controlsVisible,
+                                            playButtonScale = playButtonScale,
+                                            onSkipPrevious = {
+                                                controlInteractionTick++
+                                                onSkipPrevious()
+                                            },
+                                            onTogglePlayPause = {
+                                                controlInteractionTick++
+                                                onTogglePlayPause()
+                                            },
+                                            onSkipNext = {
+                                                controlInteractionTick++
+                                                onSkipNext()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            val isExpanded = layoutMode == BedsideLayoutMode.TWO_PANE_EXPANDED
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .widthIn(
+                                        max = if (isExpanded) BEDSIDE_TWO_PANE_MAX_WIDTH_DP else Dp.Infinity,
+                                    )
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = if (isExpanded) spacing.largeSection else spacing.component,
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    if (isExpanded) 48.dp else spacing.section,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val paneHeight = maxHeight
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState()),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = paneHeight)
+                                                .padding(horizontal = spacing.compact),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            BedsideClockBlock(
+                                                clockDisplay = clockDisplay,
+                                                passiveTimerLabel = passiveTimerLabel,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val paneHeight = maxHeight
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState()),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .widthIn(max = BEDSIDE_CONTROLS_PANE_MAX_WIDTH_DP)
+                                                .fillMaxWidth()
+                                                .heightIn(min = paneHeight)
+                                                .padding(horizontal = spacing.compact),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            BedsideTrackAndControls(
+                                                trackId = track.mediaStoreId,
+                                                trackTitle = track.title,
+                                                trackArtist = track.artist,
+                                                positionMsFlow = positionMsFlow,
+                                                durationMs = playbackState.durationMs,
+                                                isPlaying = playbackState.isPlaying,
+                                                isForeground = isForeground,
+                                                controlsVisible = controlsVisible,
+                                                playButtonScale = playButtonScale,
+                                                onSkipPrevious = {
+                                                    controlInteractionTick++
+                                                    onSkipPrevious()
+                                                },
+                                                onTogglePlayPause = {
+                                                    controlInteractionTick++
+                                                    onTogglePlayPause()
+                                                },
+                                                onSkipNext = {
+                                                    controlInteractionTick++
+                                                    onSkipNext()
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 28.dp)
+                                .padding(bottom = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = controlsVisible,
+                                enter = fadeIn(motion.shortTween(200)),
+                                exit = fadeOut(motion.shortTween(280)),
+                            ) {
+                                VayuColorText(
+                                    text = "Tap anywhere to show or hide controls",
+                                    style = typography.supportingLabel,
+                                    color = { BedsidePalette.SecondaryText },
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        BedsideTrackAndControls(
-                            trackTitle = track.title,
-                            trackArtist = track.artist,
-                            isPlaying = playbackState.isPlaying,
-                            controlsVisible = controlsVisible,
-                            primaryMuted = primaryMuted,
-                            secondaryMuted = secondaryMuted,
-                            clockColor = clockColor,
-                            controlSurface = controlSurface,
-                            onSkipPrevious = {
-                                controlInteractionTick++
-                                onSkipPrevious()
-                            },
-                            onTogglePlayPause = {
-                                controlInteractionTick++
-                                onTogglePlayPause()
-                            },
-                            onSkipNext = {
-                                controlInteractionTick++
-                                onSkipNext()
-                            },
-                        )
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
-
-                BedsideClockBlock(
-                    clockDisplay = clockDisplay,
-                    passiveTimerLabel = passiveTimerLabel,
-                    clockColor = clockColor,
-                    secondaryMuted = secondaryMuted,
-                )
-
-                Spacer(modifier = Modifier.height(spacing.largeSection))
-
-                BedsideTrackAndControls(
-                    trackTitle = track.title,
-                    trackArtist = track.artist,
-                    isPlaying = playbackState.isPlaying,
-                    controlsVisible = controlsVisible,
-                    primaryMuted = primaryMuted,
-                    secondaryMuted = secondaryMuted,
-                    clockColor = clockColor,
-                    controlSurface = controlSurface,
-                    onSkipPrevious = {
-                        controlInteractionTick++
-                        onSkipPrevious()
-                    },
-                    onTogglePlayPause = {
-                        controlInteractionTick++
-                        onTogglePlayPause()
-                    },
-                    onSkipNext = {
-                        controlInteractionTick++
-                        onSkipNext()
-                    },
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-            }
-
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 32.dp)
-                    .padding(bottom = spacing.component),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = controlsVisible,
-                    enter = fadeIn(motion.shortTween(200)),
-                    exit = fadeOut(motion.shortTween(280)),
-                ) {
-                    Text(
-                        text = "Tap anywhere to show or hide controls",
-                        style = typography.supportingLabel,
-                        color = secondaryMuted,
-                    )
                 }
             }
         }
@@ -426,37 +559,116 @@ fun BedsideScreen(
 private fun BedsideClockBlock(
     clockDisplay: BedsideClockDisplay,
     passiveTimerLabel: String?,
-    clockColor: Color,
-    secondaryMuted: Color,
 ) {
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
 
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = clockDisplay.timeText,
-            style = TextStyle(
-                fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.Light,
-                fontSize = 72.sp,
-                lineHeight = 76.sp,
-                letterSpacing = (-1.5).sp,
-                fontFeatureSettings = "tnum",
-            ),
-            color = clockColor,
-            maxLines = 1,
+    val baseClockStyle = remember {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Normal,
+            fontSize = 56.sp,
+            lineHeight = 62.sp,
+            letterSpacing = (-1.0).sp,
+            fontFeatureSettings = "tnum",
         )
-        clockDisplay.amPmLabel?.let { amPm ->
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = amPm,
-                style = typography.sectionHeading,
-                color = secondaryMuted,
-                modifier = Modifier.padding(bottom = 12.dp),
+    }
+    val baseAmPmStyle = remember {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val maxWidthPx = constraints.maxWidth
+        val gapPx = with(density) { 6.dp.roundToPx() }
+        val safetyPx = with(density) { 4.dp.roundToPx() }
+
+        val fitScale = remember(
+            clockDisplay.timeText,
+            clockDisplay.amPmLabel,
+            maxWidthPx,
+            density.fontScale,
+        ) {
+            if (maxWidthPx <= 0) {
+                1f
+            } else {
+                val timeWidth = textMeasurer.measure(
+                    text = clockDisplay.timeText,
+                    style = baseClockStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                ).size.width
+                val amPmWidth = clockDisplay.amPmLabel?.let { label ->
+                    textMeasurer.measure(
+                        text = label,
+                        style = baseAmPmStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width + gapPx
+                } ?: 0
+                val totalWidth = timeWidth + amPmWidth
+                val available = (maxWidthPx - safetyPx).coerceAtLeast(1)
+                if (totalWidth <= available) {
+                    1f
+                } else {
+                    (available.toFloat() / totalWidth.toFloat()).coerceIn(0.35f, 1f)
+                }
+            }
+        }
+
+        val clockStyle = remember(fitScale) {
+            if (fitScale >= 0.999f) {
+                baseClockStyle
+            } else {
+                baseClockStyle.copy(
+                    fontSize = baseClockStyle.fontSize * fitScale,
+                    lineHeight = baseClockStyle.lineHeight * fitScale,
+                    letterSpacing = baseClockStyle.letterSpacing * fitScale,
+                )
+            }
+        }
+        val amPmStyle = remember(fitScale) {
+            if (fitScale >= 0.999f) {
+                baseAmPmStyle
+            } else {
+                baseAmPmStyle.copy(
+                    fontSize = baseAmPmStyle.fontSize * fitScale,
+                    lineHeight = baseAmPmStyle.lineHeight * fitScale,
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            VayuColorText(
+                text = clockDisplay.timeText,
+                style = clockStyle,
+                color = { BedsidePalette.PrimaryText },
+                maxLines = 1,
+                softWrap = false,
             )
+            clockDisplay.amPmLabel?.let { amPm ->
+                Spacer(modifier = Modifier.width(6.dp))
+                VayuColorText(
+                    text = amPm,
+                    style = amPmStyle,
+                    color = { BedsidePalette.SecondaryText },
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(bottom = (8f * fitScale).dp),
+                )
+            }
         }
     }
 
@@ -466,17 +678,19 @@ private fun BedsideClockBlock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(
+            VayuTintedIcon(
                 imageVector = VayuIcons.Moon,
                 contentDescription = null,
-                tint = secondaryMuted,
+                tint = { BedsidePalette.SecondaryText },
                 modifier = Modifier.size(14.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
-            Text(
+            VayuColorText(
                 text = passiveTimerLabel,
                 style = typography.supportingLabel,
-                color = secondaryMuted,
+                color = { BedsidePalette.SecondaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -484,100 +698,194 @@ private fun BedsideClockBlock(
 
 @Composable
 private fun BedsideTrackAndControls(
+    trackId: Long,
     trackTitle: String,
     trackArtist: String,
+    positionMsFlow: StateFlow<Long>,
+    durationMs: Long,
     isPlaying: Boolean,
+    isForeground: Boolean,
     controlsVisible: Boolean,
-    primaryMuted: Color,
-    secondaryMuted: Color,
-    clockColor: Color,
-    controlSurface: Color,
+    playButtonScale: Float,
     onSkipPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
 ) {
-    val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
 
-    Text(
-        text = trackTitle,
-        style = typography.trackTitle,
-        color = primaryMuted,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth(0.85f),
-    )
-    Spacer(modifier = Modifier.height(spacing.iconGap))
-    Text(
-        text = trackArtist,
-        style = typography.artistMetadata,
-        color = secondaryMuted,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth(0.85f),
-    )
+    val titleStyle = remember {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val artistStyle = remember {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
 
-    Spacer(modifier = Modifier.height(spacing.section))
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.section),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = controlsVisible,
-            enter = fadeIn(motion.shortTween(180)),
-            exit = fadeOut(motion.shortTween(240)),
+        VayuColorText(
+            text = trackTitle,
+            style = titleStyle,
+            color = { BedsidePalette.PrimaryText },
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(spacing.iconGap))
+        VayuColorText(
+            text = trackArtist,
+            style = artistStyle,
+            color = { BedsidePalette.SecondaryText },
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(modifier = Modifier.height(spacing.component))
+
+        BedsideProgressLine(
+            trackId = trackId,
+            positionMsFlow = positionMsFlow,
+            durationMs = durationMs,
+            isPlaying = isPlaying,
+            isVisible = isForeground,
+            modifier = Modifier
+                .widthIn(max = BEDSIDE_PROGRESS_MAX_WIDTH_DP)
+                .fillMaxWidth(),
+        )
+
+        Spacer(modifier = Modifier.height(spacing.section))
+
+        val prevCd = stringResource(R.string.now_playing_previous)
+        val nextCd = stringResource(R.string.now_playing_next)
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
         ) {
-            IconButton(
-                onClick = onSkipPrevious,
-                modifier = Modifier.size(spacing.minTouchTarget),
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(motion.shortTween(180)),
+                exit = fadeOut(motion.shortTween(240)),
             ) {
-                Icon(
-                    imageVector = VayuIcons.Previous,
-                    contentDescription = "Previous track",
-                    tint = primaryMuted,
-                    modifier = Modifier.size(28.dp),
+                PlayerTransportIconButton(
+                    icon = VayuIcons.Previous,
+                    contentDescription = prevCd,
+                    onClick = onSkipPrevious,
+                    iconSize = 28.dp,
+                    tintProvider = { BedsidePalette.GlyphAndOutline },
+                    enabled = controlsVisible,
+                )
+            }
+
+            PlayerPlayPauseButton(
+                isPlaying = isPlaying,
+                playButtonScale = playButtonScale,
+                onTogglePlayPause = onTogglePlayPause,
+                buttonSize = 64.dp,
+                iconSize = 28.dp,
+                containerColorProvider = { Color.Transparent },
+                borderWidth = 1.5.dp,
+                borderColorProvider = { BedsidePalette.GlyphAndOutline },
+                glyphTintProvider = { BedsidePalette.GlyphAndOutline },
+            )
+
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(motion.shortTween(180)),
+                exit = fadeOut(motion.shortTween(240)),
+            ) {
+                PlayerTransportIconButton(
+                    icon = VayuIcons.Next,
+                    contentDescription = nextCd,
+                    onClick = onSkipNext,
+                    iconSize = 28.dp,
+                    tintProvider = { BedsidePalette.GlyphAndOutline },
+                    enabled = controlsVisible,
                 )
             }
         }
+    }
+}
 
-        Surface(
-            onClick = onTogglePlayPause,
-            shape = shapes.playButton,
-            color = controlSurface,
-            contentColor = clockColor,
-            modifier = Modifier.size(64.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = clockColor,
-                    modifier = Modifier.size(28.dp),
-                )
+@Composable
+private fun BedsideProgressLine(
+    trackId: Long,
+    positionMsFlow: StateFlow<Long>,
+    durationMs: Long,
+    isPlaying: Boolean,
+    isVisible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val safeDurationMs = durationMs.coerceAtLeast(0L)
+    val currentDurationMs by rememberUpdatedState(safeDurationMs)
+
+    val displayedPositionMsState = remember(trackId) {
+        mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
+    }
+
+    LaunchedEffect(trackId, isPlaying, isVisible, safeDurationMs) {
+        displayedPositionMsState.longValue = positionMsFlow.value.coerceAtLeast(0L)
+    }
+
+    LaunchedEffect(positionMsFlow, lifecycleOwner, trackId, isVisible, isPlaying) {
+        if (!isVisible || !isPlaying) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            positionMsFlow.collect { positionMs ->
+                displayedPositionMsState.longValue = positionMs.coerceAtLeast(0L)
             }
         }
+    }
 
-        androidx.compose.animation.AnimatedVisibility(
-            visible = controlsVisible,
-            enter = fadeIn(motion.shortTween(180)),
-            exit = fadeOut(motion.shortTween(240)),
-        ) {
-            IconButton(
-                onClick = onSkipNext,
-                modifier = Modifier.size(spacing.minTouchTarget),
-            ) {
-                Icon(
-                    imageVector = VayuIcons.Next,
-                    contentDescription = "Next track",
-                    tint = primaryMuted,
-                    modifier = Modifier.size(28.dp),
+    Canvas(
+        modifier = modifier
+            .height(BEDSIDE_PROGRESS_HEIGHT_DP)
+            .semantics {
+                val dur = currentDurationMs
+                val pos = displayedPositionMsState.longValue
+                val frac = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
+                stateDescription = formatSeekStateDescription(pos, dur)
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = frac,
+                    range = 0f..1f,
                 )
-            }
+            },
+    ) {
+        val barHeightPx = size.height.coerceAtLeast(0f)
+        val width = size.width.coerceAtLeast(0f)
+        val cornerRadius = CornerRadius(barHeightPx * 0.5f, barHeightPx * 0.5f)
+
+        drawRoundRect(
+            color = BedsidePalette.ProgressTrack,
+            size = Size(width, barHeightPx),
+            cornerRadius = cornerRadius,
+        )
+
+        val dur = currentDurationMs
+        val pos = displayedPositionMsState.longValue
+        val fraction = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
+        val fillWidth = (width * fraction).coerceIn(0f, width)
+        if (fillWidth > 0f) {
+            drawRoundRect(
+                color = BedsidePalette.ProgressFill,
+                size = Size(fillWidth, barHeightPx),
+                cornerRadius = cornerRadius,
+            )
         }
     }
 }
@@ -633,3 +941,11 @@ private fun BedsideWindowBrightnessAndKeepAwakeEffect(
 }
 
 private const val CONTROLS_AUTO_HIDE_MS = 4_000L
+private val BEDSIDE_CORNER_INNER_PADDING_DP = 6.dp
+private val BEDSIDE_HORIZONTAL_PADDING_DP = 20.dp
+private val BEDSIDE_PORTRAIT_MAX_CONTENT_WIDTH_DP = 480.dp
+private val BEDSIDE_CONTROLS_PANE_MAX_WIDTH_DP = 420.dp
+private val BEDSIDE_TWO_PANE_MAX_WIDTH_DP = 960.dp
+private val BEDSIDE_PROGRESS_HEIGHT_DP = 3.dp
+private val BEDSIDE_PROGRESS_MAX_WIDTH_DP = 320.dp
+private val BEDSIDE_TIGHT_HEIGHT_DP = 520.dp

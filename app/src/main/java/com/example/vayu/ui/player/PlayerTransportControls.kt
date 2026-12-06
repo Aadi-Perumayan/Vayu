@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,7 +42,7 @@ import com.example.vayu.core.designsystem.pressScale
 
 /**
  * Shared 44dp visual / 48dp touch-target flat translucent circular button used in
- * always-dark player headers (Now Playing and Focus).
+ * always-dark player headers (Now Playing, Focus, and Bedside).
  */
 @Composable
 internal fun PlayerTopBarCircleButton(
@@ -51,6 +52,8 @@ internal fun PlayerTopBarCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
+    backgroundColorProvider: (() -> Color)? = null,
+    enabled: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
     val spacing = VayuThemeTokens.spacing
@@ -60,9 +63,9 @@ internal fun PlayerTopBarCircleButton(
     Box(
         modifier = modifier
             .size(spacing.minTouchTarget)
-            .pressScale(interactionSource, enabled = true)
+            .pressScale(interactionSource, enabled = enabled)
             .clickable(
-                enabled = true,
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
@@ -77,7 +80,10 @@ internal fun PlayerTopBarCircleButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    drawCircle(color = colors.primaryText.copy(alpha = 0.10f))
+                    drawCircle(
+                        color = backgroundColorProvider?.invoke()
+                            ?: colors.primaryText.copy(alpha = 0.10f),
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -101,6 +107,8 @@ internal fun PlayerTransportIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconSize: Dp = 28.dp,
+    tintProvider: (() -> Color)? = null,
+    enabled: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
     val spacing = VayuThemeTokens.spacing
@@ -110,10 +118,10 @@ internal fun PlayerTransportIconButton(
     Box(
         modifier = modifier
             .size(spacing.minTouchTarget)
-            .pressScale(interactionSource, enabled = true)
+            .pressScale(interactionSource, enabled = enabled)
             .clip(CircleShape)
             .clickable(
-                enabled = true,
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = indication,
                 role = Role.Button,
@@ -125,14 +133,14 @@ internal fun PlayerTransportIconButton(
         VayuTintedIcon(
             imageVector = icon,
             contentDescription = null,
-            tint = { colors.primaryText },
+            tint = { tintProvider?.invoke() ?: colors.primaryText },
             modifier = Modifier.size(iconSize),
         )
     }
 }
 
 /**
- * Shared Play/Pause filled accent circle button with spring bounce and icon transition.
+ * Shared Play/Pause circle button with spring bounce and icon transition.
  */
 @Composable
 internal fun PlayerPlayPauseButton(
@@ -142,6 +150,10 @@ internal fun PlayerPlayPauseButton(
     modifier: Modifier = Modifier,
     buttonSize: Dp = 64.dp,
     iconSize: Dp = 28.dp,
+    containerColorProvider: (() -> Color)? = null,
+    borderWidth: Dp = 0.dp,
+    borderColorProvider: (() -> Color)? = null,
+    glyphTintProvider: (() -> Color)? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
@@ -159,7 +171,21 @@ internal fun PlayerPlayPauseButton(
             .clip(CircleShape)
             .indication(playInteraction, playIndication)
             .drawBehind {
-                drawCircle(color = colors.accent)
+                val fillColor = containerColorProvider?.invoke() ?: colors.accent
+                if (fillColor.alpha > 0f) {
+                    drawCircle(color = fillColor)
+                }
+                if (borderWidth > 0.dp) {
+                    val strokePx = borderWidth.toPx()
+                    val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                    if (radius > 0f) {
+                        drawCircle(
+                            color = borderColorProvider?.invoke() ?: colors.primaryText,
+                            radius = radius,
+                            style = Stroke(width = strokePx),
+                        )
+                    }
+                }
             }
             .clickable(
                 enabled = true,
@@ -189,7 +215,7 @@ internal fun PlayerPlayPauseButton(
             VayuTintedIcon(
                 imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
                 contentDescription = null,
-                tint = { colors.onAccent },
+                tint = { glyphTintProvider?.invoke() ?: colors.onAccent },
                 modifier = Modifier.size(iconSize),
             )
         }

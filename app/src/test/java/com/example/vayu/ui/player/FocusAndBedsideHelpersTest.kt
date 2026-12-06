@@ -2,10 +2,13 @@ package com.example.vayu.ui.player
 
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.BedsideMath
+import com.example.vayu.core.palette.PaletteColorMath
 import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,15 +102,133 @@ class FocusAndBedsideHelpersTest {
     }
 
     @Test
-    fun burnInOffsetDp_cyclesBoundedOffsets() {
+    fun burnInOffsetDp_cyclesBoundedWithin6DpAndHandlesNegativeIndices() {
         val seen = (0 until BedsideMath.BURN_IN_PATTERN_SIZE).map { step ->
             BedsideMath.burnInOffsetDp(step)
         }
+        assertTrue(BedsideMath.BURN_IN_PATTERN_SIZE in 8..12)
         assertTrue(seen.distinct().size > 1)
         assertEquals(seen.first(), BedsideMath.burnInOffsetDp(BedsideMath.BURN_IN_PATTERN_SIZE))
         seen.forEach { (x, y) ->
-            assertTrue(x in -8..8 && y in -8..8)
+            assertTrue(
+                "Expected x=$x within ±${BedsideMath.MAX_BURN_IN_OFFSET_DP}dp",
+                x in -BedsideMath.MAX_BURN_IN_OFFSET_DP..BedsideMath.MAX_BURN_IN_OFFSET_DP,
+            )
+            assertTrue(
+                "Expected y=$y within ±${BedsideMath.MAX_BURN_IN_OFFSET_DP}dp",
+                y in -BedsideMath.MAX_BURN_IN_OFFSET_DP..BedsideMath.MAX_BURN_IN_OFFSET_DP,
+            )
         }
+
+        // Deterministic across repeated queries and wraps cleanly for negative/extreme values.
+        val edgeSteps = listOf(
+            Int.MIN_VALUE,
+            -1000,
+            -BedsideMath.BURN_IN_PATTERN_SIZE,
+            -1,
+            0,
+            59,
+            1439,
+            Int.MAX_VALUE,
+        )
+        edgeSteps.forEach { step ->
+            val first = BedsideMath.burnInOffsetDp(step)
+            val second = BedsideMath.burnInOffsetDp(step)
+            assertEquals(first, second)
+            assertTrue(first.first in -6..6 && first.second in -6..6)
+        }
+
+        for (minute in 0 until 1440) {
+            val offset = BedsideMath.burnInOffsetForTime(hour24 = minute / 60, minute = minute % 60)
+            assertTrue(offset.first in -6..6 && offset.second in -6..6)
+        }
+    }
+
+    @Test
+    fun selectBedsideLayoutMode_handlesPortraitLandscapeTabletAndVeryWide() {
+        val phonePortrait = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Compact,
+            heightSizeClass = WindowHeightSizeClass.Medium,
+        )
+        assertEquals(BedsideLayoutMode.PORTRAIT, selectBedsideLayoutMode(phonePortrait))
+
+        val tallPhonePortrait = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Compact,
+            heightSizeClass = WindowHeightSizeClass.Expanded,
+        )
+        assertEquals(BedsideLayoutMode.PORTRAIT, selectBedsideLayoutMode(tallPhonePortrait))
+
+        val tabletPortrait = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Medium,
+            heightSizeClass = WindowHeightSizeClass.Expanded,
+        )
+        assertEquals(BedsideLayoutMode.PORTRAIT, selectBedsideLayoutMode(tabletPortrait))
+
+        val landscapePhone = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Expanded,
+            heightSizeClass = WindowHeightSizeClass.Compact,
+        )
+        assertEquals(BedsideLayoutMode.TWO_PANE_LANDSCAPE, selectBedsideLayoutMode(landscapePhone))
+
+        val compactLandscapePhone = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Medium,
+            heightSizeClass = WindowHeightSizeClass.Compact,
+        )
+        assertEquals(BedsideLayoutMode.TWO_PANE_LANDSCAPE, selectBedsideLayoutMode(compactLandscapePhone))
+
+        val tabletLandscape = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Expanded,
+            heightSizeClass = WindowHeightSizeClass.Medium,
+        )
+        assertEquals(BedsideLayoutMode.TWO_PANE_EXPANDED, selectBedsideLayoutMode(tabletLandscape))
+
+        val veryWide = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Expanded,
+            heightSizeClass = WindowHeightSizeClass.Expanded,
+        )
+        assertEquals(BedsideLayoutMode.TWO_PANE_EXPANDED, selectBedsideLayoutMode(veryWide))
+    }
+
+    @Test
+    fun bedsidePalette_meetsWcagContrastOverPureBlack() {
+        val blackArgb = BedsidePalette.Background.toArgb()
+
+        fun blendedContrast(foreground: Color, bgArgb: Int = blackArgb): Float {
+            val fgOpaque = foreground.copy(alpha = 1f).toArgb()
+            val composited = PaletteColorMath.blendRgb(
+                baseArgb = bgArgb,
+                overlayArgb = fgOpaque,
+                overlayAlpha = foreground.alpha,
+            )
+            return PaletteColorMath.contrastRatio(composited, bgArgb)
+        }
+
+        assertTrue(
+            "Primary text contrast must be >= 4.5:1",
+            blendedContrast(BedsidePalette.PrimaryText) >= 4.5f,
+        )
+        assertTrue(
+            "Secondary text contrast must be >= 4.5:1",
+            blendedContrast(BedsidePalette.SecondaryText) >= 4.5f,
+        )
+        assertTrue(
+            "Glyph and outline contrast against black must be >= 3.0:1",
+            blendedContrast(BedsidePalette.GlyphAndOutline) >= 3.0f,
+        )
+
+        val cornerBgArgb = PaletteColorMath.blendRgb(
+            baseArgb = blackArgb,
+            overlayArgb = BedsidePalette.CornerButtonFill.copy(alpha = 1f).toArgb(),
+            overlayAlpha = BedsidePalette.CornerButtonFill.alpha,
+        )
+        assertTrue(
+            "Corner glyph contrast against 8% cream circle must be >= 3.0:1",
+            blendedContrast(BedsidePalette.GlyphAndOutline, cornerBgArgb) >= 3.0f,
+        )
+        assertTrue(
+            "Muted accent progress fill contrast against black must be >= 3.0:1",
+            blendedContrast(BedsidePalette.ProgressFill) >= 3.0f,
+        )
     }
 
     @Test
