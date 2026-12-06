@@ -271,12 +271,12 @@ fun SelectionActionBar(
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    imageVector = VayuIcons.Delete,
                                     contentDescription = null,
-                                    tint = colors.error,
+                                    tint = colors.destructive,
                                 )
                             },
-                            text = { Text("Delete from device", style = typography.body, color = colors.error) },
+                            text = { Text("Delete from device", style = typography.body, color = colors.destructive) },
                             onClick = {
                                 overflowExpanded = false
                                 onDeleteFromDevice()

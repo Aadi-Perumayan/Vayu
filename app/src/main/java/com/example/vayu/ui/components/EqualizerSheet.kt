@@ -17,27 +17,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +42,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -60,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.EqualizerDeviceCapabilities
@@ -102,13 +95,15 @@ fun EqualizerSheet(
     var showSaveDialog by remember { mutableStateOf(false) }
     var presetNameInput by remember { mutableStateOf("") }
 
-    VayuModalBottomSheet(onDismissRequest = onDismiss) {
+    VayuSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = "Equalizer",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.largeSection),
+                .padding(bottom = spacing.compact),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -138,16 +133,9 @@ fun EqualizerSheet(
                             tint = colors.secondaryText,
                         )
                     }
-                    Switch(
+                    VayuSwitch(
                         checked = settings.enabled,
                         onCheckedChange = onToggleEnabled,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = colors.onAccent,
-                            checkedTrackColor = colors.accent,
-                            uncheckedThumbColor = colors.secondaryText,
-                            uncheckedTrackColor = colors.secondarySurface,
-                            uncheckedBorderColor = colors.divider,
-                        ),
                     )
                 }
             }
@@ -360,58 +348,28 @@ fun EqualizerSheet(
     }
 
     if (showSaveDialog) {
-        AlertDialog(
+        VayuDialog(
+            title = "Save custom preset",
+            confirmLabel = stringResource(R.string.action_save),
+            confirmEnabled = presetNameInput.isNotBlank(),
+            dismissLabel = stringResource(R.string.action_cancel),
             onDismissRequest = { showSaveDialog = false },
-            containerColor = colors.primarySurface,
-            title = {
-                Text(
-                    text = "Save custom preset",
-                    style = typography.sectionHeading,
-                    color = colors.primaryText,
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = presetNameInput,
-                    onValueChange = { if (it.length <= 40) presetNameInput = it },
-                    label = { Text("Preset name") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.divider,
-                        focusedTextColor = colors.primaryText,
-                        unfocusedTextColor = colors.primaryText,
-                        focusedLabelColor = colors.accent,
-                        unfocusedLabelColor = colors.secondaryText,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val trimmed = presetNameInput.trim()
-                        if (trimmed.isNotEmpty()) {
-                            onSaveCustomPreset(trimmed)
-                            showSaveDialog = false
-                        }
-                    },
-                    enabled = presetNameInput.isNotBlank(),
-                    shape = shapes.smallButton,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                ) {
-                    Text("Save")
+            onConfirm = {
+                val trimmed = presetNameInput.trim()
+                if (trimmed.isNotEmpty()) {
+                    onSaveCustomPreset(trimmed)
+                    showSaveDialog = false
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showSaveDialog = false }) {
-                    Text("Cancel", color = colors.secondaryText)
-                }
-            },
-        )
+        ) {
+            VayuTextField(
+                value = presetNameInput,
+                onValueChange = { if (it.length <= 40) presetNameInput = it },
+                label = "Preset name",
+                placeholder = "Preset name",
+                singleLine = true,
+            )
+        }
     }
 }
 

@@ -1,32 +1,19 @@
 package com.example.vayu.ui.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuIcons
@@ -54,14 +41,14 @@ fun TrackOptionsSheet(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
 
-    VayuModalBottomSheet(
+    VayuSheet(
         onDismissRequest = onDismiss,
+        paneTitle = track.title,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = spacing.section),
+                .padding(bottom = spacing.compact),
         ) {
             Row(
                 modifier = Modifier
@@ -95,10 +82,9 @@ fun TrackOptionsSheet(
             }
 
             Spacer(modifier = Modifier.height(spacing.compact))
-            HorizontalDivider(color = colors.divider)
-            Spacer(modifier = Modifier.height(spacing.compact))
+            HorizontalDivider(color = colors.border)
 
-            SheetActionItem(
+            ActionRow(
                 icon = VayuIcons.Play,
                 label = "Play",
                 onClick = {
@@ -106,15 +92,15 @@ fun TrackOptionsSheet(
                     onPlay()
                 },
             )
-            SheetActionItem(
-                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+            ActionRow(
+                icon = VayuIcons.PlayNext,
                 label = "Play next",
                 onClick = {
                     onDismiss()
                     onPlayNext()
                 },
             )
-            SheetActionItem(
+            ActionRow(
                 icon = VayuIcons.Queue,
                 label = "Add to queue",
                 onClick = {
@@ -122,24 +108,27 @@ fun TrackOptionsSheet(
                     onAddToQueue()
                 },
             )
-            SheetActionItem(
-                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+
+            ActionGroupDivider()
+
+            ActionRow(
+                icon = VayuIcons.PlaylistAdd,
                 label = "Add to playlist",
                 onClick = {
                     onDismiss()
                     onAddToPlaylist()
                 },
             )
-            SheetActionItem(
+            ActionRow(
                 icon = if (isFavorite) VayuIcons.Favorite else VayuIcons.FavoriteOutline,
                 label = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                tint = if (isFavorite) colors.accent else colors.primaryText,
+                accentHighlight = isFavorite,
                 onClick = {
                     onDismiss()
                     onToggleFavorite()
                 },
             )
-            SheetActionItem(
+            ActionRow(
                 icon = VayuIcons.Albums,
                 label = "Go to album",
                 onClick = {
@@ -147,16 +136,16 @@ fun TrackOptionsSheet(
                     onGoToAlbum()
                 },
             )
-            SheetActionItem(
-                icon = Icons.Rounded.Person,
+            ActionRow(
+                icon = VayuIcons.Person,
                 label = "Go to artist",
                 onClick = {
                     onDismiss()
                     onGoToArtist()
                 },
             )
-            SheetActionItem(
-                icon = Icons.Rounded.Info,
+            ActionRow(
+                icon = VayuIcons.Info,
                 label = "View file information",
                 onClick = {
                     onDismiss()
@@ -164,11 +153,11 @@ fun TrackOptionsSheet(
                 },
             )
             if (onDeleteFromDevice != null) {
-                HorizontalDivider(color = colors.divider)
-                SheetActionItem(
-                    icon = Icons.Rounded.DeleteOutline,
+                ActionGroupDivider()
+                ActionRow(
+                    icon = VayuIcons.Delete,
                     label = "Delete from device",
-                    tint = colors.error,
+                    isDestructive = true,
                     onClick = {
                         onDismiss()
                         onDeleteFromDevice()
@@ -176,38 +165,5 @@ fun TrackOptionsSheet(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SheetActionItem(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    tint: Color = VayuThemeTokens.colors.primaryText,
-) {
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = spacing.minTouchTarget)
-            .clickable(onClick = onClick)
-            .padding(horizontal = spacing.screenHorizontal, vertical = spacing.standard),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(modifier = Modifier.width(spacing.component))
-        Text(
-            text = label,
-            style = typography.body,
-            color = tint,
-        )
     }
 }

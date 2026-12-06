@@ -2,7 +2,9 @@ package com.example.vayu.ui.components
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,23 +17,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,13 +38,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
@@ -77,7 +76,6 @@ fun SleepTimerSheet(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
-    val focusManager = LocalFocusManager.current
 
     var nowElapsedMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(timerState.isActive, timerState.mode, timerState.endElapsedMs) {
@@ -89,16 +87,17 @@ fun SleepTimerSheet(
         }
     }
 
-    var customMinutesText by remember { mutableStateOf("") }
-    val parsedCustomMinutes = customMinutesText.trim().toIntOrNull()?.takeIf { it in 1..720 }
+    var showCustomDialog by remember { mutableStateOf(false) }
 
-    VayuModalBottomSheet(onDismissRequest = onDismiss) {
+    VayuSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = "Sleep timer",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.largeSection),
+                .padding(bottom = spacing.compact),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -123,7 +122,12 @@ fun SleepTimerSheet(
             if (timerState.isActive) {
                 Surface(
                     shape = shapes.card,
-                    color = colors.secondarySurface,
+                    color = if (colors.isLight) {
+                        colors.primaryText.copy(alpha = 0.05f)
+                    } else {
+                        Color.White.copy(alpha = 0.08f)
+                    },
+                    border = BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -147,7 +151,7 @@ fun SleepTimerSheet(
                                     "Playback will pause when the timer ends"
                                 },
                                 style = typography.artistMetadata,
-                                color = if (timerState.isFading) colors.accent else colors.secondaryText,
+                                color = if (timerState.isFading) colors.accentText else colors.secondaryText,
                             )
                         } else {
                             Text(
@@ -163,7 +167,7 @@ fun SleepTimerSheet(
                                     "Playback will pause when this track finishes"
                                 },
                                 style = typography.artistMetadata,
-                                color = if (timerState.isFading) colors.accent else colors.secondaryText,
+                                color = if (timerState.isFading) colors.accentText else colors.secondaryText,
                             )
                         }
 
@@ -175,7 +179,8 @@ fun SleepTimerSheet(
                         ) {
                             OutlinedButton(
                                 onClick = { onExtend(5) },
-                                shape = shapes.smallButton,
+                                shape = shapes.pill,
+                                border = BorderStroke(1.dp, colors.border),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = spacing.minTouchTarget),
@@ -184,7 +189,8 @@ fun SleepTimerSheet(
                             }
                             OutlinedButton(
                                 onClick = { onExtend(15) },
-                                shape = shapes.smallButton,
+                                shape = shapes.pill,
+                                border = BorderStroke(1.dp, colors.border),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = spacing.minTouchTarget),
@@ -197,16 +203,16 @@ fun SleepTimerSheet(
 
                         Button(
                             onClick = onCancel,
-                            shape = shapes.smallButton,
+                            shape = shapes.pill,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.accent,
-                                contentColor = colors.onAccent,
+                                contentColor = Color(0xFF211610),
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = spacing.minTouchTarget),
                         ) {
-                            Text("Cancel timer")
+                            Text("Off", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -225,11 +231,25 @@ fun SleepTimerSheet(
                 ) {
                     listOf(15, 30, 45, 60).forEach { minutes ->
                         val isDefault = !defaultEndOfTrack && defaultMinutes == minutes
+                        val chipInteraction = remember { MutableInteractionSource() }
                         Surface(
                             onClick = { onStartTimed(minutes) },
-                            shape = shapes.smallButton,
-                            color = if (isDefault) colors.accentContainer else colors.secondarySurface,
-                            modifier = Modifier.heightIn(min = spacing.minTouchTarget),
+                            interactionSource = chipInteraction,
+                            shape = shapes.pill,
+                            color = if (isDefault) {
+                                colors.selectedFill
+                            } else if (colors.isLight) {
+                                colors.primaryText.copy(alpha = 0.04f)
+                            } else {
+                                Color.White.copy(alpha = 0.06f)
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isDefault) colors.accent.copy(alpha = 0.45f) else colors.border,
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = spacing.minTouchTarget)
+                                .pressScale(chipInteraction, enabled = true),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.standard),
@@ -239,22 +259,63 @@ fun SleepTimerSheet(
                                     text = "$minutes min",
                                     style = typography.trackTitle,
                                     fontWeight = if (isDefault) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isDefault) colors.onAccentContainer else colors.primaryText,
+                                    color = if (isDefault) colors.accentText else colors.primaryText,
                                 )
                             }
+                        }
+                    }
+
+                    val customInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = { showCustomDialog = true },
+                        interactionSource = customInteraction,
+                        shape = shapes.pill,
+                        color = if (colors.isLight) {
+                            colors.primaryText.copy(alpha = 0.04f)
+                        } else {
+                            Color.White.copy(alpha = 0.06f)
+                        },
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier
+                            .heightIn(min = spacing.minTouchTarget)
+                            .pressScale(customInteraction, enabled = true),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.standard),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Custom…",
+                                style = typography.trackTitle,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.primaryText,
+                            )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(spacing.standard))
 
+                val endOfTrackInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onStartEndOfTrack,
+                    interactionSource = endOfTrackInteraction,
                     shape = shapes.smallButton,
-                    color = if (defaultEndOfTrack) colors.accentContainer else colors.secondarySurface,
+                    color = if (defaultEndOfTrack) {
+                        colors.selectedFill
+                    } else if (colors.isLight) {
+                        colors.primaryText.copy(alpha = 0.04f)
+                    } else {
+                        Color.White.copy(alpha = 0.06f)
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (defaultEndOfTrack) colors.accent.copy(alpha = 0.45f) else colors.border,
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = spacing.minTouchTarget),
+                        .heightIn(min = spacing.minTouchTarget)
+                        .pressScale(endOfTrackInteraction, enabled = true),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.standard),
@@ -263,7 +324,7 @@ fun SleepTimerSheet(
                         Icon(
                             imageVector = VayuIcons.Tracks,
                             contentDescription = null,
-                            tint = if (defaultEndOfTrack) colors.accent else colors.secondaryText,
+                            tint = if (defaultEndOfTrack) colors.accentText else colors.secondaryText,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(spacing.compact))
@@ -271,7 +332,7 @@ fun SleepTimerSheet(
                             Text(
                                 text = "End of current track",
                                 style = typography.trackTitle,
-                                color = if (defaultEndOfTrack) colors.onAccentContainer else colors.primaryText,
+                                color = if (defaultEndOfTrack) colors.accentText else colors.primaryText,
                             )
                             Text(
                                 text = "Pause automatically when this track finishes",
@@ -281,65 +342,10 @@ fun SleepTimerSheet(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(spacing.component))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.compact),
-                ) {
-                    OutlinedTextField(
-                        value = customMinutesText,
-                        onValueChange = { value ->
-                            if (value.all { it.isDigit() } && value.length <= 3) {
-                                customMinutesText = value
-                            }
-                        },
-                        label = { Text("Custom minutes (1–720)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                parsedCustomMinutes?.let { onStartTimed(it) }
-                            },
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.accent,
-                            unfocusedBorderColor = colors.divider,
-                            focusedTextColor = colors.primaryText,
-                            unfocusedTextColor = colors.primaryText,
-                            focusedLabelColor = colors.accent,
-                            unfocusedLabelColor = colors.secondaryText,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(
-                        onClick = {
-                            focusManager.clearFocus()
-                            parsedCustomMinutes?.let { onStartTimed(it) }
-                        },
-                        enabled = parsedCustomMinutes != null,
-                        shape = shapes.smallButton,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.accent,
-                            contentColor = colors.onAccent,
-                            disabledContainerColor = colors.secondarySurface,
-                            disabledContentColor = colors.secondaryText,
-                        ),
-                        modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                    ) {
-                        Text("Start")
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(spacing.component))
-            HorizontalDivider(color = colors.divider)
+            HorizontalDivider(color = colors.border)
             Spacer(modifier = Modifier.height(spacing.compact))
 
             Row(
@@ -367,16 +373,9 @@ fun SleepTimerSheet(
                     )
                 }
                 Spacer(modifier = Modifier.width(spacing.compact))
-                Switch(
+                VayuSwitch(
                     checked = fadeEnabled,
                     onCheckedChange = onToggleFade,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.onAccent,
-                        checkedTrackColor = colors.accent,
-                        uncheckedThumbColor = colors.secondaryText,
-                        uncheckedTrackColor = colors.secondarySurface,
-                        uncheckedBorderColor = colors.divider,
-                    ),
                 )
             }
 
@@ -395,7 +394,7 @@ fun SleepTimerSheet(
                         Text(
                             text = "${fadeDurationSec}s",
                             style = typography.supportingLabel.copy(fontFeatureSettings = "tnum"),
-                            color = colors.accent,
+                            color = colors.accentText,
                         )
                     }
                     Slider(
@@ -412,11 +411,66 @@ fun SleepTimerSheet(
                         colors = SliderDefaults.colors(
                             thumbColor = colors.accent,
                             activeTrackColor = colors.accent,
-                            inactiveTrackColor = colors.secondarySurface,
+                            inactiveTrackColor = colors.rail,
                         ),
                     )
                 }
             }
         }
+    }
+
+    if (showCustomDialog) {
+        CustomSleepTimerDialog(
+            onDismiss = { showCustomDialog = false },
+            onStart = { minutes ->
+                showCustomDialog = false
+                onStartTimed(minutes)
+            },
+        )
+    }
+}
+
+@Composable
+private fun CustomSleepTimerDialog(
+    onDismiss: () -> Unit,
+    onStart: (Int) -> Unit,
+) {
+    var customMinutesText by remember { mutableStateOf("") }
+    val trimmed = customMinutesText.trim()
+    val parsedMinutes = trimmed.toIntOrNull()?.takeIf { it in 1..720 }
+    val hasError = trimmed.isNotEmpty() && parsedMinutes == null
+
+    VayuDialog(
+        title = stringResource(R.string.dialog_custom_sleep_timer_title),
+        confirmLabel = stringResource(R.string.dialog_custom_sleep_timer_start),
+        confirmEnabled = parsedMinutes != null,
+        dismissLabel = stringResource(R.string.action_cancel),
+        onDismissRequest = onDismiss,
+        onConfirm = {
+            parsedMinutes?.let(onStart)
+        },
+    ) {
+        VayuTextField(
+            value = customMinutesText,
+            onValueChange = { value ->
+                if (value.all { it.isDigit() } && value.length <= 3) {
+                    customMinutesText = value
+                }
+            },
+            label = stringResource(R.string.dialog_custom_sleep_timer_hint),
+            placeholder = "30",
+            singleLine = true,
+            isError = hasError,
+            errorMessage = if (hasError) stringResource(R.string.dialog_custom_sleep_timer_error) else null,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    parsedMinutes?.let(onStart)
+                },
+            ),
+        )
     }
 }

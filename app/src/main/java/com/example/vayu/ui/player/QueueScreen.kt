@@ -3,37 +3,35 @@
 package com.example.vayu.ui.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,30 +47,50 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.vayu.R
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.QueueEntry
+import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
-import com.example.vayu.ui.components.TrackThumbnail
+import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+
+private val QueueRowShape = RoundedCornerShape(14.dp)
+private val QueueRowMinHeight = 60.dp
+private val QueueRowThumbnailSize = 44.dp
 
 internal data class QueueSections(
     val previouslyPlayed: List<QueueEntry>,
@@ -109,8 +127,9 @@ internal fun defaultQueuePlaylistName(
     return "Queue, $dateLabel"
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueueScreen(
+fun QueueSheet(
     playbackState: PlaybackUiState,
     scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
     favoriteIds: Set<Long> = emptySet(),
@@ -128,7 +147,6 @@ fun QueueScreen(
     onDeleteTracks: (List<Track>) -> Unit = {},
     onMoveTrack: (Int, Int) -> Unit,
     onClearQueue: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val selection = rememberTrackSelectionState()
     val validUids = remember(playbackState.queue) {
@@ -138,31 +156,32 @@ fun QueueScreen(
         selection.retainValid(validUids)
     }
 
-    BackHandler {
-        if (selection.isActive) {
-            selection.clear()
-        } else {
-            onClose()
-        }
+    BackHandler(enabled = selection.isActive) {
+        selection.clear()
     }
 
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
 
     val density = LocalDensity.current
-    val rowHeightPx = with(density) { 68.dp.toPx() }
+    val rowHeightPx = with(density) { QueueRowMinHeight.toPx() }
 
     var draggingUid by remember { mutableStateOf<Long?>(null) }
     var dragIndex by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+    val sheetTitle = stringResource(R.string.queue_title_up_next)
+    val countText = if (playbackState.queue.size == 1) {
+        stringResource(R.string.queue_count_one)
+    } else {
+        stringResource(R.string.queue_count_many, playbackState.queue.size)
+    }
+
+    VayuSheet(
+        onDismissRequest = onClose,
+        paneTitle = sheetTitle,
+        scrollable = false,
     ) {
         if (selection.isActive) {
             SelectionTopBar(
@@ -175,39 +194,25 @@ fun QueueScreen(
                 },
             )
         } else {
-            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = spacing.compact,
+                        start = spacing.screenHorizontal,
                         end = spacing.compact,
-                        top = spacing.compact,
                         bottom = spacing.compact,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = VayuIcons.Back,
-                        contentDescription = "Close queue",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Queue",
+                        text = sheetTitle,
                         style = typography.sectionHeading,
+                        fontWeight = FontWeight.Bold,
                         color = colors.primaryText,
                         modifier = Modifier.semantics { heading() },
                     )
-                    val countText = if (playbackState.queue.size == 1) "1 track" else "${playbackState.queue.size} tracks"
                     Text(
                         text = countText,
                         style = typography.supportingLabel,
@@ -222,9 +227,10 @@ fun QueueScreen(
                             modifier = Modifier.size(spacing.minTouchTarget),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                imageVector = VayuIcons.PlaylistAdd,
                                 contentDescription = "Save queue as playlist",
                                 tint = colors.primaryText,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                         TextButton(
@@ -232,9 +238,10 @@ fun QueueScreen(
                             modifier = Modifier.heightIn(min = spacing.minTouchTarget),
                         ) {
                             Text(
-                                text = "Clear",
+                                text = stringResource(R.string.action_clear),
                                 style = typography.trackTitle,
-                                color = colors.accent,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.destructive,
                             )
                         }
                     }
@@ -245,8 +252,8 @@ fun QueueScreen(
         if (playbackState.queue.isEmpty()) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = spacing.screenHorizontal),
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.largeSection),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -282,17 +289,20 @@ fun QueueScreen(
 
             LazyColumn(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = spacing.section),
+                contentPadding = PaddingValues(bottom = spacing.compact),
             ) {
                 if (earlierEntries.isNotEmpty()) {
-                    item(key = "header_previously_played") {
+                    item(
+                        key = "header_previously_played",
+                        contentType = "section_header",
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = spacing.minTouchTarget)
-                                .clickable { previouslyPlayedExpanded = !previouslyPlayedExpanded }
+                                .clickableNoScale { previouslyPlayedExpanded = !previouslyPlayedExpanded }
                                 .padding(
                                     start = spacing.screenHorizontal,
                                     end = spacing.compact,
@@ -327,6 +337,7 @@ fun QueueScreen(
                         itemsIndexed(
                             items = earlierEntries,
                             key = { _, entry -> "prev_${entry.queueUid}" },
+                            contentType = { _, _ -> "queue_row" },
                         ) { index, entry ->
                             val isAvailable = LibraryScopeFilter.isTrackVisible(
                                 relativePath = entry.track.relativePath,
@@ -358,9 +369,12 @@ fun QueueScreen(
                                 onDragEnd = {},
                             )
                         }
-                        item(key = "divider_previously_played") {
+                        item(
+                            key = "divider_previously_played",
+                            contentType = "divider",
+                        ) {
                             HorizontalDivider(
-                                color = colors.divider,
+                                color = colors.border,
                                 modifier = Modifier.padding(
                                     horizontal = spacing.screenHorizontal,
                                     vertical = spacing.compact,
@@ -371,10 +385,16 @@ fun QueueScreen(
                 }
 
                 if (currentEntry != null) {
-                    item(key = "header_current") {
+                    item(
+                        key = "header_current",
+                        contentType = "section_header",
+                    ) {
                         QueueSectionHeader(title = "Currently playing")
                     }
-                    item(key = "current_${currentEntry.queueUid}") {
+                    item(
+                        key = "current_${currentEntry.queueUid}",
+                        contentType = "queue_row",
+                    ) {
                         val isCurrentAvailable = LibraryScopeFilter.isTrackVisible(
                             relativePath = currentEntry.track.relativePath,
                             displayName = currentEntry.track.displayName,
@@ -407,12 +427,16 @@ fun QueueScreen(
                 }
 
                 if (upNextEntries.isNotEmpty()) {
-                    item(key = "header_up_next") {
-                        QueueSectionHeader(title = "Up next")
+                    item(
+                        key = "header_up_next",
+                        contentType = "section_header",
+                    ) {
+                        QueueSectionHeader(title = "Up next (${upNextEntries.size})")
                     }
                     itemsIndexed(
                         items = upNextEntries,
                         key = { _, entry -> "upnext_${entry.queueUid}" },
+                        contentType = { _, _ -> "queue_row" },
                     ) { offset, entry ->
                         val actualIndex = currentIdx + 1 + offset
                         val isDragging = draggingUid == entry.queueUid
@@ -528,8 +552,8 @@ private fun QueueSectionHeader(title: String) {
             .padding(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
-                top = spacing.component,
-                bottom = spacing.compact,
+                top = spacing.standard,
+                bottom = spacing.iconGap,
             )
             .semantics { heading() },
     )
@@ -558,134 +582,236 @@ private fun QueueRow(
     val shapes = VayuThemeTokens.shapes
     val track = entry.track
 
-    val bgColor = when {
-        isSelected -> colors.accentContainer.copy(alpha = 0.45f)
-        isCurrent -> colors.accentContainer.copy(alpha = 0.5f)
-        dragTranslationY != 0f -> colors.primarySurface
-        else -> Color.Transparent
+    val fallbackSeed = remember(track.album, track.artist) { track.album + track.artist }
+    val showFlacBadge = track.format == AudioFormat.FLAC ||
+        track.verifiedCodec.equals("FLAC", ignoreCase = true)
+
+    val titleStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
+    val artistStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val badgeStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.05.em,
+        )
+    }
+
     val rowContentAlpha = when {
         !isAvailable -> 0.45f
         isPreviouslyPlayed -> 0.78f
         else -> 1f
     }
 
-    Surface(
-        color = bgColor,
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = spacing.standard)
+            .heightIn(min = QueueRowMinHeight)
             .zIndex(if (dragTranslationY != 0f) 1f else 0f)
-            .graphicsLayer { translationY = dragTranslationY },
+            .graphicsLayer { translationY = dragTranslationY }
+            .clip(QueueRowShape)
+            .drawBehind {
+                when {
+                    isCurrent || isSelected -> {
+                        drawRect(colors.glassSurface.copy(alpha = 0.14f))
+                        drawRect(colors.selectedFill)
+                    }
+                    dragTranslationY != 0f -> {
+                        drawRect(colors.primarySurface.copy(alpha = 0.94f))
+                    }
+                }
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                onClick = onTap,
+                onLongClick = onLongClick,
+            )
+            .semantics(mergeDescendants = true) {
+                if (selectionMode) {
+                    selected = isSelected
+                }
+                if (isCurrent) {
+                    stateDescription = "Currently playing"
+                }
+            }
+            .padding(
+                start = spacing.compact,
+                end = spacing.iconGap,
+                top = spacing.compact,
+                bottom = spacing.compact,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(modifier = Modifier.alpha(rowContentAlpha)) {
+            TrackArtworkBox(
+                track = track,
+                fallbackSeed = fallbackSeed,
+                shape = shapes.thumbnail,
+                badgeLabel = track.format.label,
+                maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
+                modifier = Modifier.size(QueueRowThumbnailSize),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(spacing.standard))
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .combinedClickable(
-                    onClick = onTap,
-                    onLongClick = onLongClick,
-                )
-                .padding(
-                    start = spacing.screenHorizontal,
-                    end = spacing.compact,
-                    top = spacing.compact,
-                    bottom = spacing.compact,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
+                .weight(1f)
+                .alpha(if (isAvailable) rowContentAlpha else 0.55f),
         ) {
-            Box(modifier = Modifier.alpha(rowContentAlpha)) {
-                TrackThumbnail(
-                    track = track,
-                    size = 48.dp,
-                    cornerShape = shapes.thumbnail,
-                )
-            }
-
-            Spacer(modifier = Modifier.width(spacing.standard))
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .alpha(if (isAvailable) rowContentAlpha else 0.55f),
-            ) {
-                Text(
-                    text = track.title,
-                    style = typography.trackTitle,
-                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isCurrent) colors.accent else colors.primaryText,
+            VayuColorText(
+                text = track.title,
+                style = titleStyle,
+                color = { if (isCurrent) colors.accentText else colors.primaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                VayuColorText(
+                    text = if (isAvailable) track.artist else "Unavailable · folder hidden",
+                    style = artistStyle,
+                    color = { if (isAvailable) colors.secondaryText else colors.destructive },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Text(
-                    text = if (isAvailable) {
-                        track.artist
-                    } else {
-                        "Unavailable · folder hidden"
-                    },
-                    style = typography.artistMetadata,
-                    color = if (isAvailable) colors.secondaryText else colors.error,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (selectionMode) {
-                Box(
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Checkbox(
-                        checked = isSelected,
-                        onCheckedChange = { onTap() },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = colors.accent,
-                            uncheckedColor = colors.secondaryText,
-                            checkmarkColor = colors.onAccent,
-                        ),
-                    )
-                }
-            } else {
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                ) {
-                    Icon(
-                        imageVector = VayuIcons.Close,
-                        contentDescription = "Remove ${track.title} from queue",
-                        tint = colors.secondaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            if (showDragHandle) {
-                val latestOnDragStart by rememberUpdatedState(onDragStart)
-                val latestOnDragDelta by rememberUpdatedState(onDragDelta)
-                val latestOnDragEnd by rememberUpdatedState(onDragEnd)
-
-                Box(
-                    modifier = Modifier
-                        .size(spacing.minTouchTarget)
-                        .pointerInput(entry.queueUid) {
-                            detectDragGestures(
-                                onDragStart = { latestOnDragStart() },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    latestOnDragDelta(dragAmount.y)
-                                },
-                                onDragEnd = { latestOnDragEnd() },
-                                onDragCancel = { latestOnDragEnd() },
-                            )
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DragHandle,
-                        contentDescription = "Reorder ${track.title}",
-                        tint = colors.secondaryText,
-                    )
+                if (isAvailable && showFlacBadge) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(shapes.pill)
+                            .drawBehind { drawRect(colors.selectedFill) }
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    ) {
+                        VayuColorText(
+                            text = "FLAC",
+                            style = badgeStyle,
+                            color = { colors.accentText },
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }
+
+        if (selectionMode) {
+            val checkInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .toggleable(
+                        value = isSelected,
+                        onValueChange = { onTap() },
+                        role = Role.Checkbox,
+                        interactionSource = checkInteraction,
+                        indication = null,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .drawBehind {
+                            if (isSelected) {
+                                drawCircle(colors.accent)
+                            } else {
+                                drawCircle(
+                                    color = colors.secondaryText,
+                                    style = Stroke(width = 1.5.dp.toPx()),
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSelected) {
+                        VayuTintedIcon(
+                            imageVector = VayuIcons.Check,
+                            contentDescription = "Selected",
+                            tint = { colors.onAccent },
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            IconButton(
+                onClick = onRemove,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color.Unspecified,
+                ),
+                modifier = Modifier.size(spacing.minTouchTarget),
+            ) {
+                VayuTintedIcon(
+                    imageVector = VayuIcons.Close,
+                    contentDescription = "Remove ${track.title} from queue",
+                    tint = { colors.secondaryText },
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        if (showDragHandle) {
+            val latestOnDragStart by rememberUpdatedState(onDragStart)
+            val latestOnDragDelta by rememberUpdatedState(onDragDelta)
+            val latestOnDragEnd by rememberUpdatedState(onDragEnd)
+
+            Box(
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .pointerInput(entry.queueUid) {
+                        detectDragGestures(
+                            onDragStart = { latestOnDragStart() },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                latestOnDragDelta(dragAmount.y)
+                            },
+                            onDragEnd = { latestOnDragEnd() },
+                            onDragCancel = { latestOnDragEnd() },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                VayuTintedIcon(
+                    imageVector = VayuIcons.DragHandle,
+                    contentDescription = "Reorder ${track.title}",
+                    tint = { colors.secondaryText },
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun Modifier.clickableNoScale(onClick: () -> Unit): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+    return this.then(
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            onClick = onClick,
+        ),
+    )
 }

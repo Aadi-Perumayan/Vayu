@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -181,6 +183,27 @@ fun VayuTheme(
  * 420ms OKLab track transitions and light status/navigation bar icons restored on leave.
  * Reused by Now Playing and Lyrics screens without duplicating state or system-bar handling.
  */
+@Immutable
+data class DarkSurfaceContext(
+    val isDarkContext: Boolean = false,
+    val darkColors: VayuColors? = null,
+)
+
+val LocalDarkSurfaceContext = staticCompositionLocalOf { DarkSurfaceContext() }
+
+/**
+ * Pure token-selection helper for sheets and dialogs: uses the dark player tokens when
+ * [darkSurfaceContext] is active (even in Light app mode), otherwise follows [appColors].
+ */
+fun resolveSurfaceContextColors(
+    appColors: VayuColors,
+    darkSurfaceContext: DarkSurfaceContext,
+): VayuColors = if (darkSurfaceContext.isDarkContext) {
+    darkSurfaceContext.darkColors ?: NowPlayingDefaultDarkVayuColors
+} else {
+    appColors
+}
+
 @Composable
 fun VayuAlwaysDarkScope(
     darkCoverPalette: CoverPalette?,
@@ -250,7 +273,13 @@ fun VayuAlwaysDarkScope(
         darkColorState.updateFrom(targetDarkColors)
     }
 
-    CompositionLocalProvider(LocalVayuColors provides darkColorState) {
+    CompositionLocalProvider(
+        LocalVayuColors provides darkColorState,
+        LocalDarkSurfaceContext provides DarkSurfaceContext(
+            isDarkContext = true,
+            darkColors = darkColorState,
+        ),
+    ) {
         content(appColors)
     }
 }

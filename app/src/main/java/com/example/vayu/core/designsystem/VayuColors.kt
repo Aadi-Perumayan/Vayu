@@ -37,6 +37,8 @@ class VayuColors(
     divider: Color,
     error: Color,
     onError: Color,
+    destructive: Color = error,
+    onDestructive: Color = onError,
     isLight: Boolean,
     glassSurface: Color = primarySurface,
     selectedFill: Color = accentContainer,
@@ -77,6 +79,10 @@ class VayuColors(
     var error: Color by mutableStateOf(error)
         internal set
     var onError: Color by mutableStateOf(onError)
+        internal set
+    var destructive: Color by mutableStateOf(destructive)
+        internal set
+    var onDestructive: Color by mutableStateOf(onDestructive)
         internal set
     var isLight: Boolean by mutableStateOf(isLight)
         internal set
@@ -124,6 +130,8 @@ class VayuColors(
         divider = divider,
         error = error,
         onError = onError,
+        destructive = destructive,
+        onDestructive = onDestructive,
         isLight = isLight,
         glassSurface = glassSurface,
         selectedFill = selectedFill,
@@ -155,6 +163,8 @@ class VayuColors(
         if (divider != other.divider) divider = other.divider
         if (error != other.error) error = other.error
         if (onError != other.onError) onError = other.onError
+        if (destructive != other.destructive) destructive = other.destructive
+        if (onDestructive != other.onDestructive) onDestructive = other.onDestructive
         if (isLight != other.isLight) isLight = other.isLight
         if (glassSurface != other.glassSurface) glassSurface = other.glassSurface
         if (selectedFill != other.selectedFill) selectedFill = other.selectedFill
@@ -186,6 +196,8 @@ class VayuColors(
             divider == other.divider &&
             error == other.error &&
             onError == other.onError &&
+            destructive == other.destructive &&
+            onDestructive == other.onDestructive &&
             isLight == other.isLight &&
             glassSurface == other.glassSurface &&
             selectedFill == other.selectedFill &&
@@ -217,6 +229,8 @@ class VayuColors(
         divider = divider.toOklab(),
         error = error.toOklab(),
         onError = onError.toOklab(),
+        destructive = destructive.toOklab(),
+        onDestructive = onDestructive.toOklab(),
         glassSurface = glassSurface.toOklab(),
         selectedFill = selectedFill.toOklab(),
         border = border.toOklab(),
@@ -258,6 +272,8 @@ class VayuColors(
         divider = lerpOklab(from.divider, to.divider, t)
         error = lerpOklab(from.error, to.error, t)
         onError = lerpOklab(from.onError, to.onError, t)
+        destructive = lerpOklab(from.destructive, to.destructive, t)
+        onDestructive = lerpOklab(from.onDestructive, to.onDestructive, t)
         isLight = if (t >= 0.5f) to.source.isLight else from.source.isLight
         glassSurface = lerpOklab(from.glassSurface, to.glassSurface, t)
         selectedFill = lerpOklab(from.selectedFill, to.selectedFill, t)
@@ -291,6 +307,8 @@ internal class OklabPaletteSnapshot(
     val divider: OklabColor,
     val error: OklabColor,
     val onError: OklabColor,
+    val destructive: OklabColor,
+    val onDestructive: OklabColor,
     val glassSurface: OklabColor,
     val selectedFill: OklabColor,
     val border: OklabColor,
@@ -320,6 +338,8 @@ val LightVayuColors = VayuColors(
     divider = Color(0xFFDFD0C4),
     error = Color(0xFFB35444),
     onError = Color(0xFFFFFDF8),
+    destructive = Color(0xFFA63A2C),
+    onDestructive = Color(0xFFFFFDF8),
     isLight = true,
     glassSurface = Color(0xFFFFF9F2),
     selectedFill = Color(0xFFE9D7C7),
@@ -351,6 +371,8 @@ val DarkVayuColors = VayuColors(
     divider = Color(0xFF4A3B32),
     error = Color(0xFFD98070),
     onError = Color(0xFF171513),
+    destructive = Color(0xFFFABBB3),
+    onDestructive = Color(0xFF211610),
     isLight = false,
     glassSurface = Color(0xFF27211E),
     selectedFill = Color(0xFF4B362D),
@@ -389,6 +411,8 @@ val NowPlayingDefaultDarkVayuColors = VayuColors(
     divider = NowPlayingBorderCream,
     error = DarkVayuColors.error,
     onError = DarkVayuColors.onError,
+    destructive = DarkVayuColors.destructive,
+    onDestructive = NowPlayingDarkGlyph,
     isLight = false,
     glassSurface = Color.White.copy(alpha = 0.10f),
     selectedFill = DarkVayuColors.accent.copy(alpha = 0.25f),
@@ -429,6 +453,8 @@ fun CoverPalette?.toNowPlayingDarkVayuColors(dynamicArtworkEnabled: Boolean): Va
         divider = NowPlayingBorderCream,
         error = base.error,
         onError = base.onError,
+        destructive = base.destructive,
+        onDestructive = NowPlayingDarkGlyph,
         isLight = false,
         glassSurface = Color.White.copy(alpha = 0.10f),
         selectedFill = base.selectedFill,
@@ -526,6 +552,8 @@ fun CoverPalette.toVayuColors(): VayuColors {
         divider = borderColor,
         error = if (light) Color(0xFFB3261E) else Color(0xFFF2B8B5),
         onError = if (light) Color.White else Color(0xFF601410),
+        destructive = if (light) Color(0xFFA63A2C) else Color(0xFFFABBB3),
+        onDestructive = if (light) Color(0xFFFFFDF8) else Color(0xFF211610),
         isLight = light,
         glassSurface = glassSurfaceFill,
         selectedFill = selectedFillColor,

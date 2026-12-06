@@ -26,15 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,8 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.data.repository.PlaylistCoverUpdate
@@ -72,13 +69,15 @@ fun AddToPlaylistSheet(
     val shapes = VayuThemeTokens.shapes
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    VayuModalBottomSheet(
+    VayuSheet(
         onDismissRequest = onDismiss,
+        paneTitle = title,
+        scrollable = false,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = spacing.section),
+                .padding(bottom = spacing.compact),
         ) {
             Text(
                 text = title,
@@ -192,78 +191,37 @@ fun PlaylistEditorDialog(
     onDismiss: () -> Unit,
     onConfirm: (name: String, description: String?) -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
 
     var name by remember(initialName) { mutableStateOf(initialName) }
     var description by remember(initialDescription) { mutableStateOf(initialDescription) }
 
-    AlertDialog(
+    VayuDialog(
+        title = title,
+        confirmLabel = confirmLabel,
+        confirmEnabled = name.trim().isNotEmpty(),
+        dismissLabel = stringResource(R.string.action_cancel),
         onDismissRequest = onDismiss,
-        containerColor = colors.primarySurface,
-        title = {
-            Text(
-                text = title,
-                style = typography.sectionHeading,
-                color = colors.primaryText,
-            )
-        },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Playlist name") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.divider,
-                        focusedTextColor = colors.primaryText,
-                        unfocusedTextColor = colors.primaryText,
-                        focusedLabelColor = colors.accent,
-                        unfocusedLabelColor = colors.secondaryText,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(spacing.standard))
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description (optional)") },
-                    maxLines = 3,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.divider,
-                        focusedTextColor = colors.primaryText,
-                        unfocusedTextColor = colors.primaryText,
-                        focusedLabelColor = colors.accent,
-                        unfocusedLabelColor = colors.secondaryText,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(name.trim(), description.trim().takeIf { it.isNotEmpty() }) },
-                enabled = name.trim().isNotEmpty(),
-                shape = shapes.smallButton,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.accent,
-                    contentColor = colors.onAccent,
-                ),
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.secondaryText)
-            }
-        },
-    )
+        onConfirm = { onConfirm(name.trim(), description.trim().takeIf { it.isNotEmpty() }) },
+    ) {
+        VayuTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = "Playlist name",
+            placeholder = "Playlist name",
+            singleLine = true,
+        )
+        Spacer(modifier = Modifier.height(spacing.standard))
+        VayuTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = "Description (optional)",
+            placeholder = "Description (optional)",
+            singleLine = false,
+            minLines = 2,
+            maxLines = 3,
+        )
+    }
 }
 
 @Composable
@@ -272,44 +230,13 @@ fun SingleDuplicateDialog(
     onDismiss: () -> Unit,
     onAddAnyway: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val shapes = VayuThemeTokens.shapes
-
-    AlertDialog(
+    VayuDialog(
+        title = "Already in this playlist",
+        body = "\"$trackTitle\" is already in this playlist.",
+        confirmLabel = "Add anyway",
+        dismissLabel = "Skip",
         onDismissRequest = onDismiss,
-        containerColor = colors.primarySurface,
-        title = {
-            Text(
-                text = "Already in this playlist",
-                style = typography.sectionHeading,
-                color = colors.primaryText,
-            )
-        },
-        text = {
-            Text(
-                text = "\"$trackTitle\" is already in this playlist.",
-                style = typography.body,
-                color = colors.secondaryText,
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onAddAnyway,
-                shape = shapes.smallButton,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.accent,
-                    contentColor = colors.onAccent,
-                ),
-            ) {
-                Text("Add anyway")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Skip", color = colors.secondaryText)
-            }
-        },
+        onConfirm = onAddAnyway,
     )
 }
 
@@ -321,55 +248,21 @@ fun MultiDuplicateDialog(
     onAddAll: () -> Unit,
     onSkipDuplicates: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val shapes = VayuThemeTokens.shapes
-
     val summaryText = if (duplicateCount == totalCount) {
         if (totalCount == 1) "1 track is already in this playlist." else "All $totalCount selected tracks are already in this playlist."
     } else {
         "$duplicateCount of $totalCount tracks are already in this playlist."
     }
 
-    AlertDialog(
+    VayuDialog(
+        title = "Already in this playlist",
+        body = summaryText,
+        confirmLabel = "Add all",
+        secondaryActionLabel = "Skip duplicates",
+        onSecondaryAction = onSkipDuplicates,
+        dismissLabel = stringResource(R.string.action_cancel),
         onDismissRequest = onDismiss,
-        containerColor = colors.primarySurface,
-        title = {
-            Text(
-                text = "Already in this playlist",
-                style = typography.sectionHeading,
-                color = colors.primaryText,
-            )
-        },
-        text = {
-            Text(
-                text = summaryText,
-                style = typography.body,
-                color = colors.secondaryText,
-            )
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onSkipDuplicates) {
-                    Text("Skip duplicates", color = colors.accent)
-                }
-                Button(
-                    onClick = onAddAll,
-                    shape = shapes.smallButton,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                ) {
-                    Text("Add all")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.secondaryText)
-            }
-        },
+        onConfirm = onAddAll,
     )
 }
 
@@ -412,171 +305,133 @@ fun EditPlaylistDialog(
         }
     }
 
-    AlertDialog(
+    VayuDialog(
+        title = "Edit playlist",
+        confirmLabel = stringResource(R.string.action_save),
+        confirmEnabled = name.trim().isNotEmpty(),
+        dismissLabel = stringResource(R.string.action_cancel),
         onDismissRequest = onDismiss,
-        containerColor = colors.primarySurface,
-        title = {
-            Text(
-                text = "Edit playlist",
-                style = typography.sectionHeading,
-                color = colors.primaryText,
+        onConfirm = {
+            onConfirm(
+                name.trim(),
+                description.trim().takeIf { it.isNotEmpty() },
+                coverUpdate,
             )
         },
-        text = {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val pendingReplace = coverUpdate as? PlaylistCoverUpdate.Replace
-                    when {
-                        pendingReplace != null -> {
-                            val bmp = remember(pendingReplace.bitmap) {
-                                pendingReplace.bitmap.asImageBitmap()
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(shapes.card)
-                                    .background(colors.secondarySurface),
-                            ) {
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = "New playlist cover",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                        coverUpdate == PlaylistCoverUpdate.Reset -> {
-                            TrackArtworkBox(
-                                track = playlist.coverTrack,
-                                fallbackSeed = playlist.name,
-                                shape = shapes.card,
-                                badgeLabel = null,
-                                modifier = Modifier.size(72.dp),
-                            )
-                        }
-                        else -> {
-                            PlaylistCoverBox(
-                                playlist = playlist,
-                                shape = shapes.card,
-                                modifier = Modifier.size(72.dp),
-                            )
-                        }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val pendingReplace = coverUpdate as? PlaylistCoverUpdate.Replace
+            when {
+                pendingReplace != null -> {
+                    val bmp = remember(pendingReplace.bitmap) {
+                        pendingReplace.bitmap.asImageBitmap()
                     }
-
-                    Spacer(modifier = Modifier.width(spacing.standard))
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(spacing.compact),
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(shapes.card)
+                            .background(colors.secondarySurface),
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                            shape = shapes.smallButton,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Image,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(spacing.iconGap))
-                            Text(
-                                text = "Change cover",
-                                style = typography.supportingLabel,
-                                color = colors.primaryText,
-                            )
-                        }
-
-                        if (hasCustomCover) {
-                            TextButton(
-                                onClick = { coverUpdate = PlaylistCoverUpdate.Reset },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Restore,
-                                    contentDescription = null,
-                                    tint = colors.secondaryText,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(spacing.iconGap))
-                                Text(
-                                    text = "Reset to generated cover",
-                                    style = typography.supportingLabel,
-                                    color = colors.secondaryText,
-                                )
-                            }
-                        }
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "New playlist cover",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(spacing.component))
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Playlist name") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.divider,
-                        focusedTextColor = colors.primaryText,
-                        unfocusedTextColor = colors.primaryText,
-                        focusedLabelColor = colors.accent,
-                        unfocusedLabelColor = colors.secondaryText,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(spacing.standard))
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description (optional)") },
-                    maxLines = 3,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.divider,
-                        focusedTextColor = colors.primaryText,
-                        unfocusedTextColor = colors.primaryText,
-                        focusedLabelColor = colors.accent,
-                        unfocusedLabelColor = colors.secondaryText,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onConfirm(
-                        name.trim(),
-                        description.trim().takeIf { it.isNotEmpty() },
-                        coverUpdate,
+                coverUpdate == PlaylistCoverUpdate.Reset -> {
+                    TrackArtworkBox(
+                        track = playlist.coverTrack,
+                        fallbackSeed = playlist.name,
+                        shape = shapes.card,
+                        badgeLabel = null,
+                        modifier = Modifier.size(72.dp),
                     )
-                },
-                enabled = name.trim().isNotEmpty(),
-                shape = shapes.smallButton,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.accent,
-                    contentColor = colors.onAccent,
-                ),
+                }
+                else -> {
+                    PlaylistCoverBox(
+                        playlist = playlist,
+                        shape = shapes.card,
+                        modifier = Modifier.size(72.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(spacing.standard))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(spacing.compact),
             ) {
-                Text("Save")
+                OutlinedButton(
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    shape = shapes.smallButton,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Image,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(spacing.iconGap))
+                    Text(
+                        text = "Change cover",
+                        style = typography.supportingLabel,
+                        color = colors.primaryText,
+                    )
+                }
+
+                if (hasCustomCover) {
+                    TextButton(
+                        onClick = { coverUpdate = PlaylistCoverUpdate.Reset },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Restore,
+                            contentDescription = null,
+                            tint = colors.secondaryText,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(spacing.iconGap))
+                        Text(
+                            text = "Reset to generated cover",
+                            style = typography.supportingLabel,
+                            color = colors.secondaryText,
+                        )
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.secondaryText)
-            }
-        },
-    )
+        }
+
+        Spacer(modifier = Modifier.height(spacing.component))
+
+        VayuTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = "Playlist name",
+            placeholder = "Playlist name",
+            singleLine = true,
+        )
+        Spacer(modifier = Modifier.height(spacing.standard))
+        VayuTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = "Description (optional)",
+            placeholder = "Description (optional)",
+            singleLine = false,
+            minLines = 2,
+            maxLines = 3,
+        )
+    }
 
     bitmapToCrop?.let { source ->
         SquareCropDialog(

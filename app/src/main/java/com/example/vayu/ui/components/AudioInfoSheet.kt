@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -48,15 +46,15 @@ fun AudioInfoSheet(
         technicalInfo = runCatching { onLoadTechnicalInfo(track) }.getOrNull() ?: technicalInfo
     }
 
-    VayuModalBottomSheet(
+    VayuSheet(
         onDismissRequest = onDismiss,
+        paneTitle = "Audio information",
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.largeSection),
+                .padding(bottom = spacing.component),
         ) {
             Text(
                 text = "Audio information",

@@ -1,7 +1,13 @@
 package com.example.vayu.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,8 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -30,21 +34,23 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AlbumSortOption
 import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.AudioFormat
@@ -139,12 +145,14 @@ private fun SortBottomSheetContent(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
 
-    VayuModalBottomSheet(onDismissRequest = onDismiss) {
+    VayuSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = title,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = spacing.section),
+                .padding(bottom = spacing.compact),
         ) {
             Text(
                 text = title,
@@ -177,34 +185,16 @@ private fun SortBottomSheetContent(
             }
 
             Spacer(modifier = Modifier.height(spacing.standard))
-            HorizontalDivider(color = colors.divider)
-            Spacer(modifier = Modifier.height(spacing.compact))
+            ActionGroupDivider()
 
             options.forEach { entry ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = spacing.minTouchTarget)
-                        .clickable(onClick = entry.onClick)
-                        .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = entry.selected,
-                        onClick = entry.onClick,
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = colors.accent,
-                            unselectedColor = colors.secondaryText,
-                        ),
-                    )
-                    Spacer(modifier = Modifier.width(spacing.compact))
-                    Text(
-                        text = entry.label,
-                        style = typography.body,
-                        fontWeight = if (entry.selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (entry.selected) colors.accent else colors.primaryText,
-                    )
-                }
+                ActionRow(
+                    icon = null,
+                    label = entry.label,
+                    trailingIcon = if (entry.selected) VayuIcons.Check else null,
+                    selected = entry.selected,
+                    onClick = entry.onClick,
+                )
             }
         }
     }
@@ -222,30 +212,53 @@ private fun DirectionButton(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
 
-    if (selected) {
-        Button(
-            onClick = onClick,
-            shape = shapes.smallButton,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colors.accentContainer,
-                contentColor = colors.onAccentContainer,
-            ),
-            modifier = modifier.heightIn(min = spacing.minTouchTarget),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(spacing.iconGap))
-            Text(label, style = typography.supportingLabel, fontWeight = FontWeight.SemiBold)
-        }
+    val containerColor = if (selected) {
+        colors.selectedFill
+    } else if (colors.isLight) {
+        colors.primaryText.copy(alpha = 0.04f)
     } else {
-        OutlinedButton(
-            onClick = onClick,
-            shape = shapes.smallButton,
-            modifier = modifier.heightIn(min = spacing.minTouchTarget),
+        Color.White.copy(alpha = 0.06f)
+    }
+    val borderColor = if (selected) colors.accent.copy(alpha = 0.45f) else colors.border
+    val contentColor = if (selected) colors.accentText else colors.primaryText
+
+    Box(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .pressScale(interactionSource, enabled = true)
+            .clip(shapes.pill)
+            .background(containerColor)
+            .border(1.dp, borderColor, shapes.pill)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.selected = selected }
+            .padding(horizontal = spacing.standard, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(18.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) colors.accentText else colors.secondaryText,
+                modifier = Modifier.size(18.dp),
+            )
             Spacer(modifier = Modifier.width(spacing.iconGap))
-            Text(label, style = typography.supportingLabel, color = colors.primaryText)
+            Text(
+                text = label,
+                style = typography.supportingLabel,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+            )
         }
     }
 }
@@ -269,12 +282,14 @@ fun TrackFilterBottomSheet(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
 
-    VayuModalBottomSheet(onDismissRequest = onDismiss) {
+    VayuSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = "Filters",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = spacing.section),
+                .padding(bottom = spacing.compact),
         ) {
             Row(
                 modifier = Modifier
@@ -405,17 +420,17 @@ fun TrackFilterBottomSheet(
             Spacer(modifier = Modifier.height(spacing.compact))
             Button(
                 onClick = onDismiss,
-                shape = shapes.smallButton,
+                shape = shapes.pill,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.accent,
-                    contentColor = colors.onAccent,
+                    contentColor = Color(0xFF211610),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = spacing.screenHorizontal)
                     .heightIn(min = spacing.minTouchTarget),
             ) {
-                Text("Done", style = typography.trackTitle)
+                Text("Done", style = typography.trackTitle, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -445,22 +460,15 @@ private fun FilterSwitchRow(
             Text(text = subtitle, style = typography.artistMetadata, color = colors.secondaryText)
         }
         Spacer(modifier = Modifier.width(spacing.compact))
-        Switch(
+        VayuSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.onAccent,
-                checkedTrackColor = colors.accent,
-                uncheckedThumbColor = colors.secondaryText,
-                uncheckedTrackColor = colors.secondarySurface,
-                uncheckedBorderColor = colors.divider,
-            ),
         )
     }
 }
 
 @Composable
-private fun VayuFilterChoiceChip(
+internal fun VayuFilterChoiceChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -469,13 +477,17 @@ private fun VayuFilterChoiceChip(
     val typography = VayuThemeTokens.typography
     val shapes = VayuThemeTokens.shapes
 
+    val interactionSource = remember { MutableInteractionSource() }
+
     FilterChip(
         selected = selected,
         onClick = onClick,
+        interactionSource = interactionSource,
         label = {
             Text(
                 text = label,
                 style = typography.supportingLabel,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -493,14 +505,23 @@ private fun VayuFilterChoiceChip(
         },
         shape = shapes.pill,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = colors.secondarySurface,
+            containerColor = if (colors.isLight) {
+                colors.primaryText.copy(alpha = 0.04f)
+            } else {
+                Color.White.copy(alpha = 0.06f)
+            },
             labelColor = colors.primaryText,
-            selectedContainerColor = colors.accentContainer,
-            selectedLabelColor = colors.onAccentContainer,
-            selectedLeadingIconColor = colors.onAccentContainer,
+            selectedContainerColor = colors.selectedFill,
+            selectedLabelColor = colors.accentText,
+            selectedLeadingIconColor = colors.accentText,
         ),
-        border = null,
-        modifier = Modifier.heightIn(min = 48.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) colors.accent.copy(alpha = 0.45f) else colors.border,
+        ),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .pressScale(interactionSource, enabled = true),
     )
 }
 

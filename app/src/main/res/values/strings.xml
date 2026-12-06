@@ -62,4 +62,228 @@
     <string name="focus_exit">Exit Focus mode</string>
     <string name="bedside_exit">Exit Bedside mode</string>
     <string name="bedside_sleep_timer">Sleep timer settings</string>
+    <string name="switch_state_on">On</string>
+    <string name="switch_state_off">Off</string>
+    <string name="sheet_drag_handle_dismiss">Dismiss sheet</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_clear">Clear</string>
+    <string name="dialog_delete_tracks_one">Delete 1 file from your phone?</string>
+    <string name="dialog_delete_tracks_many">Delete %1$d files from your phone?</string>
+    <string name="dialog_delete_tracks_body">This cannot be undone.</string>
+    <string name="dialog_delete_tracks_more">and %1$d more</string>
+    <string name="dialog_delete_playlist_title">Delete \"%1$s\"?</string>
+    <string name="dialog_delete_playlist_body">This removes the playlist from Vayu. Your audio files stay untouched.</string>
+    <string name="dialog_clear_history_title">Clear playback history?</string>
+    <string name="dialog_clear_history_body">This removes your recent plays and play counts.</string>
+    <string name="dialog_custom_sleep_timer_title">Custom sleep timer</string>
+    <string name="dialog_custom_sleep_timer_hint">Minutes (1–720)</string>
+    <string name="dialog_custom_sleep_timer_error">Enter a duration between 1 and 720 minutes</string>
+    <string name="dialog_custom_sleep_timer_start">Start</string>
+    <string name="dialog_paste_lyrics_title">Paste lyrics</string>
+    <string name="dialog_paste_lyrics_placeholder">Paste plain lyrics or [mm:ss.xx] synced LRC lines…</string>
+    <string name="dialog_paste_lyrics_save">Save lyrics</string>
+    <string name="modes_panel_title">Playback modes</string>
+    <string name="modes_focus_label">Focus</string>
+    <string name="modes_bedside_label">Bedside</string>
+    <string name="modes_sleep_timer_label">Sleep timer</string>
+    <string name="modes_repeat_label">Repeat</string>
+    <string name="modes_status_off">Off</string>
+    <string name="modes_status_all">All</string>
+    <string name="modes_status_one">One</string>
+    <string name="modes_status_end_of_track">End of track</string>
+    <string name="modes_status_less_than_min">Less than 1 min left</string>
+    <string name="modes_status_min_left">%1$d min left</string>
+    <string name="queue_title_up_next">Up next</string>
+    <string name="queue_count_one">1 track</string>
+    <string name="queue_count_many">%1$d tracks</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_library">Library</string>
+    <string name="settings_section_playback">Playback</string>
+    <string name="settings_section_lyrics">Lyrics</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_section_danger_zone">Danger zone</string>
+
+    <string name="settings_theme_mode_title">Theme</string>
+    <string name="settings_theme_mode_desc">Choose light, dark, or follow your device setting</string>
+    <string name="settings_theme_mode_system">System</string>
+    <string name="settings_theme_mode_light">Light</string>
+    <string name="settings_theme_mode_dark">Dark</string>
+
+    <string name="settings_artwork_title">Artwork</string>
+    <string name="settings_artwork_desc">Tint surfaces and controls from the current cover, or keep warm neutral colors</string>
+    <string name="settings_artwork_default">Default</string>
+    <string name="settings_artwork_dynamic">Dynamic</string>
+    <string name="settings_palette_tweak_disabled_desc">Available with Dynamic artwork</string>
+
+    <string name="settings_library_scope_title">Library scope</string>
+    <string name="settings_library_scope_sheet_title">Library scope</string>
+    <string name="settings_library_scope_all">All music</string>
+    <string name="settings_library_scope_all_desc">Show all indexed music on your device</string>
+    <string name="settings_library_scope_whitelist">Only selected folders</string>
+    <string name="settings_library_scope_whitelist_desc">Include only the folders you choose</string>
+    <string name="settings_library_scope_blacklist">Exclude folders</string>
+    <string name="settings_library_scope_blacklist_desc">Hide specific folders from your library</string>
+    <string name="settings_library_scope_value_all">All music</string>
+    <string name="settings_library_scope_value_whitelist">Selected (%1$d)</string>
+    <string name="settings_library_scope_value_blacklist">Excluded (%1$d)</string>
+    <string name="settings_library_scope_help_title">How Library scope works</string>
+    <string name="settings_library_scope_help_body">• All music: shows every music folder on your device (except active default exclusions).\n• Only selected folders: hides everything except the folders you pick.\n• Exclude folders: shows all music except the folders you hide.</string>
+    <string name="settings_library_scope_help_action">Explain library scope modes</string>
+    <string name="settings_library_scope_got_it">Got it</string>
+
+    <string name="settings_library_folders_included">Included folders</string>
+    <string name="settings_library_folders_excluded">Excluded folders</string>
+    <string name="settings_library_folders_browse">Browse folders</string>
+    <string name="settings_library_folders_empty_whitelist">No folders selected yet. Tap Browse folders to include folders.</string>
+    <string name="settings_library_folders_empty_blacklist">No folders excluded yet. Tap Browse folders to hide folders.</string>
+    <string name="settings_library_folders_device_root">Device root</string>
+    <string name="settings_library_folders_include_subfolders">Include subfolders</string>
+    <string name="settings_library_folders_remove_cd">Remove %1$s</string>
+    <string name="settings_library_picker_include">Select folders to include</string>
+    <string name="settings_library_picker_exclude">Select folders to exclude</string>
+
+    <string name="settings_show_filter_banner_title">Show filter banner</string>
+    <string name="settings_show_filter_banner_desc">Show active-filter banner and mode guide</string>
+
+    <string name="settings_exclusions_title">Default non-music exclusions</string>
+    <string name="settings_exclusions_desc">Turn off any folder you use for real music (for example, Recordings)</string>
+    <string name="settings_exclusions_value">%1$d of %2$d active</string>
+    <string name="settings_exclusions_sheet_title">Default exclusions</string>
+    <string name="settings_exclusions_sheet_body">Excluded folder names are skipped during library scans. Turn off any folder where you keep real music.</string>
+    <string name="settings_exclusions_done">Done</string>
+
+    <string name="settings_rescan_title">Rescan library</string>
+    <string name="settings_rescan_visible_only">%1$d visible · incremental update</string>
+    <string name="settings_rescan_visible_and_indexed">%1$d visible · %2$d indexed · incremental update</string>
+    <string name="settings_rescan_skipped_suffix"> · %1$d unsupported skipped</string>
+    <string name="settings_rescan_scanning">Scanning library…</string>
+
+    <string name="settings_perm_audio_title">Music and audio</string>
+    <string name="settings_perm_audio_desc">Required to scan and play audio files stored on your device</string>
+    <string name="settings_perm_granted">Granted</string>
+    <string name="settings_perm_not_granted">Not granted</string>
+    <string name="settings_perm_optional_off">Optional · off</string>
+
+    <string name="settings_resume_playback_title">Resume playback</string>
+    <string name="settings_resume_playback_desc">Restore queue and position at launch without auto-playing</string>
+    <string name="settings_playback_sheet_title">Playback settings sheet</string>
+    <string name="settings_playback_sheet_desc">Quick access to ReplayGain and resume playback</string>
+
+    <string name="settings_equalizer_title">Equalizer</string>
+    <string name="settings_equalizer_off">Off · tap to adjust bands and presets</string>
+    <string name="settings_equalizer_on">On · %1$s</string>
+    <string name="settings_equalizer_builtin">Built-in</string>
+    <string name="settings_equalizer_custom">Custom</string>
+    <string name="settings_equalizer_flat">Flat</string>
+
+    <string name="settings_replaygain_title">ReplayGain</string>
+    <string name="settings_replaygain_desc">Normalize loudness using embedded tags</string>
+    <string name="settings_replaygain_mode_title">ReplayGain mode</string>
+    <string name="settings_replaygain_mode_desc">Choose per-track or album loudness normalization</string>
+    <string name="settings_replaygain_track">Track</string>
+    <string name="settings_replaygain_track_desc">Normalize each track independently</string>
+    <string name="settings_replaygain_album">Album</string>
+    <string name="settings_replaygain_album_desc">Preserve relative loudness across an album</string>
+
+    <string name="settings_sleep_timer_title">Sleep timer</string>
+    <string name="settings_sleep_timer_active_eot">Active · End of current track</string>
+    <string name="settings_sleep_timer_active">Active · tap to view or adjust</string>
+    <string name="settings_sleep_timer_idle">Start, extend, or cancel the sleep timer</string>
+
+    <string name="settings_default_timer_title">Default timer length</string>
+    <string name="settings_default_timer_desc">Preset selected when starting the sleep timer</string>
+    <string name="settings_timer_minutes">%1$d min</string>
+    <string name="settings_timer_end_of_track">End of track</string>
+    <string name="settings_timer_off">Off</string>
+
+    <string name="settings_fade_out_title">Default fade-out</string>
+    <string name="settings_fade_out_desc_on">Gradually lower volume before pausing</string>
+    <string name="settings_fade_out_desc_off">Pause immediately without fading volume</string>
+    <string name="settings_fade_duration_title">Default fade duration</string>
+    <string name="settings_fade_duration_desc">Length of the volume fade before sleep timer stops</string>
+    <string name="settings_fade_duration_value">%1$ds</string>
+
+    <string name="settings_focus_keep_screen_on_title">Keep screen on in Focus</string>
+    <string name="settings_focus_keep_screen_on_desc">Stay awake while playing in Focus mode; releases on exit, pause, or background</string>
+
+    <string name="settings_bedside_timer_title">Bedside auto sleep timer</string>
+    <string name="settings_bedside_timer_desc">Starts automatically when opening Bedside if no timer is active</string>
+    <string name="settings_bedside_brightness_title">Bedside brightness</string>
+    <string name="settings_bedside_brightness_desc">Applies to the Bedside window only and restores on exit</string>
+    <string name="settings_bedside_clock_title">Bedside clock</string>
+    <string name="settings_bedside_clock_desc">Time format shown on the Bedside screen</string>
+
+    <string name="settings_saved_queue_title">Saved queue</string>
+    <string name="settings_saved_queue_empty">Saved queue is empty</string>
+    <string name="settings_saved_queue_one">1 track saved in queue</string>
+    <string name="settings_saved_queue_many">%1$d tracks saved in queue</string>
+    <string name="settings_saved_queue_restore_on">Restored at launch (paused) because Resume playback is on</string>
+    <string name="settings_saved_queue_restore_off">Launch restore is off in Playback settings</string>
+
+    <string name="settings_battery_tip_title">Background playback tip</string>
+    <string name="settings_battery_tip_desc">If playback stops with the screen off, set Vayu\'s battery usage to Unrestricted in Android settings</string>
+    <string name="settings_battery_tip_value">App info</string>
+
+    <string name="settings_perm_notifications_title">Notifications</string>
+    <string name="settings_perm_notifications_desc">Shows playback controls in your notification shade and lock screen</string>
+
+    <string name="settings_all_files_title">All files access</string>
+    <string name="settings_all_files_desc">Optional · read sidecar .lrc/.txt lyrics, folder artwork, and delete files you confirm</string>
+
+    <string name="settings_lyrics_sources_title">Lyrics sources</string>
+    <string name="settings_lyrics_sources_desc">Enable sources and adjust their lookup priority</string>
+    <string name="settings_lyrics_sources_value">%1$d of %2$d on</string>
+    <string name="settings_lyrics_sources_sheet_title">Lyrics sources</string>
+    <string name="settings_lyrics_sources_unofficial">unofficial, may break</string>
+    <string name="settings_lyrics_move_up_cd">Move %1$s up</string>
+    <string name="settings_lyrics_move_down_cd">Move %1$s down</string>
+
+    <string name="settings_network_privacy_title">Network access</string>
+    <string name="settings_network_privacy_desc">Used only for lyrics lookup when online sources are enabled. No accounts, analytics, tracking, ads, or cloud sync.</string>
+    <string name="settings_network_privacy_value">Lyrics only</string>
+
+    <string name="settings_about_app_title">Vayu</string>
+    <string name="settings_about_codecs_desc">FLAC, MP3, M4A, OGG, OPUS, WAV</string>
+    <string name="settings_about_version_line">%1$s · %2$s</string>
+    <string name="settings_about_github_title">Project on GitHub</string>
+    <string name="settings_about_github_desc">Source repository and releases</string>
+    <string name="settings_about_github_cd">Project on GitHub, opens in the browser</string>
+    <string name="settings_about_github_url">https://github.com/Aadi-Perumayan/Vayu</string>
+    <string name="settings_about_github_no_browser">No browser app found</string>
+    <string name="settings_about_licenses_title">Open-source licenses</string>
+    <string name="settings_about_licenses_desc">Libraries used in Vayu</string>
+    <string name="settings_about_licenses_intro">Vayu is built with the following open-source libraries:</string>
+
+    <string name="settings_rebuild_title">Rebuild library</string>
+    <string name="settings_rebuild_desc">Clear cached track index and re-read from MediaStore</string>
+    <string name="settings_rebuild_dialog_title">Rebuild library?</string>
+    <string name="settings_rebuild_dialog_body">This clears the cached track index and re-reads all audio files and tags from MediaStore. Playlists and queue stay intact.</string>
+    <string name="settings_rebuild_confirm">Rebuild</string>
+
+    <string name="settings_restore_title">Restore library defaults</string>
+    <string name="settings_restore_desc">Reset scope to All music and re-enable default exclusions</string>
+    <string name="settings_restore_dialog_title">Restore library defaults?</string>
+    <string name="settings_restore_dialog_body">This sets Library scope to All music, clears custom folder rules, and re-enables all default non-music exclusions.</string>
+    <string name="settings_restore_confirm">Restore</string>
+
+    <string name="settings_clear_queue_title">Clear saved queue</string>
+    <string name="settings_clear_queue_desc">Remove all tracks from the active and saved queue</string>
+    <string name="settings_clear_queue_empty_desc">Saved queue is already empty</string>
+    <string name="settings_clear_queue_dialog_title">Clear saved queue?</string>
+    <string name="settings_clear_queue_dialog_body">This removes all tracks from the current and saved queue. Your playlists, favorites, and library stay untouched.</string>
+
+    <string name="settings_clear_artwork_title">Clear artwork cache</string>
+    <string name="settings_clear_artwork_desc">%1$s · cached cover thumbnails</string>
+    <string name="settings_clear_artwork_dialog_title">Clear artwork cache?</string>
+    <string name="settings_clear_artwork_dialog_body">This clears cached cover thumbnails. Embedded artwork, custom playlist covers, playlists, favorites, history, and your library index are not affected.</string>
+
+    <string name="settings_clear_lyrics_title">Clear lyrics cache</string>
+    <string name="settings_clear_lyrics_desc_one">%1$s · 1 cached entry (keeps imported &amp; pasted)</string>
+    <string name="settings_clear_lyrics_desc_many">%1$s · %2$d cached entries (keeps imported &amp; pasted)</string>
+    <string name="settings_clear_lyrics_dialog_title">Clear lyrics cache?</string>
+    <string name="settings_clear_lyrics_dialog_body">This removes cached online and local lookups so tracks will be searched again when played. Lyrics you imported or pasted manually stay saved.</string>
 </resources>

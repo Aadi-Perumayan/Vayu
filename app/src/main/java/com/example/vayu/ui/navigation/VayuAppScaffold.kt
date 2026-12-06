@@ -43,6 +43,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,8 +66,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.vayu.core.designsystem.DarkSurfaceContext
+import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
+import com.example.vayu.core.designsystem.NowPlayingDefaultDarkVayuColors
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.LibraryScopeConfig
@@ -79,7 +85,7 @@ import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.LyricsCandidatesSheet
-import com.example.vayu.ui.components.PasteLyricsSheet
+import com.example.vayu.ui.components.PasteLyricsDialog
 import com.example.vayu.ui.theme.rememberDarkCoverPalette
 import com.example.vayu.ui.theme.rememberDynamicNowPlayingVisuals
 import com.example.vayu.ui.components.AddToPlaylistSheet
@@ -97,7 +103,7 @@ import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.player.BedsideScreen
 import com.example.vayu.ui.player.FocusModeScreen
 import com.example.vayu.ui.player.NowPlayingScreen
-import com.example.vayu.ui.player.QueueScreen
+import com.example.vayu.ui.player.QueueSheet
 import com.example.vayu.ui.player.defaultQueuePlaylistName
 import com.example.vayu.ui.screens.AlbumDetailScreen
 import com.example.vayu.ui.screens.AlbumsScreen
@@ -145,6 +151,7 @@ fun VayuAppScaffold(
     modifier: Modifier = Modifier,
     hasDynamicPalette: Boolean = false,
     isDarkAppearance: Boolean = false,
+    onDarkSurfaceContextChanged: (DarkSurfaceContext) -> Unit = {},
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -344,6 +351,36 @@ fun VayuAppScaffold(
         ExitTransition.None
     } else {
         fadeOut(animationSpec = motion.shortTween(180))
+    }
+
+    val nowPlayingDarkPalette = rememberDarkCoverPalette(
+        track = if (isNowPlayingOpen && playbackState.isLoaded) playbackState.currentTrack else null,
+        enabled = dynamicArtworkEnabled,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+    )
+    val isAlwaysDarkPlayerActive = isNowPlayingOpen && playbackState.isLoaded
+    val activeDarkSurfaceContext = remember(
+        isAlwaysDarkPlayerActive,
+        isBedsideModeOpen,
+        nowPlayingDarkPalette,
+        dynamicArtworkEnabled,
+    ) {
+        if (isAlwaysDarkPlayerActive) {
+            val darkColors = if (isBedsideModeOpen) {
+                NowPlayingDefaultDarkVayuColors
+            } else {
+                nowPlayingDarkPalette.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
+            }
+            DarkSurfaceContext(
+                isDarkContext = true,
+                darkColors = darkColors,
+            )
+        } else {
+            DarkSurfaceContext()
+        }
+    }
+    LaunchedEffect(activeDarkSurfaceContext) {
+        onDarkSurfaceContextChanged(activeDarkSurfaceContext)
     }
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
@@ -829,12 +866,6 @@ fun VayuAppScaffold(
                 }
             }
 
-        val nowPlayingDarkPalette = rememberDarkCoverPalette(
-            track = if (isNowPlayingOpen && playbackState.isLoaded) playbackState.currentTrack else null,
-            enabled = dynamicArtworkEnabled,
-            embeddedArtworkLoader = embeddedArtworkLoader,
-        )
-
         AnimatedVisibility(
             visible = isNowPlayingOpen && playbackState.isLoaded,
             enter = fadeIn(animationSpec = motion.shortTween(220)) +
@@ -948,16 +979,51 @@ fun VayuAppScaffold(
         }
 
         AnimatedVisibility(
-            visible = isQueueOpen,
-            enter = slideInVertically(animationSpec = motion.gentleSpring()) { it } + fadeIn(animationSpec = motion.shortTween(180)),
-            exit = slideOutVertically(animationSpec = motion.shortTween(200)) { it } + fadeOut(animationSpec = motion.shortTween(180)),
+            visible = playbackState.quietMessage != null,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(
+                    bottom = if (!isNowPlayingOpen) {
+                        dockOverlayHeight + spacing.compact
+                    } else {
+                        spacing.component
+                    },
+                ),
         ) {
-            CenteredMaxWidthContainer {
-                QueueScreen(
-                    playbackState = playbackState,
-                    scopeConfig = scopeConfig,
-                    favoriteIds = favoriteIds,
-                    onClose = { isQueueOpen = false },
+            val msg = playbackState.quietMessage.orEmpty()
+            Surface(
+                shape = shapes.pill,
+                color = colors.primaryText,
+                contentColor = colors.background,
+                shadowElevation = 4.dp,
+                modifier = Modifier.padding(
+                    horizontal = spacing.screenHorizontal,
+                    vertical = spacing.compact,
+                ),
+            ) {
+                Text(
+                    text = msg,
+                    style = typography.supportingLabel,
+                    modifier = Modifier.padding(
+                        horizontal = spacing.component,
+                        vertical = spacing.compact,
+                    ),
+                )
+            }
+        }
+        }
+    }
+
+    CompositionLocalProvider(LocalDarkSurfaceContext provides activeDarkSurfaceContext) {
+        if (isQueueOpen) {
+            QueueSheet(
+                playbackState = playbackState,
+                scopeConfig = scopeConfig,
+                favoriteIds = favoriteIds,
+                onClose = { isQueueOpen = false },
                 onTapTrack = { index ->
                     playbackController.jumpToQueueIndex(index) { track ->
                         LibraryScopeFilter.isTrackVisible(
@@ -996,48 +1062,8 @@ fun VayuAppScaffold(
                     isBedsideModeOpen = false
                     isNowPlayingOpen = false
                 },
-                )
-            }
+            )
         }
-
-        AnimatedVisibility(
-            visible = playbackState.quietMessage != null,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(
-                    bottom = if (!isNowPlayingOpen && !isQueueOpen) {
-                        dockOverlayHeight + spacing.compact
-                    } else {
-                        spacing.component
-                    },
-                ),
-        ) {
-            val msg = playbackState.quietMessage.orEmpty()
-            Surface(
-                shape = shapes.pill,
-                color = colors.primaryText,
-                contentColor = colors.background,
-                shadowElevation = 4.dp,
-                modifier = Modifier.padding(
-                    horizontal = spacing.screenHorizontal,
-                    vertical = spacing.compact,
-                ),
-            ) {
-                Text(
-                    text = msg,
-                    style = typography.supportingLabel,
-                    modifier = Modifier.padding(
-                        horizontal = spacing.component,
-                        vertical = spacing.compact,
-                    ),
-                )
-            }
-        }
-        }
-    }
 
     trackForOptionsPayload?.let { (track, contextList) ->
         TrackOptionsSheet(
@@ -1135,7 +1161,7 @@ fun VayuAppScaffold(
                 lyricsState.plainLines.joinToString("\n")
             }
         }
-        PasteLyricsSheet(
+        PasteLyricsDialog(
             trackTitle = currentTitle,
             initialText = existingText,
             onSave = { raw ->
@@ -1192,6 +1218,7 @@ fun VayuAppScaffold(
             onSetResumePlaybackEnabled = playbackController::setResumePlaybackEnabled,
             onDismiss = { showPlaybackSettingsSheet = false },
         )
+    }
     }
 }
 

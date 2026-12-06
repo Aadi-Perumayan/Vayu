@@ -48,8 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +117,9 @@ import com.example.vayu.lyrics.model.LyricsLine
 import com.example.vayu.lyrics.model.LyricsUiState
 import com.example.vayu.lyrics.parser.LrcParser
 import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.ui.components.ActionGroupDivider
+import com.example.vayu.ui.components.ActionRow
+import com.example.vayu.ui.components.VayuSheet
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -573,61 +574,47 @@ private fun LyricsTopBar(
                 contentDescription = moreCd,
                 onClick = onOpenMenu,
             )
+        }
+    }
 
-            DropdownMenu(
-                expanded = toolsMenuExpanded,
-                onDismissRequest = onDismissMenu,
-                containerColor = menuColors.primarySurface,
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.lyrics_menu_retry),
-                            color = menuColors.primaryText,
-                        )
-                    },
-                    onClick = {
-                        onDismissMenu()
-                        onRetry()
-                    },
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.lyrics_menu_choose_result),
-                            color = menuColors.primaryText,
-                        )
-                    },
-                    onClick = {
-                        onDismissMenu()
-                        onChooseAnotherResult()
-                    },
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.lyrics_menu_import_lrc),
-                            color = menuColors.primaryText,
-                        )
-                    },
-                    onClick = {
-                        onDismissMenu()
-                        onImportLrc()
-                    },
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.lyrics_menu_paste),
-                            color = menuColors.primaryText,
-                        )
-                    },
-                    onClick = {
-                        onDismissMenu()
-                        onPasteLyrics()
-                    },
-                )
-            }
+    if (toolsMenuExpanded) {
+        VayuSheet(
+            onDismissRequest = onDismissMenu,
+            paneTitle = moreCd,
+        ) {
+            ActionRow(
+                icon = VayuIcons.Refresh,
+                label = stringResource(R.string.lyrics_menu_retry),
+                onClick = {
+                    onDismissMenu()
+                    onRetry()
+                },
+            )
+            ActionRow(
+                icon = VayuIcons.Search,
+                label = stringResource(R.string.lyrics_menu_choose_result),
+                onClick = {
+                    onDismissMenu()
+                    onChooseAnotherResult()
+                },
+            )
+            ActionGroupDivider()
+            ActionRow(
+                icon = VayuIcons.ImportFile,
+                label = stringResource(R.string.lyrics_menu_import_lrc),
+                onClick = {
+                    onDismissMenu()
+                    onImportLrc()
+                },
+            )
+            ActionRow(
+                icon = VayuIcons.Paste,
+                label = stringResource(R.string.lyrics_menu_paste),
+                onClick = {
+                    onDismissMenu()
+                    onPasteLyrics()
+                },
+            )
         }
     }
 }

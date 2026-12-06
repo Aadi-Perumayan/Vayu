@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -79,7 +80,11 @@ internal enum class GlassRimMode {
 @Immutable
 internal object VayuGlassSpec {
     const val DYNAMIC_LIGHT_VEIL_ALPHA: Float = 0.55f
+    const val SHEET_DIALOG_VEIL_ALPHA: Float = 0.90f
     const val MIN_TEXT_CONTRAST_RATIO: Float = 4.5f
+    const val MIN_SECONDARY_CONTRAST_RATIO: Float = 3.0f
+
+    val OverlayScrimColor: Color = Color(0xA0100B08)
 
     val SheenTopLeftColor: Color = Color(0x22FFFFFF)
     val SheenMiddleColor: Color = Color(0x08FFFFFF)
@@ -266,6 +271,107 @@ fun Modifier.glass(
                     path = topHighlightPath,
                     color = VayuGlassSpec.InnerTopHighlightColor,
                     style = highlightStroke,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Draws a 7b Floating glass surface that reveals upward from its bottom edge in the draw phase
+ * (without scaling or distorting child text/layout) as [revealProgress] animates from 0f to 1f.
+ */
+fun Modifier.glassClipReveal(
+    cornerRadius: Dp = 28.dp,
+    revealProgress: () -> Float,
+    immersiveDark: Boolean = true,
+    veilAlphaOverride: Float = VayuGlassSpec.SHEET_DIALOG_VEIL_ALPHA,
+): Modifier = composed {
+    val colors = VayuThemeTokens.colors
+    drawWithCache {
+        if (size.width <= 0f || size.height <= 0f) {
+            return@drawWithCache onDrawWithContent { drawContent() }
+        }
+
+        val cornerRadiusPx = cornerRadius.toPx()
+        val rimStrokePx = max(1f, 1.dp.toPx())
+        val halfStroke = rimStrokePx * 0.5f
+        val rimStroke = Stroke(width = rimStrokePx)
+        val endOffset = Offset(size.width, size.height)
+        val sheenBrush = Brush.linearGradient(
+            colorStops = VayuGlassSpec.SheenGradientStops,
+            start = Offset.Zero,
+            end = endOffset,
+        )
+        val rimGradientBrush = Brush.linearGradient(
+            colorStops = VayuGlassSpec.DarkRimGradientStops,
+            start = Offset.Zero,
+            end = endOffset,
+        )
+        val clipPath = Path()
+
+        onDrawWithContent {
+            val p = revealProgress().coerceIn(0f, 1f)
+            if (p <= 0.001f) return@onDrawWithContent
+
+            val visibleHeight = (size.height * p).coerceAtLeast(1f)
+            val topY = size.height - visibleHeight
+            val effectiveRadius = min(cornerRadiusPx, visibleHeight * 0.5f)
+            val fillRoundRect = RoundRect(
+                left = 0f,
+                top = topY,
+                right = size.width,
+                bottom = size.height,
+                cornerRadius = CornerRadius(effectiveRadius, effectiveRadius),
+            )
+            clipPath.rewind()
+            clipPath.addRoundRect(fillRoundRect)
+
+            val veilColor = resolveGlassVeilColor(
+                veilToken = colors.veil,
+                isLight = colors.isLight,
+                isDynamicPalette = colors.isDynamicPalette,
+                veilAlphaOverride = veilAlphaOverride,
+            )
+            drawPath(path = clipPath, color = veilColor)
+            drawPath(path = clipPath, brush = sheenBrush)
+
+            with(drawContext.canvas) {
+                save()
+                clipPath(clipPath)
+                drawContent()
+                restore()
+            }
+
+            val rimRadius = (effectiveRadius - halfStroke).coerceAtLeast(0f)
+            val rimTopLeft = Offset(halfStroke, topY + halfStroke)
+            val rimSize = Size(
+                width = (size.width - rimStrokePx).coerceAtLeast(0f),
+                height = (visibleHeight - rimStrokePx).coerceAtLeast(0f),
+            )
+            when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
+                GlassRimMode.LIGHT_FLAT_15 -> drawRoundRect(
+                    color = VayuGlassSpec.LightRimColor,
+                    topLeft = rimTopLeft,
+                    size = rimSize,
+                    cornerRadius = CornerRadius(rimRadius, rimRadius),
+                    style = rimStroke,
+                )
+
+                GlassRimMode.DARK_FLAT_15 -> drawRoundRect(
+                    color = VayuGlassSpec.DarkImmersiveRimColor,
+                    topLeft = rimTopLeft,
+                    size = rimSize,
+                    cornerRadius = CornerRadius(rimRadius, rimRadius),
+                    style = rimStroke,
+                )
+
+                GlassRimMode.DARK_GRADIENT -> drawRoundRect(
+                    brush = rimGradientBrush,
+                    topLeft = rimTopLeft,
+                    size = rimSize,
+                    cornerRadius = CornerRadius(rimRadius, rimRadius),
+                    style = rimStroke,
                 )
             }
         }

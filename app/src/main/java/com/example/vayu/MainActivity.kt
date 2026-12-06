@@ -32,6 +32,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.DarkSurfaceContext
+import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.model.Track
@@ -181,6 +183,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                 when {
                     hasAudioPermission -> {
+                        var activeDarkSurfaceContext by remember { mutableStateOf(DarkSurfaceContext()) }
+
                         VayuAppScaffold(
                             playbackState = playbackState,
                             playbackController = mainViewModel.playbackController,
@@ -201,32 +205,35 @@ class MainActivity : ComponentActivity() {
                             onAddTracksToPlaylist = mainViewModel::addTracksToPlaylist,
                             onCreatePlaylistWithTracks = mainViewModel::createPlaylistWithTracks,
                             onRequestDeleteTracks = mainViewModel::requestDeleteTracks,
+                            onDarkSurfaceContextChanged = { activeDarkSurfaceContext = it },
                         )
 
-                        pendingDuplicate?.let { pending ->
-                            if (pending.duplicateCount == 1 && pending.selectedTracks.size == 1) {
-                                SingleDuplicateDialog(
-                                    trackTitle = pending.selectedTracks.first().title,
-                                    onDismiss = mainViewModel::dismissDuplicatePrompt,
-                                    onAddAnyway = mainViewModel::confirmAddAllDuplicates,
-                                )
-                            } else {
-                                MultiDuplicateDialog(
-                                    duplicateCount = pending.duplicateCount,
-                                    totalCount = pending.selectedTracks.size,
-                                    onDismiss = mainViewModel::dismissDuplicatePrompt,
-                                    onAddAll = mainViewModel::confirmAddAllDuplicates,
-                                    onSkipDuplicates = mainViewModel::confirmSkipDuplicates,
+                        CompositionLocalProvider(LocalDarkSurfaceContext provides activeDarkSurfaceContext) {
+                            pendingDuplicate?.let { pending ->
+                                if (pending.duplicateCount == 1 && pending.selectedTracks.size == 1) {
+                                    SingleDuplicateDialog(
+                                        trackTitle = pending.selectedTracks.first().title,
+                                        onDismiss = mainViewModel::dismissDuplicatePrompt,
+                                        onAddAnyway = mainViewModel::confirmAddAllDuplicates,
+                                    )
+                                } else {
+                                    MultiDuplicateDialog(
+                                        duplicateCount = pending.duplicateCount,
+                                        totalCount = pending.selectedTracks.size,
+                                        onDismiss = mainViewModel::dismissDuplicatePrompt,
+                                        onAddAll = mainViewModel::confirmAddAllDuplicates,
+                                        onSkipDuplicates = mainViewModel::confirmSkipDuplicates,
+                                    )
+                                }
+                            }
+
+                            pendingDeleteTracks?.let { tracksToDelete ->
+                                DeleteTracksConfirmationDialog(
+                                    tracks = tracksToDelete,
+                                    onDismiss = mainViewModel::dismissDeleteConfirmation,
+                                    onConfirm = mainViewModel::confirmDeleteTracks,
                                 )
                             }
-                        }
-
-                        pendingDeleteTracks?.let { tracksToDelete ->
-                            DeleteTracksConfirmationDialog(
-                                tracks = tracksToDelete,
-                                onDismiss = mainViewModel::dismissDeleteConfirmation,
-                                onConfirm = mainViewModel::confirmDeleteTracks,
-                            )
                         }
                     }
                     hasSeenWelcome == null -> {

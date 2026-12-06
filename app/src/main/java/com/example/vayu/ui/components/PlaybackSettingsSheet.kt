@@ -10,14 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,13 +37,15 @@ fun PlaybackSettingsSheet(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
 
-    VayuModalBottomSheet(onDismissRequest = onDismiss) {
+    VayuSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = "Playback settings",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.largeSection),
+                .padding(bottom = spacing.compact),
         ) {
             Text(
                 text = "Playback settings",
@@ -77,16 +75,9 @@ fun PlaybackSettingsSheet(
                     )
                 }
                 Spacer(modifier = Modifier.width(spacing.compact))
-                Switch(
+                VayuSwitch(
                     checked = resumePlaybackEnabled,
                     onCheckedChange = onSetResumePlaybackEnabled,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.onAccent,
-                        checkedTrackColor = colors.accent,
-                        uncheckedThumbColor = colors.secondaryText,
-                        uncheckedTrackColor = colors.secondarySurface,
-                        uncheckedBorderColor = colors.divider,
-                    ),
                 )
             }
 
@@ -113,16 +104,9 @@ fun PlaybackSettingsSheet(
                     )
                 }
                 Spacer(modifier = Modifier.width(spacing.compact))
-                Switch(
+                VayuSwitch(
                     checked = replayGainEnabled,
                     onCheckedChange = onSetReplayGainEnabled,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.onAccent,
-                        checkedTrackColor = colors.accent,
-                        uncheckedThumbColor = colors.secondaryText,
-                        uncheckedTrackColor = colors.secondarySurface,
-                        uncheckedBorderColor = colors.divider,
-                    ),
                 )
             }
 

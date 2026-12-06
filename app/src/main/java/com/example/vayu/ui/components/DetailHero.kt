@@ -484,6 +484,7 @@ fun DetailFloatingTopBar(
     moreContentDescription: String,
     showMoreButton: Boolean,
     modifier: Modifier = Modifier,
+    useThemeSurfaceButtons: Boolean = false,
     isReorderMode: Boolean = false,
     onDoneReorder: (() -> Unit)? = null,
     menuExpanded: Boolean = false,
@@ -570,6 +571,7 @@ fun DetailFloatingTopBar(
                     icon = VayuIcons.Back,
                     contentDescription = stringResource(R.string.detail_action_back),
                     onClick = onBackClick,
+                    useThemeSurface = useThemeSurfaceButtons,
                 )
             } else {
                 Spacer(modifier = Modifier.size(0.dp))
@@ -577,19 +579,22 @@ fun DetailFloatingTopBar(
 
             if (isReorderMode && onDoneReorder != null) {
                 HeroDonePillButton(onClick = onDoneReorder)
-            } else if (showMoreButton && menuContent != null) {
+            } else if (showMoreButton) {
                 Box {
                     HeroCircleIconButton(
                         icon = VayuIcons.More,
                         contentDescription = moreContentDescription,
                         onClick = onOpenMenu,
+                        useThemeSurface = useThemeSurfaceButtons,
                     )
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = onDismissMenu,
-                        containerColor = colors.primarySurface,
-                        content = menuContent,
-                    )
+                    if (menuContent != null) {
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = onDismissMenu,
+                            containerColor = colors.primarySurface,
+                            content = menuContent,
+                        )
+                    }
                 }
             }
         }
@@ -602,7 +607,9 @@ private fun HeroCircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    useThemeSurface: Boolean = false,
 ) {
+    val colors = VayuThemeTokens.colors
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
 
@@ -625,16 +632,35 @@ private fun HeroCircleIconButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    drawCircle(HeroFloatingButtonBgColor)
+                    if (useThemeSurface) {
+                        drawCircle(colors.glassSurface)
+                        drawCircle(
+                            color = colors.border,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 1.dp.toPx().coerceAtLeast(1f),
+                            ),
+                        )
+                    } else {
+                        drawCircle(HeroFloatingButtonBgColor)
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = HeroCreamColor,
-                modifier = Modifier.size(20.dp),
-            )
+            if (useThemeSurface) {
+                VayuTintedIcon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = { colors.primaryText },
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = HeroCreamColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

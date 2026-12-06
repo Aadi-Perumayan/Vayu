@@ -79,13 +79,15 @@ fun FolderPickerSheet(
         }
     }
 
-    VayuModalBottomSheet(
+    VayuSheet(
         onDismissRequest = onDismiss,
+        paneTitle = title,
+        scrollable = false,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = spacing.section),
+                .padding(bottom = spacing.compact),
         ) {
             Row(
                 modifier = Modifier

@@ -47,20 +47,15 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -137,6 +132,8 @@ import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPaletteCacheKey
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
+import com.example.vayu.ui.components.ActionGroupDivider
+import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.DetailFloatingTopBar
 import com.example.vayu.ui.components.DetailHero
 import com.example.vayu.ui.components.DetailHeroImageSource
@@ -153,7 +150,9 @@ import com.example.vayu.ui.components.SingleDuplicateDialog
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackSortBottomSheet
 import com.example.vayu.ui.components.TrackThumbnail
-import com.example.vayu.ui.components.VayuModalBottomSheet
+import com.example.vayu.ui.components.VayuDialog
+import com.example.vayu.ui.components.VayuSheet
+import com.example.vayu.ui.components.VayuTextField
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import com.example.vayu.ui.player.formatTime
 import com.example.vayu.ui.theme.ThemePaletteCache
@@ -820,30 +819,35 @@ private fun PlaylistRowCard(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = colors.primarySurface,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Edit", color = colors.primaryText) },
-                        onClick = {
-                            menuExpanded = false
-                            onEdit()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Delete", color = colors.error) },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
-                    )
-                }
             }
         },
     )
+
+    if (menuExpanded) {
+        VayuSheet(
+            onDismissRequest = { menuExpanded = false },
+            paneTitle = playlist.name,
+        ) {
+            ActionRow(
+                icon = VayuIcons.Edit,
+                label = "Edit",
+                onClick = {
+                    menuExpanded = false
+                    onEdit()
+                },
+            )
+            ActionGroupDivider()
+            ActionRow(
+                icon = VayuIcons.Delete,
+                label = "Delete",
+                isDestructive = true,
+                onClick = {
+                    menuExpanded = false
+                    onDelete()
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -1494,73 +1498,77 @@ fun PlaylistDetailScreen(
                     showMoreButton = !isReadOnly,
                     isReorderMode = isReorderMode,
                     onDoneReorder = { isReorderMode = false },
-                    menuExpanded = menuExpanded,
                     onOpenMenu = { menuExpanded = true },
-                    onDismissMenu = { menuExpanded = false },
-                    menuContent = if (!isReadOnly) {
-                        {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.detail_menu_add_songs), color = colors.primaryText) },
-                                onClick = {
-                                    menuExpanded = false
-                                    showAddTracksSheet = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.detail_menu_reorder),
-                                        color = if (displayedEntries.size > 1) colors.primaryText else colors.secondaryText,
-                                    )
-                                },
-                                enabled = displayedEntries.size > 1,
-                                onClick = {
-                                    menuExpanded = false
-                                    if (!isCustomOrder) {
-                                        viewModel.setDetailSortSpec(
-                                            TrackSortSpec(
-                                                option = TrackSortOption.CUSTOM_ORDER,
-                                                ascending = true,
-                                            ),
-                                        )
-                                    }
-                                    isReorderMode = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.detail_menu_sort), color = colors.primaryText) },
-                                onClick = {
-                                    menuExpanded = false
-                                    showSortSheet = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.detail_menu_rename), color = colors.primaryText) },
-                                onClick = {
-                                    menuExpanded = false
-                                    showEditDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.detail_menu_change_cover), color = colors.primaryText) },
-                                onClick = {
-                                    menuExpanded = false
-                                    showEditDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.detail_menu_delete_playlist), color = colors.error) },
-                                onClick = {
-                                    menuExpanded = false
-                                    showDeleteDialog = true
-                                },
-                            )
-                        }
-                    } else {
-                        null
-                    },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
+            }
+
+            if (!isReadOnly && menuExpanded) {
+                VayuSheet(
+                    onDismissRequest = { menuExpanded = false },
+                    paneTitle = stringResource(R.string.detail_action_more_playlist),
+                ) {
+                    ActionRow(
+                        icon = VayuIcons.Add,
+                        label = stringResource(R.string.detail_menu_add_songs),
+                        onClick = {
+                            menuExpanded = false
+                            showAddTracksSheet = true
+                        },
+                    )
+                    ActionRow(
+                        icon = VayuIcons.Reorder,
+                        label = stringResource(R.string.detail_menu_reorder),
+                        enabled = displayedEntries.size > 1,
+                        onClick = {
+                            menuExpanded = false
+                            if (!isCustomOrder) {
+                                viewModel.setDetailSortSpec(
+                                    TrackSortSpec(
+                                        option = TrackSortOption.CUSTOM_ORDER,
+                                        ascending = true,
+                                    ),
+                                )
+                            }
+                            isReorderMode = true
+                        },
+                    )
+                    ActionRow(
+                        icon = VayuIcons.Sort,
+                        label = stringResource(R.string.detail_menu_sort),
+                        onClick = {
+                            menuExpanded = false
+                            showSortSheet = true
+                        },
+                    )
+                    ActionGroupDivider()
+                    ActionRow(
+                        icon = VayuIcons.Edit,
+                        label = stringResource(R.string.detail_menu_rename),
+                        onClick = {
+                            menuExpanded = false
+                            showEditDialog = true
+                        },
+                    )
+                    ActionRow(
+                        icon = VayuIcons.Image,
+                        label = stringResource(R.string.detail_menu_change_cover),
+                        onClick = {
+                            menuExpanded = false
+                            showEditDialog = true
+                        },
+                    )
+                    ActionGroupDivider()
+                    ActionRow(
+                        icon = VayuIcons.Delete,
+                        label = stringResource(R.string.detail_menu_delete_playlist),
+                        isDestructive = true,
+                        onClick = {
+                            menuExpanded = false
+                            showDeleteDialog = true
+                        },
+                    )
+                }
             }
 
             if (!isReadOnly && showSortSheet) {
@@ -1793,13 +1801,15 @@ private fun AddTracksPickerSheet(
         TrackAndAlbumSorter.filterTracks(allTracks, TrackFilterState(), emptySet(), query)
     }
 
-    VayuModalBottomSheet(
+    VayuSheet(
         onDismissRequest = onDismiss,
+        paneTitle = "Add tracks",
+        scrollable = false,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = spacing.section),
+                .padding(bottom = spacing.compact),
         ) {
             Row(
                 modifier = Modifier
@@ -1819,11 +1829,12 @@ private fun AddTracksPickerSheet(
                         onAddTracks(selectedTracks)
                     },
                     enabled = selectedIds.isNotEmpty(),
-                    shape = shapes.smallButton,
+                    shape = shapes.pill,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
-                        contentColor = colors.onAccent,
+                        contentColor = Color(0xFF211610),
                     ),
+                    modifier = Modifier.heightIn(min = spacing.minTouchTarget),
                 ) {
                     Text("Add (${selectedIds.size})")
                 }
@@ -1831,18 +1842,11 @@ private fun AddTracksPickerSheet(
 
             Spacer(modifier = Modifier.height(spacing.standard))
 
-            OutlinedTextField(
+            VayuTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search tracks", style = typography.artistMetadata) },
+                placeholder = "Search tracks",
                 singleLine = true,
-                shape = shapes.smallButton,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.divider,
-                    focusedTextColor = colors.primaryText,
-                    unfocusedTextColor = colors.primaryText,
-                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = spacing.screenHorizontal),
@@ -1934,34 +1938,13 @@ private fun DeletePlaylistDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    AlertDialog(
+    VayuDialog(
+        title = stringResource(R.string.dialog_delete_playlist_title, playlistName),
+        body = stringResource(R.string.dialog_delete_playlist_body),
+        confirmLabel = stringResource(R.string.action_delete),
+        dismissLabel = stringResource(R.string.action_cancel),
+        isDestructive = true,
         onDismissRequest = onDismiss,
-        containerColor = colors.primarySurface,
-        title = {
-            Text(
-                text = "Delete \"$playlistName\"?",
-                style = typography.sectionHeading,
-                color = colors.primaryText,
-            )
-        },
-        text = {
-            Text(
-                text = "This removes the playlist from Vayu. Your audio files stay untouched.",
-                style = typography.body,
-                color = colors.secondaryText,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Delete", color = colors.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.secondaryText)
-            }
-        },
+        onConfirm = onConfirm,
     )
 }

@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -84,6 +83,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
+import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.AlbumSortBottomSheet
 import com.example.vayu.ui.components.DetailFloatingTopBar
@@ -101,6 +101,7 @@ import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackRow
 import com.example.vayu.ui.components.TrackRowLeading
 import com.example.vayu.ui.components.TrackSortBottomSheet
+import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import com.example.vayu.ui.player.formatTime
 import kotlin.math.max
@@ -617,26 +618,26 @@ fun AlbumDetailScreen(
                     onBackClick = onNavigateBack,
                     moreContentDescription = stringResource(R.string.detail_action_more_album),
                     showMoreButton = albumTracks.isNotEmpty(),
-                    menuExpanded = menuExpanded,
                     onOpenMenu = { menuExpanded = true },
-                    onDismissMenu = { menuExpanded = false },
-                    menuContent = {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.detail_menu_sort),
-                                    color = colors.primaryText,
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                showSortSheet = true
-                            },
-                        )
-                    },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
+        }
+    }
+
+    if (menuExpanded) {
+        VayuSheet(
+            onDismissRequest = { menuExpanded = false },
+            paneTitle = stringResource(R.string.detail_action_more_album),
+        ) {
+            ActionRow(
+                icon = VayuIcons.Sort,
+                label = stringResource(R.string.detail_menu_sort),
+                onClick = {
+                    menuExpanded = false
+                    showSortSheet = true
+                },
+            )
         }
     }
 

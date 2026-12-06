@@ -15,17 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,9 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.lyrics.model.LyricsCandidate
 import com.example.vayu.ui.player.formatTime
@@ -56,12 +52,16 @@ fun LyricsCandidatesSheet(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
 
-    VayuModalBottomSheet(onDismissRequest = onDismiss) {
+    VayuSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = "Choose lyrics result",
+        scrollable = false,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.largeSection),
+                .padding(bottom = spacing.compact),
         ) {
             Text(
                 text = "Choose lyrics result",
@@ -229,95 +229,34 @@ private fun CandidateRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PasteLyricsSheet(
+fun PasteLyricsDialog(
     trackTitle: String,
     initialText: String,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
-
     var lyricsText by remember(initialText) { mutableStateOf(initialText) }
 
-    VayuModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.largeSection),
-        ) {
-            Text(
-                text = "Paste lyrics",
-                style = typography.sectionHeading,
-                color = colors.primaryText,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "$trackTitle · saved locally and never overwritten automatically",
-                style = typography.artistMetadata,
-                color = colors.secondaryText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(spacing.component))
-
-            OutlinedTextField(
-                value = lyricsText,
-                onValueChange = { lyricsText = it },
-                placeholder = {
-                    Text(
-                        text = "Paste plain lyrics or [mm:ss.xx] synced LRC lines…",
-                        style = typography.body,
-                        color = colors.secondaryText,
-                    )
-                },
-                minLines = 6,
-                maxLines = 12,
-                shape = shapes.smallButton,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.divider,
-                    focusedTextColor = colors.primaryText,
-                    unfocusedTextColor = colors.primaryText,
-                    cursorColor = colors.accent,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(spacing.component))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                ) {
-                    Text("Cancel", color = colors.secondaryText)
-                }
-                Spacer(modifier = Modifier.width(spacing.compact))
-                Button(
-                    onClick = {
-                        onSave(lyricsText)
-                        onDismiss()
-                    },
-                    enabled = lyricsText.isNotBlank(),
-                    shape = shapes.smallButton,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.onAccent,
-                    ),
-                    modifier = Modifier.heightIn(min = spacing.minTouchTarget),
-                ) {
-                    Text("Save lyrics", fontWeight = FontWeight.Medium)
-                }
-            }
-        }
+    VayuDialog(
+        title = stringResource(R.string.dialog_paste_lyrics_title),
+        body = "$trackTitle · saved locally and never overwritten automatically",
+        confirmLabel = stringResource(R.string.dialog_paste_lyrics_save),
+        confirmEnabled = lyricsText.isNotBlank(),
+        dismissLabel = stringResource(R.string.action_cancel),
+        onDismissRequest = onDismiss,
+        onConfirm = {
+            onSave(lyricsText)
+            onDismiss()
+        },
+    ) {
+        VayuTextField(
+            value = lyricsText,
+            onValueChange = { lyricsText = it },
+            placeholder = stringResource(R.string.dialog_paste_lyrics_placeholder),
+            singleLine = false,
+            minLines = 6,
+            maxLines = 12,
+        )
     }
 }

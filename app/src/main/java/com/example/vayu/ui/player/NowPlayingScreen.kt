@@ -44,12 +44,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,11 +64,17 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -176,11 +176,6 @@ internal fun resolveNowPlayingCodecTag(
     return format?.label?.trim()?.takeIf {
         it.isNotEmpty() && !it.equals("unknown", ignoreCase = true)
     }?.uppercase(Locale.US)
-}
-
-private enum class OptionsMenuAnchor {
-    TOP_MORE,
-    DOCK_MODES,
 }
 
 @Composable
@@ -365,9 +360,19 @@ private fun NowPlayingScreenContent(
     val layoutMode = remember(adaptive) { selectNowPlayingLayoutMode(adaptive) }
     val coverMaxDp = remember(layoutMode) { resolveNowPlayingCoverMaxDp(layoutMode) }
 
-    var activeOptionsAnchor by remember { mutableStateOf<OptionsMenuAnchor?>(null) }
+    var showMoreOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    var showModesPanel by rememberSaveable { mutableStateOf(false) }
     var dragDownAccumulated by remember { mutableFloatStateOf(0f) }
     var manualSeekTick by remember { mutableLongStateOf(0L) }
+    var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var dockBoundsInOverlay by remember { mutableStateOf<Rect?>(null) }
+    val modesButtonFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(isControlsVisible) {
+        if (!isControlsVisible && showModesPanel) {
+            showModesPanel = false
+        }
+    }
 
     val rawDurationMs = playbackState.durationMs
     val canStepSeek = playbackState.isLoaded && rawDurationMs > 0L
@@ -436,39 +441,13 @@ private fun NowPlayingScreenContent(
         }
     }
 
-    val optionsMenuContent: @Composable (Boolean, () -> Unit) -> Unit = { expanded, onDismiss ->
-        NowPlayingOptionsMenu(
-            expanded = expanded,
-            onDismiss = onDismiss,
-            appColors = appColors,
-            track = track,
-            playbackState = playbackState,
-            sleepTimerState = sleepTimerState,
-            onToggleShuffle = onToggleShuffle,
-            onCycleRepeat = onCycleRepeat,
-            onAddToPlaylist = { onAddToPlaylist(track) },
-            onAddToQueue = { onAddToQueue(track) },
-            onGoToAlbum = { onGoToAlbum(track) },
-            onGoToArtist = { onGoToArtist(track) },
-            onShareFile = {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = track.mimeType.ifBlank { "audio/*" }
-                    putExtra(Intent.EXTRA_STREAM, Uri.parse(track.contentUri))
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(shareIntent, "Share ${track.title}"))
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootOriginInRoot = coords.positionInRoot()
             },
-            onShowTrackInfo = { onShowTrackInfo(track) },
-            onOpenSleepTimer = onOpenSleepTimer,
-            onOpenEqualizer = onOpenEqualizer,
-            onOpenFocusMode = onOpenFocusMode,
-            onOpenBedsideMode = onOpenBedsideMode,
-            onOpenPlaybackSettings = onOpenPlaybackSettings,
-            onDeleteTrack = { onDeleteTrack(track) },
-        )
-    }
-
-    Box(modifier = modifier.fillMaxSize()) {
+    ) {
         VayuMeshBackground(
             isDynamicMeshActive = dynamicArtworkEnabled && hasDarkPalette,
             isDarkAppearance = true,
@@ -495,11 +474,9 @@ private fun NowPlayingScreenContent(
                         isFavorite = isFavorite,
                         onCollapse = onCollapse,
                         onToggleFavorite = { onToggleFavorite(track) },
-                        onOpenMore = { activeOptionsAnchor = OptionsMenuAnchor.TOP_MORE },
-                        moreMenu = {
-                            optionsMenuContent(
-                                activeOptionsAnchor == OptionsMenuAnchor.TOP_MORE,
-                            ) { activeOptionsAnchor = null }
+                        onOpenMore = {
+                            showModesPanel = false
+                            showMoreOptionsSheet = true
                         },
                         modifier = swipeToDismissModifier,
                     )
@@ -582,18 +559,31 @@ private fun NowPlayingScreenContent(
                     NowPlayingBottomDock(
                         showLyrics = showLyrics,
                         isQueueHighlighted = isQueueHighlighted,
-                        onToggleLyrics = onToggleLyrics,
-                        onOpenQueue = onOpenQueue,
-                        onOpenModes = { activeOptionsAnchor = OptionsMenuAnchor.DOCK_MODES },
-                        modesMenu = {
-                            optionsMenuContent(
-                                activeOptionsAnchor == OptionsMenuAnchor.DOCK_MODES,
-                            ) { activeOptionsAnchor = null }
+                        isModesOpen = showModesPanel,
+                        modesButtonFocusRequester = modesButtonFocusRequester,
+                        onToggleLyrics = {
+                            showModesPanel = false
+                            onToggleLyrics()
                         },
+                        onOpenQueue = {
+                            showModesPanel = false
+                            onOpenQueue()
+                        },
+                        onToggleModes = { showModesPanel = !showModesPanel },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = DOCK_HORIZONTAL_MARGIN_DP)
-                            .padding(bottom = DOCK_BOTTOM_SPACING_DP),
+                            .padding(bottom = DOCK_BOTTOM_SPACING_DP)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                val sz = coords.size
+                                dockBoundsInOverlay = Rect(
+                                    left = pos.x - rootOriginInRoot.x,
+                                    top = pos.y - rootOriginInRoot.y,
+                                    right = pos.x - rootOriginInRoot.x + sz.width,
+                                    bottom = pos.y - rootOriginInRoot.y + sz.height,
+                                )
+                            },
                     )
                 }
             }
@@ -661,11 +651,9 @@ private fun NowPlayingScreenContent(
                                 isFavorite = isFavorite,
                                 onCollapse = onCollapse,
                                 onToggleFavorite = { onToggleFavorite(track) },
-                                onOpenMore = { activeOptionsAnchor = OptionsMenuAnchor.TOP_MORE },
-                                moreMenu = {
-                                    optionsMenuContent(
-                                        activeOptionsAnchor == OptionsMenuAnchor.TOP_MORE,
-                                    ) { activeOptionsAnchor = null }
+                                onOpenMore = {
+                                    showModesPanel = false
+                                    showMoreOptionsSheet = true
                                 },
                                 modifier = swipeToDismissModifier,
                             )
@@ -720,23 +708,79 @@ private fun NowPlayingScreenContent(
                             NowPlayingBottomDock(
                                 showLyrics = showLyrics,
                                 isQueueHighlighted = isQueueHighlighted,
-                                onToggleLyrics = onToggleLyrics,
-                                onOpenQueue = onOpenQueue,
-                                onOpenModes = { activeOptionsAnchor = OptionsMenuAnchor.DOCK_MODES },
-                                modesMenu = {
-                                    optionsMenuContent(
-                                        activeOptionsAnchor == OptionsMenuAnchor.DOCK_MODES,
-                                    ) { activeOptionsAnchor = null }
+                                isModesOpen = showModesPanel,
+                                modesButtonFocusRequester = modesButtonFocusRequester,
+                                onToggleLyrics = {
+                                    showModesPanel = false
+                                    onToggleLyrics()
                                 },
+                                onOpenQueue = {
+                                    showModesPanel = false
+                                    onOpenQueue()
+                                },
+                                onToggleModes = { showModesPanel = !showModesPanel },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = DOCK_HORIZONTAL_MARGIN_DP)
-                                    .padding(bottom = if (isExpanded) DOCK_BOTTOM_SPACING_DP else spacing.compact),
+                                    .padding(bottom = if (isExpanded) DOCK_BOTTOM_SPACING_DP else spacing.compact)
+                                    .onGloballyPositioned { coords ->
+                                        val pos = coords.positionInRoot()
+                                        val sz = coords.size
+                                        dockBoundsInOverlay = Rect(
+                                            left = pos.x - rootOriginInRoot.x,
+                                            top = pos.y - rootOriginInRoot.y,
+                                            right = pos.x - rootOriginInRoot.x + sz.width,
+                                            bottom = pos.y - rootOriginInRoot.y + sz.height,
+                                        )
+                                    },
                             )
                         }
                     }
                 }
             }
+        }
+
+        NowPlayingModesOverlay(
+            visible = showModesPanel && isControlsVisible,
+            dockBoundsInOverlay = dockBoundsInOverlay,
+            sleepTimerState = sleepTimerState,
+            repeatMode = playbackState.repeatMode,
+            modesButtonFocusRequester = modesButtonFocusRequester,
+            onDismiss = { showModesPanel = false },
+            onOpenFocusMode = onOpenFocusMode,
+            onOpenBedsideMode = onOpenBedsideMode,
+            onOpenSleepTimer = onOpenSleepTimer,
+            onCycleRepeat = onCycleRepeat,
+        )
+
+        if (showMoreOptionsSheet) {
+            NowPlayingOptionsSheet(
+                trackTitle = track.title,
+                playbackState = playbackState,
+                sleepTimerState = sleepTimerState,
+                onDismiss = { showMoreOptionsSheet = false },
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onAddToPlaylist = { onAddToPlaylist(track) },
+                onAddToQueue = { onAddToQueue(track) },
+                onGoToAlbum = { onGoToAlbum(track) },
+                onGoToArtist = { onGoToArtist(track) },
+                onShareFile = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = track.mimeType.ifBlank { "audio/*" }
+                        putExtra(Intent.EXTRA_STREAM, Uri.parse(track.contentUri))
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share ${track.title}"))
+                },
+                onShowTrackInfo = { onShowTrackInfo(track) },
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenEqualizer = onOpenEqualizer,
+                onOpenFocusMode = onOpenFocusMode,
+                onOpenBedsideMode = onOpenBedsideMode,
+                onOpenPlaybackSettings = onOpenPlaybackSettings,
+                onDeleteTrack = { onDeleteTrack(track) },
+            )
         }
     }
 }
@@ -747,7 +791,6 @@ private fun NowPlayingTopBar(
     onCollapse: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenMore: () -> Unit,
-    moreMenu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -831,15 +874,12 @@ private fun NowPlayingTopBar(
                 iconModifier = Modifier.scale(favScale.value),
             )
 
-            Box {
-                PlayerTopBarCircleButton(
-                    icon = VayuIcons.More,
-                    contentDescription = moreCd,
-                    tintProvider = { colors.primaryText },
-                    onClick = onOpenMore,
-                )
-                moreMenu()
-            }
+            PlayerTopBarCircleButton(
+                icon = VayuIcons.More,
+                contentDescription = moreCd,
+                tintProvider = { colors.primaryText },
+                onClick = onOpenMore,
+            )
         }
     }
 }
@@ -1171,10 +1211,11 @@ private fun StepSeekButton(
 private fun NowPlayingBottomDock(
     showLyrics: Boolean,
     isQueueHighlighted: Boolean,
+    isModesOpen: Boolean,
+    modesButtonFocusRequester: FocusRequester,
     onToggleLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
-    onOpenModes: () -> Unit,
-    modesMenu: @Composable () -> Unit,
+    onToggleModes: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -1219,22 +1260,18 @@ private fun NowPlayingBottomDock(
                 modifier = Modifier.weight(1f),
             )
 
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                DockActionItem(
-                    icon = VayuIcons.Modes,
-                    label = modesLabel,
-                    showLabel = showLabels,
-                    isActive = false,
-                    activeColorProvider = { colors.accent },
-                    inactiveColorProvider = { colors.primaryText },
-                    onClick = onOpenModes,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                modesMenu()
-            }
+            DockActionItem(
+                icon = VayuIcons.Modes,
+                label = modesLabel,
+                showLabel = showLabels,
+                isActive = isModesOpen,
+                activeColorProvider = { colors.accent },
+                inactiveColorProvider = { colors.primaryText },
+                onClick = onToggleModes,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(modesButtonFocusRequester),
+            )
         }
     }
 }
@@ -1298,179 +1335,6 @@ private fun DockActionItem(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-private fun NowPlayingOptionsMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    appColors: VayuColors,
-    track: Track,
-    playbackState: PlaybackUiState,
-    sleepTimerState: SleepTimerState,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onAddToQueue: () -> Unit,
-    onGoToAlbum: () -> Unit,
-    onGoToArtist: () -> Unit,
-    onShareFile: () -> Unit,
-    onShowTrackInfo: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
-    onOpenEqualizer: () -> Unit,
-    onOpenFocusMode: () -> Unit,
-    onOpenBedsideMode: () -> Unit,
-    onOpenPlaybackSettings: () -> Unit,
-    onDeleteTrack: () -> Unit,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        containerColor = appColors.primarySurface,
-    ) {
-        DropdownMenuItem(
-            text = {
-                Text(
-                    text = if (playbackState.shuffleEnabled) "Shuffle · On" else "Shuffle · Off",
-                    color = if (playbackState.shuffleEnabled) appColors.accentText else appColors.primaryText,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = null,
-                    tint = if (playbackState.shuffleEnabled) appColors.accent else appColors.secondaryText,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onToggleShuffle()
-            },
-        )
-        DropdownMenuItem(
-            text = {
-                val repeatText = when (playbackState.repeatMode) {
-                    RepeatMode.OFF -> "Repeat · Off"
-                    RepeatMode.ALL -> "Repeat · All"
-                    RepeatMode.ONE -> "Repeat · One"
-                }
-                Text(
-                    text = repeatText,
-                    color = if (playbackState.repeatMode != RepeatMode.OFF) appColors.accentText else appColors.primaryText,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = if (playbackState.repeatMode == RepeatMode.ONE) {
-                        Icons.Rounded.RepeatOne
-                    } else {
-                        Icons.Rounded.Repeat
-                    },
-                    contentDescription = null,
-                    tint = if (playbackState.repeatMode != RepeatMode.OFF) appColors.accent else appColors.secondaryText,
-                )
-            },
-            onClick = {
-                onDismiss()
-                onCycleRepeat()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Add to playlist", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onAddToPlaylist()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Add to queue", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onAddToQueue()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Go to album", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onGoToAlbum()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Go to artist", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onGoToArtist()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Share file", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onShareFile()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Track information", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onShowTrackInfo()
-            },
-        )
-        DropdownMenuItem(
-            text = {
-                val timerText = if (sleepTimerState.isActive) {
-                    if (sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
-                        "Sleep timer · End of track"
-                    } else {
-                        "Sleep timer · ${formatTime(SleepTimerMath.remainingMs(sleepTimerState, SystemClock.elapsedRealtime()))}"
-                    }
-                } else {
-                    "Sleep timer"
-                }
-                Text(timerText, color = appColors.primaryText)
-            },
-            onClick = {
-                onDismiss()
-                onOpenSleepTimer()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Equalizer", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onOpenEqualizer()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Focus mode", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onOpenFocusMode()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Bedside mode", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onOpenBedsideMode()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Playback settings", color = appColors.primaryText) },
-            onClick = {
-                onDismiss()
-                onOpenPlaybackSettings()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Delete from device", color = appColors.error) },
-            onClick = {
-                onDismiss()
-                onDeleteTrack()
-            },
-        )
     }
 }
 

@@ -41,9 +41,41 @@ class VayuIconsTest {
             "Rewind10" to VayuIcons.Rewind10,
             "Forward10" to VayuIcons.Forward10,
             "More" to VayuIcons.More,
+            "ChevronRight" to VayuIcons.ChevronRight,
+            "Add" to VayuIcons.Add,
+            "Shuffle" to VayuIcons.Shuffle,
+            "Repeat" to VayuIcons.Repeat,
+            "RepeatOne" to VayuIcons.RepeatOne,
+            "PlayNext" to VayuIcons.PlayNext,
+            "PlaylistAdd" to VayuIcons.PlaylistAdd,
+            "Person" to VayuIcons.Person,
+            "Info" to VayuIcons.Info,
+            "Share" to VayuIcons.Share,
+            "Delete" to VayuIcons.Delete,
+            "Equalizer" to VayuIcons.Equalizer,
+            "Focus" to VayuIcons.Focus,
+            "Bedside" to VayuIcons.Bedside,
+            "Edit" to VayuIcons.Edit,
+            "Image" to VayuIcons.Image,
+            "DragHandle" to VayuIcons.DragHandle,
+            "Refresh" to VayuIcons.Refresh,
+            "ImportFile" to VayuIcons.ImportFile,
+            "Paste" to VayuIcons.Paste,
+            "Reorder" to VayuIcons.Reorder,
+            "Contrast" to VayuIcons.Contrast,
+            "Palette" to VayuIcons.Palette,
+            "PlayCircle" to VayuIcons.PlayCircle,
+            "Volume" to VayuIcons.Volume,
+            "Bell" to VayuIcons.Bell,
+            "Battery" to VayuIcons.Battery,
+            "Shield" to VayuIcons.Shield,
+            "ExternalLink" to VayuIcons.ExternalLink,
+            "Document" to VayuIcons.Document,
+            "Restore" to VayuIcons.Restore,
+            "Rebuild" to VayuIcons.Rebuild,
         )
 
-        assertEquals(28, allIcons.size)
+        assertEquals(60, allIcons.size)
 
         allIcons.forEach { (name, vector) ->
             assertEquals("$name defaultWidth", 24.dp, vector.defaultWidth)

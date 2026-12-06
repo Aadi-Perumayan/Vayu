@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -43,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +53,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
@@ -68,6 +69,7 @@ import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackRow
+import com.example.vayu.ui.components.VayuDialog
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -442,42 +444,16 @@ fun HistoryScreen(
     }
 
     if (showClearDialog) {
-        AlertDialog(
+        VayuDialog(
+            title = stringResource(R.string.dialog_clear_history_title),
+            body = stringResource(R.string.dialog_clear_history_body),
+            confirmLabel = stringResource(R.string.action_clear),
+            dismissLabel = stringResource(R.string.action_cancel),
+            isDestructive = true,
             onDismissRequest = { showClearDialog = false },
-            containerColor = colors.primarySurface,
-            title = {
-                Text(
-                    text = "Clear playback history?",
-                    style = typography.sectionHeading,
-                    color = colors.primaryText,
-                )
-            },
-            text = {
-                Text(
-                    text = "This removes your recent plays and play counts.",
-                    style = typography.body,
-                    color = colors.secondaryText,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showClearDialog = false
-                        viewModel.clearHistory()
-                    },
-                    shape = shapes.smallButton,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.error,
-                        contentColor = colors.onAccent,
-                    ),
-                ) {
-                    Text("Clear")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel", color = colors.secondaryText)
-                }
+            onConfirm = {
+                showClearDialog = false
+                viewModel.clearHistory()
             },
         )
     }
