@@ -6,6 +6,7 @@ import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.ThemeMode
@@ -77,6 +78,13 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = NowPlayingBackground.COVER_FILL,
+        )
+
+    val lyricsStyle: StateFlow<LyricsStyle> = preferencesRepository.lyricsStyle
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LyricsStyle.FANCY,
         )
 
     val focusKeepScreenOn: StateFlow<Boolean> = preferencesRepository.focusKeepScreenOn

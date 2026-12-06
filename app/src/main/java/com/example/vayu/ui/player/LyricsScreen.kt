@@ -2,8 +2,10 @@ package com.example.vayu.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +18,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -48,18 +51,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,8 +88,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -113,6 +124,7 @@ import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverPalette
@@ -125,6 +137,7 @@ import com.example.vayu.ui.components.ActionGroupDivider
 import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -198,15 +211,186 @@ internal fun decideLyricScrollMode(
     targetIndex: Int,
     currentAnchorIndex: Int?,
     isInitialOrTrackReset: Boolean = false,
+    largeJumpThreshold: Int = LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
 ): LyricScrollMode {
     if (reducedMotion || isInitialOrTrackReset || currentAnchorIndex == null) {
         return LyricScrollMode.INSTANT
     }
-    return if (abs(targetIndex - currentAnchorIndex) > LARGE_LYRIC_JUMP_THRESHOLD_ITEMS) {
+    return if (abs(targetIndex - currentAnchorIndex) > largeJumpThreshold) {
         LyricScrollMode.INSTANT
     } else {
         LyricScrollMode.ANIMATED
     }
+}
+
+internal data class FancyLyricsCenteringMetrics(
+    val visibleHeightPx: Int,
+    val targetCenterYInListViewportPx: Int,
+    val topPaddingPx: Int,
+    val bottomPaddingPx: Int,
+)
+
+internal fun computeFancyLyricsCenteringMetrics(
+    listViewportHeightPx: Int,
+    topOverlayPx: Int = 0,
+    bottomOverlayPx: Int = 0,
+): FancyLyricsCenteringMetrics {
+    val safeViewport = listViewportHeightPx.coerceAtLeast(0)
+    val safeTop = topOverlayPx.coerceIn(0, safeViewport)
+    val safeBottom = bottomOverlayPx.coerceIn(0, (safeViewport - safeTop).coerceAtLeast(0))
+    val visibleHeight = (safeViewport - safeTop - safeBottom).coerceAtLeast(0)
+    val halfVisible = visibleHeight / 2
+    return FancyLyricsCenteringMetrics(
+        visibleHeightPx = visibleHeight,
+        targetCenterYInListViewportPx = safeTop + halfVisible,
+        topPaddingPx = safeTop + halfVisible,
+        bottomPaddingPx = safeBottom + halfVisible,
+    )
+}
+
+internal fun resolveFancyLyricAlphaByDistance(
+    index: Int,
+    activeIndex: Int,
+    maxRadius: Int,
+    isBrowseMode: Boolean = false,
+): Float {
+    if (isBrowseMode) {
+        return if (index == activeIndex) {
+            FANCY_LYRICS_ALPHA_DISTANCE_0
+        } else {
+            FANCY_LYRICS_BROWSE_DIM_ALPHA
+        }
+    }
+    val distance = abs(index - activeIndex)
+    if (distance > maxRadius) return FANCY_LYRICS_ALPHA_HIDDEN
+    return when (distance) {
+        0 -> FANCY_LYRICS_ALPHA_DISTANCE_0
+        1 -> FANCY_LYRICS_ALPHA_DISTANCE_1
+        2 -> FANCY_LYRICS_ALPHA_DISTANCE_2
+        3 -> FANCY_LYRICS_ALPHA_DISTANCE_3
+        else -> FANCY_LYRICS_ALPHA_HIDDEN
+    }
+}
+
+internal data class FancyLyricsBrowseState(
+    val trackId: Long,
+    val isFollowing: Boolean = true,
+    val interactionRevision: Long = 0L,
+    val isTouchOrFlingActive: Boolean = false,
+) {
+    val shouldRunAutoReturnTimer: Boolean
+        get() = !isFollowing && !isTouchOrFlingActive
+}
+
+internal fun reduceFancyBrowseOnUserDragStart(
+    state: FancyLyricsBrowseState,
+): FancyLyricsBrowseState = state.copy(
+    isFollowing = false,
+    isTouchOrFlingActive = true,
+    interactionRevision = state.interactionRevision + 1L,
+)
+
+internal fun reduceFancyBrowseOnTouchOrFlingActive(
+    state: FancyLyricsBrowseState,
+): FancyLyricsBrowseState = if (state.isFollowing) {
+    state
+} else {
+    state.copy(
+        isTouchOrFlingActive = true,
+        interactionRevision = state.interactionRevision + 1L,
+    )
+}
+
+internal fun reduceFancyBrowseOnTouchAndFlingSettled(
+    state: FancyLyricsBrowseState,
+): FancyLyricsBrowseState = if (state.isFollowing || !state.isTouchOrFlingActive) {
+    state
+} else {
+    state.copy(isTouchOrFlingActive = false)
+}
+
+internal fun reduceFancyBrowseOnJumpToCurrent(
+    state: FancyLyricsBrowseState,
+): FancyLyricsBrowseState = state.copy(
+    isFollowing = true,
+    isTouchOrFlingActive = false,
+)
+
+internal fun reduceFancyBrowseOnTapToSeek(
+    state: FancyLyricsBrowseState,
+): FancyLyricsBrowseState = state.copy(
+    isFollowing = true,
+    isTouchOrFlingActive = false,
+)
+
+internal fun reduceFancyBrowseOnTrackChange(
+    state: FancyLyricsBrowseState,
+    newTrackId: Long,
+): FancyLyricsBrowseState = if (state.trackId == newTrackId) {
+    state
+} else {
+    FancyLyricsBrowseState(trackId = newTrackId, isFollowing = true)
+}
+
+internal fun reduceFancyBrowseOnTimeout(
+    state: FancyLyricsBrowseState,
+    expectedRevision: Long,
+): FancyLyricsBrowseState = if (
+    !state.isFollowing &&
+    !state.isTouchOrFlingActive &&
+    state.interactionRevision == expectedRevision
+) {
+    state.copy(isFollowing = true)
+} else {
+    state
+}
+
+internal data class OptimisticLyricIndexState(
+    val trackId: Long,
+    val optimisticIndex: Int? = null,
+    val targetTimeMs: Long = 0L,
+)
+
+internal fun setOptimisticLyricIndex(
+    trackId: Long,
+    tappedIndex: Int,
+    targetTimeMs: Long,
+): OptimisticLyricIndexState = OptimisticLyricIndexState(
+    trackId = trackId,
+    optimisticIndex = tappedIndex,
+    targetTimeMs = targetTimeMs,
+)
+
+internal fun reconcileOptimisticLyricIndex(
+    state: OptimisticLyricIndexState,
+    trackId: Long,
+    resolvedActiveIndex: Int,
+): OptimisticLyricIndexState {
+    if (state.trackId != trackId) {
+        return OptimisticLyricIndexState(trackId = trackId, optimisticIndex = null)
+    }
+    if (state.optimisticIndex != null && resolvedActiveIndex == state.optimisticIndex) {
+        return state.copy(optimisticIndex = null)
+    }
+    return state
+}
+
+internal fun clearOptimisticLyricIndex(
+    state: OptimisticLyricIndexState,
+): OptimisticLyricIndexState = if (state.optimisticIndex == null) {
+    state
+} else {
+    state.copy(optimisticIndex = null)
+}
+
+internal fun effectiveLyricActiveIndex(
+    resolvedActiveIndex: Int,
+    optimisticState: OptimisticLyricIndexState,
+    trackId: Long,
+): Int = if (optimisticState.trackId == trackId && optimisticState.optimisticIndex != null) {
+    optimisticState.optimisticIndex
+} else {
+    resolvedActiveIndex
 }
 
 @Composable
@@ -229,6 +413,7 @@ fun LyricsScreen(
     modifier: Modifier = Modifier,
     isVisible: Boolean = true,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
+    lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     appColorsOverride: VayuColors? = null,
 ) {
     VayuAlwaysDarkScope(
@@ -243,6 +428,7 @@ fun LyricsScreen(
             positionMsFlow = positionMsFlow,
             dynamicArtworkEnabled = dynamicArtworkEnabled,
             nowPlayingBackground = nowPlayingBackground,
+            lyricsStyle = lyricsStyle,
             hasDarkPalette = darkCoverPalette != null,
             menuColors = menuColors,
             isVisible = isVisible,
@@ -268,6 +454,7 @@ private fun LyricsScreenContent(
     positionMsFlow: StateFlow<Long>,
     dynamicArtworkEnabled: Boolean,
     nowPlayingBackground: NowPlayingBackground,
+    lyricsStyle: LyricsStyle,
     hasDarkPalette: Boolean,
     menuColors: VayuColors,
     isVisible: Boolean,
@@ -296,6 +483,7 @@ private fun LyricsScreenContent(
     var toolsMenuExpanded by remember { mutableStateOf(false) }
     var manualSeekTick by remember { mutableLongStateOf(0L) }
     var bottomPillHeightPx by remember { mutableIntStateOf(0) }
+    var bottomControlsAreaHeightPx by remember { mutableIntStateOf(0) }
 
     val observedPositionMsState = remember(trackId) {
         mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
@@ -312,11 +500,23 @@ private fun LyricsScreenContent(
         Animatable(initialFrac)
     }
 
-    // Sync once on track change, seek, play/pause toggle, or visibility regain without polling when idle/paused.
-    LaunchedEffect(trackId, manualSeekTick, playbackState.isPlaying, isVisible, safeDurationMs) {
+    // Sync once on track change, play/pause toggle, or visibility regain without polling when idle/paused.
+    LaunchedEffect(trackId, playbackState.isPlaying, isVisible, safeDurationMs) {
         val pos = positionMsFlow.value.coerceAtLeast(0L)
         observedPositionMsState.longValue = pos
         displayedSecondMsState.longValue = pos
+        val frac = if (safeDurationMs > 0L) {
+            (pos.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        progressAnimatable.snapTo(frac)
+    }
+
+    // Snap progress immediately after a manual line tap without overwriting observedPositionMsState with a stale flow value.
+    LaunchedEffect(manualSeekTick) {
+        if (manualSeekTick <= 0L) return@LaunchedEffect
+        val pos = observedPositionMsState.longValue
         val frac = if (safeDurationMs > 0L) {
             (pos.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
         } else {
@@ -478,14 +678,26 @@ private fun LyricsScreenContent(
 
                         LyricsDisplayStatus.LOADED -> {
                             if (lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty()) {
-                                SyncedLyricsBody(
-                                    trackId = trackId,
-                                    lines = lyricsState.syncedLines,
-                                    observedPositionMsState = observedPositionMsState,
-                                    listBottomPadding = listBottomPadding,
-                                    jumpPillBottomOffset = bottomClearanceFromScreenEdgeDp + JUMP_PILL_GAP_ABOVE_CONTROLS_DP,
-                                    onSeekToLine = handleSeekFromLine,
-                                )
+                                if (lyricsStyle == LyricsStyle.FANCY) {
+                                    FancySyncedLyricsBody(
+                                        trackId = trackId,
+                                        isVisible = isVisible,
+                                        lines = lyricsState.syncedLines,
+                                        observedPositionMsState = observedPositionMsState,
+                                        bottomOverlayHeightPx = bottomControlsAreaHeightPx,
+                                        jumpPillBottomOffset = bottomClearanceFromScreenEdgeDp + JUMP_PILL_GAP_ABOVE_CONTROLS_DP,
+                                        onSeekToLine = handleSeekFromLine,
+                                    )
+                                } else {
+                                    SyncedLyricsBody(
+                                        trackId = trackId,
+                                        lines = lyricsState.syncedLines,
+                                        observedPositionMsState = observedPositionMsState,
+                                        listBottomPadding = listBottomPadding,
+                                        jumpPillBottomOffset = bottomClearanceFromScreenEdgeDp + JUMP_PILL_GAP_ABOVE_CONTROLS_DP,
+                                        onSeekToLine = handleSeekFromLine,
+                                    )
+                                }
                             } else {
                                 PlainLyricsBody(
                                     lines = lyricsState.plainLines,
@@ -552,6 +764,7 @@ private fun LyricsScreenContent(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { bottomControlsAreaHeightPx = it.height }
                         .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                         .padding(horizontal = BOTTOM_CONTROLS_HORIZONTAL_PADDING_DP)
                         .padding(bottom = BOTTOM_CONTROLS_BOTTOM_PADDING_DP),
@@ -589,6 +802,7 @@ private fun LyricsTopBar(
     onChooseAnotherResult: () -> Unit,
     onImportLrc: () -> Unit,
     onPasteLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val backCd = stringResource(R.string.lyrics_back)
     val moreCd = stringResource(R.string.lyrics_more_options)
@@ -609,7 +823,7 @@ private fun LyricsTopBar(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = TOP_BAR_HORIZONTAL_PADDING_DP, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -745,6 +959,570 @@ private fun LyricsHeaderCircleButton(
                 contentDescription = null,
                 tint = { if (isCoverFill) NowPlayingPrimaryWhite else colors.primaryText },
                 modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FancySyncedLyricsBody(
+    trackId: Long,
+    isVisible: Boolean,
+    lines: List<LyricsLine>,
+    observedPositionMsState: MutableLongState,
+    bottomOverlayHeightPx: Int,
+    jumpPillBottomOffset: Dp,
+    onSeekToLine: (Long) -> Unit,
+) {
+    val motion = VayuThemeTokens.motion
+    val density = LocalDensity.current
+    val listState = rememberLazyListState()
+
+    var browseState by remember(trackId) {
+        mutableStateOf(FancyLyricsBrowseState(trackId = trackId, isFollowing = true))
+    }
+    var optimisticState by remember(trackId) {
+        mutableStateOf(OptimisticLyricIndexState(trackId = trackId))
+    }
+
+    LaunchedEffect(trackId) {
+        browseState = reduceFancyBrowseOnTrackChange(browseState, trackId)
+        optimisticState = OptimisticLyricIndexState(trackId = trackId)
+    }
+
+    val resolvedActiveIndex by remember(lines) {
+        derivedStateOf {
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+        }
+    }
+
+    LaunchedEffect(trackId, resolvedActiveIndex) {
+        optimisticState = reconcileOptimisticLyricIndex(optimisticState, trackId, resolvedActiveIndex)
+    }
+
+    LaunchedEffect(optimisticState.trackId, optimisticState.optimisticIndex) {
+        if (optimisticState.optimisticIndex == null) return@LaunchedEffect
+        delay(FANCY_OPTIMISTIC_INDEX_TIMEOUT_MS)
+        optimisticState = clearOptimisticLyricIndex(optimisticState)
+    }
+
+    val activeIndex = effectiveLyricActiveIndex(
+        resolvedActiveIndex = resolvedActiveIndex,
+        optimisticState = optimisticState,
+        trackId = trackId,
+    )
+
+    var isPointerDown by remember(trackId) { mutableStateOf(false) }
+    var isDragging by remember(trackId) { mutableStateOf(false) }
+
+    LaunchedEffect(listState.interactionSource, trackId) {
+        listState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    isDragging = true
+                    browseState = reduceFancyBrowseOnUserDragStart(browseState)
+                }
+                is DragInteraction.Stop,
+                is DragInteraction.Cancel -> {
+                    isDragging = false
+                }
+            }
+        }
+    }
+
+    val userScrollPauseConnection = remember(trackId) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    browseState = reduceFancyBrowseOnUserDragStart(browseState)
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    // Track pointer/drag/fling activity only while in browse mode and visible so the 4s return timer resets on touch.
+    LaunchedEffect(trackId, browseState.isFollowing, isVisible) {
+        if (browseState.isFollowing || !isVisible) return@LaunchedEffect
+        snapshotFlow { isPointerDown || isDragging || listState.isScrollInProgress }
+            .collect { active ->
+                browseState = if (active) {
+                    reduceFancyBrowseOnTouchOrFlingActive(browseState)
+                } else {
+                    reduceFancyBrowseOnTouchAndFlingSettled(browseState)
+                }
+            }
+    }
+
+    // Single 4s auto-return coroutine: exists only while in browse mode, settled, and visible.
+    LaunchedEffect(
+        isVisible,
+        browseState.trackId,
+        browseState.isFollowing,
+        browseState.isTouchOrFlingActive,
+        browseState.interactionRevision,
+    ) {
+        if (!isVisible || !browseState.shouldRunAutoReturnTimer) return@LaunchedEffect
+        val expectedRevision = browseState.interactionRevision
+        delay(FANCY_LYRICS_BROWSE_TIMEOUT_MS)
+        browseState = reduceFancyBrowseOnTimeout(browseState, expectedRevision = expectedRevision)
+    }
+
+    var lastComposedTrackId by remember { mutableLongStateOf(-1L) }
+    var lastComposedActiveIndex by remember { mutableStateOf<Int?>(null) }
+    val isTrackResetForComposition = lastComposedTrackId != trackId
+    val itemTransitionMode = decideLyricScrollMode(
+        reducedMotion = motion.reducedMotion,
+        targetIndex = activeIndex.coerceAtLeast(0),
+        currentAnchorIndex = lastComposedActiveIndex,
+        isInitialOrTrackReset = isTrackResetForComposition,
+        largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
+    )
+    SideEffect {
+        lastComposedTrackId = trackId
+        lastComposedActiveIndex = activeIndex.coerceAtLeast(0)
+    }
+
+    val expansionByIndex = remember(trackId) { mutableStateMapOf<Int, Float>() }
+
+    val lineTextStyle = remember {
+        TextStyle(
+            fontSize = FANCY_LYRICS_FULLSCREEN_ACTIVE_FONT_SIZE_SP.sp,
+            lineHeight = FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP.sp,
+            textAlign = TextAlign.Start,
+        )
+    }
+    val currentLineLabel = stringResource(R.string.lyrics_current_line)
+    val seekToLineLabel = stringResource(R.string.lyrics_seek_to_line)
+    val instrumentalGapLabel = stringResource(R.string.lyrics_instrumental_gap)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val viewportHeightPx = with(density) { maxHeight.roundToPx() }
+        val centeringMetrics = remember(viewportHeightPx, bottomOverlayHeightPx) {
+            computeFancyLyricsCenteringMetrics(
+                listViewportHeightPx = viewportHeightPx,
+                topOverlayPx = 0,
+                bottomOverlayPx = bottomOverlayHeightPx,
+            )
+        }
+        val topPaddingDp = with(density) { centeringMetrics.topPaddingPx.toDp() }
+        val bottomPaddingDp = with(density) { centeringMetrics.bottomPaddingPx.toDp() }
+
+        var previousHandledTrackId by remember { mutableLongStateOf(-1L) }
+        var previousHandledActiveIndex by remember { mutableStateOf<Int?>(null) }
+        var previousHandledFollowing by remember { mutableStateOf(true) }
+        var previousHandledCenterY by remember { mutableIntStateOf(-1) }
+
+        LaunchedEffect(
+            activeIndex,
+            browseState.isFollowing,
+            trackId,
+            lines,
+            motion.reducedMotion,
+            centeringMetrics,
+        ) {
+            val isTrackReset = previousHandledTrackId != trackId
+            if (isTrackReset) {
+                previousHandledTrackId = trackId
+                previousHandledActiveIndex = null
+                previousHandledFollowing = true
+                previousHandledCenterY = -1
+            }
+
+            if (!browseState.isFollowing) {
+                previousHandledFollowing = false
+                if (activeIndex >= 0) {
+                    previousHandledActiveIndex = activeIndex
+                }
+                return@LaunchedEffect
+            }
+
+            if (lines.isEmpty()) return@LaunchedEffect
+
+            val layoutViewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }
+                ?: snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
+            val effectiveMetrics = if (layoutViewportHeight == viewportHeightPx) {
+                centeringMetrics
+            } else {
+                computeFancyLyricsCenteringMetrics(
+                    listViewportHeightPx = layoutViewportHeight,
+                    topOverlayPx = 0,
+                    bottomOverlayPx = bottomOverlayHeightPx,
+                )
+            }
+
+            val targetIdx = activeIndex.coerceAtLeast(0)
+            val isReturningFromBrowse = !previousHandledFollowing
+            val isLayoutSettleOnly = !isTrackReset &&
+                !isReturningFromBrowse &&
+                previousHandledActiveIndex == targetIdx &&
+                previousHandledCenterY != effectiveMetrics.targetCenterYInListViewportPx
+
+            val anchor = if (isReturningFromBrowse) {
+                resolveCenterVisibleItemIndex(listState, effectiveMetrics.targetCenterYInListViewportPx)
+                    ?: listState.firstVisibleItemIndex
+            } else {
+                previousHandledActiveIndex ?: listState.firstVisibleItemIndex
+            }
+
+            val scrollMode = if (isLayoutSettleOnly) {
+                LyricScrollMode.INSTANT
+            } else {
+                decideLyricScrollMode(
+                    reducedMotion = motion.reducedMotion,
+                    targetIndex = targetIdx,
+                    currentAnchorIndex = anchor,
+                    isInitialOrTrackReset = isTrackReset,
+                    largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
+                )
+            }
+
+            previousHandledActiveIndex = targetIdx
+            previousHandledFollowing = true
+            previousHandledCenterY = effectiveMetrics.targetCenterYInListViewportPx
+
+            scrollToFancyLyricLine(
+                listState = listState,
+                targetIndex = targetIdx,
+                targetCenterY = effectiveMetrics.targetCenterYInListViewportPx,
+                scrollMode = scrollMode,
+                durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
+                defaultHalfHeightPx = with(density) {
+                    ((FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP.sp.toPx() +
+                        FANCY_LYRIC_LINE_VERTICAL_PADDING_DP.toPx() * 2f) * 0.5f).roundToInt()
+                },
+            )
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .lyricsVerticalEdgeFade()
+                .nestedScroll(userScrollPauseConnection)
+                .pointerInput(trackId) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val anyPressed = event.changes.any { it.pressed }
+                            isPointerDown = anyPressed
+                            if (anyPressed && !browseState.isFollowing) {
+                                browseState = reduceFancyBrowseOnTouchOrFlingActive(browseState)
+                            }
+                        }
+                    }
+                },
+            contentPadding = PaddingValues(
+                start = LYRIC_HORIZONTAL_PADDING_DP,
+                end = LYRIC_HORIZONTAL_PADDING_DP,
+                top = topPaddingDp,
+                bottom = bottomPaddingDp,
+            ),
+        ) {
+            itemsIndexed(
+                items = lines,
+                key = { index, line -> "fancy_synced_${trackId}_${index}_${line.timeMs}" },
+                contentType = { _, _ -> "fancy_synced_lyric_line" },
+            ) { index, line ->
+                val isActive = index == activeIndex
+                val isBrowseMode = !browseState.isFollowing
+                val distanceAlpha = resolveFancyLyricAlphaByDistance(
+                    index = index,
+                    activeIndex = activeIndex,
+                    maxRadius = FANCY_LYRICS_FULLSCREEN_RADIUS,
+                    isBrowseMode = isBrowseMode,
+                )
+                val isPlaceholder = line.text.isBlank()
+                val targetAlpha = if (isPlaceholder && distanceAlpha > 0f) {
+                    minOf(distanceAlpha, FANCY_LYRICS_PLACEHOLDER_MAX_ALPHA)
+                } else {
+                    distanceAlpha
+                }
+                val targetScale = if (isActive) {
+                    FANCY_LYRICS_ACTIVE_SCALE
+                } else {
+                    FANCY_LYRICS_FULLSCREEN_INACTIVE_SCALE
+                }
+
+                FancySyncedLyricLineItem(
+                    trackId = trackId,
+                    index = index,
+                    line = line,
+                    isActive = isActive,
+                    targetAlpha = targetAlpha,
+                    targetScale = targetScale,
+                    inactiveScale = FANCY_LYRICS_FULLSCREEN_INACTIVE_SCALE,
+                    isInstantTransition = itemTransitionMode == LyricScrollMode.INSTANT,
+                    expansionByIndex = expansionByIndex,
+                    textStyle = lineTextStyle,
+                    verticalPadding = FANCY_LYRIC_LINE_VERTICAL_PADDING_DP,
+                    currentLineLabel = currentLineLabel,
+                    seekToLineLabel = seekToLineLabel,
+                    instrumentalGapLabel = instrumentalGapLabel,
+                    onClick = {
+                        if (canTapLyricLineToSeek(isSynced = true)) {
+                            optimisticState = setOptimisticLyricIndex(
+                                trackId = trackId,
+                                tappedIndex = index,
+                                targetTimeMs = line.timeMs,
+                            )
+                            browseState = reduceFancyBrowseOnTapToSeek(browseState)
+                            onSeekToLine(line.timeMs)
+                        }
+                    },
+                )
+            }
+        }
+
+        val showJumpPill = shouldShowJumpToCurrentPill(
+            isSynced = true,
+            hasLines = lines.isNotEmpty(),
+            isFollowing = browseState.isFollowing,
+        )
+        AnimatedVisibility(
+            visible = showJumpPill,
+            enter = fadeIn(motion.shortTween(JUMP_PILL_FADE_MS)),
+            exit = fadeOut(motion.shortTween(JUMP_PILL_FADE_MS)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = jumpPillBottomOffset),
+        ) {
+            JumpToCurrentPill(
+                onClick = {
+                    browseState = reduceFancyBrowseOnJumpToCurrent(browseState)
+                },
+            )
+        }
+    }
+}
+
+internal fun resolveCenterVisibleItemIndex(
+    listState: LazyListState,
+    centerY: Int,
+): Int? {
+    val items = listState.layoutInfo.visibleItemsInfo
+    if (items.isEmpty()) return null
+    return items.minByOrNull { item ->
+        val itemCenter = item.offset + item.size / 2
+        abs(itemCenter - centerY)
+    }?.index
+}
+
+internal suspend fun scrollToFancyLyricLine(
+    listState: LazyListState,
+    targetIndex: Int,
+    targetCenterY: Int,
+    scrollMode: LyricScrollMode,
+    durationMs: Int,
+    defaultHalfHeightPx: Int,
+) {
+    val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+    val itemHalfHeight = (visibleItem?.size?.div(2)) ?: defaultHalfHeightPx
+    val targetTopFromViewport = (targetCenterY - itemHalfHeight).coerceAtLeast(0)
+    val scrollOffset = -targetTopFromViewport
+
+    if (scrollMode == LyricScrollMode.INSTANT) {
+        listState.scrollToItem(targetIndex, scrollOffset)
+        val settledItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            ?: snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            }.first { it != null } ?: return
+        val exactTop = (targetCenterY - settledItem.size / 2).coerceAtLeast(0)
+        if (abs(settledItem.offset - exactTop) >= 2) {
+            listState.scrollToItem(targetIndex, -exactTop)
+        }
+        return
+    }
+
+    if (visibleItem != null) {
+        val delta = (visibleItem.offset - targetTopFromViewport).toFloat()
+        if (abs(delta) >= 2f) {
+            if ((delta < 0f && listState.canScrollBackward) || (delta > 0f && listState.canScrollForward)) {
+                listState.animateScrollBy(
+                    value = delta,
+                    animationSpec = tween(
+                        durationMillis = durationMs,
+                        easing = FastOutSlowInEasing,
+                    ),
+                )
+            }
+        }
+    } else {
+        listState.animateScrollToItem(targetIndex, scrollOffset)
+    }
+}
+
+@Composable
+internal fun FancySyncedLyricLineItem(
+    trackId: Long,
+    index: Int,
+    line: LyricsLine,
+    isActive: Boolean,
+    targetAlpha: Float,
+    targetScale: Float,
+    inactiveScale: Float,
+    isInstantTransition: Boolean,
+    expansionByIndex: SnapshotStateMap<Int, Float>,
+    textStyle: TextStyle,
+    verticalPadding: Dp,
+    currentLineLabel: String,
+    seekToLineLabel: String,
+    instrumentalGapLabel: String,
+    onClick: (() -> Unit)?,
+    minTouchHeight: Dp = 48.dp,
+) {
+    val motion = VayuThemeTokens.motion
+    val shapes = VayuThemeTokens.shapes
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val isPlaceholder = line.text.isBlank()
+    val displayText = if (isPlaceholder) INSTRUMENTAL_PLACEHOLDER else line.text
+    val isClickable = onClick != null && targetAlpha > 0f
+
+    val alphaAnim = remember(trackId, index) { Animatable(targetAlpha) }
+    val scaleAnim = remember(trackId, index) { Animatable(targetScale) }
+    var unscaledTextHeightPx by remember(trackId, index) { mutableIntStateOf(0) }
+
+    val currentIsInstant by rememberUpdatedState(isInstantTransition)
+    val currentUnscaledHeightPx by rememberUpdatedState(unscaledTextHeightPx)
+
+    DisposableEffect(trackId, index) {
+        onDispose {
+            expansionByIndex.remove(index)
+        }
+    }
+
+    LaunchedEffect(unscaledTextHeightPx, inactiveScale) {
+        val exp = (unscaledTextHeightPx * (scaleAnim.value - inactiveScale)).coerceAtLeast(0f)
+        if (exp > 0.5f) {
+            expansionByIndex[index] = exp
+        } else {
+            expansionByIndex.remove(index)
+        }
+    }
+
+    LaunchedEffect(targetAlpha, targetScale, motion.reducedMotion) {
+        if (motion.reducedMotion || currentIsInstant) {
+            alphaAnim.snapTo(targetAlpha)
+            scaleAnim.snapTo(targetScale)
+            val exp = (currentUnscaledHeightPx * (scaleAnim.value - inactiveScale)).coerceAtLeast(0f)
+            if (exp > 0.5f) {
+                expansionByIndex[index] = exp
+            } else {
+                expansionByIndex.remove(index)
+            }
+        } else {
+            val animSpec = tween<Float>(
+                durationMillis = FANCY_LYRICS_TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing,
+            )
+            kotlinx.coroutines.coroutineScope {
+                launch { alphaAnim.animateTo(targetAlpha, animSpec) }
+                launch {
+                    scaleAnim.animateTo(targetScale, animSpec) {
+                        val exp = (currentUnscaledHeightPx * (value - inactiveScale)).coerceAtLeast(0f)
+                        if (exp > 0.5f) {
+                            expansionByIndex[index] = exp
+                        } else {
+                            expansionByIndex.remove(index)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val weightedTextStyle = remember(textStyle, isActive) {
+        textStyle.copy(
+            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+        )
+    }
+
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(
+            enabled = isClickable,
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button,
+            onClickLabel = seekToLineLabel,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+
+    val touchSizeModifier = if (minTouchHeight > 0.dp) {
+        Modifier.heightIn(min = minTouchHeight)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(touchSizeModifier)
+            .graphicsLayer {
+                var shiftY = 0f
+                for ((otherIdx, otherExpansion) in expansionByIndex) {
+                    if (otherIdx < index) {
+                        shiftY += otherExpansion * 0.5f
+                    } else if (otherIdx > index) {
+                        shiftY -= otherExpansion * 0.5f
+                    }
+                }
+                translationY = shiftY
+            }
+            .then(clickModifier)
+            .semantics(mergeDescendants = true) {
+                selected = isActive
+                if (isActive) {
+                    stateDescription = currentLineLabel
+                }
+                if (isPlaceholder) {
+                    contentDescription = instrumentalGapLabel
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (isClickable) {
+            Spacer(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(shapes.smallButton)
+                    .indication(interactionSource, indication),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = verticalPadding),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            VayuColorText(
+                text = displayText,
+                style = weightedTextStyle,
+                color = { NowPlayingPrimaryWhite },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                        )
+                        unscaledTextHeightPx = placeable.height
+                        val slotHeight = (placeable.height * inactiveScale).roundToInt().coerceAtLeast(1)
+                        layout(placeable.width, slotHeight) {
+                            val yOffset = (slotHeight - placeable.height) / 2
+                            placeable.placeRelative(0, yOffset)
+                        }
+                    }
+                    .graphicsLayer {
+                        val s = scaleAnim.value
+                        alpha = alphaAnim.value
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = LeftCenterTransformOrigin
+                    },
             )
         }
     }
@@ -1316,6 +2094,7 @@ private fun LyricsMessageState(
     onChooseAnotherResult: () -> Unit,
     onImportLrc: () -> Unit,
     onPasteLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
@@ -1465,6 +2244,27 @@ internal const val LYRICS_INACTIVE_LINE_ALPHA = 0.45f
 internal const val LYRICS_COVER_FILL_TINT_ALPHA = 0.72f
 internal const val LYRICS_BOTTOM_PILL_VEIL_ALPHA = 0.72f
 
+internal const val FANCY_LYRICS_FULLSCREEN_ACTIVE_FONT_SIZE_SP = 28f
+internal const val FANCY_LYRICS_FULLSCREEN_INACTIVE_FONT_SIZE_SP = 19f
+internal const val FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP = 36f
+internal const val FANCY_LYRICS_ACTIVE_SCALE = 1.0f
+internal const val FANCY_LYRICS_FULLSCREEN_INACTIVE_SCALE =
+    FANCY_LYRICS_FULLSCREEN_INACTIVE_FONT_SIZE_SP / FANCY_LYRICS_FULLSCREEN_ACTIVE_FONT_SIZE_SP
+
+internal const val FANCY_LYRICS_ALPHA_DISTANCE_0 = 1.0f
+internal const val FANCY_LYRICS_ALPHA_DISTANCE_1 = 0.70f
+internal const val FANCY_LYRICS_ALPHA_DISTANCE_2 = 0.45f
+internal const val FANCY_LYRICS_ALPHA_DISTANCE_3 = 0.22f
+internal const val FANCY_LYRICS_ALPHA_HIDDEN = 0f
+internal const val FANCY_LYRICS_BROWSE_DIM_ALPHA = 0.45f
+internal const val FANCY_LYRICS_PLACEHOLDER_MAX_ALPHA = 0.75f
+internal const val FANCY_LYRICS_FULLSCREEN_RADIUS = 3
+internal const val FANCY_LYRICS_PANEL_RADIUS = 2
+internal const val FANCY_LYRICS_TRANSITION_DURATION_MS = 450
+internal const val FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS = 8
+internal const val FANCY_LYRICS_BROWSE_TIMEOUT_MS = 4_000L
+internal const val FANCY_OPTIMISTIC_INDEX_TIMEOUT_MS = 1_500L
+
 private const val ACTIVE_LINE_SCALE = 1.12f
 private const val ACTIVE_LINE_VIEWPORT_FRACTION = 0.35f
 private const val LYRIC_LINE_CONTENT_WIDTH_FRACTION = 0.88f
@@ -1484,6 +2284,7 @@ private val HEADER_BUTTON_VISUAL_SIZE_DP = 44.dp
 private val LYRIC_HORIZONTAL_PADDING_DP = 24.dp
 private val LYRIC_TOP_PADDING_DP = 20.dp
 private val LYRIC_LINE_VERTICAL_PADDING_DP = 7.dp
+private val FANCY_LYRIC_LINE_VERTICAL_PADDING_DP = 12.dp
 private val LYRIC_LINE_VERTICAL_SPACING_DP = 14.dp
 private val PLAIN_PARAGRAPH_BREAK_HEIGHT_DP = 10.dp
 private val LYRICS_MAX_CONTENT_WIDTH_DP = 640.dp

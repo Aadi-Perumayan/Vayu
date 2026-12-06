@@ -35,9 +35,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +72,7 @@ import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
 import com.example.vayu.lyrics.model.LyricsLine
 import com.example.vayu.lyrics.model.LyricsUiState
@@ -140,6 +144,12 @@ internal fun selectLyricsWindowIndices(
 internal const val LYRICS_PANEL_ACTIVE_LINE_ALPHA = 1.0f
 internal const val LYRICS_PANEL_DIM_LINE_ALPHA = 0.45f
 internal const val LYRICS_PANEL_PLAIN_LINE_ALPHA = 0.90f
+internal const val FANCY_LYRICS_PANEL_ACTIVE_FONT_SIZE_SP = 21f
+internal const val FANCY_LYRICS_PANEL_INACTIVE_FONT_SIZE_SP = 14f
+internal const val FANCY_LYRICS_PANEL_LINE_HEIGHT_SP = 27f
+internal const val FANCY_LYRICS_PANEL_INACTIVE_SCALE =
+    FANCY_LYRICS_PANEL_INACTIVE_FONT_SIZE_SP / FANCY_LYRICS_PANEL_ACTIVE_FONT_SIZE_SP
+private val FANCY_LYRICS_PANEL_LINE_VERTICAL_PADDING_DP = 6.dp
 private const val LYRICS_PANEL_FONT_SIZE_SP = 18
 private const val LYRICS_PANEL_INSTRUMENTAL_GLYPH = "♪"
 private const val LYRICS_PANEL_LARGE_JUMP_LINES = 6
@@ -158,6 +168,7 @@ internal fun LyricsDockPanel(
     onCollapse: () -> Unit,
     onExpandToFullScreen: () -> Unit,
     modifier: Modifier = Modifier,
+    lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
 ) {
     val motion = VayuThemeTokens.motion
     val bodyMode = resolveLyricsPanelBodyMode(lyricsState)
@@ -213,11 +224,19 @@ internal fun LyricsDockPanel(
         ) { (targetTrackId, targetMode) ->
             when (targetMode) {
                 LyricsPanelBodyMode.SYNCED -> {
-                    SyncedLyricsPanelBody(
-                        trackId = targetTrackId,
-                        lines = lyricsState.syncedLines,
-                        observedPositionMsState = observedPositionMsState,
-                    )
+                    if (lyricsStyle == LyricsStyle.FANCY) {
+                        FancySyncedLyricsPanelBody(
+                            trackId = targetTrackId,
+                            lines = lyricsState.syncedLines,
+                            observedPositionMsState = observedPositionMsState,
+                        )
+                    } else {
+                        SyncedLyricsPanelBody(
+                            trackId = targetTrackId,
+                            lines = lyricsState.syncedLines,
+                            observedPositionMsState = observedPositionMsState,
+                        )
+                    }
                 }
 
                 LyricsPanelBodyMode.PLAIN -> {
@@ -249,6 +268,169 @@ internal fun LyricsDockPanel(
                 .align(Alignment.TopEnd)
                 .padding(top = 6.dp, end = 6.dp),
         )
+    }
+}
+
+@Composable
+private fun FancySyncedLyricsPanelBody(
+    trackId: Long,
+    lines: List<LyricsLine>,
+    observedPositionMsState: androidx.compose.runtime.MutableLongState,
+) {
+    val motion = VayuThemeTokens.motion
+    val density = LocalDensity.current
+    val listState = rememberLazyListState()
+
+    val activeIndex by remember(lines) {
+        derivedStateOf {
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+        }
+    }
+
+    var lastComposedTrackId by remember { mutableLongStateOf(-1L) }
+    var lastComposedActiveIndex by remember { mutableStateOf<Int?>(null) }
+    val isTrackResetForComposition = lastComposedTrackId != trackId
+    val itemTransitionMode = decideLyricScrollMode(
+        reducedMotion = motion.reducedMotion,
+        targetIndex = activeIndex.coerceAtLeast(0),
+        currentAnchorIndex = lastComposedActiveIndex,
+        isInitialOrTrackReset = isTrackResetForComposition,
+        largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
+    )
+    SideEffect {
+        lastComposedTrackId = trackId
+        lastComposedActiveIndex = activeIndex.coerceAtLeast(0)
+    }
+
+    val expansionByIndex = remember(trackId) { mutableStateMapOf<Int, Float>() }
+
+    val lineTextStyle = remember {
+        TextStyle(
+            fontSize = FANCY_LYRICS_PANEL_ACTIVE_FONT_SIZE_SP.sp,
+            lineHeight = FANCY_LYRICS_PANEL_LINE_HEIGHT_SP.sp,
+            textAlign = TextAlign.Start,
+        )
+    }
+    val currentLineLabel = stringResource(R.string.lyrics_current_line)
+    val instrumentalLabel = stringResource(R.string.lyrics_instrumental_gap)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val viewportHeightPx = with(density) { maxHeight.roundToPx() }
+        val centeringMetrics = remember(viewportHeightPx) {
+            computeFancyLyricsCenteringMetrics(listViewportHeightPx = viewportHeightPx)
+        }
+        val topPaddingDp = with(density) { centeringMetrics.topPaddingPx.toDp() }
+        val bottomPaddingDp = with(density) { centeringMetrics.bottomPaddingPx.toDp() }
+
+        var previousHandledTrackId by remember { mutableLongStateOf(-1L) }
+        var previousHandledActiveIndex by remember { mutableStateOf<Int?>(null) }
+        var previousHandledCenterY by remember { mutableIntStateOf(-1) }
+
+        LaunchedEffect(activeIndex, trackId, lines, motion.reducedMotion, centeringMetrics) {
+            val isTrackReset = previousHandledTrackId != trackId
+            if (isTrackReset) {
+                previousHandledTrackId = trackId
+                previousHandledActiveIndex = null
+                previousHandledCenterY = -1
+            }
+            if (lines.isEmpty()) return@LaunchedEffect
+
+            val layoutViewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }
+                ?: snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
+            val effectiveMetrics = if (layoutViewportHeight == viewportHeightPx) {
+                centeringMetrics
+            } else {
+                computeFancyLyricsCenteringMetrics(listViewportHeightPx = layoutViewportHeight)
+            }
+
+            val targetIdx = activeIndex.coerceAtLeast(0)
+            val isLayoutSettleOnly = !isTrackReset &&
+                previousHandledActiveIndex == targetIdx &&
+                previousHandledCenterY != effectiveMetrics.targetCenterYInListViewportPx
+
+            val anchor = previousHandledActiveIndex ?: listState.firstVisibleItemIndex
+            val scrollMode = if (isLayoutSettleOnly) {
+                LyricScrollMode.INSTANT
+            } else {
+                decideLyricScrollMode(
+                    reducedMotion = motion.reducedMotion,
+                    targetIndex = targetIdx,
+                    currentAnchorIndex = anchor,
+                    isInitialOrTrackReset = isTrackReset,
+                    largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
+                )
+            }
+            previousHandledActiveIndex = targetIdx
+            previousHandledCenterY = effectiveMetrics.targetCenterYInListViewportPx
+
+            scrollToFancyLyricLine(
+                listState = listState,
+                targetIndex = targetIdx,
+                targetCenterY = effectiveMetrics.targetCenterYInListViewportPx,
+                scrollMode = scrollMode,
+                durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
+                defaultHalfHeightPx = with(density) {
+                    ((FANCY_LYRICS_PANEL_LINE_HEIGHT_SP.sp.toPx() +
+                        FANCY_LYRICS_PANEL_LINE_VERTICAL_PADDING_DP.toPx() * 2f) * 0.5f).roundToInt()
+                },
+            )
+        }
+
+        LazyColumn(
+            state = listState,
+            userScrollEnabled = false,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 58.dp,
+                top = topPaddingDp,
+                bottom = bottomPaddingDp,
+            ),
+        ) {
+            itemsIndexed(
+                items = lines,
+                key = { index, line -> "panel_fancy_synced_${trackId}_${index}_${line.timeMs}" },
+                contentType = { _, _ -> "panel_fancy_synced_lyric_line" },
+            ) { index, line ->
+                val isActive = index == activeIndex
+                val distanceAlpha = resolveFancyLyricAlphaByDistance(
+                    index = index,
+                    activeIndex = activeIndex,
+                    maxRadius = FANCY_LYRICS_PANEL_RADIUS,
+                    isBrowseMode = false,
+                )
+                val isPlaceholder = line.text.isBlank()
+                val targetAlpha = if (isPlaceholder && distanceAlpha > 0f) {
+                    minOf(distanceAlpha, FANCY_LYRICS_PLACEHOLDER_MAX_ALPHA)
+                } else {
+                    distanceAlpha
+                }
+                val targetScale = if (isActive) {
+                    FANCY_LYRICS_ACTIVE_SCALE
+                } else {
+                    FANCY_LYRICS_PANEL_INACTIVE_SCALE
+                }
+
+                FancySyncedLyricLineItem(
+                    trackId = trackId,
+                    index = index,
+                    line = line,
+                    isActive = isActive,
+                    targetAlpha = targetAlpha,
+                    targetScale = targetScale,
+                    inactiveScale = FANCY_LYRICS_PANEL_INACTIVE_SCALE,
+                    isInstantTransition = itemTransitionMode == LyricScrollMode.INSTANT,
+                    expansionByIndex = expansionByIndex,
+                    textStyle = lineTextStyle,
+                    verticalPadding = FANCY_LYRICS_PANEL_LINE_VERTICAL_PADDING_DP,
+                    currentLineLabel = currentLineLabel,
+                    seekToLineLabel = "",
+                    instrumentalGapLabel = instrumentalLabel,
+                    onClick = null,
+                    minTouchHeight = 0.dp,
+                )
+            }
+        }
     }
 }
 

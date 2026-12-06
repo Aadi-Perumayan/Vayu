@@ -229,6 +229,11 @@
     <string name="settings_all_files_title">All files access</string>
     <string name="settings_all_files_desc">Optional · read sidecar .lrc/.txt lyrics, folder artwork, and delete files you confirm</string>
 
+    <string name="settings_lyrics_style_title">Lyrics style</string>
+    <string name="settings_lyrics_style_desc">How synced lyrics are displayed</string>
+    <string name="settings_lyrics_style_fancy">Fancy</string>
+    <string name="settings_lyrics_style_classic">Classic</string>
+
     <string name="settings_lyrics_sources_title">Lyrics sources</string>
     <string name="settings_lyrics_sources_desc">Enable sources and adjust their lookup priority</string>
     <string name="settings_lyrics_sources_value">%1$d of %2$d on</string>

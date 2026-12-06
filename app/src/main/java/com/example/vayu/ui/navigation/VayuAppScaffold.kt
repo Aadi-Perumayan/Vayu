@@ -77,6 +77,7 @@ import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.SmartPlaylistType
@@ -138,6 +139,7 @@ fun VayuAppScaffold(
     lyricsCoordinator: LyricsSessionCoordinator,
     dynamicArtworkEnabled: Boolean,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
+    lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     focusKeepScreenOn: Boolean,
     bedsideTimerMinutes: Int,
     bedsideBrightness: BedsideBrightness,
@@ -1058,6 +1060,7 @@ fun VayuAppScaffold(
                     favoriteIds = favoriteIds,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
                     nowPlayingBackground = nowPlayingBackground,
+                    lyricsStyle = lyricsStyle,
                     darkCoverPalette = nowPlayingDarkPalette,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@AnimatedVisibility,

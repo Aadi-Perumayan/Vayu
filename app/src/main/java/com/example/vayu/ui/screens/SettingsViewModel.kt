@@ -14,6 +14,7 @@ import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerState
@@ -48,6 +49,7 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicArtworkEnabled: Boolean = true,
     val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
+    val lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     val resumePlaybackEnabled: Boolean = true,
     val replayGainEnabled: Boolean = false,
     val replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
@@ -264,8 +266,9 @@ class SettingsViewModel @Inject constructor(
         countsFlow,
         scopeFlow,
         preferencesRepository.nowPlayingBackground,
-    ) { base, counts, scope, nowPlayingBg ->
-        TopGroupTuple(base, counts, scope, nowPlayingBg)
+        preferencesRepository.lyricsStyle,
+    ) { base, counts, scope, nowPlayingBg, lyricsStyle ->
+        TopGroupTuple(base, counts, scope, nowPlayingBg, lyricsStyle)
     }
 
     private val bottomGroupFlow = combine(
@@ -277,7 +280,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(topGroupFlow, bottomGroupFlow) { top, bottom ->
-        val (base, counts, scope, nowPlayingBg) = top
+        val (base, counts, scope, nowPlayingBg, lyricsStyle) = top
         val (audioTools, providers, cache) = bottom
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
@@ -291,6 +294,7 @@ class SettingsViewModel @Inject constructor(
             themeMode = base.themeMode,
             dynamicArtworkEnabled = base.dynamicArtworkEnabled,
             nowPlayingBackground = nowPlayingBg,
+            lyricsStyle = lyricsStyle,
             resumePlaybackEnabled = base.resumePlaybackEnabled,
             replayGainEnabled = base.replayGainEnabled,
             replayGainMode = base.replayGainMode,
@@ -354,6 +358,12 @@ class SettingsViewModel @Inject constructor(
     fun setNowPlayingBackground(background: NowPlayingBackground) {
         viewModelScope.launch {
             preferencesRepository.setNowPlayingBackground(background)
+        }
+    }
+
+    fun setLyricsStyle(style: LyricsStyle) {
+        viewModelScope.launch {
+            preferencesRepository.setLyricsStyle(style)
         }
     }
 
@@ -616,6 +626,7 @@ class SettingsViewModel @Inject constructor(
         val counts: LibraryCountsSnapshot,
         val scope: ScopeSettingsSnapshot,
         val nowPlayingBackground: NowPlayingBackground,
+        val lyricsStyle: LyricsStyle,
     )
 
     private data class TimerConfigTuple(

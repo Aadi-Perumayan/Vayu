@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
             val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
             val nowPlayingBackground by mainViewModel.nowPlayingBackground.collectAsStateWithLifecycle()
+            val lyricsStyle by mainViewModel.lyricsStyle.collectAsStateWithLifecycle()
             val focusKeepScreenOn by mainViewModel.focusKeepScreenOn.collectAsStateWithLifecycle()
             val bedsideTimerMinutes by mainViewModel.bedsideTimerMinutes.collectAsStateWithLifecycle()
             val bedsideBrightness by mainViewModel.bedsideBrightness.collectAsStateWithLifecycle()
@@ -193,6 +194,7 @@ class MainActivity : ComponentActivity() {
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             nowPlayingBackground = nowPlayingBackground,
+                            lyricsStyle = lyricsStyle,
                             hasDynamicPalette = activeCoverPalette != null,
                             isDarkAppearance = coverAppearance == CoverAppearance.DARK,
                             focusKeepScreenOn = focusKeepScreenOn,

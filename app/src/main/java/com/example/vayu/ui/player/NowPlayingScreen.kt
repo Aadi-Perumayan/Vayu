@@ -136,6 +136,7 @@ import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
@@ -273,6 +274,7 @@ fun NowPlayingScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = LocalAnimatedVisibilityScope.current,
     dynamicArtworkEnabled: Boolean = true,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
+    lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     darkCoverPalette: CoverPalette? = null,
     backEnabled: Boolean = true,
 ) {
@@ -342,6 +344,7 @@ fun NowPlayingScreen(
                 favoriteIds = favoriteIds,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 nowPlayingBackground = nowPlayingBackground,
+                lyricsStyle = lyricsStyle,
                 hasDarkPalette = darkCoverPalette != null,
                 appColors = appColors,
                 sharedTransitionScope = sharedTransitionScope,
@@ -421,6 +424,7 @@ fun NowPlayingScreen(
                     positionMsFlow = positionMsFlow,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
                     nowPlayingBackground = nowPlayingBackground,
+                    lyricsStyle = lyricsStyle,
                     darkCoverPalette = darkCoverPalette,
                     isVisible = showLyrics,
                     appColorsOverride = appColors,
@@ -456,6 +460,7 @@ private fun NowPlayingScreenContent(
     favoriteIds: Set<Long>,
     dynamicArtworkEnabled: Boolean,
     nowPlayingBackground: NowPlayingBackground,
+    lyricsStyle: LyricsStyle,
     hasDarkPalette: Boolean,
     appColors: VayuColors,
     sharedTransitionScope: SharedTransitionScope?,
@@ -1096,6 +1101,7 @@ private fun NowPlayingScreenContent(
                     isVisible = panelVisible,
                     lyricsState = lyricsState,
                     positionMsFlow = positionMsFlow,
+                    lyricsStyle = lyricsStyle,
                     onCollapse = {
                         onCloseDockPanel()
                         runCatching { lyricsButtonFocusRequester.requestFocus() }

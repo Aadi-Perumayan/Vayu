@@ -85,6 +85,7 @@ import com.example.vayu.core.model.DefaultExclusionItem
 import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerMode
@@ -160,6 +161,7 @@ private enum class SettingsEntryKey {
     PLAYBACK_SAVED_QUEUE,
     PLAYBACK_BATTERY_TIP,
     PLAYBACK_NOTIFICATIONS_PERMISSION,
+    LYRICS_STYLE,
     LYRICS_ALL_FILES,
     LYRICS_SOURCES,
     LYRICS_NETWORK_PRIVACY,
@@ -273,6 +275,7 @@ fun SettingsScreen(
                 SettingsSectionSpec(
                     id = SettingsSectionId.LYRICS,
                     items = listOf(
+                        SettingsEntryKey.LYRICS_STYLE,
                         SettingsEntryKey.LYRICS_ALL_FILES,
                         SettingsEntryKey.LYRICS_SOURCES,
                         SettingsEntryKey.LYRICS_NETWORK_PRIVACY,
@@ -440,6 +443,7 @@ fun SettingsScreen(
                                     onSelectThemeMode = viewModel::setThemeMode,
                                     onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
                                     onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
+                                    onSelectLyricsStyle = viewModel::setLyricsStyle,
                                     onOpenSheet = { activeSheet = it },
                                     onOpenConfirm = { activeConfirm = it },
                                     onOpenFolderPicker = {
@@ -693,6 +697,7 @@ private fun SettingsEntryRow(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectDynamicArtwork: (Boolean) -> Unit,
     onSelectNowPlayingBackground: (NowPlayingBackground) -> Unit,
+    onSelectLyricsStyle: (LyricsStyle) -> Unit,
     onOpenSheet: (SettingsSheetState) -> Unit,
     onOpenConfirm: (SettingsConfirmAction) -> Unit,
     onOpenFolderPicker: () -> Unit,
@@ -1134,6 +1139,32 @@ private fun SettingsEntryRow(
                     highlightValue = hasNotificationPermission,
                 ),
                 onClick = onOpenAppSettings,
+            )
+        }
+
+        SettingsEntryKey.LYRICS_STYLE -> {
+            val options = listOf(
+                stringResource(R.string.settings_lyrics_style_fancy),
+                stringResource(R.string.settings_lyrics_style_classic),
+            )
+            val selectedIdx = when (uiState.lyricsStyle) {
+                LyricsStyle.FANCY -> 0
+                LyricsStyle.CLASSIC -> 1
+            }
+            SettingsRow(
+                icon = VayuIcons.Lyrics,
+                title = stringResource(R.string.settings_lyrics_style_title),
+                description = stringResource(R.string.settings_lyrics_style_desc),
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            val next = if (idx == 1) LyricsStyle.CLASSIC else LyricsStyle.FANCY
+                            onSelectLyricsStyle(next)
+                        },
+                    )
+                },
             )
         }
 

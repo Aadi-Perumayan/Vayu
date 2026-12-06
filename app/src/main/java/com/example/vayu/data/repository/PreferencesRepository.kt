@@ -10,6 +10,7 @@ import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SortScreen
@@ -25,6 +26,7 @@ interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val dynamicArtworkEnabled: Flow<Boolean>
     val nowPlayingBackground: Flow<NowPlayingBackground>
+    val lyricsStyle: Flow<LyricsStyle>
     val focusKeepScreenOn: Flow<Boolean>
     val bedsideTimerMinutes: Flow<Int>
     val bedsideBrightness: Flow<BedsideBrightness>
@@ -51,6 +53,7 @@ interface PreferencesRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicArtworkEnabled(enabled: Boolean)
     suspend fun setNowPlayingBackground(background: NowPlayingBackground)
+    suspend fun setLyricsStyle(style: LyricsStyle)
     suspend fun setFocusKeepScreenOn(enabled: Boolean)
     suspend fun setBedsideTimerMinutes(minutes: Int)
     suspend fun setBedsideBrightness(brightness: BedsideBrightness)
@@ -89,6 +92,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
     override val nowPlayingBackground: Flow<NowPlayingBackground> = dataStore.nowPlayingBackground
+    override val lyricsStyle: Flow<LyricsStyle> = dataStore.lyricsStyle
     override val focusKeepScreenOn: Flow<Boolean> = dataStore.focusKeepScreenOn
     override val bedsideTimerMinutes: Flow<Int> = dataStore.bedsideTimerMinutes
     override val bedsideBrightness: Flow<BedsideBrightness> = dataStore.bedsideBrightness
@@ -139,6 +143,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setNowPlayingBackground(background: NowPlayingBackground) {
         dataStore.setNowPlayingBackground(background)
+    }
+
+    override suspend fun setLyricsStyle(style: LyricsStyle) {
+        dataStore.setLyricsStyle(style)
     }
 
     override suspend fun setFocusKeepScreenOn(enabled: Boolean) {
