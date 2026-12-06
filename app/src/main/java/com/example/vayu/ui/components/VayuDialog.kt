@@ -31,8 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -53,6 +55,7 @@ import com.example.vayu.core.designsystem.VayuGlassSpec
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.resolveSurfaceContextColors
 import com.example.vayu.core.designsystem.toMaterialColorScheme
+import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import kotlin.math.max
 
 private val DialogShape = RoundedCornerShape(28.dp)
@@ -90,6 +93,8 @@ fun VayuDialog(
     val shapes = VayuThemeTokens.shapes
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
+    val density = LocalDensity.current
 
     val titleStyle = remember(typography.sectionHeading) {
         TextStyle(
@@ -132,6 +137,11 @@ fun VayuDialog(
         }
 
         val resolvedScheme = remember(resolvedColors) { resolvedColors.toMaterialColorScheme() }
+        val backProgress = rememberPredictiveBackProgress(
+            enabled = true,
+            reducedMotion = motion.reducedMotion,
+            onCommit = onDismissRequest,
+        )
 
         CompositionLocalProvider(LocalVayuColors provides resolvedColors) {
             MaterialTheme(colorScheme = resolvedScheme) {
@@ -161,6 +171,16 @@ fun VayuDialog(
                         modifier = modifier
                             .fillMaxWidth()
                             .widthIn(max = 400.dp)
+                            .graphicsLayer {
+                                val p = backProgress.value
+                                if (p > 0f && !motion.reducedMotion) {
+                                    val s = 1f - 0.06f * p
+                                    scaleX = s
+                                    scaleY = s
+                                    translationY = with(density) { 16.dp.toPx() * p }
+                                    alpha = 1f - 0.35f * p
+                                }
+                            }
                             .clickable(
                                 interactionSource = cardInteraction,
                                 indication = null,

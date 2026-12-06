@@ -32,6 +32,7 @@ import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.CollageArtworkRequest
 import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.navigation.SharedCoverMemoryKeyRegistry
 import java.io.File
 import kotlin.math.abs
 
@@ -102,6 +103,7 @@ fun TrackArtworkBox(
         TrackArtworkRequest.THUMBNAIL_DIM_PX
     },
     modifier: Modifier = Modifier,
+    sharedCoverKey: String? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val context = LocalContext.current
@@ -118,6 +120,10 @@ fun TrackArtworkBox(
             large = largePlaceholder,
         )
         if (track != null) {
+            val contentSignature = "${track.mediaStoreId}_${track.dateModifiedSec}"
+            val placeholderKey = remember(sharedCoverKey, contentSignature) {
+                SharedCoverMemoryKeyRegistry.get(sharedCoverKey, contentSignature)
+            }
             val imageRequest = remember(
                 context,
                 track.mediaStoreId,
@@ -126,6 +132,7 @@ fun TrackArtworkBox(
                 track.contentUri,
                 track.format,
                 maxDimensionPx,
+                placeholderKey,
             ) {
                 val data = TrackArtworkRequest(
                     mediaStoreId = track.mediaStoreId,
@@ -140,6 +147,7 @@ fun TrackArtworkBox(
                 ImageRequest.Builder(context)
                     .data(data)
                     .size(maxDimensionPx)
+                    .placeholderMemoryCacheKey(placeholderKey)
                     .crossfade(false)
                     .build()
             }
@@ -147,6 +155,17 @@ fun TrackArtworkBox(
                 model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                onSuccess = if (sharedCoverKey != null) {
+                    { state ->
+                        SharedCoverMemoryKeyRegistry.put(
+                            sharedKey = sharedCoverKey,
+                            contentSignature = contentSignature,
+                            memoryCacheKey = state.result.memoryCacheKey,
+                        )
+                    }
+                } else {
+                    null
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -161,11 +180,13 @@ fun PlaylistCoverBox(
     contentDescription: String? = null,
     maxDimensionPx: Int = if (largePlaceholder) 512 else TrackArtworkRequest.THUMBNAIL_DIM_PX,
     modifier: Modifier = Modifier,
+    sharedCoverKey: String? = null,
 ) {
     val customPath = playlist.customCoverPath
     val customFile = remember(customPath) {
         customPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
     }
+    val playlistSignature = "playlist_${playlist.id}_${playlist.updatedAtMs}"
 
     if (customFile != null) {
         val colors = VayuThemeTokens.colors
@@ -182,6 +203,8 @@ fun PlaylistCoverBox(
                 contentDescription = contentDescription,
                 maxDimensionPx = maxDimensionPx,
                 modifier = modifier,
+                sharedCoverKey = sharedCoverKey,
+                sharedSignatureOverride = playlistSignature,
             )
         } else {
             val fileRequest = remember(context, customFile.absolutePath, maxDimensionPx) {
@@ -206,6 +229,17 @@ fun PlaylistCoverBox(
                     model = fileRequest,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
+                    onSuccess = if (sharedCoverKey != null) {
+                        { state ->
+                            SharedCoverMemoryKeyRegistry.put(
+                                sharedKey = sharedCoverKey,
+                                contentSignature = playlistSignature,
+                                memoryCacheKey = state.result.memoryCacheKey,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     onError = { customLoadFailed = true },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -221,6 +255,8 @@ fun PlaylistCoverBox(
             contentDescription = contentDescription,
             maxDimensionPx = maxDimensionPx,
             modifier = modifier,
+            sharedCoverKey = sharedCoverKey,
+            sharedSignatureOverride = playlistSignature,
         )
     }
 }
@@ -233,6 +269,7 @@ fun AlbumArtworkBox(
     contentDescription: String? = null,
     maxDimensionPx: Int = TrackArtworkRequest.ALBUM_CARD_DIM_PX,
     modifier: Modifier = Modifier,
+    sharedCoverKey: String? = null,
 ) {
     val distinctAlbumIds = remember(album.albumKey, album.coverTracks) {
         album.coverTracks.map { it.albumId }.filter { it > 0L }.distinct()
@@ -240,28 +277,29 @@ fun AlbumArtworkBox(
     var fallbackToCollage by remember(album.albumKey, album.representativeTrack.mediaStoreId) {
         mutableStateOf(false)
     }
+    val repTrack = album.representativeTrack
+    val sharedSignature = "${repTrack.mediaStoreId}_${repTrack.dateModifiedSec}"
 
-    if (distinctAlbumIds.size == 1 && album.representativeTrack.albumId > 0L && !fallbackToCollage) {
+    if (distinctAlbumIds.size == 1 && repTrack.albumId > 0L && !fallbackToCollage) {
         val colors = VayuThemeTokens.colors
         val context = LocalContext.current
-        val track = album.representativeTrack
         val imageRequest = remember(
             context,
-            track.mediaStoreId,
-            track.dateModifiedSec,
-            track.albumArtUri,
-            track.contentUri,
-            track.format,
+            repTrack.mediaStoreId,
+            repTrack.dateModifiedSec,
+            repTrack.albumArtUri,
+            repTrack.contentUri,
+            repTrack.format,
             maxDimensionPx,
         ) {
             val data = TrackArtworkRequest(
-                mediaStoreId = track.mediaStoreId,
-                dateModifiedSec = track.dateModifiedSec,
-                albumArtUri = track.albumArtUri,
-                contentUri = track.contentUri,
-                format = track.format,
-                relativePath = track.relativePath,
-                displayName = track.displayName,
+                mediaStoreId = repTrack.mediaStoreId,
+                dateModifiedSec = repTrack.dateModifiedSec,
+                albumArtUri = repTrack.albumArtUri,
+                contentUri = repTrack.contentUri,
+                format = repTrack.format,
+                relativePath = repTrack.relativePath,
+                displayName = repTrack.displayName,
                 maxDimensionPx = maxDimensionPx,
             )
             ImageRequest.Builder(context)
@@ -278,13 +316,24 @@ fun AlbumArtworkBox(
         ) {
             GeneratedArtworkPlaceholder(
                 seedText = album.title + album.artist,
-                badgeLabel = track.format.label,
+                badgeLabel = repTrack.format.label,
                 large = largePlaceholder,
             )
             AsyncImage(
                 model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                onSuccess = if (sharedCoverKey != null) {
+                    { state ->
+                        SharedCoverMemoryKeyRegistry.put(
+                            sharedKey = sharedCoverKey,
+                            contentSignature = sharedSignature,
+                            memoryCacheKey = state.result.memoryCacheKey,
+                        )
+                    }
+                } else {
+                    null
+                },
                 onError = { fallbackToCollage = true },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -292,13 +341,15 @@ fun AlbumArtworkBox(
     } else {
         GroupCollageArtworkBox(
             groupKey = "album_${album.albumKey}",
-            tracks = album.coverTracks.ifEmpty { listOf(album.representativeTrack) },
+            tracks = album.coverTracks.ifEmpty { listOf(repTrack) },
             fallbackSeed = album.title + album.artist,
             shape = shape,
             largePlaceholder = largePlaceholder,
             contentDescription = contentDescription,
             maxDimensionPx = maxDimensionPx,
             modifier = modifier,
+            sharedCoverKey = sharedCoverKey,
+            sharedSignatureOverride = sharedSignature,
         )
     }
 }
@@ -313,6 +364,8 @@ fun GroupCollageArtworkBox(
     contentDescription: String? = null,
     maxDimensionPx: Int = TrackArtworkRequest.ALBUM_CARD_DIM_PX,
     modifier: Modifier = Modifier,
+    sharedCoverKey: String? = null,
+    sharedSignatureOverride: String? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val context = LocalContext.current
@@ -328,6 +381,7 @@ fun GroupCollageArtworkBox(
             large = largePlaceholder,
         )
         if (tracks.isNotEmpty()) {
+            val sharedSignature = sharedSignatureOverride ?: groupKey
             val imageRequest = remember(context, groupKey, tracks, maxDimensionPx) {
                 ImageRequest.Builder(context)
                     .data(CollageArtworkRequest(groupKey = groupKey, tracks = tracks))
@@ -339,6 +393,17 @@ fun GroupCollageArtworkBox(
                 model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                onSuccess = if (sharedCoverKey != null) {
+                    { state ->
+                        SharedCoverMemoryKeyRegistry.put(
+                            sharedKey = sharedCoverKey,
+                            contentSignature = sharedSignature,
+                            memoryCacheKey = state.result.memoryCacheKey,
+                        )
+                    }
+                } else {
+                    null
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

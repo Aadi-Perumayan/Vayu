@@ -1,14 +1,12 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-
 package com.example.vayu.ui.player
 
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -71,6 +69,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -116,9 +115,18 @@ import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
-import com.example.vayu.ui.components.SHARED_ARTWORK_KEY
 import com.example.vayu.ui.components.SquigglySeekBar
 import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.navigation.LocalAnimatedVisibilityScope
+import com.example.vayu.ui.navigation.LocalSharedTransitionScope
+import com.example.vayu.ui.navigation.SharedCoverType
+import com.example.vayu.ui.navigation.VayuDestinationType
+import com.example.vayu.ui.navigation.VayuTransitionKind
+import com.example.vayu.ui.navigation.buildSharedCoverKey
+import com.example.vayu.ui.navigation.buildTransitionSpecTable
+import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
+import com.example.vayu.ui.navigation.selectTransitionKind
+import com.example.vayu.ui.navigation.sharedCoverBounds
 import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -178,6 +186,7 @@ internal fun resolveNowPlayingCodecTag(
     }?.uppercase(Locale.US)
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
@@ -185,8 +194,6 @@ fun NowPlayingScreen(
     lyricsState: LyricsUiState,
     sleepTimerState: SleepTimerState = SleepTimerState(),
     dynamicVisuals: DynamicNowPlayingVisuals,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     queuePulseTick: Int,
     isFavorite: Boolean = false,
     onCollapse: () -> Unit,
@@ -215,20 +222,13 @@ fun NowPlayingScreen(
     onImportLrcFile: () -> Unit,
     onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
+    sharedTransitionScope: SharedTransitionScope? = LocalSharedTransitionScope.current,
+    animatedVisibilityScope: AnimatedVisibilityScope? = LocalAnimatedVisibilityScope.current,
     dynamicArtworkEnabled: Boolean = true,
     darkCoverPalette: CoverPalette? = null,
+    backEnabled: Boolean = true,
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-
-    BackHandler(
-        onBack = {
-            if (showLyrics) {
-                showLyrics = false
-            } else {
-                onCollapse()
-            }
-        },
-    )
 
     val track = playbackState.currentTrack
     if (track == null) {
@@ -237,12 +237,42 @@ fun NowPlayingScreen(
     }
 
     val motion = VayuThemeTokens.motion
+    val backProgress = rememberPredictiveBackProgress(
+        enabled = backEnabled && !showLyrics,
+        reducedMotion = motion.reducedMotion,
+        onCommit = onCollapse,
+    )
+    val lyricsTransition = remember(motion) {
+        buildTransitionSpecTable(
+            motion = motion,
+            tabEnter = androidx.compose.animation.EnterTransition.None,
+            tabExit = androidx.compose.animation.ExitTransition.None,
+        ).getValue(
+            selectTransitionKind(
+                destinationType = VayuDestinationType.OVERLAY_MODE,
+                reducedMotion = motion.reducedMotion,
+            ),
+        )
+    }
 
     VayuAlwaysDarkScope(
         darkCoverPalette = darkCoverPalette,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
     ) { appColors ->
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = backProgress.value
+                    if (p > 0f && !motion.reducedMotion) {
+                        translationY = size.height * 0.14f * p
+                        val s = 1f - 0.04f * p
+                        scaleX = s
+                        scaleY = s
+                        alpha = 1f - 0.25f * p
+                    }
+                },
+        ) {
             NowPlayingScreenContent(
                 track = track,
                 playbackState = playbackState,
@@ -285,8 +315,8 @@ fun NowPlayingScreen(
 
             AnimatedVisibility(
                 visible = showLyrics,
-                enter = fadeIn(motion.shortTween(200)),
-                exit = fadeOut(motion.shortTween(160)),
+                enter = lyricsTransition.enter,
+                exit = lyricsTransition.exit,
             ) {
                 LyricsScreen(
                     track = track,
@@ -312,6 +342,7 @@ fun NowPlayingScreen(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun NowPlayingScreenContent(
     track: Track,
@@ -322,8 +353,8 @@ private fun NowPlayingScreenContent(
     dynamicArtworkEnabled: Boolean,
     hasDarkPalette: Boolean,
     appColors: VayuColors,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     queuePulseTick: Int,
     isFavorite: Boolean,
     showLyrics: Boolean,
@@ -948,12 +979,13 @@ private fun NowPlayingSleepTimerPill(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun NowPlayingSharedArtwork(
     track: Track,
     coverSizeDp: Dp,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -963,37 +995,38 @@ private fun NowPlayingSharedArtwork(
             coverSizeDp.roundToPx().coerceIn(512, TrackArtworkRequest.FULL_ART_DIM_PX)
         }
     }
+    val nowPlayingCoverKey = buildSharedCoverKey(SharedCoverType.NOW_PLAYING)
 
-    with(sharedTransitionScope) {
-        Box(
-            modifier = modifier
-                .aspectRatio(1f)
-                .sharedBounds(
-                    sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
-                    clipInOverlayDuringTransition = OverlayClip(NowPlayingCoverShape),
-                ),
-        ) {
-            AnimatedContent(
-                targetState = track,
-                contentKey = { it.mediaStoreId },
-                transitionSpec = {
-                    fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
-                },
-                label = "nowPlayingArtworkCrossfade",
-            ) { targetTrack ->
-                TrackArtworkBox(
-                    track = targetTrack,
-                    fallbackSeed = targetTrack.album + targetTrack.artist,
-                    shape = NowPlayingCoverShape,
-                    largePlaceholder = true,
-                    badgeLabel = targetTrack.format.label,
-                    contentDescription = "${targetTrack.album} artwork",
-                    maxDimensionPx = coverMaxPx,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .sharedCoverBounds(
+                sharedKey = nowPlayingCoverKey,
+                shape = NowPlayingCoverShape,
+                zIndexInOverlay = 2f,
+                sharedTransitionScopeOverride = sharedTransitionScope,
+                animatedVisibilityScopeOverride = animatedVisibilityScope,
+            ),
+    ) {
+        AnimatedContent(
+            targetState = track,
+            contentKey = { it.mediaStoreId },
+            transitionSpec = {
+                fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
+            },
+            label = "nowPlayingArtworkCrossfade",
+        ) { targetTrack ->
+            TrackArtworkBox(
+                track = targetTrack,
+                fallbackSeed = targetTrack.album + targetTrack.artist,
+                shape = NowPlayingCoverShape,
+                largePlaceholder = true,
+                badgeLabel = targetTrack.format.label,
+                contentDescription = "${targetTrack.album} artwork",
+                maxDimensionPx = coverMaxPx,
+                sharedCoverKey = nowPlayingCoverKey,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

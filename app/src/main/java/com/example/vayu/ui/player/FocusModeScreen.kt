@@ -5,9 +5,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.Window
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -80,6 +82,10 @@ import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
 import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.navigation.VayuDestinationType
+import com.example.vayu.ui.navigation.buildTransitionSpecTable
+import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
+import com.example.vayu.ui.navigation.selectTransitionKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -144,16 +150,6 @@ fun FocusModeScreen(
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(
-        onBack = {
-            if (showLyrics) {
-                showLyrics = false
-            } else {
-                onExit()
-            }
-        },
-    )
-
     val track = playbackState.currentTrack
     if (track == null) {
         LaunchedEffect(Unit) {
@@ -169,12 +165,41 @@ fun FocusModeScreen(
     )
 
     val motion = VayuThemeTokens.motion
+    val backProgress = rememberPredictiveBackProgress(
+        enabled = !showLyrics,
+        reducedMotion = motion.reducedMotion,
+        onCommit = onExit,
+    )
+    val lyricsTransition = remember(motion) {
+        buildTransitionSpecTable(
+            motion = motion,
+            tabEnter = EnterTransition.None,
+            tabExit = ExitTransition.None,
+        ).getValue(
+            selectTransitionKind(
+                destinationType = VayuDestinationType.OVERLAY_MODE,
+                reducedMotion = motion.reducedMotion,
+            ),
+        )
+    }
 
     VayuAlwaysDarkScope(
         darkCoverPalette = darkCoverPalette,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
     ) { appColors ->
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = backProgress.value
+                    if (p > 0f && !motion.reducedMotion) {
+                        val s = 1f - 0.04f * p
+                        scaleX = s
+                        scaleY = s
+                        alpha = 1f - 0.35f * p
+                    }
+                },
+        ) {
             FocusModeContent(
                 track = track,
                 playbackState = playbackState,
@@ -193,8 +218,8 @@ fun FocusModeScreen(
 
             AnimatedVisibility(
                 visible = showLyrics,
-                enter = fadeIn(motion.shortTween(200)),
-                exit = fadeOut(motion.shortTween(160)),
+                enter = lyricsTransition.enter,
+                exit = lyricsTransition.exit,
             ) {
                 LyricsScreen(
                     track = track,

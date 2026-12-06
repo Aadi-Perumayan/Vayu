@@ -194,6 +194,7 @@ fun HistoryScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val listState = rememberLazyListState()
 
     Column(
         modifier = modifier
@@ -355,7 +356,6 @@ fun HistoryScreen(
                 }
             }
         } else {
-            val listState = rememberLazyListState()
             val tracksList = remember(uiState.entries) { uiState.entries.map { it.track } }
 
             LazyColumn(
@@ -468,6 +468,7 @@ private fun RecentAlbumRow(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val listState = rememberLazyListState()
     val album = entry.albumSummary
     val relativeTime = remember(entry.lastPlayedAtMs) {
         DateUtils.getRelativeTimeSpanString(

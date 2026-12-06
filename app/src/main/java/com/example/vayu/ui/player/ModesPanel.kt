@@ -1,7 +1,8 @@
 package com.example.vayu.ui.player
 
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -50,8 +51,11 @@ import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.ui.components.ActionGroupDivider
 import com.example.vayu.ui.components.ActionRow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -140,7 +144,33 @@ fun NowPlayingModesOverlay(
         runCatching { modesButtonFocusRequester.requestFocus() }
     }
 
-    BackHandler(enabled = visible, onBack = dismissAndReturnFocus)
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        PredictiveBackHandler(enabled = visible) { backEvents ->
+            try {
+                backEvents.collect { event ->
+                    if (!motion.reducedMotion) {
+                        revealProgress.snapTo((1f - event.progress).coerceIn(0f, 1f))
+                    }
+                }
+                if (motion.reducedMotion) {
+                    revealProgress.snapTo(0f)
+                }
+                dismissAndReturnFocus()
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) {
+                    if (motion.reducedMotion) {
+                        revealProgress.snapTo(1f)
+                    } else {
+                        revealProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = motion.floatSpring(),
+                        )
+                    }
+                }
+                throw e
+            }
+        }
+    }
 
     if (!visible && revealProgress.value <= 0.001f) return
     val bounds = dockBoundsInOverlay ?: return

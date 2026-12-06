@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-
 package com.example.vayu.ui.navigation
 
 import android.net.Uri
@@ -9,15 +7,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +127,7 @@ private const val ROUTE_FOLDER_DETAIL = "folder?path={path}"
 private const val ROUTE_PLAYLIST_DETAIL = "playlist/{playlistId}"
 private const val ROUTE_SMART_PLAYLIST_DETAIL = "smart_playlist/{smartType}"
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun VayuAppScaffold(
     playbackState: PlaybackUiState,
@@ -330,17 +329,6 @@ fun VayuAppScaffold(
         emptyClearance = spacing.component,
     )
 
-    val detailEnterSpec = slideInHorizontally(
-        initialOffsetX = { (it * 0.12f).toInt() },
-        animationSpec = motion.shortTween(180),
-    ) + fadeIn(animationSpec = motion.shortTween(180))
-    val detailExitSpec = fadeOut(animationSpec = motion.shortTween(150))
-    val detailPopEnterSpec = fadeIn(animationSpec = motion.shortTween(180))
-    val detailPopExitSpec = slideOutHorizontally(
-        targetOffsetX = { (it * 0.12f).toInt() },
-        animationSpec = motion.shortTween(150),
-    ) + fadeOut(animationSpec = motion.shortTween(150))
-
     val tabEnterSpec = if (motion.reducedMotion) {
         EnterTransition.None
     } else {
@@ -351,6 +339,31 @@ fun VayuAppScaffold(
         ExitTransition.None
     } else {
         fadeOut(animationSpec = motion.shortTween(180))
+    }
+
+    val transitionTable = remember(motion, tabEnterSpec, tabExitSpec) {
+        buildTransitionSpecTable(
+            motion = motion,
+            tabEnter = tabEnterSpec,
+            tabExit = tabExitSpec,
+        )
+    }
+    val detailSlideSpec = transitionTable.getValue(
+        selectTransitionKind(
+            destinationType = VayuDestinationType.DETAIL,
+            reducedMotion = motion.reducedMotion,
+            flyingCoverActive = false,
+        ),
+    )
+    val overlayModeSpec = transitionTable.getValue(
+        selectTransitionKind(
+            destinationType = VayuDestinationType.OVERLAY_MODE,
+            reducedMotion = motion.reducedMotion,
+        ),
+    )
+    val nowPlayingTransitionState = remember { MutableTransitionState(false) }
+    LaunchedEffect(isNowPlayingOpen, playbackState.isLoaded) {
+        nowPlayingTransitionState.targetState = isNowPlayingOpen && playbackState.isLoaded
     }
 
     val nowPlayingDarkPalette = rememberDarkCoverPalette(
@@ -384,7 +397,8 @@ fun VayuAppScaffold(
     }
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
+            Box(modifier = Modifier.fillMaxSize()) {
             val isBedsideShowing = isNowPlayingOpen && isBedsideModeOpen && playbackState.isLoaded
             VayuMeshBackground(
                 isDynamicMeshActive = dynamicArtworkEnabled && hasDynamicPalette,
@@ -412,39 +426,85 @@ fun VayuAppScaffold(
                         navController = navController,
                         startDestination = VayuDestination.HOME.route,
                         enterTransition = { tabEnterSpec },
-                        exitTransition = { tabExitSpec },
-                        popEnterTransition = { tabEnterSpec },
+                        exitTransition = {
+                            val targetRoute = targetState.destination.route
+                            if (isMainTabRoute(targetRoute)) {
+                                tabExitSpec
+                            } else {
+                                val flyingCover = isAlbumFlyingCoverRoute(
+                                    fromRoute = initialState.destination.route,
+                                    toRoute = targetRoute,
+                                    useTwoPane = adaptive.useTwoPaneMasterDetail,
+                                ) || isPlaylistFlyingCoverRoute(
+                                    fromRoute = initialState.destination.route,
+                                    toRoute = targetRoute,
+                                    useTwoPane = adaptive.useTwoPaneMasterDetail,
+                                )
+                                transitionTable.getValue(
+                                    selectTransitionKind(
+                                        destinationType = VayuDestinationType.DETAIL,
+                                        reducedMotion = motion.reducedMotion,
+                                        flyingCoverActive = flyingCover,
+                                    ),
+                                ).exit
+                            }
+                        },
+                        popEnterTransition = {
+                            val initialRoute = initialState.destination.route
+                            if (isMainTabRoute(initialRoute)) {
+                                tabEnterSpec
+                            } else {
+                                val flyingCover = isAlbumFlyingCoverRoute(
+                                    fromRoute = targetState.destination.route,
+                                    toRoute = initialRoute,
+                                    useTwoPane = adaptive.useTwoPaneMasterDetail,
+                                ) || isPlaylistFlyingCoverRoute(
+                                    fromRoute = targetState.destination.route,
+                                    toRoute = initialRoute,
+                                    useTwoPane = adaptive.useTwoPaneMasterDetail,
+                                )
+                                transitionTable.getValue(
+                                    selectTransitionKind(
+                                        destinationType = VayuDestinationType.DETAIL,
+                                        reducedMotion = motion.reducedMotion,
+                                        flyingCoverActive = flyingCover,
+                                    ),
+                                ).popEnter
+                            }
+                        },
                         popExitTransition = { tabExitSpec },
                         modifier = Modifier.fillMaxSize(),
                     ) {
             composable(VayuDestination.HOME.route) {
-                CenteredMaxWidthContainer {
-                    HomeScreen(
-                        contentPadding = tabDockClearancePadding,
-                        dynamicArtworkEnabled = dynamicArtworkEnabled,
-                        embeddedArtworkLoader = embeddedArtworkLoader,
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
-                        onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
-                        onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
-                        onOpenHistory = { navController.navigate(ROUTE_HISTORY) },
-                        onOpenNowPlaying = { isNowPlayingOpen = true },
-                        onOpenAlbumsTab = { onSelectTab(VayuDestination.ALBUMS) },
-                        onOpenAlbum = { albumKey ->
-                            navController.navigate("album/${Uri.encode(albumKey)}")
-                        },
-                        onOpenMostPlayed = {
-                            navController.navigate("smart_playlist/${SmartPlaylistType.MOST_PLAYED.routeKey}")
-                        },
-                        onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
-                    )
+                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                    CenteredMaxWidthContainer {
+                        HomeScreen(
+                            contentPadding = tabDockClearancePadding,
+                            dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            embeddedArtworkLoader = embeddedArtworkLoader,
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
+                            onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
+                            onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
+                            onOpenHistory = { navController.navigate(ROUTE_HISTORY) },
+                            onOpenNowPlaying = { isNowPlayingOpen = true },
+                            onOpenAlbumsTab = { onSelectTab(VayuDestination.ALBUMS) },
+                            onOpenAlbum = { albumKey ->
+                                navController.navigate("album/${Uri.encode(albumKey)}")
+                            },
+                            onOpenMostPlayed = {
+                                navController.navigate("smart_playlist/${SmartPlaylistType.MOST_PLAYED.routeKey}")
+                            },
+                            onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                        )
+                    }
                 }
             }
             composable(
                 route = ROUTE_FAVORITES,
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = { detailSlideSpec.enter },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = { detailSlideSpec.popExit },
             ) {
                 CenteredMaxWidthContainer {
                     FavoritesScreen(
@@ -460,10 +520,10 @@ fun VayuAppScaffold(
             }
             composable(
                 route = ROUTE_HISTORY,
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = { detailSlideSpec.enter },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = { detailSlideSpec.popExit },
             ) {
                 CenteredMaxWidthContainer {
                     HistoryScreen(
@@ -488,10 +548,10 @@ fun VayuAppScaffold(
                         defaultValue = false
                     },
                 ),
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = { detailSlideSpec.enter },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = { detailSlideSpec.popExit },
             ) { entry ->
                 val focusLibrary = entry.arguments?.getBoolean("focusLibrary") == true
                 CenteredMaxWidthContainer {
@@ -519,88 +579,118 @@ fun VayuAppScaffold(
                 }
             }
             composable(VayuDestination.ALBUMS.route) {
-                if (adaptive.useTwoPaneMasterDetail) {
-                    var selectedAlbumKey by rememberSaveable { mutableStateOf<String?>(null) }
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(0.45f)
-                                .fillMaxHeight(),
-                        ) {
+                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                    if (adaptive.useTwoPaneMasterDetail) {
+                        var selectedAlbumKey by rememberSaveable { mutableStateOf<String?>(null) }
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.45f)
+                                    .fillMaxHeight(),
+                            ) {
+                                AlbumsScreen(
+                                    contentPadding = tabDockClearancePadding,
+                                    selectedAlbumKey = selectedAlbumKey,
+                                    onOpenAlbum = { selectedAlbumKey = it },
+                                    onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
+                                )
+                            }
+                            VerticalDivider(color = colors.divider)
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.55f)
+                                    .fillMaxHeight(),
+                            ) {
+                                val activeKey = selectedAlbumKey
+                                if (activeKey != null) {
+                                    AlbumDetailScreen(
+                                        albumKey = activeKey,
+                                        contentPadding = detailDockClearancePadding,
+                                        favoriteIds = favoriteIds,
+                                        showBackButton = false,
+                                        onNavigateBack = { selectedAlbumKey = null },
+                                        onOpenArtist = navigateToArtist,
+                                        onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                                        onSetFavorites = onSetFavorites,
+                                        onDeleteTracks = onRequestDeleteTracks,
+                                    )
+                                } else {
+                                    TwoPaneEmptyPlaceholder(message = "Select an album to inspect its tracks")
+                                }
+                            }
+                        }
+                    } else {
+                        CenteredMaxWidthContainer(maxWidth = 1120.dp) {
                             AlbumsScreen(
                                 contentPadding = tabDockClearancePadding,
-                                selectedAlbumKey = selectedAlbumKey,
-                                onOpenAlbum = { selectedAlbumKey = it },
+                                onOpenAlbum = { albumKey ->
+                                    navController.navigate("album/${Uri.encode(albumKey)}")
+                                },
                                 onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                             )
                         }
-                        VerticalDivider(color = colors.divider)
-                        Box(
-                            modifier = Modifier
-                                .weight(0.55f)
-                                .fillMaxHeight(),
-                        ) {
-                            val activeKey = selectedAlbumKey
-                            if (activeKey != null) {
-                                AlbumDetailScreen(
-                                    albumKey = activeKey,
-                                    contentPadding = detailDockClearancePadding,
-                                    favoriteIds = favoriteIds,
-                                    showBackButton = false,
-                                    onNavigateBack = { selectedAlbumKey = null },
-                                    onOpenArtist = navigateToArtist,
-                                    onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
-                                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
-                                    onSetFavorites = onSetFavorites,
-                                    onDeleteTracks = onRequestDeleteTracks,
-                                )
-                            } else {
-                                TwoPaneEmptyPlaceholder(message = "Select an album to inspect its tracks")
-                            }
-                        }
-                    }
-                } else {
-                    CenteredMaxWidthContainer(maxWidth = 1120.dp) {
-                        AlbumsScreen(
-                            contentPadding = tabDockClearancePadding,
-                            onOpenAlbum = { albumKey ->
-                                navController.navigate("album/${Uri.encode(albumKey)}")
-                            },
-                            onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
-                        )
                     }
                 }
             }
             composable(
                 route = ROUTE_ALBUM_DETAIL,
                 arguments = listOf(navArgument("albumKey") { type = NavType.StringType }),
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = {
+                    val flying = isAlbumFlyingCoverRoute(
+                        fromRoute = initialState.destination.route,
+                        toRoute = targetState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).enter
+                },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = {
+                    val flying = isAlbumFlyingCoverRoute(
+                        fromRoute = targetState.destination.route,
+                        toRoute = initialState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).popExit
+                },
             ) { entry ->
                 val albumKey = Uri.decode(entry.arguments?.getString("albumKey").orEmpty())
-                CenteredMaxWidthContainer {
-                    AlbumDetailScreen(
-                        albumKey = albumKey,
-                        contentPadding = detailDockClearancePadding,
-                        favoriteIds = favoriteIds,
-                        onNavigateBack = { navController.popBackStack() },
-                        onOpenArtist = navigateToArtist,
-                        onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
-                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
-                        onSetFavorites = onSetFavorites,
-                        onDeleteTracks = onRequestDeleteTracks,
-                    )
+                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                    CenteredMaxWidthContainer {
+                        AlbumDetailScreen(
+                            albumKey = albumKey,
+                            contentPadding = detailDockClearancePadding,
+                            favoriteIds = favoriteIds,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenArtist = navigateToArtist,
+                            onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                            onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                            onSetFavorites = onSetFavorites,
+                            onDeleteTracks = onRequestDeleteTracks,
+                        )
+                    }
                 }
             }
             composable(
                 route = ROUTE_ARTIST_DETAIL,
                 arguments = listOf(navArgument("artistName") { type = NavType.StringType }),
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = { detailSlideSpec.enter },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = { detailSlideSpec.popExit },
             ) { entry ->
                 val artistName = Uri.decode(entry.arguments?.getString("artistName").orEmpty())
                 CenteredMaxWidthContainer {
@@ -632,10 +722,10 @@ fun VayuAppScaffold(
                         defaultValue = ""
                     },
                 ),
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = { detailSlideSpec.enter },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = { detailSlideSpec.popExit },
             ) { entry ->
                 val folderPath = Uri.decode(entry.arguments?.getString("path").orEmpty())
                 CenteredMaxWidthContainer {
@@ -655,122 +745,180 @@ fun VayuAppScaffold(
                 }
             }
             composable(VayuDestination.PLAYLISTS.route) {
-                if (adaptive.useTwoPaneMasterDetail) {
-                    var selectedPlaylistKey by rememberSaveable { mutableStateOf<String?>(null) }
-                    val activePlaylistId = selectedPlaylistKey
-                        ?.takeIf { it.startsWith("user:") }
-                        ?.removePrefix("user:")
-                        ?.toLongOrNull()
-                        ?.takeIf { id -> playlists.any { it.id == id } }
-                    val activeSmartType = selectedPlaylistKey
-                        ?.takeIf { it.startsWith("smart:") }
-                        ?.removePrefix("smart:")
-                        ?.let(SmartPlaylistType::fromRouteKey)
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(0.42f)
-                                .fillMaxHeight(),
-                        ) {
-                            PlaylistsScreen(
-                                contentPadding = tabDockClearancePadding,
-                                selectedPlaylistId = activePlaylistId,
-                                selectedSmartPlaylistType = activeSmartType,
-                                onOpenPlaylist = { id -> selectedPlaylistKey = "user:$id" },
-                                onOpenSmartPlaylist = { type -> selectedPlaylistKey = "smart:${type.routeKey}" },
-                            )
-                        }
-                        VerticalDivider(color = colors.divider)
-                        Box(
-                            modifier = Modifier
-                                .weight(0.58f)
-                                .fillMaxHeight(),
-                        ) {
-                            if (activeSmartType != null) {
-                                PlaylistDetailScreen(
-                                    playlistId = -1L,
-                                    smartPlaylistType = activeSmartType,
-                                    contentPadding = detailDockClearancePadding,
-                                    favoriteIds = favoriteIds,
-                                    showBackButton = false,
-                                    onNavigateBack = { selectedPlaylistKey = null },
-                                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
-                                    onSetFavorites = onSetFavorites,
-                                    onDeleteTracks = onRequestDeleteTracks,
+                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                    if (adaptive.useTwoPaneMasterDetail) {
+                        var selectedPlaylistKey by rememberSaveable { mutableStateOf<String?>(null) }
+                        val activePlaylistId = selectedPlaylistKey
+                            ?.takeIf { it.startsWith("user:") }
+                            ?.removePrefix("user:")
+                            ?.toLongOrNull()
+                            ?.takeIf { id -> playlists.any { it.id == id } }
+                        val activeSmartType = selectedPlaylistKey
+                            ?.takeIf { it.startsWith("smart:") }
+                            ?.removePrefix("smart:")
+                            ?.let(SmartPlaylistType::fromRouteKey)
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.42f)
+                                    .fillMaxHeight(),
+                            ) {
+                                PlaylistsScreen(
+                                    contentPadding = tabDockClearancePadding,
+                                    selectedPlaylistId = activePlaylistId,
+                                    selectedSmartPlaylistType = activeSmartType,
+                                    onOpenPlaylist = { id -> selectedPlaylistKey = "user:$id" },
+                                    onOpenSmartPlaylist = { type -> selectedPlaylistKey = "smart:${type.routeKey}" },
                                 )
-                            } else if (activePlaylistId != null) {
-                                PlaylistDetailScreen(
-                                    playlistId = activePlaylistId,
-                                    contentPadding = detailDockClearancePadding,
-                                    favoriteIds = favoriteIds,
-                                    showBackButton = false,
-                                    onNavigateBack = { selectedPlaylistKey = null },
-                                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
-                                    onSetFavorites = onSetFavorites,
-                                    onDeleteTracks = onRequestDeleteTracks,
-                                )
-                            } else {
-                                TwoPaneEmptyPlaceholder(message = "Select a playlist to view or reorder tracks")
+                            }
+                            VerticalDivider(color = colors.divider)
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.58f)
+                                    .fillMaxHeight(),
+                            ) {
+                                if (activeSmartType != null) {
+                                    PlaylistDetailScreen(
+                                        playlistId = -1L,
+                                        smartPlaylistType = activeSmartType,
+                                        contentPadding = detailDockClearancePadding,
+                                        favoriteIds = favoriteIds,
+                                        showBackButton = false,
+                                        onNavigateBack = { selectedPlaylistKey = null },
+                                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                                        onSetFavorites = onSetFavorites,
+                                        onDeleteTracks = onRequestDeleteTracks,
+                                    )
+                                } else if (activePlaylistId != null) {
+                                    PlaylistDetailScreen(
+                                        playlistId = activePlaylistId,
+                                        contentPadding = detailDockClearancePadding,
+                                        favoriteIds = favoriteIds,
+                                        showBackButton = false,
+                                        onNavigateBack = { selectedPlaylistKey = null },
+                                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                                        onSetFavorites = onSetFavorites,
+                                        onDeleteTracks = onRequestDeleteTracks,
+                                    )
+                                } else {
+                                    TwoPaneEmptyPlaceholder(message = "Select a playlist to view or reorder tracks")
+                                }
                             }
                         }
-                    }
-                } else {
-                    CenteredMaxWidthContainer(maxWidth = 1120.dp) {
-                        PlaylistsScreen(
-                            contentPadding = tabDockClearancePadding,
-                            onOpenPlaylist = { id ->
-                                navController.navigate("playlist/$id")
-                            },
-                            onOpenSmartPlaylist = { type ->
-                                navController.navigate("smart_playlist/${type.routeKey}")
-                            },
-                        )
+                    } else {
+                        CenteredMaxWidthContainer(maxWidth = 1120.dp) {
+                            PlaylistsScreen(
+                                contentPadding = tabDockClearancePadding,
+                                onOpenPlaylist = { id ->
+                                    navController.navigate("playlist/$id")
+                                },
+                                onOpenSmartPlaylist = { type ->
+                                    navController.navigate("smart_playlist/${type.routeKey}")
+                                },
+                            )
+                        }
                     }
                 }
             }
             composable(
                 route = ROUTE_PLAYLIST_DETAIL,
                 arguments = listOf(navArgument("playlistId") { type = NavType.LongType }),
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = {
+                    val flying = isPlaylistFlyingCoverRoute(
+                        fromRoute = initialState.destination.route,
+                        toRoute = targetState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).enter
+                },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = {
+                    val flying = isPlaylistFlyingCoverRoute(
+                        fromRoute = targetState.destination.route,
+                        toRoute = initialState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).popExit
+                },
             ) { entry ->
                 val playlistId = entry.arguments?.getLong("playlistId") ?: 0L
-                CenteredMaxWidthContainer {
-                    PlaylistDetailScreen(
-                        playlistId = playlistId,
-                        contentPadding = detailDockClearancePadding,
-                        favoriteIds = favoriteIds,
-                        onNavigateBack = { navController.popBackStack() },
-                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
-                        onSetFavorites = onSetFavorites,
-                        onDeleteTracks = onRequestDeleteTracks,
-                    )
+                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                    CenteredMaxWidthContainer {
+                        PlaylistDetailScreen(
+                            playlistId = playlistId,
+                            contentPadding = detailDockClearancePadding,
+                            favoriteIds = favoriteIds,
+                            onNavigateBack = { navController.popBackStack() },
+                            onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                            onSetFavorites = onSetFavorites,
+                            onDeleteTracks = onRequestDeleteTracks,
+                        )
+                    }
                 }
             }
             composable(
                 route = ROUTE_SMART_PLAYLIST_DETAIL,
                 arguments = listOf(navArgument("smartType") { type = NavType.StringType }),
-                enterTransition = { detailEnterSpec },
-                exitTransition = { detailExitSpec },
-                popEnterTransition = { detailPopEnterSpec },
-                popExitTransition = { detailPopExitSpec },
+                enterTransition = {
+                    val flying = isPlaylistFlyingCoverRoute(
+                        fromRoute = initialState.destination.route,
+                        toRoute = targetState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).enter
+                },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = {
+                    val flying = isPlaylistFlyingCoverRoute(
+                        fromRoute = targetState.destination.route,
+                        toRoute = initialState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).popExit
+                },
             ) { entry ->
                 val smartType = SmartPlaylistType.fromRouteKey(
                     entry.arguments?.getString("smartType"),
                 )
-                CenteredMaxWidthContainer {
-                    PlaylistDetailScreen(
-                        playlistId = -1L,
-                        smartPlaylistType = smartType,
-                        contentPadding = detailDockClearancePadding,
-                        favoriteIds = favoriteIds,
-                        onNavigateBack = { navController.popBackStack() },
-                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
-                        onSetFavorites = onSetFavorites,
-                        onDeleteTracks = onRequestDeleteTracks,
-                    )
+                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                    CenteredMaxWidthContainer {
+                        PlaylistDetailScreen(
+                            playlistId = -1L,
+                            smartPlaylistType = smartType,
+                            contentPadding = detailDockClearancePadding,
+                            favoriteIds = favoriteIds,
+                            onNavigateBack = { navController.popBackStack() },
+                            onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                            onSetFavorites = onSetFavorites,
+                            onDeleteTracks = onRequestDeleteTracks,
+                        )
+                    }
                 }
             }
         }
@@ -804,26 +952,45 @@ fun VayuAppScaffold(
                                 fadeOut(motion.shortTween(150)) + slideOutVertically(motion.shortTween(150)) { it / 2 }
                             },
                         ) {
-                            MiniPlayer(
-                                playbackState = playbackState,
-                                positionMsFlow = playbackController.positionMs,
-                                isProgressActive = isMiniPlayerVisible,
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                animatedVisibilityScope = this@AnimatedVisibility,
-                                onExpandNowPlaying = { isNowPlayingOpen = true },
-                                onTogglePlayPause = playbackController::togglePlayPause,
-                                onSkipNext = playbackController::skipNext,
-                                onSkipPrevious = playbackController::skipPrevious,
-                                modifier = (if (adaptive.isWideScreen) {
-                                    Modifier.widthIn(max = 640.dp)
-                                } else {
-                                    Modifier
-                                }).onSizeChanged { size ->
-                                    if (size.height != measuredMiniPlayerHeightPx) {
-                                        measuredMiniPlayerHeightPx = size.height
-                                    }
-                                },
-                            )
+                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@AnimatedVisibility) {
+                                MiniPlayer(
+                                    playbackState = playbackState,
+                                    positionMsFlow = playbackController.positionMs,
+                                    isProgressActive = isMiniPlayerVisible,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this@AnimatedVisibility,
+                                    onExpandNowPlaying = { isNowPlayingOpen = true },
+                                    onTogglePlayPause = playbackController::togglePlayPause,
+                                    onSkipNext = playbackController::skipNext,
+                                    onSkipPrevious = playbackController::skipPrevious,
+                                    modifier = (if (adaptive.isWideScreen) {
+                                        Modifier.widthIn(max = 640.dp)
+                                    } else {
+                                        Modifier
+                                    })
+                                        .then(
+                                            if (!motion.reducedMotion) {
+                                                with(this@SharedTransitionLayout) {
+                                                    Modifier.renderInSharedTransitionScopeOverlay(
+                                                        renderInOverlay = {
+                                                            isTransitionActive &&
+                                                                nowPlayingTransitionState.isIdle &&
+                                                                isMiniPlayerVisible
+                                                        },
+                                                        zIndexInOverlay = 1f,
+                                                    )
+                                                }
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .onSizeChanged { size ->
+                                            if (size.height != measuredMiniPlayerHeightPx) {
+                                                measuredMiniPlayerHeightPx = size.height
+                                            }
+                                        },
+                                )
+                            }
                         }
 
                         if (!adaptive.useNavigationRail) {
@@ -868,26 +1035,36 @@ fun VayuAppScaffold(
                 }
             }
 
+        val nowPlayingSpec = transitionTable.getValue(
+            selectTransitionKind(
+                destinationType = VayuDestinationType.NOW_PLAYING,
+                reducedMotion = motion.reducedMotion,
+                flyingCoverActive = isFlyingCoverEnabled(
+                    reducedMotion = motion.reducedMotion,
+                    hasSource = playbackState.isLoaded,
+                ),
+            ),
+        )
         AnimatedVisibility(
-            visible = isNowPlayingOpen && playbackState.isLoaded,
-            enter = fadeIn(animationSpec = motion.shortTween(220)) +
-                slideInVertically(animationSpec = motion.gentleSpring()) { it / 10 },
-            exit = fadeOut(animationSpec = motion.shortTween(200)) +
-                slideOutVertically(animationSpec = motion.shortTween(200)) { it / 10 },
+            visibleState = nowPlayingTransitionState,
+            enter = nowPlayingSpec.enter,
+            exit = nowPlayingSpec.exit,
         ) {
-            NowPlayingScreen(
-                playbackState = playbackState,
-                positionMsFlow = playbackController.positionMs,
-                lyricsState = lyricsState,
-                sleepTimerState = sleepTimerState,
-                dynamicVisuals = dynamicVisuals,
-                dynamicArtworkEnabled = dynamicArtworkEnabled,
-                darkCoverPalette = nowPlayingDarkPalette,
-                sharedTransitionScope = this@SharedTransitionLayout,
-                animatedVisibilityScope = this@AnimatedVisibility,
-                queuePulseTick = queuePulseTick,
-                isFavorite = playbackState.currentTrack?.mediaStoreId in favoriteIds,
-                onCollapse = { isNowPlayingOpen = false },
+            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@AnimatedVisibility) {
+                NowPlayingScreen(
+                    playbackState = playbackState,
+                    positionMsFlow = playbackController.positionMs,
+                    lyricsState = lyricsState,
+                    sleepTimerState = sleepTimerState,
+                    dynamicVisuals = dynamicVisuals,
+                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    darkCoverPalette = nowPlayingDarkPalette,
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@AnimatedVisibility,
+                    queuePulseTick = queuePulseTick,
+                    isFavorite = playbackState.currentTrack?.mediaStoreId in favoriteIds,
+                    backEnabled = isNowPlayingOpen && !isFocusModeOpen && !isBedsideModeOpen,
+                    onCollapse = { isNowPlayingOpen = false },
                 onOpenQueue = { isQueueOpen = true },
                 onOpenSleepTimer = { showSleepTimerSheet = true },
                 onOpenEqualizer = { showEqualizerSheet = true },
@@ -926,13 +1103,14 @@ fun VayuAppScaffold(
                     lrcFilePickerLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                 },
                 onPasteLyrics = { showPasteLyrics = true },
-            )
+                )
+            }
         }
 
         AnimatedVisibility(
             visible = isNowPlayingOpen && isFocusModeOpen && !isBedsideModeOpen && playbackState.isLoaded,
-            enter = fadeIn(animationSpec = motion.shortTween(220)),
-            exit = fadeOut(animationSpec = motion.shortTween(180)),
+            enter = overlayModeSpec.enter,
+            exit = overlayModeSpec.exit,
         ) {
             FocusModeScreen(
                 playbackState = playbackState,
@@ -960,8 +1138,8 @@ fun VayuAppScaffold(
 
         AnimatedVisibility(
             visible = isNowPlayingOpen && isBedsideModeOpen && playbackState.isLoaded,
-            enter = fadeIn(animationSpec = motion.shortTween(240)),
-            exit = fadeOut(animationSpec = motion.shortTween(200)),
+            enter = overlayModeSpec.enter,
+            exit = overlayModeSpec.exit,
         ) {
             BedsideScreen(
                 playbackState = playbackState,
@@ -1016,6 +1194,7 @@ fun VayuAppScaffold(
                 )
             }
         }
+            }
         }
     }
 
@@ -1270,6 +1449,22 @@ internal fun computeDockOverlayClearance(
         bottomInsetMargin + measuredMiniPlayerHeight
     else -> emptyClearance
 }
+
+private fun isAlbumFlyingCoverRoute(
+    fromRoute: String?,
+    toRoute: String?,
+    useTwoPane: Boolean,
+): Boolean = !useTwoPane &&
+    (fromRoute == VayuDestination.HOME.route || fromRoute == VayuDestination.ALBUMS.route) &&
+    toRoute == ROUTE_ALBUM_DETAIL
+
+private fun isPlaylistFlyingCoverRoute(
+    fromRoute: String?,
+    toRoute: String?,
+    useTwoPane: Boolean,
+): Boolean = !useTwoPane &&
+    fromRoute == VayuDestination.PLAYLISTS.route &&
+    (toRoute == ROUTE_PLAYLIST_DETAIL || toRoute == ROUTE_SMART_PLAYLIST_DETAIL)
 
 private val NAV_BAR_FALLBACK_HEIGHT_DP = 58.dp
 private val MINI_PLAYER_FALLBACK_HEIGHT_DP = 64.dp

@@ -95,6 +95,7 @@ fun FoldersScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val listState = rememberLazyListState()
 
     val titleStyle = remember(typography.screenTitle) {
         typography.screenTitle.copy(
@@ -195,7 +196,6 @@ fun FoldersScreen(
                 }
             }
         } else {
-            val listState = rememberLazyListState()
             val activeTrackId = uiState.activeTrackId
             val directTracks = contents.directTracks
             LazyColumn(
@@ -292,6 +292,7 @@ fun FolderDetailScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val isLargeFontScale = LocalDensity.current.fontScale >= FOLDERS_LARGE_FONT_SCALE_THRESHOLD
+    val listState = rememberLazyListState()
 
     val detailTitleStyle = remember(typography.sectionHeading) {
         typography.sectionHeading.copy(
@@ -419,6 +420,7 @@ fun FolderDetailScreen(
             val activeTrackId = uiState.activeTrackId
             val selectionActive = selection.isActive
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),

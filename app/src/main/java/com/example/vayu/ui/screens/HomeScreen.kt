@@ -70,6 +70,9 @@ import com.example.vayu.ui.components.LibraryActionPill
 import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.components.TrackRow
+import com.example.vayu.ui.navigation.SharedCoverType
+import com.example.vayu.ui.navigation.buildSharedCoverKey
+import com.example.vayu.ui.navigation.sharedCoverBounds
 import kotlin.math.roundToInt
 
 @Composable
@@ -540,14 +543,23 @@ private fun RecentAlbumCard(
             )
             .semantics(mergeDescendants = true) {},
     ) {
+        val sharedCoverKey = remember(album.albumKey) {
+            buildSharedCoverKey(SharedCoverType.ALBUM, album.albumKey)
+        }
         AlbumArtworkBox(
             album = album,
             shape = ShelfCoverShape,
             largePlaceholder = true,
             maxDimensionPx = coverMaxDimPx,
+            sharedCoverKey = sharedCoverKey,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
+                .aspectRatio(1f)
+                .sharedCoverBounds(
+                    sharedKey = sharedCoverKey,
+                    shape = ShelfCoverShape,
+                    zIndexInOverlay = 0f,
+                ),
         )
         Spacer(modifier = Modifier.height(spacing.compact))
         VayuColorText(

@@ -3,7 +3,6 @@ package com.example.vayu.ui.player
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -89,6 +88,7 @@ import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
+import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -178,13 +178,18 @@ fun BedsideScreen(
     modifier: Modifier = Modifier,
     positionMsFlow: StateFlow<Long> = remember { MutableStateFlow(0L) },
 ) {
-    BackHandler(onBack = onExit)
-
     val track = playbackState.currentTrack
     if (track == null) {
         LaunchedEffect(Unit) { onExit() }
         return
     }
+
+    val outerMotion = VayuThemeTokens.motion
+    val backProgress = rememberPredictiveBackProgress(
+        enabled = true,
+        reducedMotion = outerMotion.reducedMotion,
+        onCommit = onExit,
+    )
 
     val context = LocalContext.current
     val adaptive = LocalVayuAdaptiveLayout.current
@@ -291,6 +296,15 @@ fun BedsideScreen(
             Box(
                 modifier = modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val p = backProgress.value
+                        if (p > 0f && !outerMotion.reducedMotion) {
+                            val s = 1f - 0.04f * p
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - 0.35f * p
+                        }
+                    }
                     .background(BedsidePalette.Background)
                     .clickable(
                         interactionSource = rootInteraction,

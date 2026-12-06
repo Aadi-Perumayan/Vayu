@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-
 package com.example.vayu.ui.components
 
 import androidx.compose.animation.AnimatedContent
@@ -83,21 +81,27 @@ import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.QueueEntry
+import com.example.vayu.ui.navigation.LocalAnimatedVisibilityScope
+import com.example.vayu.ui.navigation.LocalSharedTransitionScope
+import com.example.vayu.ui.navigation.SharedCoverType
+import com.example.vayu.ui.navigation.buildSharedCoverKey
+import com.example.vayu.ui.navigation.sharedCoverBounds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MiniPlayer(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     onExpandNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     modifier: Modifier = Modifier,
+    sharedTransitionScope: SharedTransitionScope? = LocalSharedTransitionScope.current,
+    animatedVisibilityScope: AnimatedVisibilityScope? = LocalAnimatedVisibilityScope.current,
     isProgressActive: Boolean = true,
 ) {
     val track = playbackState.currentTrack ?: return
@@ -208,31 +212,32 @@ fun MiniPlayer(
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    with(sharedTransitionScope) {
-                        Box(
-                            modifier = Modifier
-                                .size(MINI_PLAYER_THUMBNAIL_SIZE)
-                                .sharedBounds(
-                                    sharedContentState = rememberSharedContentState(key = SHARED_ARTWORK_KEY),
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                    boundsTransform = { _, _ -> motion.sharedArtworkSpring() },
-                                    clipInOverlayDuringTransition = OverlayClip(shapes.thumbnail),
-                                ),
-                        ) {
-                            AnimatedContent(
-                                targetState = track,
-                                contentKey = { it.mediaStoreId },
-                                transitionSpec = {
-                                    fadeIn(motion.shortTween(240)) togetherWith fadeOut(motion.shortTween(200))
-                                },
-                                label = "miniPlayerArtworkCrossfade",
-                            ) { targetTrack ->
-                                TrackThumbnail(
-                                    track = targetTrack,
-                                    size = MINI_PLAYER_THUMBNAIL_SIZE,
-                                    cornerShape = shapes.thumbnail,
-                                )
-                            }
+                    val nowPlayingCoverKey = buildSharedCoverKey(SharedCoverType.NOW_PLAYING)
+                    Box(
+                        modifier = Modifier
+                            .size(MINI_PLAYER_THUMBNAIL_SIZE)
+                            .sharedCoverBounds(
+                                sharedKey = nowPlayingCoverKey,
+                                shape = shapes.thumbnail,
+                                zIndexInOverlay = 2f,
+                                sharedTransitionScopeOverride = sharedTransitionScope,
+                                animatedVisibilityScopeOverride = animatedVisibilityScope,
+                            ),
+                    ) {
+                        AnimatedContent(
+                            targetState = track,
+                            contentKey = { it.mediaStoreId },
+                            transitionSpec = {
+                                fadeIn(motion.shortTween(240)) togetherWith fadeOut(motion.shortTween(200))
+                            },
+                            label = "miniPlayerArtworkCrossfade",
+                        ) { targetTrack ->
+                            TrackThumbnail(
+                                track = targetTrack,
+                                size = MINI_PLAYER_THUMBNAIL_SIZE,
+                                cornerShape = shapes.thumbnail,
+                                sharedCoverKey = nowPlayingCoverKey,
+                            )
                         }
                     }
 
@@ -448,7 +453,6 @@ internal fun resolveMiniPlayerProgressUpdate(
     }
 }
 
-internal const val SHARED_ARTWORK_KEY = "player_shared_artwork"
 internal const val MINI_PLAYER_DARK_VEIL_ALPHA = 0xF0 / 255f
 internal const val MINI_PLAYER_LIGHT_VEIL_ALPHA = 0.85f
 internal const val MINI_PLAYER_PROGRESS_SMOOTH_MS = 180
@@ -462,6 +466,7 @@ private const val LARGE_FONT_SCALE_THRESHOLD = 1.5f
 private const val SWIPE_THRESHOLD_PX = 96f
 private const val SWIPE_UP_THRESHOLD_PX = 72f
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun MiniPlayerPreviewHost(
     themeMode: ThemeMode,

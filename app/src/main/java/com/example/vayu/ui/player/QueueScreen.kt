@@ -156,10 +156,6 @@ fun QueueSheet(
         selection.retainValid(validUids)
     }
 
-    BackHandler(enabled = selection.isActive) {
-        selection.clear()
-    }
-
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
@@ -182,7 +178,11 @@ fun QueueSheet(
         onDismissRequest = onClose,
         paneTitle = sheetTitle,
         scrollable = false,
+        dismissOnBackPress = !selection.isActive,
     ) {
+        BackHandler(enabled = selection.isActive) {
+            selection.clear()
+        }
         if (selection.isActive) {
             SelectionTopBar(
                 selectedCount = selection.count,

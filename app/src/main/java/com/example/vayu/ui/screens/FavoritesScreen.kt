@@ -133,6 +133,7 @@ fun FavoritesScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val listState = rememberLazyListState()
 
     Column(
         modifier = modifier
@@ -232,7 +233,7 @@ fun FavoritesScreen(
                 }
             }
         } else {
-            val listState = rememberLazyListState()
+            val tracksList = uiState.tracks.ifEmpty { emptyList() }
             LazyColumn(
                 state = listState,
                 modifier = Modifier

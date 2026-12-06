@@ -427,6 +427,7 @@ fun TrackThumbnail(
     size: Dp,
     cornerShape: Shape,
     modifier: Modifier = Modifier,
+    sharedCoverKey: String? = null,
 ) {
     TrackArtworkBox(
         track = track,
@@ -434,6 +435,7 @@ fun TrackThumbnail(
         shape = cornerShape,
         badgeLabel = track.format.label,
         modifier = modifier.size(size),
+        sharedCoverKey = sharedCoverKey,
     )
 }
 

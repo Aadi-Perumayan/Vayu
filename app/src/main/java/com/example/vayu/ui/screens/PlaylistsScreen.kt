@@ -154,6 +154,9 @@ import com.example.vayu.ui.components.VayuDialog
 import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.components.VayuTextField
 import com.example.vayu.ui.components.rememberTrackSelectionState
+import com.example.vayu.ui.navigation.SharedCoverType
+import com.example.vayu.ui.navigation.buildSharedCoverKey
+import com.example.vayu.ui.navigation.sharedCoverBounds
 import com.example.vayu.ui.player.formatTime
 import com.example.vayu.ui.theme.ThemePaletteCache
 import kotlin.math.max
@@ -172,6 +175,9 @@ fun PlaylistsScreen(
     val coverAppearance = resolveCoverAppearance(tabState.themeMode)
     val spacing = VayuThemeTokens.spacing
     val adaptive = LocalVayuAdaptiveLayout.current
+    val enableSharedCover = !adaptive.useTwoPaneMasterDetail
+    val compactListState = rememberLazyListState()
+    val wideGridState = rememberLazyGridState()
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
@@ -219,9 +225,8 @@ fun PlaylistsScreen(
                 LibraryLoadingSkeletonContent()
             }
         } else if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
-            val listState = rememberLazyListState()
             LazyColumn(
-                state = listState,
+                state = compactListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = spacing.screenHorizontal,
@@ -243,6 +248,7 @@ fun PlaylistsScreen(
                         SmartPlaylistRowCard(
                             smartPlaylist = smartPlaylist,
                             isSelected = selectedSmartPlaylistType == smartPlaylist.type,
+                            enableSharedCover = enableSharedCover,
                             dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
                             coverAppearance = coverAppearance,
                             resolvePalette = resolveTintPalette,
@@ -275,6 +281,7 @@ fun PlaylistsScreen(
                         PlaylistRowCard(
                             playlist = playlist,
                             isSelected = selectedPlaylistId != null && playlist.id == selectedPlaylistId,
+                            enableSharedCover = enableSharedCover,
                             dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
                             coverAppearance = coverAppearance,
                             resolvePalette = resolveTintPalette,
@@ -286,7 +293,6 @@ fun PlaylistsScreen(
                 }
             }
         } else {
-            val gridState = rememberLazyGridState()
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val cols = computeAdaptiveGridColumns(
                     availableWidthDp = maxWidth.value.toInt(),
@@ -295,7 +301,7 @@ fun PlaylistsScreen(
                     minColumns = 1,
                 )
                 LazyVerticalGrid(
-                    state = gridState,
+                    state = wideGridState,
                     columns = GridCells.Fixed(cols),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
@@ -323,6 +329,7 @@ fun PlaylistsScreen(
                             SmartPlaylistRowCard(
                                 smartPlaylist = smartPlaylist,
                                 isSelected = selectedSmartPlaylistType == smartPlaylist.type,
+                                enableSharedCover = enableSharedCover,
                                 dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
                                 coverAppearance = coverAppearance,
                                 resolvePalette = resolveTintPalette,
@@ -363,6 +370,7 @@ fun PlaylistsScreen(
                             PlaylistRowCard(
                                 playlist = playlist,
                                 isSelected = selectedPlaylistId != null && playlist.id == selectedPlaylistId,
+                                enableSharedCover = enableSharedCover,
                                 dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
                                 coverAppearance = coverAppearance,
                                 resolvePalette = resolveTintPalette,
@@ -748,6 +756,7 @@ private fun rememberPlaylistTintAnimationState(
 private fun PlaylistRowCard(
     playlist: Playlist,
     isSelected: Boolean = false,
+    enableSharedCover: Boolean = true,
     dynamicArtworkEnabled: Boolean,
     coverAppearance: CoverAppearance,
     resolvePalette: suspend (PlaylistTintSource, CoverAppearance) -> CoverPalette?,
@@ -792,12 +801,26 @@ private fun PlaylistRowCard(
         resolvePalette = resolvePalette,
         onClick = onClick,
         cover = {
+            val sharedCoverKey = remember(enableSharedCover, playlist.id) {
+                if (enableSharedCover) {
+                    buildSharedCoverKey(SharedCoverType.PLAYLIST, playlist.id.toString())
+                } else {
+                    null
+                }
+            }
             PlaylistCoverBox(
                 playlist = playlist,
                 shape = PlaylistCoverShape,
                 largePlaceholder = false,
                 maxDimensionPx = coverMaxDimPx,
-                modifier = Modifier.size(PLAYLIST_ROW_COVER_SIZE),
+                sharedCoverKey = sharedCoverKey,
+                modifier = Modifier
+                    .size(PLAYLIST_ROW_COVER_SIZE)
+                    .sharedCoverBounds(
+                        sharedKey = sharedCoverKey,
+                        shape = PlaylistCoverShape,
+                        zIndexInOverlay = 0f,
+                    ),
             )
         },
         trailing = {
@@ -854,6 +877,7 @@ private fun PlaylistRowCard(
 private fun SmartPlaylistRowCard(
     smartPlaylist: SmartPlaylist,
     isSelected: Boolean = false,
+    enableSharedCover: Boolean = true,
     dynamicArtworkEnabled: Boolean,
     coverAppearance: CoverAppearance,
     resolvePalette: suspend (PlaylistTintSource, CoverAppearance) -> CoverPalette?,
@@ -885,6 +909,13 @@ private fun SmartPlaylistRowCard(
         resolvePalette = resolvePalette,
         onClick = onClick,
         cover = {
+            val sharedCoverKey = remember(enableSharedCover, smartPlaylist.type) {
+                if (enableSharedCover) {
+                    buildSharedCoverKey(SharedCoverType.SMART_PLAYLIST, smartPlaylist.type.routeKey)
+                } else {
+                    null
+                }
+            }
             TrackArtworkBox(
                 track = coverTrack,
                 fallbackSeed = smartPlaylist.title,
@@ -892,7 +923,14 @@ private fun SmartPlaylistRowCard(
                 largePlaceholder = false,
                 badgeLabel = null,
                 maxDimensionPx = coverMaxDimPx,
-                modifier = Modifier.size(PLAYLIST_ROW_COVER_SIZE),
+                sharedCoverKey = sharedCoverKey,
+                modifier = Modifier
+                    .size(PLAYLIST_ROW_COVER_SIZE)
+                    .sharedCoverBounds(
+                        sharedKey = sharedCoverKey,
+                        shape = PlaylistCoverShape,
+                        zIndexInOverlay = 0f,
+                    ),
             )
         },
         trailing = {
@@ -1139,6 +1177,18 @@ fun PlaylistDetailScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val adaptive = LocalVayuAdaptiveLayout.current
+    val heroSharedCoverKey = remember(showBackButton, adaptive.useTwoPaneMasterDetail, smartPlaylistType, playlistId) {
+        if (showBackButton && !adaptive.useTwoPaneMasterDetail) {
+            if (smartPlaylistType != null) {
+                buildSharedCoverKey(SharedCoverType.SMART_PLAYLIST, smartPlaylistType.routeKey)
+            } else {
+                buildSharedCoverKey(SharedCoverType.PLAYLIST, playlistId.toString())
+            }
+        } else {
+            null
+        }
+    }
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
@@ -1314,6 +1364,7 @@ fun PlaylistDetailScreen(
                                     updatedAtMs = playlist.updatedAtMs,
                                     tracks = heroTracks,
                                 ),
+                                sharedCoverKey = heroSharedCoverKey,
                             )
                         }
 

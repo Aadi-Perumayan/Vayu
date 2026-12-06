@@ -103,6 +103,9 @@ import com.example.vayu.ui.components.TrackRowLeading
 import com.example.vayu.ui.components.TrackSortBottomSheet
 import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.components.rememberTrackSelectionState
+import com.example.vayu.ui.navigation.SharedCoverType
+import com.example.vayu.ui.navigation.buildSharedCoverKey
+import com.example.vayu.ui.navigation.sharedCoverBounds
 import com.example.vayu.ui.player.formatTime
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -119,7 +122,9 @@ fun AlbumsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = VayuThemeTokens.spacing
     val adaptive = LocalVayuAdaptiveLayout.current
+    val enableSharedCover = !adaptive.useTwoPaneMasterDetail
     var showSortSheet by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
 
     Column(
         modifier = modifier
@@ -170,7 +175,6 @@ fun AlbumsScreen(
                 }
             }
         } else {
-            val gridState = rememberLazyGridState()
             val density = LocalDensity.current
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val columnCount = if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
@@ -219,6 +223,7 @@ fun AlbumsScreen(
                             album = album,
                             isSelected = isSelected,
                             coverMaxDimPx = coverMaxDimPx,
+                            enableSharedCover = enableSharedCover,
                             onClick = onCardClick,
                         )
                     }
@@ -307,6 +312,7 @@ private fun AlbumGridCard(
     album: AlbumSummary,
     isSelected: Boolean = false,
     coverMaxDimPx: Int = TrackArtworkRequest.ALBUM_CARD_DIM_PX,
+    enableSharedCover: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
@@ -374,14 +380,27 @@ private fun AlbumGridCard(
             }
             .padding(spacing.compact),
     ) {
+        val sharedCoverKey = remember(enableSharedCover, album.albumKey) {
+            if (enableSharedCover) {
+                buildSharedCoverKey(SharedCoverType.ALBUM, album.albumKey)
+            } else {
+                null
+            }
+        }
         AlbumArtworkBox(
             album = album,
             shape = AlbumCardCoverShape,
             largePlaceholder = true,
             maxDimensionPx = coverMaxDimPx,
+            sharedCoverKey = sharedCoverKey,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
+                .aspectRatio(1f)
+                .sharedCoverBounds(
+                    sharedKey = sharedCoverKey,
+                    shape = AlbumCardCoverShape,
+                    zIndexInOverlay = 0f,
+                ),
         )
         Spacer(modifier = Modifier.height(spacing.iconGap))
         Column(
@@ -449,6 +468,14 @@ fun AlbumDetailScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val adaptive = LocalVayuAdaptiveLayout.current
+    val heroSharedCoverKey = remember(showBackButton, adaptive.useTwoPaneMasterDetail, albumKey) {
+        if (showBackButton && !adaptive.useTwoPaneMasterDetail) {
+            buildSharedCoverKey(SharedCoverType.ALBUM, albumKey)
+        } else {
+            null
+        }
+    }
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -536,6 +563,7 @@ fun AlbumDetailScreen(
                                 subtitle = artist,
                                 imageSource = DetailHeroImageSource.Album(heroTracks),
                                 onSubtitleClick = { onOpenArtist(artist) },
+                                sharedCoverKey = heroSharedCoverKey,
                             )
                         }
 

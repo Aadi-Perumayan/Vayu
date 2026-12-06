@@ -66,6 +66,7 @@ fun VayuSheet(
     modifier: Modifier = Modifier,
     paneTitle: String? = null,
     scrollable: Boolean = true,
+    dismissOnBackPress: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -108,7 +109,7 @@ fun VayuSheet(
         properties = ModalBottomSheetProperties(
             isAppearanceLightStatusBars = underlyingIsLight,
             isAppearanceLightNavigationBars = underlyingIsLight,
-            shouldDismissOnBackPress = true,
+            shouldDismissOnBackPress = dismissOnBackPress,
             shouldDismissOnClickOutside = true,
         ),
         modifier = modifier,

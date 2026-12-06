@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.vayu.R
@@ -76,6 +77,8 @@ import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.navigation.SharedCoverMemoryKeyRegistry
+import com.example.vayu.ui.navigation.sharedCoverBounds
 import java.io.File
 
 @Immutable
@@ -152,6 +155,7 @@ fun DetailHero(
     imageSource: DetailHeroImageSource,
     modifier: Modifier = Modifier,
     onSubtitleClick: (() -> Unit)? = null,
+    sharedCoverKey: String? = null,
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val minHeight = HERO_MIN_HEIGHT + statusBarTop
@@ -174,7 +178,14 @@ fun DetailHero(
     ) {
         DetailHeroBackground(
             imageSource = imageSource,
-            modifier = Modifier.matchParentSize(),
+            sharedCoverKey = sharedCoverKey,
+            modifier = Modifier
+                .matchParentSize()
+                .sharedCoverBounds(
+                    sharedKey = sharedCoverKey,
+                    shape = DetailHeroShape,
+                    zIndexInOverlay = 0f,
+                ),
         )
 
         Box(
@@ -261,6 +272,7 @@ fun DetailHero(
 private fun DetailHeroBackground(
     imageSource: DetailHeroImageSource,
     modifier: Modifier = Modifier,
+    sharedCoverKey: String? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val context = LocalContext.current
@@ -296,6 +308,10 @@ private fun DetailHeroBackground(
                     HeroFallbackMusicGlyph()
                 } else {
                     val artworkKey = remember(activeTrack) { trackHeroArtworkKey(activeTrack) }
+                    val contentSignature = "${activeTrack.mediaStoreId}_${activeTrack.dateModifiedSec}"
+                    val placeholderKey = remember(sharedCoverKey, contentSignature) {
+                        SharedCoverMemoryKeyRegistry.get(sharedCoverKey, contentSignature)
+                    }
                     val request = remember(
                         context,
                         activeTrack.mediaStoreId,
@@ -304,11 +320,13 @@ private fun DetailHeroBackground(
                         activeTrack.contentUri,
                         activeTrack.format,
                         heroMaxDimPx,
+                        placeholderKey,
                     ) {
                         buildTrackHeroRequest(
                             context = context,
                             track = activeTrack,
                             maxDimensionPx = heroMaxDimPx,
+                            placeholderMemoryCacheKey = placeholderKey,
                         )
                     }
                     AsyncImage(
@@ -331,18 +349,24 @@ private fun DetailHeroBackground(
                 }
 
                 if (customFile != null && !customLoadFailed) {
+                    val playlistSignature = "playlist_${imageSource.playlistId}_${imageSource.updatedAtMs}"
+                    val placeholderKey = remember(sharedCoverKey, playlistSignature) {
+                        SharedCoverMemoryKeyRegistry.get(sharedCoverKey, playlistSignature)
+                    }
                     val fileRequest = remember(
                         context,
                         imageSource.playlistId,
                         customFile.absolutePath,
                         imageSource.updatedAtMs,
                         heroMaxDimPx,
+                        placeholderKey,
                     ) {
                         ImageRequest.Builder(context)
                             .data(customFile)
                             .memoryCacheKey(
                                 "hero_playlist_${imageSource.playlistId}_${customFile.absolutePath}_${imageSource.updatedAtMs}_$heroMaxDimPx",
                             )
+                            .placeholderMemoryCacheKey(placeholderKey)
                             .size(heroMaxDimPx)
                             .crossfade(false)
                             .build()
@@ -371,6 +395,14 @@ private fun DetailHeroBackground(
                         is HeroCollagePlan.Single -> {
                             val track = plan.track
                             val artworkKey = remember(track) { trackHeroArtworkKey(track) }
+                            val contentSignature = if (imageSource.playlistId < 0L) {
+                                "${track.mediaStoreId}_${track.dateModifiedSec}"
+                            } else {
+                                "playlist_${imageSource.playlistId}_${imageSource.updatedAtMs}"
+                            }
+                            val placeholderKey = remember(sharedCoverKey, contentSignature) {
+                                SharedCoverMemoryKeyRegistry.get(sharedCoverKey, contentSignature)
+                            }
                             val request = remember(
                                 context,
                                 track.mediaStoreId,
@@ -379,11 +411,13 @@ private fun DetailHeroBackground(
                                 track.contentUri,
                                 track.format,
                                 heroMaxDimPx,
+                                placeholderKey,
                             ) {
                                 buildTrackHeroRequest(
                                     context = context,
                                     track = track,
                                     maxDimensionPx = heroMaxDimPx,
+                                    placeholderMemoryCacheKey = placeholderKey,
                                 )
                             }
                             AsyncImage(
@@ -457,6 +491,7 @@ internal fun buildTrackHeroRequest(
     context: android.content.Context,
     track: Track,
     maxDimensionPx: Int,
+    placeholderMemoryCacheKey: MemoryCache.Key? = null,
 ): ImageRequest {
     val data = TrackArtworkRequest(
         mediaStoreId = track.mediaStoreId,
@@ -471,6 +506,7 @@ internal fun buildTrackHeroRequest(
     return ImageRequest.Builder(context)
         .data(data)
         .size(maxDimensionPx)
+        .placeholderMemoryCacheKey(placeholderMemoryCacheKey)
         .crossfade(false)
         .build()
 }

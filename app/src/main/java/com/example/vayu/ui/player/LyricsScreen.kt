@@ -120,6 +120,7 @@ import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.ActionGroupDivider
 import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.VayuSheet
+import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -352,8 +353,25 @@ private fun LyricsScreenContent(
 
     val bottomControlsHeightDp = with(density) { bottomControlsHeightPx.toDp() }
     val listBottomPadding = bottomControlsHeightDp + LIST_BOTTOM_EXTRA_PADDING_DP
+    val backProgress = rememberPredictiveBackProgress(
+        enabled = isVisible && !toolsMenuExpanded,
+        reducedMotion = motion.reducedMotion,
+        onCommit = onCollapse,
+    )
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = backProgress.value
+                if (p > 0f && !motion.reducedMotion) {
+                    val s = 1f - 0.04f * p
+                    scaleX = s
+                    scaleY = s
+                    alpha = 1f - p
+                }
+            },
+    ) {
         VayuMeshBackground(
             isDynamicMeshActive = dynamicArtworkEnabled && hasDarkPalette,
             isDarkAppearance = true,
