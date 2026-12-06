@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -40,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -67,6 +73,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -79,7 +86,12 @@ import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
 import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.AlbumSortBottomSheet
+import com.example.vayu.ui.components.DetailFloatingTopBar
+import com.example.vayu.ui.components.DetailHero
+import com.example.vayu.ui.components.DetailHeroImageSource
+import com.example.vayu.ui.components.DetailPlayShuffleRow
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
 import com.example.vayu.ui.components.LibraryCircleIconButton
 import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
@@ -87,6 +99,7 @@ import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackRow
+import com.example.vayu.ui.components.TrackRowLeading
 import com.example.vayu.ui.components.TrackSortBottomSheet
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import com.example.vayu.ui.player.formatTime
@@ -422,6 +435,7 @@ fun AlbumDetailScreen(
     }
 
     var showSortSheet by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
     val selection = rememberTrackSelectionState()
     val validIds = remember(albumTracks) { albumTracks.map { it.mediaStoreId }.toSet() }
     LaunchedEffect(validIds) {
@@ -434,72 +448,32 @@ fun AlbumDetailScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-    ) {
-        if (selection.isActive) {
-            SelectionTopBar(
-                selectedCount = selection.count,
-                allSelected = albumTracks.isNotEmpty() &&
-                    albumTracks.all { selection.isSelected(it.mediaStoreId) },
-                onExitSelection = { selection.clear() },
-                onToggleSelectAll = {
-                    selection.toggleSelectAll(albumTracks.map { it.mediaStoreId })
-                },
-            )
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.compact, vertical = spacing.compact),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                if (showBackButton) {
-                    val backInteractionSource = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = onNavigateBack,
-                        interactionSource = backInteractionSource,
-                        modifier = Modifier
-                            .size(spacing.minTouchTarget)
-                            .pressScale(backInteractionSource),
-                    ) {
-                        Icon(
-                            imageVector = VayuIcons.Back,
-                            contentDescription = "Back",
-                            tint = colors.primaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.size(spacing.compact))
-                }
-
-                if (albumTracks.isNotEmpty()) {
-                    IconButton(
-                        onClick = { showSortSheet = true },
-                        modifier = Modifier.size(spacing.minTouchTarget),
-                    ) {
-                        Icon(
-                            imageVector = VayuIcons.Sort,
-                            contentDescription = "Sort album tracks",
-                            tint = colors.primaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+    val compactBarTitleThresholdPx = remember(density, statusBarTopPx) {
+        statusBarTopPx + with(density) { (HERO_COMPACT_BAR_HEIGHT_DP + 28).dp.roundToPx() }
+    }
+    val showCompactBar by remember(listState, compactBarTitleThresholdPx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                true
+            } else {
+                val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                firstVisible != null &&
+                    firstVisible.index == 0 &&
+                    (firstVisible.offset + firstVisible.size) <= compactBarTitleThresholdPx
             }
         }
+    }
 
+    Box(modifier = modifier.fillMaxSize()) {
         if (albumTracks.isEmpty()) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .statusBarsPadding()
                     .padding(bottom = contentPadding.calculateBottomPadding()),
                 contentAlignment = Alignment.Center,
             ) {
@@ -509,172 +483,158 @@ fun AlbumDetailScreen(
                     color = colors.secondaryText,
                 )
             }
+            DetailFloatingTopBar(
+                title = "",
+                showCompactBar = false,
+                showBackButton = showBackButton,
+                onBackClick = onNavigateBack,
+                moreContentDescription = stringResource(R.string.detail_action_more_album),
+                showMoreButton = false,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         } else {
             val rep = albumSummary?.representativeTrack ?: albumTracks.first()
+            val heroTracks = remember(rep, albumTracks) {
+                listOf(rep) + albumTracks.filter { it.mediaStoreId != rep.mediaStoreId }
+            }
             val title = albumSummary?.title ?: rep.album
             val artist = albumSummary?.artist ?: rep.artist
-            val year = albumSummary?.year ?: albumTracks.maxOfOrNull { it.year } ?: 0
-            val totalDurationMs = albumSummary?.totalDurationMs ?: albumTracks.sumOf { it.durationMs }
 
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(
-                    bottom = if (selection.isActive) spacing.component else contentPadding.calculateBottomPadding() + spacing.component,
-                ),
-            ) {
-                if (!selection.isActive) {
-                    item(key = "album_header") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = spacing.screenHorizontal),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            if (albumSummary != null) {
-                                AlbumArtworkBox(
-                                    album = albumSummary,
-                                    shape = shapes.artwork,
-                                    largePlaceholder = true,
-                                    modifier = Modifier.size(220.dp),
-                                )
-                            } else {
-                                AlbumArtworkBox(
-                                    album = AlbumSummary(
-                                        albumKey = albumKey,
-                                        albumId = rep.albumId,
-                                        title = title,
-                                        artist = artist,
-                                        year = year,
-                                        trackCount = albumTracks.size,
-                                        totalDurationMs = totalDurationMs,
-                                        representativeTrack = rep,
-                                        coverTracks = albumTracks.take(12),
-                                    ),
-                                    shape = shapes.artwork,
-                                    largePlaceholder = true,
-                                    modifier = Modifier.size(220.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(spacing.section))
-                            Text(
-                                text = title,
-                                style = typography.nowPlayingTitle,
-                                color = colors.primaryText,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.semantics { heading() },
-                            )
-                            Spacer(modifier = Modifier.height(spacing.iconGap))
-                            Text(
-                                text = artist,
-                                style = typography.trackTitle,
-                                color = colors.accent,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.clickable { onOpenArtist(artist) },
-                            )
-                            Spacer(modifier = Modifier.height(spacing.iconGap))
-                            val metaParts = buildList {
-                                if (year > 0) add(year.toString())
-                                add(if (albumTracks.size == 1) "1 track" else "${albumTracks.size} tracks")
-                                add(formatTime(totalDurationMs))
-                            }
-                            Text(
-                                text = metaParts.joinToString(" · "),
-                                style = typography.artistMetadata,
-                                color = colors.secondaryText,
-                            )
-                            Spacer(modifier = Modifier.height(spacing.section))
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (selection.isActive) {
+                    SelectionTopBar(
+                        selectedCount = selection.count,
+                        allSelected = albumTracks.isNotEmpty() &&
+                            albumTracks.all { selection.isSelected(it.mediaStoreId) },
+                        onExitSelection = { selection.clear() },
+                        onToggleSelectAll = {
+                            selection.toggleSelectAll(albumTracks.map { it.mediaStoreId })
+                        },
+                        modifier = Modifier.statusBarsPadding(),
+                    )
+                }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(spacing.standard),
-                            ) {
-                                Button(
-                                    onClick = { viewModel.playTracks(albumTracks, 0) },
-                                    shape = shapes.smallButton,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = colors.accent,
-                                        contentColor = colors.onAccent,
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = spacing.minTouchTarget),
-                                ) {
-                                    Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    Spacer(modifier = Modifier.width(spacing.compact))
-                                    Text("Play all", style = typography.trackTitle)
-                                }
-                                OutlinedButton(
-                                    onClick = { viewModel.shuffleTracks(albumTracks) },
-                                    shape = shapes.smallButton,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = spacing.minTouchTarget),
-                                ) {
-                                    Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(spacing.compact))
-                                    Text("Shuffle", style = typography.trackTitle, color = colors.primaryText)
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(spacing.section))
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        bottom = if (selection.isActive) {
+                            spacing.component
+                        } else {
+                            contentPadding.calculateBottomPadding() + spacing.component
+                        },
+                    ),
+                ) {
+                    if (!selection.isActive) {
+                        item(key = "detail_hero", contentType = "detail_hero") {
+                            DetailHero(
+                                badgeLabel = stringResource(R.string.detail_hero_badge_album),
+                                title = title,
+                                subtitle = artist,
+                                imageSource = DetailHeroImageSource.Album(heroTracks),
+                                onSubtitleClick = { onOpenArtist(artist) },
+                            )
                         }
+
+                        item(key = "detail_actions", contentType = "detail_actions") {
+                            DetailPlayShuffleRow(
+                                onPlayAll = { viewModel.playTracks(albumTracks, 0) },
+                                onShuffle = { viewModel.shuffleTracks(albumTracks) },
+                                enabled = albumTracks.isNotEmpty(),
+                                modifier = Modifier.padding(
+                                    top = spacing.component,
+                                    bottom = spacing.component,
+                                ),
+                            )
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = albumTracks,
+                        key = { _, track -> track.mediaStoreId },
+                        contentType = { _, _ -> "track" },
+                    ) { index, track ->
+                        TrackRow(
+                            track = track,
+                            isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
+                            leading = TrackRowLeading.Number(track.trackNumber),
+                            selectionMode = selection.isActive,
+                            isSelected = selection.isSelected(track.mediaStoreId),
+                            onClick = {
+                                if (selection.isActive) {
+                                    selection.toggle(track.mediaStoreId)
+                                } else {
+                                    viewModel.playTracks(albumTracks, index)
+                                }
+                            },
+                            onLongClick = { selection.enter(track.mediaStoreId) },
+                            onMoreClick = { onOpenTrackOptions(track, albumTracks) },
+                        )
                     }
                 }
 
-                itemsIndexed(
-                    items = albumTracks,
-                    key = { _, track -> track.mediaStoreId },
-                    contentType = { _, _ -> "track" },
-                ) { index, track ->
-                    TrackRow(
-                        track = track,
-                        isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
-                        selectionMode = selection.isActive,
-                        isSelected = selection.isSelected(track.mediaStoreId),
-                        onClick = {
-                            if (selection.isActive) {
-                                selection.toggle(track.mediaStoreId)
-                            } else {
-                                viewModel.playTracks(albumTracks, index)
-                            }
+                if (selection.isActive) {
+                    val selectedTracks = albumTracks.filter { selection.isSelected(it.mediaStoreId) }
+                    val allFav = selectedTracks.isNotEmpty() && selectedTracks.all { it.mediaStoreId in favoriteIds }
+                    SelectionActionBar(
+                        allSelectedFavorited = allFav,
+                        onPlay = {
+                            viewModel.playTracks(selectedTracks, 0)
+                            selection.clear()
                         },
-                        onLongClick = { selection.enter(track.mediaStoreId) },
-                        onMoreClick = { onOpenTrackOptions(track, albumTracks) },
+                        onPlayNext = {
+                            viewModel.playNextTracks(selectedTracks)
+                            selection.clear()
+                        },
+                        onAddToQueue = {
+                            viewModel.addTracksToQueue(selectedTracks)
+                            selection.clear()
+                        },
+                        onAddToPlaylist = {
+                            onAddTracksToPlaylist(selectedTracks)
+                            selection.clear()
+                        },
+                        onToggleFavorite = {
+                            onSetFavorites(selectedTracks, !allFav)
+                            selection.clear()
+                        },
+                        onDeleteFromDevice = {
+                            onDeleteTracks(selectedTracks)
+                            selection.clear()
+                        },
+                        modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
                     )
                 }
             }
 
-            if (selection.isActive) {
-                val selectedTracks = albumTracks.filter { selection.isSelected(it.mediaStoreId) }
-                val allFav = selectedTracks.isNotEmpty() && selectedTracks.all { it.mediaStoreId in favoriteIds }
-                SelectionActionBar(
-                    allSelectedFavorited = allFav,
-                    onPlay = {
-                        viewModel.playTracks(selectedTracks, 0)
-                        selection.clear()
+            if (!selection.isActive) {
+                DetailFloatingTopBar(
+                    title = title,
+                    showCompactBar = showCompactBar,
+                    showBackButton = showBackButton,
+                    onBackClick = onNavigateBack,
+                    moreContentDescription = stringResource(R.string.detail_action_more_album),
+                    showMoreButton = albumTracks.isNotEmpty(),
+                    menuExpanded = menuExpanded,
+                    onOpenMenu = { menuExpanded = true },
+                    onDismissMenu = { menuExpanded = false },
+                    menuContent = {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.detail_menu_sort),
+                                    color = colors.primaryText,
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                showSortSheet = true
+                            },
+                        )
                     },
-                    onPlayNext = {
-                        viewModel.playNextTracks(selectedTracks)
-                        selection.clear()
-                    },
-                    onAddToQueue = {
-                        viewModel.addTracksToQueue(selectedTracks)
-                        selection.clear()
-                    },
-                    onAddToPlaylist = {
-                        onAddTracksToPlaylist(selectedTracks)
-                        selection.clear()
-                    },
-                    onToggleFavorite = {
-                        onSetFavorites(selectedTracks, !allFav)
-                        selection.clear()
-                    },
-                    onDeleteFromDevice = {
-                        onDeleteTracks(selectedTracks)
-                        selection.clear()
-                    },
-                    modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
         }

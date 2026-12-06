@@ -1,3 +1,19 @@
 <resources>
     <string name="app_name">Vayu</string>
+    <string name="detail_hero_badge_album">ALBUM</string>
+    <string name="detail_hero_badge_playlist">PLAYLIST</string>
+    <string name="detail_hero_badge_smart_list">SMART LIST</string>
+    <string name="detail_hero_subtitle_playlist">On-device playlist</string>
+    <string name="detail_hero_subtitle_smart_list_one">Auto-updated · 1 track</string>
+    <string name="detail_hero_subtitle_smart_list_other">Auto-updated · %1$d tracks</string>
+    <string name="detail_action_back">Back</string>
+    <string name="detail_action_more_album">Album options</string>
+    <string name="detail_action_more_playlist">Playlist options</string>
+    <string name="detail_action_done">Done</string>
+    <string name="detail_menu_add_songs">Add songs</string>
+    <string name="detail_menu_rename">Rename</string>
+    <string name="detail_menu_change_cover">Change cover</string>
+    <string name="detail_menu_reorder">Reorder</string>
+    <string name="detail_menu_sort">Sort tracks</string>
+    <string name="detail_menu_delete_playlist">Delete playlist</string>
 </resources>

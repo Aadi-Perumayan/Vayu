@@ -33,10 +33,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -59,6 +61,34 @@ import com.example.vayu.core.palette.CoverPixels
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.player.formatTime
 
+sealed interface TrackRowLeading {
+    data object Cover : TrackRowLeading
+    data class Number(val number: Int?) : TrackRowLeading
+}
+
+internal sealed interface ResolvedTrackRowLeading {
+    data object Cover : ResolvedTrackRowLeading
+    data object PlayingIndicator : ResolvedTrackRowLeading
+    data class TrackNumber(val label: String) : ResolvedTrackRowLeading
+}
+
+internal fun resolveTrackRowLeading(
+    leading: TrackRowLeading,
+    isCurrentTrack: Boolean,
+): ResolvedTrackRowLeading = when (leading) {
+    TrackRowLeading.Cover -> ResolvedTrackRowLeading.Cover
+    is TrackRowLeading.Number -> {
+        val number = leading.number
+        if (number == null || number <= 0) {
+            ResolvedTrackRowLeading.Cover
+        } else if (isCurrentTrack) {
+            ResolvedTrackRowLeading.PlayingIndicator
+        } else {
+            ResolvedTrackRowLeading.TrackNumber(number.toString())
+        }
+    }
+}
+
 internal fun shouldShowFlacBadge(track: Track): Boolean =
     track.format == AudioFormat.FLAC || track.verifiedCodec.equals("FLAC", ignoreCase = true)
 
@@ -69,6 +99,7 @@ fun TrackRow(
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
+    leading: TrackRowLeading = TrackRowLeading.Cover,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
@@ -119,6 +150,17 @@ fun TrackRow(
             fontFeatureSettings = "tnum",
         )
     }
+    val trackNumberStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+        )
+    }
+    val resolvedLeading = remember(leading, isCurrentTrack) {
+        resolveTrackRowLeading(leading = leading, isCurrentTrack = isCurrentTrack)
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
@@ -168,14 +210,50 @@ fun TrackRow(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackArtworkBox(
-            track = track,
-            fallbackSeed = fallbackSeed,
-            shape = shapes.thumbnail,
-            badgeLabel = track.format.label,
-            maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
-            modifier = Modifier.size(TRACK_ROW_THUMBNAIL_SIZE),
-        )
+        when (resolvedLeading) {
+            ResolvedTrackRowLeading.Cover -> {
+                TrackArtworkBox(
+                    track = track,
+                    fallbackSeed = fallbackSeed,
+                    shape = shapes.thumbnail,
+                    badgeLabel = track.format.label,
+                    maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
+                    modifier = Modifier.size(TRACK_ROW_THUMBNAIL_SIZE),
+                )
+            }
+            ResolvedTrackRowLeading.PlayingIndicator -> {
+                Box(
+                    modifier = Modifier
+                        .size(TRACK_ROW_THUMBNAIL_SIZE)
+                        .clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    VayuTintedIcon(
+                        imageVector = VayuIcons.Play,
+                        contentDescription = null,
+                        tint = { colors.accentText },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            is ResolvedTrackRowLeading.TrackNumber -> {
+                Box(
+                    modifier = Modifier
+                        .size(TRACK_ROW_THUMBNAIL_SIZE)
+                        .clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    VayuColorText(
+                        text = resolvedLeading.label,
+                        style = trackNumberStyle,
+                        color = { colors.secondaryText },
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.width(spacing.standard))
 
