@@ -1,6 +1,10 @@
 package com.example.vayu.ui.theme
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import java.io.File
+import kotlin.math.max
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +52,16 @@ object ThemePaletteCache {
         )
     }
 
+    fun buildCustomCoverKey(
+        coverPath: String,
+        updatedAtMs: Long,
+        appearance: CoverAppearance,
+    ): CoverPaletteCacheKey = CoverPaletteCacheKey.fromUri(
+        coverUri = "playlist_cover:$coverPath",
+        lastModified = updatedAtMs,
+        appearance = appearance,
+    )
+
     fun getCached(key: CoverPaletteCacheKey): CoverPalette? = paletteCache.get(key)
 
     fun hasKnownNoArtwork(coverIdentity: String): Boolean = synchronized(noArtworkLock) {
@@ -58,6 +72,7 @@ object ThemePaletteCache {
         track: Track,
         appearance: CoverAppearance,
         embeddedArtworkLoader: EmbeddedArtworkLoader,
+        maxDimensionPx: Int = 128,
     ): CoverPalette? {
         val key = buildKey(track, appearance)
         paletteCache.get(key)?.let { return it }
@@ -68,7 +83,7 @@ object ThemePaletteCache {
                 albumArtUri = track.albumArtUri?.let(Uri::parse),
                 trackContentUri = Uri.parse(track.contentUri),
                 format = track.format,
-                maxDimensionPx = 128,
+                maxDimensionPx = maxDimensionPx,
             )
         }
 
@@ -81,6 +96,49 @@ object ThemePaletteCache {
 
         return extractor.getOrExtractFromBitmap(key) { bitmap }
     }
+
+    internal suspend fun resolveForCustomCover(
+        coverPath: String,
+        updatedAtMs: Long,
+        appearance: CoverAppearance,
+        maxDimensionPx: Int = 64,
+    ): CoverPalette? {
+        val key = buildCustomCoverKey(coverPath, updatedAtMs, appearance)
+        paletteCache.get(key)?.let { return it }
+        if (hasKnownNoArtwork(key.coverIdentity)) return null
+
+        val bitmap = withContext(Dispatchers.IO) {
+            decodeSampledFileBitmap(coverPath, maxDimensionPx)
+        }
+
+        if (bitmap == null) {
+            synchronized(noArtworkLock) {
+                noArtworkCoverIds[key.coverIdentity] = true
+            }
+            return null
+        }
+
+        return extractor.getOrExtractFromBitmap(key) { bitmap }
+    }
+
+    private fun decodeSampledFileBitmap(filePath: String, maxDimensionPx: Int): Bitmap? =
+        runCatching {
+            val file = File(filePath)
+            if (!file.exists()) return@runCatching null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var inSampleSize = 1
+            val largest = max(bounds.outWidth, bounds.outHeight)
+            while (largest / (inSampleSize * 2) >= maxDimensionPx) {
+                inSampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                this.inSampleSize = inSampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        }.getOrNull()
 
     fun clear() {
         paletteCache.clear()

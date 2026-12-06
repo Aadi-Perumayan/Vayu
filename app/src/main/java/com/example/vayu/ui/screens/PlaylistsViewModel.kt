@@ -2,29 +2,41 @@ package com.example.vayu.ui.screens
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.PlaylistTrackEntry
+import com.example.vayu.core.model.SmartPlaylist
+import com.example.vayu.core.model.SmartPlaylistCalculator
+import com.example.vayu.core.model.SmartPlaylistType
 import com.example.vayu.core.model.SortScreen
+import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackPlayStats
 import com.example.vayu.core.model.TrackSortOption
 import com.example.vayu.core.model.TrackSortSpec
+import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PlaylistCoverUpdate
 import com.example.vayu.data.repository.PlaylistDetails
 import com.example.vayu.data.repository.PlaylistRepository
 import com.example.vayu.data.repository.PreferencesRepository
+import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
+import com.example.vayu.ui.theme.ThemePaletteCache
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,6 +47,15 @@ data class MultiDuplicateState(
     val selectedTracks: List<Track>,
     val duplicateCount: Int,
     val existingIds: Set<Long>,
+)
+
+@Immutable
+data class PlaylistsTabUiState(
+    val playlists: List<Playlist> = emptyList(),
+    val smartPlaylists: List<SmartPlaylist> = emptyList(),
+    val isScanning: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicArtworkEnabled: Boolean = true,
 )
 
 data class PlaylistsUiState(
@@ -53,9 +74,46 @@ class PlaylistsViewModel @Inject constructor(
     libraryRepository: LibraryRepository,
     private val preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
+    private val embeddedArtworkLoader: EmbeddedArtworkLoader,
 ) : ViewModel() {
 
     private val _pendingMultiDuplicate = MutableStateFlow<MultiDuplicateState?>(null)
+
+    private val smartPlaylistsFlow: Flow<List<SmartPlaylist>> = combine(
+        libraryRepository.tracks.distinctUntilChanged(),
+        libraryRepository.observeFavoriteTracks().distinctUntilChanged(),
+        libraryRepository.observePlayStats().distinctUntilChanged(),
+        preferencesRepository.libraryScopeConfig.distinctUntilChanged(),
+    ) { tracks, favoriteTracks, playStats, scopeConfig ->
+        SmartPlaylistCalculator.buildAll(
+            tracks = tracks,
+            favoriteTracks = favoriteTracks,
+            playStats = playStats,
+            scopeConfig = scopeConfig,
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+
+    val tabUiState: StateFlow<PlaylistsTabUiState> = combine(
+        playlistRepository.observePlaylists().distinctUntilChanged(),
+        smartPlaylistsFlow,
+        libraryRepository.syncState.map { it.isScanning }.distinctUntilChanged(),
+        preferencesRepository.themeMode.distinctUntilChanged(),
+        preferencesRepository.dynamicArtworkEnabled.distinctUntilChanged(),
+    ) { playlists, smartPlaylists, isScanning, themeMode, dynamicArtworkEnabled ->
+        PlaylistsTabUiState(
+            playlists = playlists,
+            smartPlaylists = smartPlaylists,
+            isScanning = isScanning,
+            themeMode = themeMode,
+            dynamicArtworkEnabled = dynamicArtworkEnabled,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = PlaylistsTabUiState(),
+    )
 
     private val baseFlow = combine(
         playlistRepository.observePlaylists(),
@@ -88,6 +146,27 @@ class PlaylistsViewModel @Inject constructor(
         initialValue = PlaylistsUiState(),
     )
 
+    suspend fun resolveTrackCoverPalette(
+        track: Track,
+        appearance: CoverAppearance,
+    ): CoverPalette? = ThemePaletteCache.resolveForTrack(
+        track = track,
+        appearance = appearance,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+        maxDimensionPx = PLAYLIST_COVER_SAMPLE_DIM_PX,
+    )
+
+    suspend fun resolveCustomCoverPalette(
+        coverPath: String,
+        updatedAtMs: Long,
+        appearance: CoverAppearance,
+    ): CoverPalette? = ThemePaletteCache.resolveForCustomCover(
+        coverPath = coverPath,
+        updatedAtMs = updatedAtMs,
+        appearance = appearance,
+        maxDimensionPx = PLAYLIST_COVER_SAMPLE_DIM_PX,
+    )
+
     fun setDetailSortSpec(spec: TrackSortSpec) {
         viewModelScope.launch {
             preferencesRepository.setTrackSortSpec(SortScreen.PLAYLIST_DETAIL, spec)
@@ -96,6 +175,35 @@ class PlaylistsViewModel @Inject constructor(
 
     fun observePlaylistDetails(playlistId: Long): Flow<PlaylistDetails?> =
         playlistRepository.observePlaylistDetails(playlistId)
+
+    fun observeSmartPlaylistDetails(type: SmartPlaylistType): Flow<PlaylistDetails?> =
+        smartPlaylistsFlow.map { smartList ->
+            val smart = smartList.firstOrNull { it.type == type }
+            val syntheticId = -(type.ordinal + 1L)
+            val tracks = smart?.tracks.orEmpty()
+            PlaylistDetails(
+                playlist = Playlist(
+                    id = syntheticId,
+                    name = type.title,
+                    description = null,
+                    customCoverPath = null,
+                    trackCount = tracks.size,
+                    totalDurationMs = tracks.sumOf { it.durationMs.coerceAtLeast(0L) },
+                    coverTrack = tracks.firstOrNull(),
+                    coverTracks = listOfNotNull(tracks.firstOrNull()),
+                    createdAtMs = 0L,
+                    updatedAtMs = 0L,
+                ),
+                entries = tracks.mapIndexed { index, track ->
+                    PlaylistTrackEntry(
+                        entryId = track.mediaStoreId,
+                        playlistId = syntheticId,
+                        positionOrder = index,
+                        track = track,
+                    )
+                },
+            )
+        }.distinctUntilChanged()
 
     fun createPlaylist(name: String, description: String?) {
         if (name.isBlank()) return
@@ -241,5 +349,9 @@ class PlaylistsViewModel @Inject constructor(
 
     fun notifyUnavailableTrack() {
         playbackController.showMessage("Track unavailable · folder hidden")
+    }
+
+    private companion object {
+        const val PLAYLIST_COVER_SAMPLE_DIM_PX = 64
     }
 }

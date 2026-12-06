@@ -71,6 +71,7 @@ import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.SmartPlaylistType
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.lyrics.session.LyricsSessionCoordinator
@@ -119,6 +120,7 @@ private const val ROUTE_ALBUM_DETAIL = "album/{albumKey}"
 private const val ROUTE_ARTIST_DETAIL = "artist/{artistName}"
 private const val ROUTE_FOLDER_DETAIL = "folder?path={path}"
 private const val ROUTE_PLAYLIST_DETAIL = "playlist/{playlistId}"
+private const val ROUTE_SMART_PLAYLIST_DETAIL = "smart_playlist/{smartType}"
 
 @Composable
 fun VayuAppScaffold(
@@ -159,7 +161,8 @@ fun VayuAppScaffold(
         currentRoute == VayuDestination.FOLDERS.route ||
             currentRoute?.startsWith("folder?") == true -> VayuDestination.FOLDERS
         currentRoute == VayuDestination.PLAYLISTS.route ||
-            currentRoute?.startsWith("playlist/") == true -> VayuDestination.PLAYLISTS
+            currentRoute?.startsWith("playlist/") == true ||
+            currentRoute?.startsWith("smart_playlist/") == true -> VayuDestination.PLAYLISTS
         else -> VayuDestination.HOME
     }
 
@@ -605,10 +608,16 @@ fun VayuAppScaffold(
             }
             composable(VayuDestination.PLAYLISTS.route) {
                 if (adaptive.useTwoPaneMasterDetail) {
-                    var selectedPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
-                    val activePlaylistId = selectedPlaylistId?.takeIf { id ->
-                        playlists.any { it.id == id }
-                    }
+                    var selectedPlaylistKey by rememberSaveable { mutableStateOf<String?>(null) }
+                    val activePlaylistId = selectedPlaylistKey
+                        ?.takeIf { it.startsWith("user:") }
+                        ?.removePrefix("user:")
+                        ?.toLongOrNull()
+                        ?.takeIf { id -> playlists.any { it.id == id } }
+                    val activeSmartType = selectedPlaylistKey
+                        ?.takeIf { it.startsWith("smart:") }
+                        ?.removePrefix("smart:")
+                        ?.let(SmartPlaylistType::fromRouteKey)
                     Row(modifier = Modifier.fillMaxSize()) {
                         Box(
                             modifier = Modifier
@@ -618,7 +627,9 @@ fun VayuAppScaffold(
                             PlaylistsScreen(
                                 contentPadding = tabDockClearancePadding,
                                 selectedPlaylistId = activePlaylistId,
-                                onOpenPlaylist = { selectedPlaylistId = it },
+                                selectedSmartPlaylistType = activeSmartType,
+                                onOpenPlaylist = { id -> selectedPlaylistKey = "user:$id" },
+                                onOpenSmartPlaylist = { type -> selectedPlaylistKey = "smart:${type.routeKey}" },
                             )
                         }
                         VerticalDivider(color = colors.divider)
@@ -627,13 +638,25 @@ fun VayuAppScaffold(
                                 .weight(0.58f)
                                 .fillMaxHeight(),
                         ) {
-                            if (activePlaylistId != null) {
+                            if (activeSmartType != null) {
+                                PlaylistDetailScreen(
+                                    playlistId = -1L,
+                                    smartPlaylistType = activeSmartType,
+                                    contentPadding = detailDockClearancePadding,
+                                    favoriteIds = favoriteIds,
+                                    showBackButton = false,
+                                    onNavigateBack = { selectedPlaylistKey = null },
+                                    onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                                    onSetFavorites = onSetFavorites,
+                                    onDeleteTracks = onRequestDeleteTracks,
+                                )
+                            } else if (activePlaylistId != null) {
                                 PlaylistDetailScreen(
                                     playlistId = activePlaylistId,
                                     contentPadding = detailDockClearancePadding,
                                     favoriteIds = favoriteIds,
                                     showBackButton = false,
-                                    onNavigateBack = { selectedPlaylistId = null },
+                                    onNavigateBack = { selectedPlaylistKey = null },
                                     onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                                     onSetFavorites = onSetFavorites,
                                     onDeleteTracks = onRequestDeleteTracks,
@@ -649,6 +672,9 @@ fun VayuAppScaffold(
                             contentPadding = tabDockClearancePadding,
                             onOpenPlaylist = { id ->
                                 navController.navigate("playlist/$id")
+                            },
+                            onOpenSmartPlaylist = { type ->
+                                navController.navigate("smart_playlist/${type.routeKey}")
                             },
                         )
                     }
@@ -666,6 +692,30 @@ fun VayuAppScaffold(
                 CenteredMaxWidthContainer {
                     PlaylistDetailScreen(
                         playlistId = playlistId,
+                        contentPadding = detailDockClearancePadding,
+                        favoriteIds = favoriteIds,
+                        onNavigateBack = { navController.popBackStack() },
+                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                        onSetFavorites = onSetFavorites,
+                        onDeleteTracks = onRequestDeleteTracks,
+                    )
+                }
+            }
+            composable(
+                route = ROUTE_SMART_PLAYLIST_DETAIL,
+                arguments = listOf(navArgument("smartType") { type = NavType.StringType }),
+                enterTransition = { detailEnterSpec },
+                exitTransition = { detailExitSpec },
+                popEnterTransition = { detailPopEnterSpec },
+                popExitTransition = { detailPopExitSpec },
+            ) { entry ->
+                val smartType = SmartPlaylistType.fromRouteKey(
+                    entry.arguments?.getString("smartType"),
+                )
+                CenteredMaxWidthContainer {
+                    PlaylistDetailScreen(
+                        playlistId = -1L,
+                        smartPlaylistType = smartType,
                         contentPadding = detailDockClearancePadding,
                         favoriteIds = favoriteIds,
                         onNavigateBack = { navController.popBackStack() },
