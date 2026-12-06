@@ -286,4 +286,14 @@
     <string name="settings_clear_lyrics_desc_many">%1$s · %2$d cached entries (keeps imported &amp; pasted)</string>
     <string name="settings_clear_lyrics_dialog_title">Clear lyrics cache?</string>
     <string name="settings_clear_lyrics_dialog_body">This removes cached online and local lookups so tracks will be searched again when played. Lyrics you imported or pasted manually stay saved.</string>
+
+    <string name="playlists_smart_lists_title">Smart lists</string>
+    <string name="playlists_smart_lists_expanded">Expanded</string>
+    <string name="playlists_smart_lists_collapsed">Collapsed</string>
+    <string name="playlists_smart_lists_cd_one">Smart lists, 1 list</string>
+    <string name="playlists_smart_lists_cd_many">Smart lists, %1$d lists</string>
+
+    <string name="tracks_alphabet_index_cd">Alphabet index</string>
+    <string name="tracks_alphabet_jump_next">Jump to next letter</string>
+    <string name="tracks_alphabet_jump_previous">Jump to previous letter</string>
 </resources>

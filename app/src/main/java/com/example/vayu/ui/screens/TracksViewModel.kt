@@ -7,6 +7,7 @@ package com.example.vayu.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vayu.core.model.AlphabetIndexBuilder
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeMode
@@ -15,10 +16,12 @@ import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackFilterState
 import com.example.vayu.core.model.TrackSortSpec
+import com.example.vayu.core.model.TracksAlphabetIndex
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -35,6 +39,7 @@ import javax.inject.Inject
 data class TracksUiState(
     val totalVisibleTracks: Int = 0,
     val displayedTracks: List<Track> = emptyList(),
+    val alphabetIndex: TracksAlphabetIndex = TracksAlphabetIndex(),
     val sortSpec: TrackSortSpec = TrackSortSpec(),
     val filterState: TrackFilterState = TrackFilterState(),
     val availableGenres: List<String> = emptyList(),
@@ -100,16 +105,30 @@ class TracksViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<TracksUiState> = combine(
+    private val indexedTracksFlow = combine(
         dbTracksFlow,
+        sortSpecFlow,
+        searchQuery,
+    ) { tracks, sortSpec, query ->
+        val index = AlphabetIndexBuilder.buildIndex(
+            tracks = tracks,
+            sortSpec = sortSpec,
+            searchQuery = query,
+        )
+        tracks to index
+    }.flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<TracksUiState> = combine(
+        indexedTracksFlow,
         metaFlow,
         sortSpecFlow,
         filterState,
         combine(searchQuery, isSearchExpanded) { q, exp -> q to exp },
-    ) { tracks, meta, sortSpec, filter, (query, expanded) ->
+    ) { (tracks, alphabetIndex), meta, sortSpec, filter, (query, expanded) ->
         TracksUiState(
             totalVisibleTracks = meta.totalVisibleTracks,
             displayedTracks = tracks,
+            alphabetIndex = alphabetIndex,
             sortSpec = sortSpec,
             filterState = filter,
             availableGenres = meta.availableGenres,

@@ -3,9 +3,17 @@
 package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -53,6 +61,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -67,6 +76,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -100,6 +110,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -238,22 +249,14 @@ fun PlaylistsScreen(
                 verticalArrangement = Arrangement.spacedBy(spacing.standard),
             ) {
                 if (smartPlaylists.isNotEmpty()) {
-                    item(key = "smart_lists_header", contentType = "section_header") {
-                        PlaylistsSectionHeader(title = "Smart lists")
-                    }
-                    items(
-                        items = smartPlaylists,
-                        key = { it.id },
-                        contentType = { "smart_playlist" },
-                    ) { smartPlaylist ->
-                        SmartPlaylistRowCard(
-                            smartPlaylist = smartPlaylist,
-                            isSelected = selectedSmartPlaylistType == smartPlaylist.type,
+                    item(key = "smart_pill", contentType = "smart_lists_pill") {
+                        SmartListsPill(
+                            smartPlaylists = smartPlaylists,
+                            expanded = tabState.isSmartListsExpanded,
+                            selectedSmartPlaylistType = selectedSmartPlaylistType,
                             enableSharedCover = enableSharedCover,
-                            dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
-                            coverAppearance = coverAppearance,
-                            resolvePalette = resolveTintPalette,
-                            onClick = { onOpenSmartPlaylist(smartPlaylist.type) },
+                            onToggleExpanded = viewModel::toggleSmartListsExpanded,
+                            onOpenSmartPlaylist = onOpenSmartPlaylist,
                         )
                     }
                 }
@@ -316,25 +319,17 @@ fun PlaylistsScreen(
                 ) {
                     if (smartPlaylists.isNotEmpty()) {
                         item(
-                            key = "smart_lists_header",
-                            contentType = "section_header",
+                            key = "smart_pill",
+                            contentType = "smart_lists_pill",
                             span = { GridItemSpan(maxLineSpan) },
                         ) {
-                            PlaylistsSectionHeader(title = "Smart lists")
-                        }
-                        items(
-                            items = smartPlaylists,
-                            key = { it.id },
-                            contentType = { "smart_playlist" },
-                        ) { smartPlaylist ->
-                            SmartPlaylistRowCard(
-                                smartPlaylist = smartPlaylist,
-                                isSelected = selectedSmartPlaylistType == smartPlaylist.type,
+                            SmartListsPill(
+                                smartPlaylists = smartPlaylists,
+                                expanded = tabState.isSmartListsExpanded,
+                                selectedSmartPlaylistType = selectedSmartPlaylistType,
                                 enableSharedCover = enableSharedCover,
-                                dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
-                                coverAppearance = coverAppearance,
-                                resolvePalette = resolveTintPalette,
-                                onClick = { onOpenSmartPlaylist(smartPlaylist.type) },
+                                onToggleExpanded = viewModel::toggleSmartListsExpanded,
+                                onOpenSmartPlaylist = onOpenSmartPlaylist,
                             )
                         }
                     }
@@ -875,79 +870,328 @@ private fun PlaylistRowCard(
 }
 
 @Composable
-private fun SmartPlaylistRowCard(
+private fun SmartListsPill(
+    smartPlaylists: List<SmartPlaylist>,
+    expanded: Boolean,
+    selectedSmartPlaylistType: SmartPlaylistType?,
+    enableSharedCover: Boolean,
+    onToggleExpanded: () -> Unit,
+    onOpenSmartPlaylist: (SmartPlaylistType) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
+    val headerInteractionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val titleStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val countStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.floatSpring(),
+        label = "smart_lists_chevron",
+    )
+
+    val titleText = stringResource(R.string.playlists_smart_lists_title)
+    val stateDesc = stringResource(
+        if (expanded) R.string.playlists_smart_lists_expanded else R.string.playlists_smart_lists_collapsed,
+    )
+    val headerA11yLabel = if (smartPlaylists.size == 1) {
+        stringResource(R.string.playlists_smart_lists_cd_one)
+    } else {
+        stringResource(R.string.playlists_smart_lists_cd_many, smartPlaylists.size)
+    }
+
+    val expandEnter = remember(motion) {
+        if (motion.reducedMotion) {
+            EnterTransition.None
+        } else {
+            expandVertically(
+                animationSpec = motion.intSizeSpring(),
+                expandFrom = Alignment.Top,
+            ) + fadeIn(animationSpec = motion.shortTween(180))
+        }
+    }
+    val expandExit = remember(motion) {
+        if (motion.reducedMotion) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(
+                animationSpec = motion.intSizeSpring(),
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(animationSpec = motion.shortTween(140))
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(PlaylistCardShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val outerRadiusPx = PLAYLIST_CARD_CORNER_RADIUS.toPx()
+                val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
+                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
+                val borderTopLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = colors.border,
+                        topLeft = borderTopLeft,
+                        size = borderSize,
+                        cornerRadius = borderCorner,
+                        style = stroke,
+                    )
+                }
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SMART_LIST_PILL_MIN_HEIGHT)
+                .pressScale(headerInteractionSource)
+                .clickable(
+                    interactionSource = headerInteractionSource,
+                    indication = indication,
+                    role = Role.Button,
+                    onClick = onToggleExpanded,
+                )
+                .semantics(mergeDescendants = true) {
+                    stateDescription = stateDesc
+                    contentDescription = headerA11yLabel
+                }
+                .padding(horizontal = SMART_LIST_PILL_HORIZONTAL_PADDING),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VayuColorText(
+                text = titleText,
+                style = titleStyle,
+                color = { colors.primaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.width(spacing.compact))
+            VayuColorText(
+                text = smartPlaylists.size.toString(),
+                style = countStyle,
+                color = { colors.secondaryText },
+                maxLines = 1,
+                softWrap = false,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            VayuTintedIcon(
+                imageVector = VayuIcons.ChevronDown,
+                contentDescription = null,
+                tint = { colors.secondaryText },
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = chevronRotation },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandEnter,
+            exit = expandExit,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    color = colors.divider,
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(horizontal = SMART_LIST_PILL_HORIZONTAL_PADDING),
+                )
+                smartPlaylists.forEachIndexed { index, smartPlaylist ->
+                    key(smartPlaylist.id) {
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = colors.divider,
+                                thickness = 1.dp,
+                                modifier = Modifier.padding(horizontal = SMART_LIST_PILL_HORIZONTAL_PADDING),
+                            )
+                        }
+                        SmartListExpandedRow(
+                            smartPlaylist = smartPlaylist,
+                            isSelected = selectedSmartPlaylistType == smartPlaylist.type,
+                            enableSharedCover = enableSharedCover,
+                            onClick = { onOpenSmartPlaylist(smartPlaylist.type) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartListExpandedRow(
     smartPlaylist: SmartPlaylist,
-    isSelected: Boolean = false,
-    enableSharedCover: Boolean = true,
-    dynamicArtworkEnabled: Boolean,
-    coverAppearance: CoverAppearance,
-    resolvePalette: suspend (PlaylistTintSource, CoverAppearance) -> CoverPalette?,
+    isSelected: Boolean,
+    enableSharedCover: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val density = LocalDensity.current
+    val isLargeFontScale = density.fontScale >= PLAYLIST_LARGE_FONT_SCALE_THRESHOLD
     val coverMaxDimPx = remember(density) {
-        with(density) { PLAYLIST_ROW_COVER_SIZE.roundToPx() }
+        with(density) { SMART_LIST_ROW_COVER_SIZE.roundToPx() }
     }
-    val coverTrack = smartPlaylist.coverTrack
-    val tintSource = remember(coverTrack) {
-        coverTrack?.let { PlaylistTintSource.TrackCover(it) }
+
+    val titleStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
+    val countStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val badgeStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.05.em,
+        )
+    }
+
     val countText = remember(smartPlaylist.trackCount) {
         if (smartPlaylist.trackCount == 1) "1 track" else "${smartPlaylist.trackCount} tracks"
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
 
-    PlaylistCardShell(
-        title = smartPlaylist.title,
-        countText = countText,
-        accessibilityLabel = "${smartPlaylist.title}, $countText, automatic list",
-        isSelected = isSelected,
-        showAutoBadge = true,
-        tintSource = tintSource,
-        dynamicArtworkEnabled = dynamicArtworkEnabled,
-        coverAppearance = coverAppearance,
-        resolvePalette = resolvePalette,
-        onClick = onClick,
-        cover = {
-            val sharedCoverKey = remember(enableSharedCover, smartPlaylist.type) {
-                if (enableSharedCover) {
-                    buildSharedCoverKey(SharedCoverType.SMART_PLAYLIST, smartPlaylist.type.routeKey)
-                } else {
-                    null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = SMART_LIST_ROW_MIN_HEIGHT)
+            .drawBehind {
+                if (isSelected) {
+                    drawRect(colors.selectedFill)
                 }
             }
-            TrackArtworkBox(
-                track = coverTrack,
-                fallbackSeed = smartPlaylist.title,
-                shape = PlaylistCoverShape,
-                largePlaceholder = false,
-                badgeLabel = null,
-                maxDimensionPx = coverMaxDimPx,
-                sharedCoverKey = sharedCoverKey,
-                modifier = Modifier
-                    .size(PLAYLIST_ROW_COVER_SIZE)
-                    .sharedCoverBounds(
-                        sharedKey = sharedCoverKey,
-                        shape = PlaylistCoverShape,
-                        zIndexInOverlay = 0f,
-                    ),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
             )
-        },
-        trailing = {
-            Box(
-                modifier = Modifier.size(spacing.minTouchTarget),
-                contentAlignment = Alignment.Center,
-            ) {
-                VayuTintedIcon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = { colors.secondaryText },
-                    modifier = Modifier.size(20.dp),
-                )
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${smartPlaylist.title}, $countText, automatic list"
+                if (isSelected) {
+                    selected = true
+                }
             }
-        },
-    )
+            .padding(
+                horizontal = SMART_LIST_PILL_HORIZONTAL_PADDING,
+                vertical = spacing.compact,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val sharedCoverKey = remember(enableSharedCover, smartPlaylist.type) {
+            if (enableSharedCover) {
+                buildSharedCoverKey(SharedCoverType.SMART_PLAYLIST, smartPlaylist.type.routeKey)
+            } else {
+                null
+            }
+        }
+        TrackArtworkBox(
+            track = smartPlaylist.coverTrack,
+            fallbackSeed = smartPlaylist.title,
+            shape = SmartListRowCoverShape,
+            largePlaceholder = false,
+            badgeLabel = null,
+            maxDimensionPx = coverMaxDimPx,
+            sharedCoverKey = sharedCoverKey,
+            modifier = Modifier
+                .size(SMART_LIST_ROW_COVER_SIZE)
+                .sharedCoverBounds(
+                    sharedKey = sharedCoverKey,
+                    shape = SmartListRowCoverShape,
+                    zIndexInOverlay = 0f,
+                ),
+        )
+
+        Spacer(modifier = Modifier.width(spacing.standard))
+
+        Column(modifier = Modifier.weight(1f)) {
+            if (!isLargeFontScale) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+                ) {
+                    VayuColorText(
+                        text = smartPlaylist.title,
+                        style = titleStyle,
+                        color = { if (isSelected) colors.accentText else colors.primaryText },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    SmartListAutoBadge(badgeStyle = badgeStyle)
+                }
+            } else {
+                VayuColorText(
+                    text = smartPlaylist.title,
+                    style = titleStyle,
+                    color = { if (isSelected) colors.accentText else colors.primaryText },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(spacing.iconGap))
+                SmartListAutoBadge(badgeStyle = badgeStyle)
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            VayuColorText(
+                text = countText,
+                style = countStyle,
+                color = { colors.secondaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(modifier = Modifier.width(spacing.iconGap))
+
+        Box(
+            modifier = Modifier.size(spacing.minTouchTarget),
+            contentAlignment = Alignment.Center,
+        ) {
+            VayuTintedIcon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = { colors.secondaryText },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1143,6 +1387,11 @@ private val PLAYLIST_CARD_COVER_CORNER_RADIUS = 16.dp
 private val PLAYLIST_CARD_INNER_PADDING = 8.dp
 private val PLAYLIST_CARD_MIN_HEIGHT = 96.dp
 private val PLAYLIST_ROW_COVER_SIZE = 80.dp
+private val SMART_LIST_PILL_MIN_HEIGHT = 56.dp
+private val SMART_LIST_PILL_HORIZONTAL_PADDING = 16.dp
+private val SMART_LIST_ROW_MIN_HEIGHT = 72.dp
+private val SMART_LIST_ROW_COVER_SIZE = 56.dp
+private val SmartListRowCoverShape = RoundedCornerShape(14.dp)
 private val PlaylistCardShape = RoundedCornerShape(PLAYLIST_CARD_CORNER_RADIUS)
 private val PlaylistCoverShape = RoundedCornerShape(PLAYLIST_CARD_COVER_CORNER_RADIUS)
 private const val PLAYLIST_TINT_MIX_ALPHA = 0.25f

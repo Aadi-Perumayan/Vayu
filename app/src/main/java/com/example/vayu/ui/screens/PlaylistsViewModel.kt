@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -50,9 +51,27 @@ data class MultiDuplicateState(
 )
 
 @Immutable
+data class SmartListsPillState(
+    val visibleCount: Int = 0,
+    val isExpanded: Boolean = false,
+) {
+    val isVisible: Boolean
+        get() = visibleCount > 0
+}
+
+fun resolveSmartListsPillState(
+    smartPlaylists: List<SmartPlaylist>,
+    isExpanded: Boolean,
+): SmartListsPillState = SmartListsPillState(
+    visibleCount = smartPlaylists.size,
+    isExpanded = isExpanded && smartPlaylists.isNotEmpty(),
+)
+
+@Immutable
 data class PlaylistsTabUiState(
     val playlists: List<Playlist> = emptyList(),
     val smartPlaylists: List<SmartPlaylist> = emptyList(),
+    val isSmartListsExpanded: Boolean = false,
     val isScanning: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicArtworkEnabled: Boolean = true,
@@ -78,6 +97,7 @@ class PlaylistsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _pendingMultiDuplicate = MutableStateFlow<MultiDuplicateState?>(null)
+    private val _isSmartListsExpanded = MutableStateFlow(false)
 
     private val smartPlaylistsFlow: Flow<List<SmartPlaylist>> = combine(
         libraryRepository.tracks.distinctUntilChanged(),
@@ -98,13 +118,19 @@ class PlaylistsViewModel @Inject constructor(
     val tabUiState: StateFlow<PlaylistsTabUiState> = combine(
         playlistRepository.observePlaylists().distinctUntilChanged(),
         smartPlaylistsFlow,
-        libraryRepository.syncState.map { it.isScanning }.distinctUntilChanged(),
-        preferencesRepository.themeMode.distinctUntilChanged(),
-        preferencesRepository.dynamicArtworkEnabled.distinctUntilChanged(),
-    ) { playlists, smartPlaylists, isScanning, themeMode, dynamicArtworkEnabled ->
+        _isSmartListsExpanded,
+        combine(
+            libraryRepository.syncState.map { it.isScanning }.distinctUntilChanged(),
+            preferencesRepository.themeMode.distinctUntilChanged(),
+            preferencesRepository.dynamicArtworkEnabled.distinctUntilChanged(),
+        ) { isScanning, themeMode, dynamicArtworkEnabled ->
+            Triple(isScanning, themeMode, dynamicArtworkEnabled)
+        },
+    ) { playlists, smartPlaylists, isSmartListsExpanded, (isScanning, themeMode, dynamicArtworkEnabled) ->
         PlaylistsTabUiState(
             playlists = playlists,
             smartPlaylists = smartPlaylists,
+            isSmartListsExpanded = isSmartListsExpanded,
             isScanning = isScanning,
             themeMode = themeMode,
             dynamicArtworkEnabled = dynamicArtworkEnabled,
@@ -114,6 +140,10 @@ class PlaylistsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = PlaylistsTabUiState(),
     )
+
+    fun toggleSmartListsExpanded() {
+        _isSmartListsExpanded.update { !it }
+    }
 
     private val baseFlow = combine(
         playlistRepository.observePlaylists(),

@@ -23,11 +23,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -44,7 +47,10 @@ import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
+import com.example.vayu.ui.components.ALPHABET_STRIP_END_INSET
+import com.example.vayu.ui.components.ALPHABET_STRIP_ROW_EXTRA_END_PADDING
 import com.example.vayu.ui.components.ActiveFiltersBannerPill
+import com.example.vayu.ui.components.AlphabetScrollStrip
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.LibraryCircleIconButton
 import com.example.vayu.ui.components.LibraryEmptyContent
@@ -96,6 +102,7 @@ fun TracksScreen(
     }
 
     val listState = rememberLazyListState()
+    val density = LocalDensity.current
     val selectionActive = selection.isActive
     val activeTrackId = uiState.activeTrackId
     val activeFilterSummary = remember(uiState.filterState) {
@@ -105,6 +112,34 @@ fun TracksScreen(
     val isFilterActive = uiState.filterState.isActive
     val activeFilterCount = uiState.filterState.activeCount
     val isScanning = uiState.syncState.isScanning
+    val showAlphabetStrip = uiState.alphabetIndex.isAvailable
+    val stripExtraEndPadding = if (showAlphabetStrip) ALPHABET_STRIP_ROW_EXTRA_END_PADDING else 0.dp
+
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var toolRowHeightPx by remember { mutableIntStateOf(0) }
+
+    val hasActiveFilterBanner = !selectionActive && activeFilterSummary.isNotBlank()
+    val hasScopeBanner = uiState.bannerState.shouldShow
+    val hasScanningBar = isScanning && uiState.totalVisibleTracks > 0
+    val hasErrorBanner = uiState.syncState.errorMessage != null
+    val headerItemCount =
+        (if (!selectionActive) 3 + (if (hasActiveFilterBanner) 1 else 0) else 0) +
+            (if (hasScopeBanner) 1 else 0) +
+            (if (hasScanningBar) 1 else 0) +
+            (if (hasErrorBanner) 1 else 0)
+
+    val stripTopPadding = if (selectionActive) {
+        spacing.compact
+    } else if (headerHeightPx > 0 && toolRowHeightPx > 0) {
+        spacing.component + with(density) { (headerHeightPx + toolRowHeightPx).toDp() }
+    } else {
+        164.dp
+    }
+    val stripBottomPadding = if (selectionActive) {
+        spacing.compact
+    } else {
+        contentPadding.calculateBottomPadding() + spacing.compact
+    }
 
     val onPlayAll = remember(viewModel) { { viewModel.playTrackAt(0) } }
     val onShuffleAll = remember(viewModel) { viewModel::shuffleAll }
@@ -133,177 +168,217 @@ fun TracksScreen(
             )
         }
 
-        LazyColumn(
-            state = listState,
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(
-                top = if (selectionActive) spacing.compact else spacing.component,
-                bottom = if (selectionActive) {
-                    spacing.component
-                } else {
-                    contentPadding.calculateBottomPadding() + spacing.component
-                },
-            ),
         ) {
-            if (!selectionActive) {
-                item(key = "tracks_header", contentType = "header") {
-                    TracksHeader(
-                        displayedCount = displayedTracks.size,
-                        canShuffleAll = hasTracks,
-                        isScanning = isScanning,
-                        headerMenuExpanded = headerMenuExpanded,
-                        onOpenHeaderMenu = { headerMenuExpanded = true },
-                        onDismissHeaderMenu = { headerMenuExpanded = false },
-                        onShuffleAll = onShuffleAll,
-                        onScanLibrary = onScanLibrary,
-                    )
-                    Spacer(modifier = Modifier.height(spacing.standard))
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = if (selectionActive) spacing.compact else spacing.component,
+                    bottom = if (selectionActive) {
+                        spacing.component
+                    } else {
+                        contentPadding.calculateBottomPadding() + spacing.component
+                    },
+                ),
+            ) {
+                if (!selectionActive) {
+                    item(key = "tracks_header", contentType = "header") {
+                        Column(
+                            modifier = Modifier.onSizeChanged { headerHeightPx = it.height },
+                        ) {
+                            TracksHeader(
+                                displayedCount = displayedTracks.size,
+                                canShuffleAll = hasTracks,
+                                isScanning = isScanning,
+                                headerMenuExpanded = headerMenuExpanded,
+                                onOpenHeaderMenu = { headerMenuExpanded = true },
+                                onDismissHeaderMenu = { headerMenuExpanded = false },
+                                onShuffleAll = onShuffleAll,
+                                onScanLibrary = onScanLibrary,
+                            )
+                            Spacer(modifier = Modifier.height(spacing.standard))
+                        }
+                    }
+
+                    item(key = "tracks_tool_row", contentType = "tool_row") {
+                        Column(
+                            modifier = Modifier.onSizeChanged { toolRowHeightPx = it.height },
+                        ) {
+                            LibraryToolRow(
+                                isPlaying = false,
+                                isFilterActive = isFilterActive,
+                                activeFilterCount = activeFilterCount,
+                                onTogglePlayPause = onPlayAll,
+                                onOpenSort = { showSortSheet = true },
+                                onOpenFilters = { showFilterSheet = true },
+                                playEnabled = hasTracks,
+                                onShuffle = onShuffleAll,
+                                shuffleEnabled = hasTracks,
+                                modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+                            )
+                            Spacer(modifier = Modifier.height(spacing.standard))
+                        }
+                    }
+
+                    item(key = "tracks_search_pill", contentType = "search_pill") {
+                        VayuSearchPill(
+                            query = uiState.searchQuery,
+                            onQueryChange = onSearchQueryChanged,
+                            onClear = onClearSearch,
+                            placeholder = "Find a song by title or artist",
+                            contentDescription = "Find a song by title or artist",
+                            modifier = Modifier.padding(
+                                start = spacing.screenHorizontal,
+                                end = spacing.screenHorizontal + stripExtraEndPadding,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(spacing.standard))
+                    }
+
+                    if (activeFilterSummary.isNotBlank()) {
+                        item(key = "tracks_active_filters", contentType = "active_filters") {
+                            ActiveFiltersBannerPill(
+                                summary = activeFilterSummary,
+                                onClear = onClearAllFilters,
+                                onClick = { showFilterSheet = true },
+                                modifier = Modifier.padding(
+                                    start = spacing.screenHorizontal,
+                                    end = spacing.screenHorizontal + stripExtraEndPadding,
+                                ),
+                            )
+                            Spacer(modifier = Modifier.height(spacing.compact))
+                        }
+                    }
                 }
 
-                item(key = "tracks_tool_row", contentType = "tool_row") {
-                    LibraryToolRow(
-                        isPlaying = false,
-                        isFilterActive = isFilterActive,
-                        activeFilterCount = activeFilterCount,
-                        onTogglePlayPause = onPlayAll,
-                        onOpenSort = { showSortSheet = true },
-                        onOpenFilters = { showFilterSheet = true },
-                        playEnabled = hasTracks,
-                        onShuffle = onShuffleAll,
-                        shuffleEnabled = hasTracks,
-                        modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
-                    )
-                    Spacer(modifier = Modifier.height(spacing.standard))
-                }
-
-                item(key = "tracks_search_pill", contentType = "search_pill") {
-                    VayuSearchPill(
-                        query = uiState.searchQuery,
-                        onQueryChange = onSearchQueryChanged,
-                        onClear = onClearSearch,
-                        placeholder = "Find a song by title or artist",
-                        contentDescription = "Find a song by title or artist",
-                        modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
-                    )
-                    Spacer(modifier = Modifier.height(spacing.standard))
-                }
-
-                if (activeFilterSummary.isNotBlank()) {
-                    item(key = "tracks_active_filters", contentType = "active_filters") {
-                        ActiveFiltersBannerPill(
-                            summary = activeFilterSummary,
-                            onClear = onClearAllFilters,
-                            onClick = { showFilterSheet = true },
-                            modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
+                if (uiState.bannerState.shouldShow) {
+                    item(key = "tracks_library_scope_banner", contentType = "scope_banner") {
+                        LibraryFilterIndicator(
+                            bannerState = uiState.bannerState,
+                            onClick = onOpenLibrarySettings,
+                            modifier = Modifier.padding(end = stripExtraEndPadding),
                         )
                         Spacer(modifier = Modifier.height(spacing.compact))
                     }
                 }
-            }
 
-            if (uiState.bannerState.shouldShow) {
-                item(key = "tracks_library_scope_banner", contentType = "scope_banner") {
-                    LibraryFilterIndicator(
-                        bannerState = uiState.bannerState,
-                        onClick = onOpenLibrarySettings,
-                    )
-                    Spacer(modifier = Modifier.height(spacing.compact))
-                }
-            }
-
-            if (isScanning && uiState.totalVisibleTracks > 0) {
-                item(key = "tracks_scanning_bar", contentType = "scanning_bar") {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = spacing.screenHorizontal)
-                            .height(2.dp),
-                        color = colors.accent,
-                        trackColor = colors.divider,
-                    )
-                    Spacer(modifier = Modifier.height(spacing.compact))
-                }
-            }
-
-            val error = uiState.syncState.errorMessage
-            if (error != null) {
-                item(key = "tracks_error", contentType = "error") {
-                    VayuColorText(
-                        text = error,
-                        style = typography.artistMetadata,
-                        color = { colors.error },
-                        modifier = Modifier.padding(
-                            horizontal = spacing.screenHorizontal,
-                            vertical = spacing.compact,
-                        ),
-                    )
-                }
-            }
-
-            when {
-                uiState.totalVisibleTracks == 0 -> {
-                    if (uiState.bannerState.scopeConfig.isFilterActive && !isScanning) {
-                        item(key = "tracks_empty_scoped", contentType = "empty_state") {
-                            EmptyFilteredLibraryContent(
-                                scopeConfig = uiState.bannerState.scopeConfig,
-                                onChangeFolders = onOpenLibrarySettings,
-                                onShowAllMusic = onShowAllMusic,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = spacing.section),
-                            )
-                        }
-                    } else if (isScanning) {
-                        item(key = "tracks_loading", contentType = "loading_state") {
-                            LibraryLoadingSkeletonContent()
-                        }
-                    } else {
-                        item(key = "tracks_empty", contentType = "empty_state") {
-                            LibraryEmptyContent(onScanClick = onScanLibrary)
-                        }
+                if (isScanning && uiState.totalVisibleTracks > 0) {
+                    item(key = "tracks_scanning_bar", contentType = "scanning_bar") {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = spacing.screenHorizontal,
+                                    end = spacing.screenHorizontal + stripExtraEndPadding,
+                                )
+                                .height(2.dp),
+                            color = colors.accent,
+                            trackColor = colors.divider,
+                        )
+                        Spacer(modifier = Modifier.height(spacing.compact))
                     }
                 }
-                displayedTracks.isEmpty() && (uiState.searchQuery.isNotBlank() || isFilterActive) -> {
-                    item(key = "tracks_no_results", contentType = "empty_state") {
-                        LibraryNoMatchingContent()
-                    }
-                }
-                else -> {
-                    itemsIndexed(
-                        items = displayedTracks,
-                        key = { _, track -> track.mediaStoreId },
-                        contentType = { _, _ -> "track" },
-                    ) { index, track ->
-                        val isCurrentTrack = track.mediaStoreId == activeTrackId
-                        val isSelected = selectionActive && selection.isSelected(track.mediaStoreId)
-                        val onRowClick = remember(track.mediaStoreId, index, selectionActive) {
-                            {
-                                if (selectionActive) {
-                                    onToggleSelected(track.mediaStoreId)
-                                } else {
-                                    onPlayTrackAt(index)
-                                }
-                            }
-                        }
-                        val onRowLongClick = remember(track.mediaStoreId) {
-                            { onEnterSelection(track.mediaStoreId) }
-                        }
-                        val onRowMoreClick = remember(track, displayedTracks, onOpenTrackOptions) {
-                            { onOpenTrackOptions(track, displayedTracks) }
-                        }
-                        TrackRow(
-                            track = track,
-                            isCurrentTrack = isCurrentTrack,
-                            selectionMode = selectionActive,
-                            isSelected = isSelected,
-                            onClick = onRowClick,
-                            onLongClick = onRowLongClick,
-                            onMoreClick = onRowMoreClick,
+
+                val error = uiState.syncState.errorMessage
+                if (error != null) {
+                    item(key = "tracks_error", contentType = "error") {
+                        VayuColorText(
+                            text = error,
+                            style = typography.artistMetadata,
+                            color = { colors.error },
+                            modifier = Modifier.padding(
+                                start = spacing.screenHorizontal,
+                                end = spacing.screenHorizontal + stripExtraEndPadding,
+                                top = spacing.compact,
+                                bottom = spacing.compact,
+                            ),
                         )
                     }
                 }
+
+                when {
+                    uiState.totalVisibleTracks == 0 -> {
+                        if (uiState.bannerState.scopeConfig.isFilterActive && !isScanning) {
+                            item(key = "tracks_empty_scoped", contentType = "empty_state") {
+                                EmptyFilteredLibraryContent(
+                                    scopeConfig = uiState.bannerState.scopeConfig,
+                                    onChangeFolders = onOpenLibrarySettings,
+                                    onShowAllMusic = onShowAllMusic,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = spacing.section),
+                                )
+                            }
+                        } else if (isScanning) {
+                            item(key = "tracks_loading", contentType = "loading_state") {
+                                LibraryLoadingSkeletonContent()
+                            }
+                        } else {
+                            item(key = "tracks_empty", contentType = "empty_state") {
+                                LibraryEmptyContent(onScanClick = onScanLibrary)
+                            }
+                        }
+                    }
+                    displayedTracks.isEmpty() && (uiState.searchQuery.isNotBlank() || isFilterActive) -> {
+                        item(key = "tracks_no_results", contentType = "empty_state") {
+                            LibraryNoMatchingContent()
+                        }
+                    }
+                    else -> {
+                        itemsIndexed(
+                            items = displayedTracks,
+                            key = { _, track -> track.mediaStoreId },
+                            contentType = { _, _ -> "track" },
+                        ) { index, track ->
+                            val isCurrentTrack = track.mediaStoreId == activeTrackId
+                            val isSelected = selectionActive && selection.isSelected(track.mediaStoreId)
+                            val onRowClick = remember(track.mediaStoreId, index, selectionActive) {
+                                {
+                                    if (selectionActive) {
+                                        onToggleSelected(track.mediaStoreId)
+                                    } else {
+                                        onPlayTrackAt(index)
+                                    }
+                                }
+                            }
+                            val onRowLongClick = remember(track.mediaStoreId) {
+                                { onEnterSelection(track.mediaStoreId) }
+                            }
+                            val onRowMoreClick = remember(track, displayedTracks, onOpenTrackOptions) {
+                                { onOpenTrackOptions(track, displayedTracks) }
+                            }
+                            TrackRow(
+                                track = track,
+                                isCurrentTrack = isCurrentTrack,
+                                selectionMode = selectionActive,
+                                isSelected = isSelected,
+                                onClick = onRowClick,
+                                onLongClick = onRowLongClick,
+                                onMoreClick = onRowMoreClick,
+                                modifier = Modifier.padding(end = stripExtraEndPadding),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showAlphabetStrip) {
+                AlphabetScrollStrip(
+                    alphabetIndex = uiState.alphabetIndex,
+                    listState = listState,
+                    headerItemCount = headerItemCount,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(
+                            top = stripTopPadding,
+                            bottom = stripBottomPadding,
+                            end = ALPHABET_STRIP_END_INSET,
+                        ),
+                )
             }
         }
 

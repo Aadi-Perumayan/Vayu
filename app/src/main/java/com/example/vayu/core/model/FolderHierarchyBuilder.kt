@@ -56,11 +56,17 @@ object FolderHierarchyBuilder {
             }
             .sortedBy { it.name.lowercase() }
 
-        val sortedDirect = directTracks.sortedBy { it.title.lowercase() }
+        val sortedDirect = directTracks.sortedWith(AlphabeticalSort.trackTitleComparator(ascending = true))
         val sortedAll = allTracksRecursive.sortedWith(
-            compareBy<Track> { normalizePath(it.relativePath).lowercase() }
-                .thenBy { it.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }
-                .thenBy { it.title.lowercase() },
+            Comparator { a, b ->
+                val pathCmp = normalizePath(a.relativePath).lowercase()
+                    .compareTo(normalizePath(b.relativePath).lowercase())
+                if (pathCmp != 0) return@Comparator pathCmp
+                val numCmp = (a.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE)
+                    .compareTo(b.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE)
+                if (numCmp != 0) return@Comparator numCmp
+                AlphabeticalSort.compare(a.title, a.mediaStoreId, b.title, b.mediaStoreId)
+            },
         )
 
         return FolderContents(
@@ -96,6 +102,6 @@ object FolderHierarchyBuilder {
                     latestDateAddedSec = albumTracks.maxOfOrNull { it.dateAddedSec } ?: 0L,
                 )
             }
-            .sortedBy { it.title.lowercase() }
+            .sortedWith(AlphabeticalSort.albumTitleComparator(ascending = true))
     }
 }

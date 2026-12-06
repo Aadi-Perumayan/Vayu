@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.AlbumSummary
+import com.example.vayu.core.model.AlphabeticalSort
 import com.example.vayu.core.model.FolderHierarchyBuilder
 import com.example.vayu.core.model.LibraryFilterBannerState
 import com.example.vayu.core.model.LibraryScopeMode
@@ -103,9 +104,16 @@ class AlbumsViewModel @Inject constructor(
                     (it.albumArtist?.equals(artistName, ignoreCase = true) == true)
             }
             .sortedWith(
-                compareBy<Track> { it.album.lowercase() }
-                    .thenBy { it.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }
-                    .thenBy { it.title.lowercase() },
+                Comparator { a, b ->
+                    val albumCmp = AlphabeticalSort.compareText(a.album, b.album)
+                    if (albumCmp != 0) return@Comparator albumCmp
+                    val numCmp = (a.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE)
+                        .compareTo(b.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE)
+                    if (numCmp != 0) return@Comparator numCmp
+                    val titleCmp = AlphabeticalSort.compareText(a.title, b.title)
+                    if (titleCmp != 0) return@Comparator titleCmp
+                    a.mediaStoreId.compareTo(b.mediaStoreId)
+                },
             )
 
     fun setAlbumSortSpec(spec: AlbumSortSpec) {

@@ -205,40 +205,22 @@ object TrackAndAlbumSorter {
                 val aNum = a.trackNumber.takeIf { it > 0 } ?: Int.MAX_VALUE
                 val bNum = b.trackNumber.takeIf { it > 0 } ?: Int.MAX_VALUE
                 val cmp = if (asc) aNum.compareTo(bNum) else bNum.compareTo(aNum)
-                if (cmp != 0) cmp else a.title.compareTo(b.title, ignoreCase = true)
+                if (cmp != 0) cmp else AlphabeticalSort.compare(a.title, a.mediaStoreId, b.title, b.mediaStoreId)
             }
-            TrackSortOption.TITLE -> Comparator { a, b ->
-                val cmp = a.title.compareTo(b.title, ignoreCase = true)
-                val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.artist.compareTo(b.artist, ignoreCase = true)
-            }
-            TrackSortOption.ARTIST -> Comparator { a, b ->
-                val cmp = a.artist.compareTo(b.artist, ignoreCase = true)
-                val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
-            }
-            TrackSortOption.ALBUM -> Comparator { a, b ->
-                val cmp = a.album.compareTo(b.album, ignoreCase = true)
-                val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) {
-                    ordered
-                } else {
-                    val trackCmp = (a.trackNumber.takeIf { it > 0 } ?: Int.MAX_VALUE)
-                        .compareTo(b.trackNumber.takeIf { it > 0 } ?: Int.MAX_VALUE)
-                    if (trackCmp != 0) trackCmp else a.title.compareTo(b.title, ignoreCase = true)
-                }
-            }
+            TrackSortOption.TITLE -> AlphabeticalSort.trackTitleComparator(asc)
+            TrackSortOption.ARTIST -> AlphabeticalSort.trackArtistComparator(asc)
+            TrackSortOption.ALBUM -> AlphabeticalSort.trackAlbumComparator(asc)
             TrackSortOption.RECENTLY_ADDED -> Comparator { a, b ->
                 val cmp = a.dateAddedSec.compareTo(b.dateAddedSec)
                 val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
+                if (ordered != 0) ordered else AlphabeticalSort.compare(a.title, a.mediaStoreId, b.title, b.mediaStoreId)
             }
             TrackSortOption.RECENTLY_PLAYED -> Comparator { a, b ->
                 val aTime = playStats[a.mediaStoreId]?.lastPlayedAtMs ?: 0L
                 val bTime = playStats[b.mediaStoreId]?.lastPlayedAtMs ?: 0L
                 val cmp = aTime.compareTo(bTime)
                 val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
+                if (ordered != 0) ordered else AlphabeticalSort.compare(a.title, a.mediaStoreId, b.title, b.mediaStoreId)
             }
             TrackSortOption.MOST_PLAYED -> Comparator { a, b ->
                 val aCount = playStats[a.mediaStoreId]?.playCount ?: 0
@@ -251,18 +233,18 @@ object TrackAndAlbumSorter {
                     val aTime = playStats[a.mediaStoreId]?.lastPlayedAtMs ?: 0L
                     val bTime = playStats[b.mediaStoreId]?.lastPlayedAtMs ?: 0L
                     val timeCmp = bTime.compareTo(aTime)
-                    if (timeCmp != 0) timeCmp else a.title.compareTo(b.title, ignoreCase = true)
+                    if (timeCmp != 0) timeCmp else AlphabeticalSort.compare(a.title, a.mediaStoreId, b.title, b.mediaStoreId)
                 }
             }
             TrackSortOption.DURATION -> Comparator { a, b ->
                 val cmp = a.durationMs.compareTo(b.durationMs)
                 val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
+                if (ordered != 0) ordered else AlphabeticalSort.compare(a.title, a.mediaStoreId, b.title, b.mediaStoreId)
             }
             TrackSortOption.FILE_SIZE -> Comparator { a, b ->
                 val cmp = a.sizeBytes.compareTo(b.sizeBytes)
                 val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
+                if (ordered != 0) ordered else AlphabeticalSort.compare(a.title, a.mediaStoreId, b.title, b.mediaStoreId)
             }
         }
         return tracks.sortedWith(comparator)
@@ -275,16 +257,8 @@ object TrackAndAlbumSorter {
         if (albums.size <= 1) return albums
         val asc = sortSpec.ascending
         val comparator: Comparator<AlbumSummary> = when (sortSpec.option) {
-            AlbumSortOption.TITLE -> Comparator { a, b ->
-                val cmp = a.title.compareTo(b.title, ignoreCase = true)
-                val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.artist.compareTo(b.artist, ignoreCase = true)
-            }
-            AlbumSortOption.ARTIST -> Comparator { a, b ->
-                val cmp = a.artist.compareTo(b.artist, ignoreCase = true)
-                val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
-            }
+            AlbumSortOption.TITLE -> AlphabeticalSort.albumTitleComparator(asc)
+            AlbumSortOption.ARTIST -> AlphabeticalSort.albumArtistComparator(asc)
             AlbumSortOption.YEAR -> Comparator { a, b ->
                 val aKnown = a.year > 0
                 val bKnown = b.year > 0
@@ -293,14 +267,14 @@ object TrackAndAlbumSorter {
                     else -> {
                         val cmp = a.year.compareTo(b.year)
                         val ordered = if (asc) cmp else -cmp
-                        if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
+                        if (ordered != 0) ordered else AlphabeticalSort.compare(a.title, a.albumKey, b.title, b.albumKey)
                     }
                 }
             }
             AlbumSortOption.RECENTLY_ADDED -> Comparator { a, b ->
                 val cmp = a.latestDateAddedSec.compareTo(b.latestDateAddedSec)
                 val ordered = if (asc) cmp else -cmp
-                if (ordered != 0) ordered else a.title.compareTo(b.title, ignoreCase = true)
+                if (ordered != 0) ordered else AlphabeticalSort.compare(a.title, a.albumKey, b.title, b.albumKey)
             }
         }
         return albums.sortedWith(comparator)

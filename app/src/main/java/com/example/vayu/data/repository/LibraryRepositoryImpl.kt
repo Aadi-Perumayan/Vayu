@@ -10,8 +10,10 @@ import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.TrackAndAlbumSorter
 import com.example.vayu.core.model.TrackFilterState
 import com.example.vayu.core.model.TrackPlayStats
+import com.example.vayu.core.model.TrackSortOption
 import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.data.local.db.FavoriteDao
 import com.example.vayu.data.local.db.FavoriteEntity
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -71,9 +74,14 @@ class LibraryRepositoryImpl @Inject constructor(
     private val _syncState = MutableStateFlow(SyncState())
     override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-    override val tracks: Flow<List<Track>> = trackDao.observeAllTracks().map { entities ->
-        entities.map { it.toDomain() }
-    }
+    override val tracks: Flow<List<Track>> = trackDao.observeAllTracks()
+        .map { entities ->
+            TrackAndAlbumSorter.sortTracks(
+                tracks = entities.map { it.toDomain() },
+                sortSpec = TrackSortSpec(option = TrackSortOption.TITLE, ascending = true),
+            )
+        }
+        .flowOn(Dispatchers.Default)
 
     override val trackCount: Flow<Int> = trackDao.observeTrackCount()
 
@@ -87,9 +95,22 @@ class LibraryRepositoryImpl @Inject constructor(
         sortSpec: TrackSortSpec,
         filterState: TrackFilterState,
         searchQuery: String,
-    ): Flow<List<Track>> = trackDao
-        .observeTracksRaw(TrackQueryBuilder.buildTracksQuery(sortSpec, filterState, searchQuery))
-        .map { entities -> entities.map { it.toDomain() } }
+    ): Flow<List<Track>> {
+        val isAlphabetical = sortSpec.option == TrackSortOption.TITLE ||
+            sortSpec.option == TrackSortOption.ARTIST ||
+            sortSpec.option == TrackSortOption.ALBUM
+        return trackDao
+            .observeTracksRaw(TrackQueryBuilder.buildTracksQuery(sortSpec, filterState, searchQuery))
+            .map { entities ->
+                val domain = entities.map { it.toDomain() }
+                if (isAlphabetical) {
+                    TrackAndAlbumSorter.sortTracks(domain, sortSpec)
+                } else {
+                    domain
+                }
+            }
+            .flowOn(Dispatchers.Default)
+    }
 
     override fun observeRecentlyAdded(limit: Int): Flow<List<Track>> =
         trackDao.observeRecentlyAddedTracks(limit).map { entities ->

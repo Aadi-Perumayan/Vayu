@@ -84,12 +84,10 @@ object TrackQueryBuilder {
         val dir = if (sortSpec.ascending) "ASC" else "DESC"
         sql.append(" ORDER BY ")
         when (sortSpec.option) {
-            TrackSortOption.TITLE ->
-                sql.append("t.title COLLATE NOCASE $dir, t.artist COLLATE NOCASE ASC")
-            TrackSortOption.ARTIST ->
-                sql.append("t.artist COLLATE NOCASE $dir, t.title COLLATE NOCASE ASC")
+            TrackSortOption.TITLE,
+            TrackSortOption.ARTIST,
             TrackSortOption.ALBUM ->
-                sql.append("t.album COLLATE NOCASE $dir, CASE WHEN t.trackNumber > 0 THEN t.trackNumber ELSE 2147483647 END ASC, t.title COLLATE NOCASE ASC")
+                sql.append("t.mediaStoreId ASC")
             TrackSortOption.RECENTLY_ADDED ->
                 sql.append("t.dateAddedSec $dir, t.title COLLATE NOCASE ASC")
             TrackSortOption.RECENTLY_PLAYED ->

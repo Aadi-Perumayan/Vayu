@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TrackDao {
-    @Query("SELECT * FROM tracks WHERE isVisible = 1 ORDER BY title COLLATE NOCASE ASC, artist COLLATE NOCASE ASC")
+    @Query("SELECT * FROM tracks WHERE isVisible = 1 ORDER BY mediaStoreId ASC")
     fun observeAllTracks(): Flow<List<TrackEntity>>
 
     @RawQuery(observedEntities = [TrackEntity::class, RecentPlayEntity::class, FavoriteEntity::class])

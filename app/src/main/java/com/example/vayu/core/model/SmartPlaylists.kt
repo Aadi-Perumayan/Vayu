@@ -64,18 +64,12 @@ object SmartPlaylistCalculator {
     private val recentlyAddedComparator = Comparator<Track> { a, b ->
         val dateCmp = b.dateAddedSec.compareTo(a.dateAddedSec)
         if (dateCmp != 0) return@Comparator dateCmp
-        val titleCmp = a.title.compareTo(b.title, ignoreCase = true)
+        val titleCmp = AlphabeticalSort.compareText(a.title, b.title)
         if (titleCmp != 0) return@Comparator titleCmp
         b.mediaStoreId.compareTo(a.mediaStoreId)
     }
 
-    private val titleComparator = Comparator<Track> { a, b ->
-        val titleCmp = a.title.compareTo(b.title, ignoreCase = true)
-        if (titleCmp != 0) return@Comparator titleCmp
-        val artistCmp = a.artist.compareTo(b.artist, ignoreCase = true)
-        if (artistCmp != 0) return@Comparator artistCmp
-        a.mediaStoreId.compareTo(b.mediaStoreId)
-    }
+    private val titleComparator = AlphabeticalSort.trackTitleComparator(ascending = true)
 
     fun buildAll(
         tracks: List<Track>,
