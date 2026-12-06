@@ -61,9 +61,12 @@ import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
+import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.ui.screens.HomeHeroEyebrow
 import com.example.vayu.ui.screens.HomeHeroSubject
 import com.example.vayu.ui.screens.isHeroSubjectPlaying
+import com.example.vayu.ui.theme.rememberDarkCoverPalette
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -94,6 +97,8 @@ fun HomeHero(
     onPlayClick: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    dynamicArtworkEnabled: Boolean = true,
+    embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
 ) {
     val motion = VayuThemeTokens.motion
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -103,6 +108,26 @@ fun HomeHero(
     val latestActiveTrackId by rememberUpdatedState(activeTrackId)
     val latestIsPlaying by rememberUpdatedState(isPlaying)
     val latestOnPlayClick by rememberUpdatedState(onPlayClick)
+
+    val darkHeroPalette = if (embeddedArtworkLoader != null) {
+        rememberDarkCoverPalette(
+            track = subject.artworkTrack,
+            enabled = dynamicArtworkEnabled,
+            embeddedArtworkLoader = embeddedArtworkLoader,
+            maxDimensionPx = HOME_HERO_LOGO_PALETTE_DIM_PX,
+        )
+    } else {
+        null
+    }
+    val darkHeroTokens = remember(darkHeroPalette, dynamicArtworkEnabled) {
+        darkHeroPalette?.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
+    }
+    val logoColors = remember(dynamicArtworkEnabled, darkHeroTokens) {
+        resolveVayuLogoColors(
+            dynamicArtworkEnabled = dynamicArtworkEnabled,
+            darkPaletteTokens = darkHeroTokens,
+        )
+    }
 
     val crossfadeSpec = remember(motion.reducedMotion) {
         if (motion.reducedMotion) {
@@ -224,6 +249,7 @@ fun HomeHero(
 
         HomeHeroTopHeader(
             onOpenSettings = onOpenSettings,
+            logoColors = logoColors,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -377,7 +403,7 @@ private fun HomeHeroPlayPill(
 internal fun HomeHeroTopHeader(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    wordmarkColor: Color = HomeHeroCreamColor,
+    logoColors: VayuLogoColors = DefaultVayuLogoColors,
 ) {
     Row(
         modifier = modifier
@@ -391,12 +417,9 @@ internal fun HomeHeroTopHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            color = wordmarkColor,
-            fontSize = 22.sp,
-            lineHeight = 28.sp,
-            fontWeight = FontWeight.Bold,
+        VayuLogoMark(
+            colors = logoColors,
+            contentDescription = stringResource(R.string.app_name),
         )
 
         HomeSettingsCircleButton(onClick = onOpenSettings)
@@ -446,6 +469,7 @@ internal fun HomeSettingsCircleButton(
 }
 
 private const val HOME_HERO_ARTWORK_DIM_PX = 256
+private const val HOME_HERO_LOGO_PALETTE_DIM_PX = 64
 private const val HOME_HERO_CROSSFADE_MS = 300
 private const val HOME_HERO_COLLAGE_ROTATION_DEG = -16f
 

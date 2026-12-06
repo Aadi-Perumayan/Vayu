@@ -161,6 +161,7 @@ fun rememberActiveCoverPalette(
     appearance: CoverAppearance,
     enabled: Boolean,
     embeddedArtworkLoader: EmbeddedArtworkLoader,
+    maxDimensionPx: Int = 128,
 ): CoverPalette? {
     val cacheKey = remember(
         track?.mediaStoreId,
@@ -182,7 +183,7 @@ fun rememberActiveCoverPalette(
     }
     var asyncPalette by remember { mutableStateOf(immediateCached) }
 
-    LaunchedEffect(cacheKey) {
+    LaunchedEffect(cacheKey, maxDimensionPx) {
         if (cacheKey == null || track == null) {
             asyncPalette = null
             return@LaunchedEffect
@@ -200,6 +201,7 @@ fun rememberActiveCoverPalette(
             track = track,
             appearance = appearance,
             embeddedArtworkLoader = embeddedArtworkLoader,
+            maxDimensionPx = maxDimensionPx,
         )
     }
 
@@ -221,9 +223,11 @@ fun rememberDarkCoverPalette(
     track: Track?,
     enabled: Boolean,
     embeddedArtworkLoader: EmbeddedArtworkLoader,
+    maxDimensionPx: Int = 128,
 ): CoverPalette? = rememberActiveCoverPalette(
     track = track,
     appearance = CoverAppearance.DARK,
     enabled = enabled,
     embeddedArtworkLoader = embeddedArtworkLoader,
+    maxDimensionPx = maxDimensionPx,
 )

@@ -421,6 +421,8 @@ fun VayuAppScaffold(
                 CenteredMaxWidthContainer {
                     HomeScreen(
                         contentPadding = tabDockClearancePadding,
+                        dynamicArtworkEnabled = dynamicArtworkEnabled,
+                        embeddedArtworkLoader = embeddedArtworkLoader,
                         onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
                         onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                         onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },

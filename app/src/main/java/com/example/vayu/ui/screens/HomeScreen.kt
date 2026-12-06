@@ -60,6 +60,7 @@ import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.Track
+import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
@@ -84,6 +85,8 @@ fun HomeScreen(
     onOpenMostPlayed: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     modifier: Modifier = Modifier,
+    dynamicArtworkEnabled: Boolean = true,
+    embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,14 +109,12 @@ fun HomeScreen(
             item(key = "home_loading_header", contentType = "header") {
                 HomeHeroTopHeader(
                     onOpenSettings = onOpenSettings,
-                    wordmarkColor = colors.primaryText,
                 )
             }
         } else if (!hasHero) {
             item(key = "home_empty_header", contentType = "header") {
                 HomeHeroTopHeader(
                     onOpenSettings = onOpenSettings,
-                    wordmarkColor = colors.primaryText,
                 )
                 Spacer(modifier = Modifier.height(spacing.standard))
             }
@@ -207,6 +208,8 @@ fun HomeScreen(
                     isPlaying = uiState.isPlaying,
                     onPlayClick = { viewModel.onHeroPlayClick(onOpenNowPlaying) },
                     onOpenSettings = onOpenSettings,
+                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    embeddedArtworkLoader = embeddedArtworkLoader,
                 )
             }
 

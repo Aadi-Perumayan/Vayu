@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Vayu</title>
+  <rect width="64" height="64" rx="16" fill="#0C1834" />
+  <path d="M17 20 30 48Q32 52 34 48L48 17" fill="none" stroke="#F5EAD7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M17 20C22 15 26 15 31 20S41 23 48 17" fill="none" stroke="#F5EAD7" stroke-width="3.4" stroke-linecap="round" />
+  <path d="M23 18v14m4-14v23m5-20v27m5-26v19m5-20v10" fill="none" stroke="#E2BD78" stroke-width="1.35" stroke-linecap="round" />
+</svg>
