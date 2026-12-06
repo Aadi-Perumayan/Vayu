@@ -80,6 +80,7 @@ import com.example.vayu.playback.PlaybackController
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.LyricsCandidatesSheet
 import com.example.vayu.ui.components.PasteLyricsSheet
+import com.example.vayu.ui.theme.rememberDarkCoverPalette
 import com.example.vayu.ui.theme.rememberDynamicNowPlayingVisuals
 import com.example.vayu.ui.components.AddToPlaylistSheet
 import com.example.vayu.ui.components.AudioInfoSheet
@@ -828,6 +829,12 @@ fun VayuAppScaffold(
                 }
             }
 
+        val nowPlayingDarkPalette = rememberDarkCoverPalette(
+            track = if (isNowPlayingOpen && playbackState.isLoaded) playbackState.currentTrack else null,
+            enabled = dynamicArtworkEnabled,
+            embeddedArtworkLoader = embeddedArtworkLoader,
+        )
+
         AnimatedVisibility(
             visible = isNowPlayingOpen && playbackState.isLoaded,
             enter = fadeIn(animationSpec = motion.shortTween(220)) +
@@ -841,6 +848,8 @@ fun VayuAppScaffold(
                 lyricsState = lyricsState,
                 sleepTimerState = sleepTimerState,
                 dynamicVisuals = dynamicVisuals,
+                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                darkCoverPalette = nowPlayingDarkPalette,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 animatedVisibilityScope = this@AnimatedVisibility,
                 queuePulseTick = queuePulseTick,

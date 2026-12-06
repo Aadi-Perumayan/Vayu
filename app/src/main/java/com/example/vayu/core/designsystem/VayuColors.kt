@@ -369,6 +369,85 @@ val DarkVayuColors = VayuColors(
     isDynamicPalette = false,
 )
 
+private val NowPlayingPrimaryCream = Color(0xFFF5F1EA)
+private val NowPlayingSecondaryCream = NowPlayingPrimaryCream.copy(alpha = 0.70f)
+private val NowPlayingCanvasBlack = Color(0xFF0A0A0C)
+private val NowPlayingDarkGlyph = Color(0xFF211610)
+private val NowPlayingTrackRail = NowPlayingPrimaryCream.copy(alpha = 0.20f)
+private val NowPlayingBorderCream = NowPlayingPrimaryCream.copy(alpha = 0.30f)
+
+val NowPlayingDefaultDarkVayuColors = VayuColors(
+    background = NowPlayingCanvasBlack,
+    primarySurface = Color(0xFF181416),
+    secondarySurface = Color(0xFF242022),
+    primaryText = NowPlayingPrimaryCream,
+    secondaryText = NowPlayingSecondaryCream,
+    accent = DarkVayuColors.accent,
+    accentContainer = DarkVayuColors.accentContainer,
+    onAccent = NowPlayingDarkGlyph,
+    onAccentContainer = NowPlayingPrimaryCream,
+    divider = NowPlayingBorderCream,
+    error = DarkVayuColors.error,
+    onError = DarkVayuColors.onError,
+    isLight = false,
+    glassSurface = Color.White.copy(alpha = 0.10f),
+    selectedFill = DarkVayuColors.accent.copy(alpha = 0.25f),
+    border = NowPlayingBorderCream,
+    rim = DarkVayuColors.rim,
+    rimSubtle = NowPlayingBorderCream,
+    veil = Color(0xFF181416).copy(alpha = 0.73f),
+    glow = DarkVayuColors.accent.copy(alpha = 0.42f),
+    accentText = DarkVayuColors.accentText,
+    rail = NowPlayingTrackRail,
+    switchOff = NowPlayingTrackRail,
+    meshTopLeft = NowPlayingCanvasBlack,
+    meshTopRight = NowPlayingCanvasBlack,
+    meshBottomLeft = NowPlayingCanvasBlack,
+    meshBottomRight = NowPlayingCanvasBlack,
+    isDynamicPalette = false,
+)
+
+/**
+ * Resolves the always-dark [VayuColors] tokens for Now Playing from a dark-mode [CoverPalette],
+ * falling back to [NowPlayingDefaultDarkVayuColors] when Dynamic artwork is off or unavailable.
+ */
+fun CoverPalette?.toNowPlayingDarkVayuColors(dynamicArtworkEnabled: Boolean): VayuColors {
+    if (!dynamicArtworkEnabled || this == null) {
+        return NowPlayingDefaultDarkVayuColors
+    }
+    val base = this.toVayuColors()
+    return VayuColors(
+        background = base.background,
+        primarySurface = base.primarySurface,
+        secondarySurface = base.secondarySurface,
+        primaryText = NowPlayingPrimaryCream,
+        secondaryText = NowPlayingSecondaryCream,
+        accent = base.accent,
+        accentContainer = base.accentContainer,
+        onAccent = NowPlayingDarkGlyph,
+        onAccentContainer = NowPlayingPrimaryCream,
+        divider = NowPlayingBorderCream,
+        error = base.error,
+        onError = base.onError,
+        isLight = false,
+        glassSurface = Color.White.copy(alpha = 0.10f),
+        selectedFill = base.selectedFill,
+        border = NowPlayingBorderCream,
+        rim = base.rim,
+        rimSubtle = NowPlayingBorderCream,
+        veil = base.veil,
+        glow = base.glow,
+        accentText = base.accentText,
+        rail = NowPlayingTrackRail,
+        switchOff = NowPlayingTrackRail,
+        meshTopLeft = base.meshTopLeft,
+        meshTopRight = base.meshTopRight,
+        meshBottomLeft = base.meshBottomLeft,
+        meshBottomRight = base.meshBottomRight,
+        isDynamicPalette = true,
+    )
+}
+
 /**
  * Maps an extracted [CoverPalette] into the shared [VayuColors] token model
  * per UI_SPEC.md Section 19.7, Section 4, and Section 7.

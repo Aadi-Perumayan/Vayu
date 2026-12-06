@@ -207,6 +207,16 @@ object VayuIcons {
         }
     }
 
+    val ChevronDown: ImageVector by lazy {
+        vayuIcon(name = "ChevronDown") {
+            outlinePath {
+                moveTo(6.5f, 9.5f)
+                lineTo(12f, 15f)
+                lineTo(17.5f, 9.5f)
+            }
+        }
+    }
+
     val Expand: ImageVector by lazy {
         vayuIcon(name = "Expand") {
             outlinePath {

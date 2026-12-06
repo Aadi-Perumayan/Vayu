@@ -211,3 +211,19 @@ fun rememberActiveCoverPalette(
         else -> null
     }
 }
+
+/**
+ * Thin accessor returning the dark-mode [CoverPalette] tokens for always-dark surfaces
+ * such as Now Playing, regardless of the app's Light/Dark setting.
+ */
+@Composable
+fun rememberDarkCoverPalette(
+    track: Track?,
+    enabled: Boolean,
+    embeddedArtworkLoader: EmbeddedArtworkLoader,
+): CoverPalette? = rememberActiveCoverPalette(
+    track = track,
+    appearance = CoverAppearance.DARK,
+    enabled = enabled,
+    embeddedArtworkLoader = embeddedArtworkLoader,
+)

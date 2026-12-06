@@ -23,6 +23,7 @@ class VayuIconsTest {
             "Queue" to VayuIcons.Queue,
             "Modes" to VayuIcons.Modes,
             "ChevronUp" to VayuIcons.ChevronUp,
+            "ChevronDown" to VayuIcons.ChevronDown,
             "Expand" to VayuIcons.Expand,
             "Moon" to VayuIcons.Moon,
             "Search" to VayuIcons.Search,
@@ -42,7 +43,7 @@ class VayuIconsTest {
             "More" to VayuIcons.More,
         )
 
-        assertEquals(27, allIcons.size)
+        assertEquals(28, allIcons.size)
 
         allIcons.forEach { (name, vector) ->
             assertEquals("$name defaultWidth", 24.dp, vector.defaultWidth)

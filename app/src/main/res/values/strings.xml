@@ -24,4 +24,12 @@
     <string name="home_section_recently_added">Recently added</string>
     <string name="home_section_on_repeat">On repeat</string>
     <string name="home_section_see_all">See all</string>
+    <string name="now_playing_label">Now playing</string>
+    <string name="now_playing_collapse">Collapse Now Playing</string>
+    <string name="now_playing_more_options">More options</string>
+    <string name="now_playing_rewind_10">Rewind 10 seconds</string>
+    <string name="now_playing_forward_10">Forward 10 seconds</string>
+    <string name="now_playing_action_lyrics">Lyrics</string>
+    <string name="now_playing_action_queue">Queue</string>
+    <string name="now_playing_action_modes">Modes</string>
 </resources>

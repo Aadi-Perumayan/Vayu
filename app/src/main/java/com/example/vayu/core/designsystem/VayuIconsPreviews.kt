@@ -48,6 +48,7 @@ private val VayuIconEntries: List<VayuIconPreviewEntry> by lazy {
         VayuIconPreviewEntry("Lyrics", VayuIcons.Lyrics),
         VayuIconPreviewEntry("Modes", VayuIcons.Modes),
         VayuIconPreviewEntry("ChevronUp", VayuIcons.ChevronUp),
+        VayuIconPreviewEntry("ChevronDown", VayuIcons.ChevronDown),
         VayuIconPreviewEntry("Expand", VayuIcons.Expand),
         VayuIconPreviewEntry("Moon", VayuIcons.Moon),
         VayuIconPreviewEntry("Search", VayuIcons.Search),
