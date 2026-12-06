@@ -1,0 +1,217 @@
+package com.example.vayu.ui.player
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.vayu.R
+import com.example.vayu.core.designsystem.VayuIcons
+import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
+
+/**
+ * Shared 44dp visual / 48dp touch-target flat translucent circular button used in
+ * always-dark player headers (Now Playing and Focus).
+ */
+@Composable
+internal fun PlayerTopBarCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tintProvider: () -> Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Box(
+        modifier = modifier
+            .size(spacing.minTouchTarget)
+            .pressScale(interactionSource, enabled = true)
+            .clickable(
+                enabled = true,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .indication(interactionSource, indication)
+                .drawBehind {
+                    drawCircle(color = colors.primaryText.copy(alpha = 0.10f))
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            VayuTintedIcon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tintProvider,
+                modifier = iconModifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Shared 48dp touch-target transport icon button (Previous / Next).
+ */
+@Composable
+internal fun PlayerTransportIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 28.dp,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Box(
+        modifier = modifier
+            .size(spacing.minTouchTarget)
+            .pressScale(interactionSource, enabled = true)
+            .clip(CircleShape)
+            .clickable(
+                enabled = true,
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = { colors.primaryText },
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * Shared Play/Pause filled accent circle button with spring bounce and icon transition.
+ */
+@Composable
+internal fun PlayerPlayPauseButton(
+    isPlaying: Boolean,
+    playButtonScale: Float,
+    onTogglePlayPause: () -> Unit,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 64.dp,
+    iconSize: Dp = 28.dp,
+) {
+    val colors = VayuThemeTokens.colors
+    val motion = VayuThemeTokens.motion
+    val playInteraction = remember { MutableInteractionSource() }
+    val playIndication = LocalIndication.current
+    val contentDesc = stringResource(
+        if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play,
+    )
+
+    Box(
+        modifier = modifier
+            .size(buttonSize)
+            .scale(playButtonScale)
+            .pressScale(playInteraction, enabled = true)
+            .clip(CircleShape)
+            .indication(playInteraction, playIndication)
+            .drawBehind {
+                drawCircle(color = colors.accent)
+            }
+            .clickable(
+                enabled = true,
+                interactionSource = playInteraction,
+                indication = null,
+                role = Role.Button,
+                onClick = onTogglePlayPause,
+            )
+            .semantics {
+                contentDescription = contentDesc
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = isPlaying,
+            transitionSpec = {
+                (fadeIn(motion.shortTween(140)) + scaleIn(
+                    initialScale = 0.85f,
+                    animationSpec = motion.floatSpring(),
+                )) togetherWith (fadeOut(motion.shortTween(120)) + scaleOut(
+                    targetScale = 0.85f,
+                    animationSpec = motion.floatSpring(),
+                ))
+            },
+            label = "playPauseIcon",
+        ) { playing ->
+            VayuTintedIcon(
+                imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
+                contentDescription = null,
+                tint = { colors.onAccent },
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun rememberPlayButtonBounceScale(isPlaying: Boolean): Float {
+    val motion = VayuThemeTokens.motion
+    val playButtonScale = remember { Animatable(1f) }
+    var prevIsPlaying by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(isPlaying, motion.reducedMotion) {
+        val prev = prevIsPlaying
+        prevIsPlaying = isPlaying
+        if (prev != null && prev != isPlaying) {
+            if (motion.reducedMotion) {
+                playButtonScale.snapTo(1f)
+            } else {
+                playButtonScale.snapTo(1.10f)
+                playButtonScale.animateTo(1f, animationSpec = motion.floatSpring())
+            }
+        }
+    }
+    return playButtonScale.value
+}

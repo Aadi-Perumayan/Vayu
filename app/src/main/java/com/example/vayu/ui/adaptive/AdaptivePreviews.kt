@@ -9,7 +9,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.vayu.core.designsystem.VayuTheme
-import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
@@ -22,8 +21,6 @@ import com.example.vayu.ui.components.VayuNavigationRail
 import com.example.vayu.ui.navigation.VayuDestination
 import com.example.vayu.ui.player.BedsideScreen
 import com.example.vayu.ui.player.FocusModeScreen
-import com.example.vayu.ui.theme.DynamicArtworkPaletteCalculator
-import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private val previewTrack = Track(
@@ -69,10 +66,7 @@ private fun FocusLandscapePreview() {
             FocusModeScreen(
                 playbackState = previewPlaybackState,
                 positionMsFlow = MutableStateFlow(84_000L),
-                dynamicVisuals = DynamicNowPlayingVisuals(
-                    tints = DynamicArtworkPaletteCalculator.defaultTints(VayuThemeTokens.colors),
-                    backdropBitmap = null,
-                ),
+                dynamicArtworkEnabled = false,
                 keepScreenOnEnabled = false,
                 onExit = {},
                 onTogglePlayPause = {},

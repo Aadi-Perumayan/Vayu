@@ -12,21 +12,13 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -63,13 +55,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,31 +70,20 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -112,10 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
@@ -124,7 +100,6 @@ import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMeshBackground
-import com.example.vayu.core.designsystem.VayuMotion
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
@@ -147,11 +122,8 @@ import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.abs
 
 internal enum class NowPlayingLayoutMode {
     PORTRAIT,
@@ -204,39 +176,6 @@ internal fun resolveNowPlayingCodecTag(
     return format?.label?.trim()?.takeIf {
         it.isNotEmpty() && !it.equals("unknown", ignoreCase = true)
     }?.uppercase(Locale.US)
-}
-
-internal fun formatRemainingTime(
-    positionMs: Long,
-    durationMs: Long,
-): String {
-    val safeDuration = durationMs.coerceAtLeast(0L)
-    val safePosition = positionMs.coerceIn(0L, safeDuration)
-    val remaining = (safeDuration - safePosition).coerceAtLeast(0L)
-    return "-${formatTime(remaining)}"
-}
-
-internal fun formatAccessibilityTime(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val hours = totalSec / 3600L
-    val minutes = (totalSec % 3600L) / 60L
-    val seconds = totalSec % 60L
-    return if (hours > 0L) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(Locale.US, "%d:%02d", minutes, seconds)
-    }
-}
-
-internal fun formatSeekStateDescription(
-    positionMs: Long,
-    durationMs: Long,
-): String {
-    if (durationMs <= 0L) {
-        return formatAccessibilityTime(0L)
-    }
-    val clampedPos = positionMs.coerceIn(0L, durationMs)
-    return "${formatAccessibilityTime(clampedPos)} of ${formatAccessibilityTime(durationMs)}"
 }
 
 private enum class OptionsMenuAnchor {
@@ -433,20 +372,7 @@ private fun NowPlayingScreenContent(
     val rawDurationMs = playbackState.durationMs
     val canStepSeek = playbackState.isLoaded && rawDurationMs > 0L
 
-    val playButtonScale = remember { Animatable(1f) }
-    var prevIsPlaying by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(playbackState.isPlaying, motion.reducedMotion) {
-        val prev = prevIsPlaying
-        prevIsPlaying = playbackState.isPlaying
-        if (prev != null && prev != playbackState.isPlaying) {
-            if (motion.reducedMotion) {
-                playButtonScale.snapTo(1f)
-            } else {
-                playButtonScale.snapTo(1.10f)
-                playButtonScale.animateTo(1f, animationSpec = motion.floatSpring())
-            }
-        }
-    }
+    val playButtonScale = rememberPlayButtonBounceScale(playbackState.isPlaying)
 
     var isQueueHighlighted by remember { mutableStateOf(false) }
     LaunchedEffect(queuePulseTick) {
@@ -627,28 +553,28 @@ private fun NowPlayingScreenContent(
                             .padding(horizontal = SCREEN_CONTENT_PADDING_DP),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        NowPlayingFlatSeekSection(
-                            trackId = track.mediaStoreId,
-                            positionMsFlow = positionMsFlow,
-                            durationMs = rawDurationMs,
-                            isPlaying = playbackState.isPlaying,
-                            isVisible = isControlsVisible,
-                            manualSeekTick = manualSeekTick,
-                            onSeekTo = handleSeekTo,
-                        )
+                NowPlayingFlatSeekSection(
+                    trackId = track.mediaStoreId,
+                    positionMsFlow = positionMsFlow,
+                    durationMs = rawDurationMs,
+                    isPlaying = playbackState.isPlaying,
+                    isVisible = isControlsVisible,
+                    manualSeekTick = manualSeekTick,
+                    onSeekTo = handleSeekTo,
+                )
 
-                        Spacer(modifier = Modifier.height(spacing.standard))
+                Spacer(modifier = Modifier.height(spacing.standard))
 
-                        NowPlayingTransportRow(
-                            isPlaying = playbackState.isPlaying,
-                            canStepSeek = canStepSeek,
-                            playButtonScale = playButtonScale.value,
-                            onRewind10 = handleRewind10,
-                            onSkipPrevious = onSkipPrevious,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipNext = onSkipNext,
-                            onForward10 = handleForward10,
-                        )
+                NowPlayingTransportRow(
+                    isPlaying = playbackState.isPlaying,
+                    canStepSeek = canStepSeek,
+                    playButtonScale = playButtonScale,
+                    onRewind10 = handleRewind10,
+                    onSkipPrevious = onSkipPrevious,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onForward10 = handleForward10,
+                )
                     }
 
                     Spacer(modifier = Modifier.height(spacing.component))
@@ -780,7 +706,7 @@ private fun NowPlayingScreenContent(
                                 NowPlayingTransportRow(
                                     isPlaying = playbackState.isPlaying,
                                     canStepSeek = canStepSeek,
-                                    playButtonScale = playButtonScale.value,
+                                    playButtonScale = playButtonScale,
                                     onRewind10 = handleRewind10,
                                     onSkipPrevious = onSkipPrevious,
                                     onTogglePlayPause = onTogglePlayPause,
@@ -897,7 +823,7 @@ private fun NowPlayingTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TopBarCircleButton(
+            PlayerTopBarCircleButton(
                 icon = if (isFavorite) VayuIcons.Favorite else VayuIcons.FavoriteOutline,
                 contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
                 tintProvider = { favTint },
@@ -906,7 +832,7 @@ private fun NowPlayingTopBar(
             )
 
             Box {
-                TopBarCircleButton(
+                PlayerTopBarCircleButton(
                     icon = VayuIcons.More,
                     contentDescription = moreCd,
                     tintProvider = { colors.primaryText },
@@ -914,54 +840,6 @@ private fun NowPlayingTopBar(
                 )
                 moreMenu()
             }
-        }
-    }
-}
-
-@Composable
-private fun TopBarCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    tintProvider: () -> Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    iconModifier: Modifier = Modifier,
-) {
-    val colors = VayuThemeTokens.colors
-    val spacing = VayuThemeTokens.spacing
-    val interactionSource = remember { MutableInteractionSource() }
-    val indication = LocalIndication.current
-
-    Box(
-        modifier = modifier
-            .size(spacing.minTouchTarget)
-            .pressScale(interactionSource, enabled = true)
-            .clickable(
-                enabled = true,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .indication(interactionSource, indication)
-                .drawBehind {
-                    drawCircle(color = colors.primaryText.copy(alpha = 0.10f))
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            VayuTintedIcon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tintProvider,
-                modifier = iconModifier.size(20.dp),
-            )
         }
     }
 }
@@ -1187,314 +1065,6 @@ private fun NowPlayingTrackMetadata(
 }
 
 @Composable
-private fun NowPlayingFlatSeekSection(
-    trackId: Long,
-    positionMsFlow: StateFlow<Long>,
-    durationMs: Long,
-    isPlaying: Boolean,
-    isVisible: Boolean,
-    manualSeekTick: Long,
-    onSeekTo: (Long) -> Unit,
-) {
-    val colors = VayuThemeTokens.colors
-    val motion = VayuThemeTokens.motion
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val safeDurationMs = durationMs.coerceAtLeast(0L)
-    val currentDurationMs by rememberUpdatedState(safeDurationMs)
-
-    var isScrubbing by remember(trackId) { mutableStateOf(false) }
-    val scrubPositionMsState = remember(trackId) { mutableLongStateOf(0L) }
-    val displayedSecondMsState = remember(trackId) {
-        mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
-    }
-
-    val initialFraction = if (safeDurationMs > 0L) {
-        (positionMsFlow.value.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val progressAnimatable = remember(trackId) { Animatable(initialFraction) }
-
-    // Sync immediately on track change, manual seek, or pause state transition without polling when paused/hidden.
-    LaunchedEffect(trackId, manualSeekTick, isPlaying, isVisible, safeDurationMs) {
-        if (!isScrubbing) {
-            val pos = positionMsFlow.value.coerceAtLeast(0L)
-            displayedSecondMsState.longValue = pos
-            val frac = if (safeDurationMs > 0L) {
-                (pos.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            progressAnimatable.snapTo(frac)
-        }
-    }
-
-    // Observe positionMsFlow only while visible and playing.
-    LaunchedEffect(positionMsFlow, lifecycleOwner, trackId, isVisible, isPlaying, motion.reducedMotion) {
-        if (!isVisible || !isPlaying) return@LaunchedEffect
-
-        var previousPositionMs: Long? = null
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            positionMsFlow.collectLatest { positionMs ->
-                if (isScrubbing) return@collectLatest
-                val dur = currentDurationMs
-                val clampedPos = positionMs.coerceAtLeast(0L)
-                if ((clampedPos / 1000L) != (displayedSecondMsState.longValue / 1000L)) {
-                    displayedSecondMsState.longValue = clampedPos
-                }
-                val targetFraction = if (dur > 0L) {
-                    (clampedPos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                val prev = previousPositionMs
-                previousPositionMs = clampedPos
-                val shouldSmooth = !motion.reducedMotion &&
-                    prev != null &&
-                    clampedPos > prev &&
-                    (clampedPos - prev) <= SEEK_SMOOTH_THRESHOLD_MS
-
-                if (shouldSmooth) {
-                    progressAnimatable.animateTo(
-                        targetValue = targetFraction,
-                        animationSpec = tween(
-                            durationMillis = SEEK_SMOOTH_DURATION_MS,
-                            easing = LinearEasing,
-                        ),
-                    )
-                } else {
-                    progressAnimatable.snapTo(targetFraction)
-                }
-            }
-        }
-    }
-
-    val scrubFractionState = remember(trackId) { mutableFloatStateOf(0f) }
-    val seekScope = rememberCoroutineScope()
-
-    NowPlayingFlatSeekBar(
-        durationMs = safeDurationMs,
-        progressFractionProvider = {
-            if (isScrubbing) scrubFractionState.floatValue else progressAnimatable.value
-        },
-        displayPositionMsProvider = {
-            if (isScrubbing) scrubPositionMsState.longValue else displayedSecondMsState.longValue
-        },
-        trackColorProvider = { colors.rail },
-        activeColorProvider = { colors.accent },
-        onSeekPreview = { previewMs ->
-            isScrubbing = true
-            scrubPositionMsState.longValue = previewMs
-            scrubFractionState.floatValue = if (safeDurationMs > 0L) {
-                (previewMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            displayedSecondMsState.longValue = previewMs
-        },
-        onSeekFinished = { targetMs ->
-            displayedSecondMsState.longValue = targetMs
-            val targetFrac = if (safeDurationMs > 0L) {
-                (targetMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            scrubPositionMsState.longValue = targetMs
-            scrubFractionState.floatValue = targetFrac
-            onSeekTo(targetMs)
-            seekScope.launch {
-                progressAnimatable.snapTo(targetFrac)
-                isScrubbing = false
-            }
-        },
-        onSeekCancel = {
-            isScrubbing = false
-            val pos = positionMsFlow.value.coerceAtLeast(0L)
-            displayedSecondMsState.longValue = pos
-        },
-    )
-
-    SeekTimeLabelsRow(
-        displayedPositionMsState = displayedSecondMsState,
-        durationMs = safeDurationMs,
-        textColorProvider = { colors.secondaryText },
-    )
-}
-
-@Composable
-private fun NowPlayingFlatSeekBar(
-    durationMs: Long,
-    progressFractionProvider: () -> Float,
-    displayPositionMsProvider: () -> Long,
-    trackColorProvider: () -> Color,
-    activeColorProvider: () -> Color,
-    onSeekPreview: (Long) -> Unit,
-    onSeekFinished: (Long) -> Unit,
-    onSeekCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val motion = VayuThemeTokens.motion
-    val haptic = LocalHapticFeedback.current
-    var isDragging by remember { mutableStateOf(false) }
-
-    val railHeightState: State<Dp> = animateDpAsState(
-        targetValue = if (isDragging) SEEK_RAIL_DRAG_HEIGHT_DP else SEEK_RAIL_REST_HEIGHT_DP,
-        animationSpec = motion.dpSpring(),
-        label = "seekRailHeight",
-    )
-
-    val latestDuration by rememberUpdatedState(durationMs)
-    val latestOnPreview by rememberUpdatedState(onSeekPreview)
-    val latestOnFinished by rememberUpdatedState(onSeekFinished)
-    val latestOnCancel by rememberUpdatedState(onSeekCancel)
-
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .semantics {
-                val dur = latestDuration
-                val pos = displayPositionMsProvider()
-                val frac = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
-                stateDescription = formatSeekStateDescription(pos, dur)
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    current = frac,
-                    range = 0f..1f,
-                )
-                setProgress { targetFraction ->
-                    if (dur <= 0L) return@setProgress false
-                    val targetMs = (targetFraction.coerceIn(0f, 1f) * dur).toLong()
-                    latestOnFinished(targetMs)
-                    true
-                }
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val dur = latestDuration
-                    if (dur <= 0L || size.width <= 0) return@awaitEachGesture
-
-                    fun xToMs(x: Float): Long {
-                        val frac = (x / size.width.toFloat()).coerceIn(0f, 1f)
-                        return (frac * dur).toLong()
-                    }
-
-                    val touchSlop = viewConfiguration.touchSlop
-                    var horizontalDragged = false
-                    var cancelled = false
-                    var currentMs = xToMs(down.position.x)
-                    isDragging = true
-                    latestOnPreview(currentMs)
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.changedToUpIgnoreConsumed()) {
-                            change.consume()
-                            break
-                        }
-                        if (change.isConsumed) {
-                            cancelled = true
-                            break
-                        }
-
-                        val totalDx = abs(change.position.x - down.position.x)
-                        val totalDy = abs(change.position.y - down.position.y)
-
-                        if (!horizontalDragged) {
-                            if (totalDy > touchSlop && totalDy > totalDx) {
-                                cancelled = true
-                                break
-                            }
-                            if (totalDx > touchSlop) {
-                                horizontalDragged = true
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                change.consume()
-                                currentMs = xToMs(change.position.x)
-                                latestOnPreview(currentMs)
-                            }
-                        } else {
-                            if (change.positionChange() != Offset.Zero) {
-                                change.consume()
-                                currentMs = xToMs(change.position.x)
-                                latestOnPreview(currentMs)
-                            }
-                        }
-                    }
-
-                    isDragging = false
-                    if (cancelled) {
-                        latestOnCancel()
-                    } else {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        latestOnFinished(currentMs)
-                    }
-                }
-            },
-    ) {
-        val railHeightPx = railHeightState.value.toPx()
-        val top = (size.height - railHeightPx) * 0.5f
-        val cornerRadius = CornerRadius(railHeightPx * 0.5f, railHeightPx * 0.5f)
-        val width = size.width.coerceAtLeast(0f)
-
-        drawRoundRect(
-            color = trackColorProvider(),
-            topLeft = Offset(0f, top),
-            size = Size(width, railHeightPx),
-            cornerRadius = cornerRadius,
-        )
-
-        val fraction = progressFractionProvider().coerceIn(0f, 1f)
-        val fillWidth = (width * fraction).coerceIn(0f, width)
-        if (fillWidth > 0f) {
-            drawRoundRect(
-                color = activeColorProvider(),
-                topLeft = Offset(0f, top),
-                size = Size(fillWidth, railHeightPx),
-                cornerRadius = cornerRadius,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SeekTimeLabelsRow(
-    displayedPositionMsState: State<Long>,
-    durationMs: Long,
-    textColorProvider: () -> Color,
-) {
-    val displayedMs = displayedPositionMsState.value
-    val tabularStyle = remember {
-        TextStyle(
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
-            fontFeatureSettings = "tnum",
-        )
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        VayuColorText(
-            text = formatTime(displayedMs),
-            style = tabularStyle,
-            color = textColorProvider,
-            maxLines = 1,
-        )
-        VayuColorText(
-            text = formatRemainingTime(displayedMs, durationMs),
-            style = tabularStyle,
-            color = textColorProvider,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 private fun NowPlayingTransportRow(
     isPlaying: Boolean,
     canStepSeek: Boolean,
@@ -1505,19 +1075,16 @@ private fun NowPlayingTransportRow(
     onSkipNext: () -> Unit,
     onForward10: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
-    val spacing = VayuThemeTokens.spacing
-    val motion = VayuThemeTokens.motion
-
     val rewindCd = stringResource(R.string.now_playing_rewind_10)
     val forwardCd = stringResource(R.string.now_playing_forward_10)
+    val prevCd = stringResource(R.string.now_playing_previous)
+    val nextCd = stringResource(R.string.now_playing_next)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 1. Rewind 10
         StepSeekButton(
             icon = VayuIcons.Rewind10,
             contentDescription = rewindCd,
@@ -1525,106 +1092,28 @@ private fun NowPlayingTransportRow(
             onClick = onRewind10,
         )
 
-        // 2. Previous
-        val prevInteraction = remember { MutableInteractionSource() }
-        val prevIndication = LocalIndication.current
-        Box(
-            modifier = Modifier
-                .size(spacing.minTouchTarget)
-                .pressScale(prevInteraction, enabled = true)
-                .clip(CircleShape)
-                .clickable(
-                    enabled = true,
-                    interactionSource = prevInteraction,
-                    indication = prevIndication,
-                    role = Role.Button,
-                    onClick = onSkipPrevious,
-                )
-                .semantics { contentDescription = "Previous track" },
-            contentAlignment = Alignment.Center,
-        ) {
-            VayuTintedIcon(
-                imageVector = VayuIcons.Previous,
-                contentDescription = null,
-                tint = { colors.primaryText },
-                modifier = Modifier.size(28.dp),
-            )
-        }
+        PlayerTransportIconButton(
+            icon = VayuIcons.Previous,
+            contentDescription = prevCd,
+            onClick = onSkipPrevious,
+            iconSize = 28.dp,
+        )
 
-        // 3. Play / Pause (64dp filled accent circle, dark #211610 glyph)
-        val playInteraction = remember { MutableInteractionSource() }
-        val playIndication = LocalIndication.current
-        Box(
-            modifier = Modifier
-                .size(PLAY_BUTTON_SIZE_DP)
-                .scale(playButtonScale)
-                .pressScale(playInteraction, enabled = true)
-                .clip(CircleShape)
-                .indication(playInteraction, playIndication)
-                .drawBehind {
-                    drawCircle(color = colors.accent)
-                }
-                .clickable(
-                    enabled = true,
-                    interactionSource = playInteraction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onTogglePlayPause,
-                )
-                .semantics {
-                    contentDescription = if (isPlaying) "Pause" else "Play"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = isPlaying,
-                transitionSpec = {
-                    (fadeIn(motion.shortTween(140)) + scaleIn(
-                        initialScale = 0.85f,
-                        animationSpec = motion.floatSpring(),
-                    )) togetherWith (fadeOut(motion.shortTween(120)) + scaleOut(
-                        targetScale = 0.85f,
-                        animationSpec = motion.floatSpring(),
-                    ))
-                },
-                label = "playPauseIcon",
-            ) { playing ->
-                VayuTintedIcon(
-                    imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
-                    contentDescription = null,
-                    tint = { NOW_PLAYING_PLAY_GLYPH_COLOR },
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
+        PlayerPlayPauseButton(
+            isPlaying = isPlaying,
+            playButtonScale = playButtonScale,
+            onTogglePlayPause = onTogglePlayPause,
+            buttonSize = PLAY_BUTTON_SIZE_DP,
+            iconSize = 28.dp,
+        )
 
-        // 4. Next
-        val nextInteraction = remember { MutableInteractionSource() }
-        val nextIndication = LocalIndication.current
-        Box(
-            modifier = Modifier
-                .size(spacing.minTouchTarget)
-                .pressScale(nextInteraction, enabled = true)
-                .clip(CircleShape)
-                .clickable(
-                    enabled = true,
-                    interactionSource = nextInteraction,
-                    indication = nextIndication,
-                    role = Role.Button,
-                    onClick = onSkipNext,
-                )
-                .semantics { contentDescription = "Next track" },
-            contentAlignment = Alignment.Center,
-        ) {
-            VayuTintedIcon(
-                imageVector = VayuIcons.Next,
-                contentDescription = null,
-                tint = { colors.primaryText },
-                modifier = Modifier.size(28.dp),
-            )
-        }
+        PlayerTransportIconButton(
+            icon = VayuIcons.Next,
+            contentDescription = nextCd,
+            onClick = onSkipNext,
+            iconSize = 28.dp,
+        )
 
-        // 5. Forward 10
         StepSeekButton(
             icon = VayuIcons.Forward10,
             contentDescription = forwardCd,
@@ -2080,22 +1569,8 @@ internal fun NowPlayingSeekSection(
     }
 }
 
-fun formatTime(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val hours = totalSec / 3600L
-    val minutes = (totalSec % 3600L) / 60L
-    val seconds = totalSec % 60L
-    return if (hours > 0L) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(Locale.US, "%02d:%02d", minutes, seconds)
-    }
-}
-
 internal const val SEEK_STEP_MS = 10_000L
 private const val DISMISS_DRAG_THRESHOLD_PX = 120f
-private const val SEEK_SMOOTH_DURATION_MS = 180
-private const val SEEK_SMOOTH_THRESHOLD_MS = 1_200L
 private const val DOCK_DARK_VEIL_ALPHA = 0.72f
 private const val DOCK_LABEL_HIDE_FONT_SCALE = 1.2f
 
@@ -2109,8 +1584,5 @@ private val PORTRAIT_MAX_CONTENT_WIDTH_DP = 520.dp
 private val TWO_PANE_MAX_WIDTH_DP = 1120.dp
 private val TWO_PANE_CONTROLS_MAX_WIDTH_DP = 540.dp
 private val PLAY_BUTTON_SIZE_DP = 64.dp
-private val SEEK_RAIL_REST_HEIGHT_DP = 5.dp
-private val SEEK_RAIL_DRAG_HEIGHT_DP = 8.dp
-private val NOW_PLAYING_PLAY_GLYPH_COLOR = Color(0xFF211610)
 private val NowPlayingCoverShape = RoundedCornerShape(24.dp)
 private val NowPlayingCodecTagShape = RoundedCornerShape(6.dp)

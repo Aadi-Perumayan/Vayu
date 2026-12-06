@@ -904,13 +904,24 @@ fun VayuAppScaffold(
             FocusModeScreen(
                 playbackState = playbackState,
                 positionMsFlow = playbackController.positionMs,
-                dynamicVisuals = dynamicVisuals,
+                lyricsState = lyricsState,
+                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                darkCoverPalette = nowPlayingDarkPalette,
                 keepScreenOnEnabled = focusKeepScreenOn,
                 onExit = { isFocusModeOpen = false },
                 onTogglePlayPause = playbackController::togglePlayPause,
                 onSkipNext = playbackController::skipNext,
                 onSkipPrevious = playbackController::skipPrevious,
                 onSeekTo = playbackController::seekTo,
+                onRetryLyrics = lyricsCoordinator::retryCurrentTrack,
+                onChooseLyricsResult = {
+                    lyricsCoordinator.loadCandidatesForCurrentTrack()
+                    showLyricsCandidates = true
+                },
+                onImportLrcFile = {
+                    lrcFilePickerLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                },
+                onPasteLyrics = { showPasteLyrics = true },
             )
         }
 

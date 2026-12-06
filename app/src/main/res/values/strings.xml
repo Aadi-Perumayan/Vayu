@@ -59,4 +59,5 @@
     <string name="lyrics_action_choose_result">Choose another result</string>
     <string name="lyrics_action_import_lrc">Import .lrc</string>
     <string name="lyrics_action_paste">Paste</string>
+    <string name="focus_exit">Exit Focus mode</string>
 </resources>

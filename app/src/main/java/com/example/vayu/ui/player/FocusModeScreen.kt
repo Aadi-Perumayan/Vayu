@@ -7,66 +7,115 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.vayu.R
+import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
+import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
-import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverPalette
+import com.example.vayu.lyrics.model.LyricsUiState
+import com.example.vayu.playback.PlaybackUiState
+import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
+import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
 import com.example.vayu.ui.components.TrackArtworkBox
-import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 internal const val FOCUS_PAUSE_GRACE_MS = 10_000L
+
+internal enum class FocusLayoutMode {
+    PORTRAIT,
+    TWO_PANE_LANDSCAPE,
+    TWO_PANE_EXPANDED,
+}
+
+internal fun selectFocusLayoutMode(
+    adaptiveInfo: VayuAdaptiveLayoutInfo,
+): FocusLayoutMode = when (selectNowPlayingLayoutMode(adaptiveInfo)) {
+    NowPlayingLayoutMode.PORTRAIT -> FocusLayoutMode.PORTRAIT
+    NowPlayingLayoutMode.TWO_PANE_LANDSCAPE -> FocusLayoutMode.TWO_PANE_LANDSCAPE
+    NowPlayingLayoutMode.TWO_PANE_EXPANDED -> FocusLayoutMode.TWO_PANE_EXPANDED
+}
+
+internal fun resolveFocusCoverMaxDp(layoutMode: FocusLayoutMode): Dp = when (layoutMode) {
+    FocusLayoutMode.TWO_PANE_EXPANDED -> FOCUS_COVER_MAX_LARGE_DP
+    FocusLayoutMode.PORTRAIT,
+    FocusLayoutMode.TWO_PANE_LANDSCAPE -> FOCUS_COVER_MAX_COMPACT_DP
+}
+
+internal fun computeFocusPortraitCoverSizeDp(
+    availableWidthDp: Dp,
+    availableHeightDp: Dp,
+    horizontalPaddingDp: Dp = FOCUS_HORIZONTAL_PADDING_DP,
+    maxCoverDp: Dp = FOCUS_COVER_MAX_COMPACT_DP,
+): Dp {
+    val widthBound = (availableWidthDp - horizontalPaddingDp * 2).coerceAtLeast(0.dp)
+    val heightBound = (availableHeightDp - FOCUS_PORTRAIT_CONTROLS_RESERVE_DP)
+        .coerceAtLeast(FOCUS_PORTRAIT_MIN_COVER_DP)
+    return minOf(widthBound, maxCoverDp, heightBound)
+}
 
 internal fun shouldKeepScreenOnInFocus(
     settingEnabled: Boolean,
@@ -78,7 +127,6 @@ internal fun shouldKeepScreenOnInFocus(
 fun FocusModeScreen(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
-    dynamicVisuals: DynamicNowPlayingVisuals,
     keepScreenOnEnabled: Boolean,
     onExit: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -86,12 +134,32 @@ fun FocusModeScreen(
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    lyricsState: LyricsUiState = LyricsUiState(),
+    dynamicArtworkEnabled: Boolean = true,
+    darkCoverPalette: CoverPalette? = null,
+    onRetryLyrics: () -> Unit = {},
+    onChooseLyricsResult: () -> Unit = {},
+    onImportLrcFile: () -> Unit = {},
+    onPasteLyrics: () -> Unit = {},
 ) {
-    BackHandler(onBack = onExit)
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(
+        onBack = {
+            if (showLyrics) {
+                showLyrics = false
+            } else {
+                onExit()
+            }
+        },
+    )
 
     val track = playbackState.currentTrack
     if (track == null) {
-        LaunchedEffect(Unit) { onExit() }
+        LaunchedEffect(Unit) {
+            showLyrics = false
+            onExit()
+        }
         return
     }
 
@@ -100,169 +168,309 @@ fun FocusModeScreen(
         isPlaying = playbackState.isPlaying,
     )
 
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
-    val adaptive = LocalVayuAdaptiveLayout.current
-    val durationMs = playbackState.durationMs.coerceAtLeast(1L)
 
-    val playButtonScale = remember { Animatable(1f) }
-    var prevIsPlaying by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(playbackState.isPlaying) {
-        val prev = prevIsPlaying
-        prevIsPlaying = playbackState.isPlaying
-        if (prev != null && prev != playbackState.isPlaying && !motion.reducedMotion) {
-            playButtonScale.snapTo(1.10f)
-            playButtonScale.animateTo(1f, animationSpec = motion.overshootSpring())
+    VayuAlwaysDarkScope(
+        darkCoverPalette = darkCoverPalette,
+        dynamicArtworkEnabled = dynamicArtworkEnabled,
+    ) { appColors ->
+        Box(modifier = modifier.fillMaxSize()) {
+            FocusModeContent(
+                track = track,
+                playbackState = playbackState,
+                positionMsFlow = positionMsFlow,
+                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                hasDarkPalette = darkCoverPalette != null,
+                isControlsVisible = !showLyrics,
+                onExit = onExit,
+                onOpenLyrics = { showLyrics = true },
+                onTogglePlayPause = onTogglePlayPause,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                onSeekTo = onSeekTo,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            AnimatedVisibility(
+                visible = showLyrics,
+                enter = fadeIn(motion.shortTween(200)),
+                exit = fadeOut(motion.shortTween(160)),
+            ) {
+                LyricsScreen(
+                    track = track,
+                    playbackState = playbackState,
+                    lyricsState = lyricsState,
+                    positionMsFlow = positionMsFlow,
+                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    darkCoverPalette = darkCoverPalette,
+                    isVisible = showLyrics,
+                    appColorsOverride = appColors,
+                    onCollapse = { showLyrics = false },
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onSeekTo = onSeekTo,
+                    onRetryLyrics = onRetryLyrics,
+                    onChooseAnotherResult = onChooseLyricsResult,
+                    onImportLrc = onImportLrcFile,
+                    onPasteLyrics = onPasteLyrics,
+                )
+            }
         }
     }
+}
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .displayCutoutPadding()
-                .padding(horizontal = spacing.screenHorizontal),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
+@Composable
+private fun FocusModeContent(
+    track: Track,
+    playbackState: PlaybackUiState,
+    positionMsFlow: StateFlow<Long>,
+    dynamicArtworkEnabled: Boolean,
+    hasDarkPalette: Boolean,
+    isControlsVisible: Boolean,
+    onExit: () -> Unit,
+    onOpenLyrics: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val adaptive = LocalVayuAdaptiveLayout.current
+    val layoutMode = remember(adaptive) { selectFocusLayoutMode(adaptive) }
+    val coverMaxDp = remember(layoutMode) { resolveFocusCoverMaxDp(layoutMode) }
+
+    var manualSeekTick by remember { mutableLongStateOf(0L) }
+    val playButtonScale = rememberPlayButtonBounceScale(playbackState.isPlaying)
+    val handleSeekTo: (Long) -> Unit = remember(onSeekTo) {
+        { targetMs ->
+            onSeekTo(targetMs)
+            manualSeekTick++
+        }
+    }
+    val exitCd = stringResource(R.string.focus_exit)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        VayuMeshBackground(
+            isDynamicMeshActive = dynamicArtworkEnabled && hasDarkPalette,
+            isDarkAppearance = true,
+            dynamicArtworkEnabled = dynamicArtworkEnabled,
+            isBedsideVisible = false,
+        )
+
+        if (layoutMode == FocusLayoutMode.PORTRAIT) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = spacing.compact, bottom = spacing.compact),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .displayCutoutPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                IconButton(
-                    onClick = onExit,
-                    modifier = Modifier.size(spacing.minTouchTarget),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = TOP_BAR_EDGE_PADDING_DP,
+                            vertical = TOP_BAR_VERTICAL_PADDING_DP,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = VayuIcons.Close,
-                        contentDescription = "Exit Focus mode",
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
+                    PlayerTopBarCircleButton(
+                        icon = VayuIcons.Close,
+                        contentDescription = exitCd,
+                        tintProvider = { colors.primaryText },
+                        onClick = onExit,
                     )
                 }
 
-                Text(
-                    text = "FOCUS",
-                    style = typography.supportingLabel,
-                    color = colors.secondaryText,
-                    modifier = Modifier.semantics { heading() },
-                )
-
-                Spacer(modifier = Modifier.size(spacing.minTouchTarget))
-            }
-
-            if (adaptive.isLandscapeCompactHeight) {
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .padding(bottom = spacing.compact),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.section),
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val constrainedWidth = minOf(maxWidth, FOCUS_PORTRAIT_MAX_CONTENT_WIDTH_DP)
+                    val viewportHeight = maxHeight
+                    val coverSize = computeFocusPortraitCoverSizeDp(
+                        availableWidthDp = constrainedWidth,
+                        availableHeightDp = viewportHeight,
+                        horizontalPaddingDp = FOCUS_HORIZONTAL_PADDING_DP,
+                        maxCoverDp = coverMaxDp,
+                    )
+                    val isTightVertical = viewportHeight < FOCUS_TIGHT_HEIGHT_THRESHOLD_DP
+                    val coverToMetaGap = if (isTightVertical) 12.dp else 20.dp
+                    val sectionGap = if (isTightVertical) 10.dp else 16.dp
+                    val bottomPad = if (isTightVertical) 8.dp else 16.dp
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = FOCUS_PORTRAIT_MAX_CONTENT_WIDTH_DP)
+                                .fillMaxWidth()
+                                .heightIn(min = viewportHeight)
+                                .padding(horizontal = FOCUS_HORIZONTAL_PADDING_DP)
+                                .padding(bottom = bottomPad),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            FocusArtworkCard(
+                                track = track,
+                                coverSizeDp = coverSize,
+                                modifier = Modifier.size(coverSize),
+                            )
+
+                            Spacer(modifier = Modifier.height(coverToMetaGap))
+
+                            FocusTrackMetadata(track = track)
+
+                            Spacer(modifier = Modifier.height(sectionGap))
+
+                            NowPlayingFlatSeekSection(
+                                trackId = track.mediaStoreId,
+                                positionMsFlow = positionMsFlow,
+                                durationMs = playbackState.durationMs,
+                                isPlaying = playbackState.isPlaying,
+                                isVisible = isControlsVisible,
+                                manualSeekTick = manualSeekTick,
+                                onSeekTo = handleSeekTo,
+                            )
+
+                            Spacer(modifier = Modifier.height(sectionGap))
+
+                            FocusTransportControls(
+                                isPlaying = playbackState.isPlaying,
+                                playButtonScale = playButtonScale,
+                                onSkipPrevious = onSkipPrevious,
+                                onTogglePlayPause = onTogglePlayPause,
+                                onSkipNext = onSkipNext,
+                            )
+
+                            Spacer(modifier = Modifier.height(sectionGap))
+
+                            FocusLyricsPill(onClick = onOpenLyrics)
+                        }
+                    }
+                }
+            }
+        } else {
+            val isExpanded = layoutMode == FocusLayoutMode.TWO_PANE_EXPANDED
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .displayCutoutPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxSize()
+                        .widthIn(max = FOCUS_TWO_PANE_MAX_WIDTH_DP)
+                        .padding(
+                            start = if (isExpanded) spacing.section else 56.dp,
+                            end = if (isExpanded) spacing.section else FOCUS_HORIZONTAL_PADDING_DP,
+                            top = if (isExpanded) spacing.section else spacing.compact,
+                            bottom = if (isExpanded) spacing.section else spacing.compact,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (isExpanded) spacing.largeSection else spacing.component,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(0.95f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .padding(
+                                horizontal = if (isExpanded) spacing.component else spacing.compact,
+                                vertical = spacing.compact,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val artSize = minOf(maxWidth, maxHeight, 320.dp)
+                        val artSize = minOf(maxWidth, maxHeight, coverMaxDp)
                         FocusArtworkCard(
                             track = track,
+                            coverSizeDp = artSize,
                             modifier = Modifier.size(artSize),
                         )
                     }
 
-                    Column(
+                    Box(
                         modifier = Modifier
-                            .weight(1.1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                            .weight(1.05f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        FocusTrackMetadata(track = track)
-                        Spacer(modifier = Modifier.height(spacing.component))
-                        NowPlayingSeekSection(
-                            trackId = track.mediaStoreId,
-                            positionMsFlow = positionMsFlow,
-                            durationMs = durationMs,
-                            isPlaying = playbackState.isPlaying,
-                            activeColor = colors.accent,
-                            inactiveColor = colors.divider.copy(alpha = 0.65f),
-                            timeTextColor = colors.secondaryText,
-                            onSeekTo = onSeekTo,
-                        )
-                        Spacer(modifier = Modifier.height(spacing.component))
-                        FocusTransportControls(
-                            isPlaying = playbackState.isPlaying,
-                            playButtonScale = playButtonScale.value,
-                            accentColor = colors.accent,
-                            onAccentColor = colors.onAccent,
-                            onSkipPrevious = onSkipPrevious,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipNext = onSkipNext,
-                        )
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val paneHeight = maxHeight
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(max = FOCUS_PORTRAIT_MAX_CONTENT_WIDTH_DP)
+                                        .fillMaxWidth()
+                                        .heightIn(min = paneHeight)
+                                        .padding(horizontal = FOCUS_HORIZONTAL_PADDING_DP),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    FocusTrackMetadata(track = track)
+
+                                    Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
+
+                                    NowPlayingFlatSeekSection(
+                                        trackId = track.mediaStoreId,
+                                        positionMsFlow = positionMsFlow,
+                                        durationMs = playbackState.durationMs,
+                                        isPlaying = playbackState.isPlaying,
+                                        isVisible = isControlsVisible,
+                                        manualSeekTick = manualSeekTick,
+                                        onSeekTo = handleSeekTo,
+                                    )
+
+                                    Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
+
+                                    FocusTransportControls(
+                                        isPlaying = playbackState.isPlaying,
+                                        playButtonScale = playButtonScale,
+                                        onSkipPrevious = onSkipPrevious,
+                                        onTogglePlayPause = onTogglePlayPause,
+                                        onSkipNext = onSkipNext,
+                                    )
+
+                                    Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
+
+                                    FocusLyricsPill(onClick = onOpenLyrics)
+                                }
+                            }
+                        }
                     }
                 }
-            } else {
-                Column(
+
+                PlayerTopBarCircleButton(
+                    icon = VayuIcons.Close,
+                    contentDescription = exitCd,
+                    tintProvider = { colors.primaryText },
+                    onClick = onExit,
                     modifier = Modifier
-                        .weight(1f)
-                        .widthIn(max = 560.dp)
-                        .fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(modifier = Modifier.weight(0.5f))
-
-                    FocusArtworkCard(
-                        track = track,
-                        modifier = Modifier
-                            .fillMaxWidth(0.86f)
-                            .widthIn(max = 380.dp)
-                            .aspectRatio(1f),
-                    )
-
-                    Spacer(modifier = Modifier.weight(0.5f))
-
-                    FocusTrackMetadata(track = track)
-
-                    Spacer(modifier = Modifier.height(spacing.section))
-
-                    NowPlayingSeekSection(
-                        trackId = track.mediaStoreId,
-                        positionMsFlow = positionMsFlow,
-                        durationMs = durationMs,
-                        isPlaying = playbackState.isPlaying,
-                        activeColor = colors.accent,
-                        inactiveColor = colors.divider.copy(alpha = 0.65f),
-                        timeTextColor = colors.secondaryText,
-                        onSeekTo = onSeekTo,
-                    )
-
-                    Spacer(modifier = Modifier.height(spacing.component))
-
-                    FocusTransportControls(
-                        isPlaying = playbackState.isPlaying,
-                        playButtonScale = playButtonScale.value,
-                        accentColor = colors.accent,
-                        onAccentColor = colors.onAccent,
-                        onSkipPrevious = onSkipPrevious,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onSkipNext = onSkipNext,
-                    )
-
-                    Spacer(modifier = Modifier.height(spacing.section))
-                }
+                        .align(Alignment.TopStart)
+                        .padding(
+                            horizontal = TOP_BAR_EDGE_PADDING_DP,
+                            vertical = TOP_BAR_VERTICAL_PADDING_DP,
+                        ),
+                )
             }
         }
     }
@@ -271,18 +479,18 @@ fun FocusModeScreen(
 @Composable
 private fun FocusArtworkCard(
     track: Track,
+    coverSizeDp: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
-    Box(
-        modifier = modifier.shadow(
-            elevation = 16.dp,
-            shape = shapes.artwork,
-            ambientColor = Color.Black.copy(alpha = 0.18f),
-            spotColor = Color.Black.copy(alpha = 0.22f),
-        ),
-    ) {
+    val density = LocalDensity.current
+    val coverMaxPx = remember(density, coverSizeDp) {
+        with(density) {
+            coverSizeDp.roundToPx().coerceIn(512, TrackArtworkRequest.FULL_ART_DIM_PX)
+        }
+    }
+
+    Box(modifier = modifier) {
         AnimatedContent(
             targetState = track,
             contentKey = { it.mediaStoreId },
@@ -294,10 +502,11 @@ private fun FocusArtworkCard(
             TrackArtworkBox(
                 track = targetTrack,
                 fallbackSeed = targetTrack.album + targetTrack.artist,
-                shape = shapes.artwork,
+                shape = FocusCoverShape,
                 largePlaceholder = true,
                 badgeLabel = null,
                 contentDescription = "${targetTrack.album} artwork",
+                maxDimensionPx = coverMaxPx,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -307,25 +516,41 @@ private fun FocusArtworkCard(
 @Composable
 private fun FocusTrackMetadata(track: Track) {
     val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+
+    val titleStyle = remember {
+        TextStyle(
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
+        )
+    }
+    val artistStyle = remember {
+        TextStyle(
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
+        VayuColorText(
             text = track.title,
-            style = typography.nowPlayingTitle,
-            color = colors.primaryText,
+            style = titleStyle,
+            color = { colors.primaryText },
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.height(spacing.iconGap))
-        Text(
+        VayuColorText(
             text = track.artist,
-            style = typography.trackTitle,
-            color = colors.secondaryText,
+            style = artistStyle,
+            color = { colors.secondaryText },
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -337,62 +562,96 @@ private fun FocusTrackMetadata(track: Track) {
 private fun FocusTransportControls(
     isPlaying: Boolean,
     playButtonScale: Float,
-    accentColor: Color,
-    onAccentColor: Color,
     onSkipPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
 ) {
-    val colors = VayuThemeTokens.colors
-    val shapes = VayuThemeTokens.shapes
+    val prevCd = stringResource(R.string.now_playing_previous)
+    val nextCd = stringResource(R.string.now_playing_next)
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
+        PlayerTransportIconButton(
+            icon = VayuIcons.Previous,
+            contentDescription = prevCd,
             onClick = onSkipPrevious,
-            modifier = Modifier.size(56.dp),
-        ) {
-            Icon(
-                imageVector = VayuIcons.Previous,
-                contentDescription = "Previous track",
-                tint = colors.primaryText,
-                modifier = Modifier.size(34.dp),
-            )
-        }
+            iconSize = 28.dp,
+        )
 
-        Surface(
-            onClick = onTogglePlayPause,
-            shape = shapes.playButton,
-            color = accentColor,
-            contentColor = onAccentColor,
-            shadowElevation = 4.dp,
-            modifier = Modifier
-                .size(72.dp)
-                .scale(playButtonScale),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (isPlaying) VayuIcons.Pause else VayuIcons.Play,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = onAccentColor,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-        }
+        PlayerPlayPauseButton(
+            isPlaying = isPlaying,
+            playButtonScale = playButtonScale,
+            onTogglePlayPause = onTogglePlayPause,
+            buttonSize = FOCUS_PLAY_BUTTON_SIZE_DP,
+            iconSize = 28.dp,
+        )
 
-        IconButton(
+        PlayerTransportIconButton(
+            icon = VayuIcons.Next,
+            contentDescription = nextCd,
             onClick = onSkipNext,
-            modifier = Modifier.size(56.dp),
-        ) {
-            Icon(
-                imageVector = VayuIcons.Next,
-                contentDescription = "Next track",
-                tint = colors.primaryText,
-                modifier = Modifier.size(34.dp),
+            iconSize = 28.dp,
+        )
+    }
+}
+
+@Composable
+private fun FocusLyricsPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val shapes = VayuThemeTokens.shapes
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+    val label = stringResource(R.string.now_playing_action_lyrics)
+
+    val labelStyle = remember {
+        TextStyle(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .pressScale(interactionSource, enabled = true)
+            .clip(shapes.pill)
+            .indication(interactionSource, indication)
+            .drawBehind {
+                drawRect(colors.primaryText.copy(alpha = 0.10f))
+            }
+            .clickable(
+                enabled = true,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
             )
-        }
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = VayuIcons.Lyrics,
+            contentDescription = null,
+            tint = { colors.primaryText },
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(spacing.compact))
+        VayuColorText(
+            text = label,
+            style = labelStyle,
+            color = { colors.primaryText },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -449,3 +708,16 @@ internal tailrec fun Context.findActivityWindow(): Window? = when (this) {
     is ContextWrapper -> baseContext.findActivityWindow()
     else -> null
 }
+
+private val TOP_BAR_EDGE_PADDING_DP = 12.dp
+private val TOP_BAR_VERTICAL_PADDING_DP = 8.dp
+private val FOCUS_HORIZONTAL_PADDING_DP = 24.dp
+private val FOCUS_COVER_MAX_COMPACT_DP = 344.dp
+private val FOCUS_COVER_MAX_LARGE_DP = 420.dp
+private val FOCUS_PORTRAIT_MAX_CONTENT_WIDTH_DP = 480.dp
+private val FOCUS_TWO_PANE_MAX_WIDTH_DP = 1120.dp
+private val FOCUS_PLAY_BUTTON_SIZE_DP = 68.dp
+private val FOCUS_PORTRAIT_CONTROLS_RESERVE_DP = 328.dp
+private val FOCUS_PORTRAIT_MIN_COVER_DP = 160.dp
+private val FOCUS_TIGHT_HEIGHT_THRESHOLD_DP = 560.dp
+private val FocusCoverShape = RoundedCornerShape(24.dp)

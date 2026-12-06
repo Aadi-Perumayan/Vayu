@@ -1,8 +1,12 @@
 package com.example.vayu.ui.player
 
+import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.ui.unit.dp
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.BedsideMath
+import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -112,5 +116,82 @@ class FocusAndBedsideHelpersTest {
         assertEquals(BedsideDefaults.TIMER_END_OF_TRACK, BedsideDefaults.clampTimerMinutes(-1))
         assertEquals(30, BedsideDefaults.clampTimerMinutes(30))
         assertEquals(720, BedsideDefaults.clampTimerMinutes(999))
+    }
+
+    @Test
+    fun selectFocusLayoutMode_handlesPortraitLandscapeTabletAndVeryWide() {
+        val phonePortrait = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Compact,
+            heightSizeClass = WindowHeightSizeClass.Medium,
+        )
+        assertEquals(FocusLayoutMode.PORTRAIT, selectFocusLayoutMode(phonePortrait))
+        assertEquals(344.dp, resolveFocusCoverMaxDp(FocusLayoutMode.PORTRAIT))
+
+        val tallPhonePortrait = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Compact,
+            heightSizeClass = WindowHeightSizeClass.Expanded,
+        )
+        assertEquals(FocusLayoutMode.PORTRAIT, selectFocusLayoutMode(tallPhonePortrait))
+
+        val tabletPortrait = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Medium,
+            heightSizeClass = WindowHeightSizeClass.Expanded,
+        )
+        assertEquals(FocusLayoutMode.PORTRAIT, selectFocusLayoutMode(tabletPortrait))
+        assertEquals(344.dp, resolveFocusCoverMaxDp(FocusLayoutMode.PORTRAIT))
+
+        val landscapePhone = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Expanded,
+            heightSizeClass = WindowHeightSizeClass.Compact,
+        )
+        assertEquals(FocusLayoutMode.TWO_PANE_LANDSCAPE, selectFocusLayoutMode(landscapePhone))
+        assertEquals(344.dp, resolveFocusCoverMaxDp(FocusLayoutMode.TWO_PANE_LANDSCAPE))
+
+        val compactLandscapePhone = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Medium,
+            heightSizeClass = WindowHeightSizeClass.Compact,
+        )
+        assertEquals(FocusLayoutMode.TWO_PANE_LANDSCAPE, selectFocusLayoutMode(compactLandscapePhone))
+
+        val tabletLandscape = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Expanded,
+            heightSizeClass = WindowHeightSizeClass.Medium,
+        )
+        assertEquals(FocusLayoutMode.TWO_PANE_EXPANDED, selectFocusLayoutMode(tabletLandscape))
+        assertEquals(420.dp, resolveFocusCoverMaxDp(FocusLayoutMode.TWO_PANE_EXPANDED))
+
+        val veryWide = VayuAdaptiveLayoutInfo(
+            widthSizeClass = WindowWidthSizeClass.Expanded,
+            heightSizeClass = WindowHeightSizeClass.Expanded,
+        )
+        assertEquals(FocusLayoutMode.TWO_PANE_EXPANDED, selectFocusLayoutMode(veryWide))
+        assertEquals(420.dp, resolveFocusCoverMaxDp(FocusLayoutMode.TWO_PANE_EXPANDED))
+    }
+
+    @Test
+    fun computeFocusPortraitCoverSizeDp_adaptsForSmallScreensAndCapsAtMax() {
+        val smallScreenCover = computeFocusPortraitCoverSizeDp(
+            availableWidthDp = 360.dp,
+            availableHeightDp = 504.dp,
+        )
+        assertEquals(176.dp, smallScreenCover)
+
+        val standardPhoneCover = computeFocusPortraitCoverSizeDp(
+            availableWidthDp = 412.dp,
+            availableHeightDp = 740.dp,
+        )
+        assertEquals(344.dp, standardPhoneCover)
+
+        val tabletPortraitCover = computeFocusPortraitCoverSizeDp(
+            availableWidthDp = 480.dp,
+            availableHeightDp = 900.dp,
+        )
+        assertEquals(344.dp, tabletPortraitCover)
+
+        val veryTightHeightCover = computeFocusPortraitCoverSizeDp(
+            availableWidthDp = 360.dp,
+            availableHeightDp = 400.dp,
+        )
+        assertEquals(160.dp, veryTightHeightCover)
     }
 }
