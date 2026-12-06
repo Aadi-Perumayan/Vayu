@@ -2,6 +2,12 @@ package com.example.vayu.ui.components
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,6 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -76,13 +85,17 @@ fun SleepTimerSheet(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var nowElapsedMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(timerState.isActive, timerState.mode, timerState.endElapsedMs) {
+    LaunchedEffect(lifecycleOwner, timerState.isActive, timerState.mode, timerState.endElapsedMs) {
         if (timerState.isActive && timerState.mode == SleepTimerMode.TIMED) {
-            while (isActive) {
-                nowElapsedMs = SystemClock.elapsedRealtime()
-                delay(500L)
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    nowElapsedMs = SystemClock.elapsedRealtime()
+                    delay(500L)
+                }
             }
         }
     }
@@ -379,7 +392,11 @@ fun SleepTimerSheet(
                 )
             }
 
-            AnimatedVisibility(visible = fadeEnabled) {
+            AnimatedVisibility(
+                visible = fadeEnabled,
+                enter = if (motion.reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                exit = if (motion.reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

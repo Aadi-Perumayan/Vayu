@@ -35,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -205,7 +207,11 @@ fun FolderPickerSheet(
                             .fillMaxWidth()
                             .heightIn(max = 420.dp),
                     ) {
-                        items(levelNodes, key = { it.path.ifEmpty { "__root__" } }) { node ->
+                        items(
+                            items = levelNodes,
+                            key = { it.path.ifEmpty { "__root__" } },
+                            contentType = { "folder_picker_node" },
+                        ) { node ->
                             val isSelected = selectedPaths.any { it.equals(node.path, ignoreCase = true) }
                             Row(
                                 modifier = Modifier
@@ -229,6 +235,9 @@ fun FolderPickerSheet(
                                 Checkbox(
                                     checked = isSelected,
                                     onCheckedChange = { togglePath(node.path) },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "Select ${node.name}"
+                                    },
                                     colors = CheckboxDefaults.colors(
                                         checkedColor = colors.accent,
                                         checkmarkColor = colors.onAccent,
@@ -244,7 +253,7 @@ fun FolderPickerSheet(
                                         Icon(
                                             imageVector = VayuIcons.Folders,
                                             contentDescription = null,
-                                            tint = colors.accent,
+                                            tint = colors.accentText,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }

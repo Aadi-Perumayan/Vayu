@@ -43,7 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +67,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.playback.PlaybackController
+import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
@@ -260,7 +263,7 @@ fun HistoryScreen(
                         Icon(
                             imageVector = Icons.Rounded.DeleteSweep,
                             contentDescription = null,
-                            tint = colors.accent,
+                            tint = colors.accentText,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(spacing.iconGap))
@@ -268,7 +271,7 @@ fun HistoryScreen(
                             text = "Clear history",
                             style = typography.supportingLabel,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.accent,
+                            color = colors.accentText,
                         )
                     }
                 }
@@ -294,7 +297,8 @@ fun HistoryScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget),
+                                .heightIn(min = spacing.minTouchTarget)
+                                .semantics { this.selected = true },
                         ) {
                             Text(tab.label, style = typography.trackTitle, fontWeight = FontWeight.SemiBold)
                         }
@@ -304,7 +308,8 @@ fun HistoryScreen(
                             shape = shapes.pill,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = spacing.minTouchTarget),
+                                .heightIn(min = spacing.minTouchTarget)
+                                .semantics { this.selected = false },
                         ) {
                             Text(tab.label, style = typography.trackTitle, color = colors.primaryText)
                         }
@@ -468,7 +473,6 @@ private fun RecentAlbumRow(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
-    val listState = rememberLazyListState()
     val album = entry.albumSummary
     val relativeTime = remember(entry.lastPlayedAtMs) {
         DateUtils.getRelativeTimeSpanString(
@@ -483,13 +487,15 @@ private fun RecentAlbumRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtworkBox(
             album = album,
             shape = shapes.thumbnail,
+            maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
             modifier = Modifier.size(56.dp),
         )
         Spacer(modifier = Modifier.width(spacing.standard))

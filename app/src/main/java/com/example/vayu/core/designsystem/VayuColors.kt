@@ -333,10 +333,10 @@ val LightVayuColors = VayuColors(
     secondaryText = Color(0xFF665449),
     accent = Color(0xFFA77C61),
     accentContainer = Color(0xFFE9D7C7),
-    onAccent = Color(0xFFFFFDF8),
+    onAccent = Color(0xFF171513),
     onAccentContainer = Color(0xFF29201B),
     divider = Color(0xFFDFD0C4),
-    error = Color(0xFFB35444),
+    error = Color(0xFFA44536),
     onError = Color(0xFFFFFDF8),
     destructive = Color(0xFFA63A2C),
     onDestructive = Color(0xFFFFFDF8),
@@ -440,16 +440,31 @@ fun CoverPalette?.toNowPlayingDarkVayuColors(dynamicArtworkEnabled: Boolean): Va
         return NowPlayingDefaultDarkVayuColors
     }
     val base = this.toVayuColors()
+    val resolvedPrimaryText = ensureDarkPrimaryTextContrast(
+        seed = NowPlayingPrimaryCream,
+        base = base,
+        fallback = base.primaryText,
+    )
+    val resolvedAccentText = if (!this.accentTextMeetsContrast) {
+        resolvedPrimaryText
+    } else {
+        ensureDarkAccentTextContrast(
+            candidate = base.accentText,
+            accent = base.accent,
+            base = base,
+            fallback = resolvedPrimaryText,
+        )
+    }
     return VayuColors(
         background = base.background,
         primarySurface = base.primarySurface,
         secondarySurface = base.secondarySurface,
-        primaryText = NowPlayingPrimaryCream,
-        secondaryText = NowPlayingSecondaryCream,
+        primaryText = resolvedPrimaryText,
+        secondaryText = resolvedPrimaryText.copy(alpha = 0.72f),
         accent = base.accent,
         accentContainer = base.accentContainer,
-        onAccent = NowPlayingDarkGlyph,
-        onAccentContainer = NowPlayingPrimaryCream,
+        onAccent = base.onAccent,
+        onAccentContainer = resolvedPrimaryText,
         divider = NowPlayingBorderCream,
         error = base.error,
         onError = base.onError,
@@ -463,7 +478,7 @@ fun CoverPalette?.toNowPlayingDarkVayuColors(dynamicArtworkEnabled: Boolean): Va
         rimSubtle = NowPlayingBorderCream,
         veil = base.veil,
         glow = base.glow,
-        accentText = base.accentText,
+        accentText = resolvedAccentText,
         rail = NowPlayingTrackRail,
         switchOff = NowPlayingTrackRail,
         meshTopLeft = base.meshTopLeft,
@@ -472,6 +487,96 @@ fun CoverPalette?.toNowPlayingDarkVayuColors(dynamicArtworkEnabled: Boolean): Va
         meshBottomRight = base.meshBottomRight,
         isDynamicPalette = true,
     )
+}
+
+private fun ensureDarkPrimaryTextContrast(
+    seed: Color,
+    base: VayuColors,
+    fallback: Color,
+): Color {
+    val targetContrast = CoverPalette.MIN_TEXT_CONTRAST_RATIO + 0.1f
+    val targets = listOf(
+        base.background,
+        base.primarySurface,
+        base.secondarySurface,
+        base.accentContainer,
+    )
+    val seedContrast = targets.minOf { VayuGlassContrast.contrastRatio(seed, it) }
+    if (seedContrast >= targetContrast) return seed
+    val (h, s, initialL) = colorToHsl(seed)
+    var l = initialL
+    while (l < 0.98f) {
+        l += 0.01f
+        val candidate = hslToColor(h, s, l.coerceAtMost(0.98f))
+        if (targets.minOf { VayuGlassContrast.contrastRatio(candidate, it) } >= targetContrast) {
+            return candidate
+        }
+    }
+    return fallback
+}
+
+private fun ensureDarkAccentTextContrast(
+    candidate: Color,
+    accent: Color,
+    base: VayuColors,
+    fallback: Color,
+): Color {
+    val scrim = Color(CoverPalette.DARK_SCRIM_COLOR).copy(alpha = CoverPalette.SCRIM_OPACITY)
+    val scrimmedTiles = listOf(
+        scrim.compositeOver(base.meshTopLeft),
+        scrim.compositeOver(base.meshTopRight),
+        scrim.compositeOver(base.meshBottomLeft),
+        scrim.compositeOver(base.meshBottomRight),
+    )
+    val glassSurface = Color.White.copy(alpha = 0.10f)
+    val sheenStops = listOf(
+        VayuGlassSpec.SheenTopLeftColor,
+        VayuGlassSpec.SheenMiddleColor,
+        VayuGlassSpec.SheenBottomRightColor,
+    )
+    val targets = buildList {
+        add(base.background)
+        add(base.primarySurface)
+        add(base.secondarySurface)
+        add(base.accentContainer)
+        for (tile in scrimmedTiles) {
+            add(tile)
+            val surface = glassSurface.compositeOver(tile)
+            add(surface)
+            add(base.selectedFill.compositeOver(surface))
+            for (sheen in sheenStops) {
+                val floatingGlass = VayuGlassContrast.compositeGlassSurface(tile, base.veil, sheen)
+                add(floatingGlass)
+                add(base.selectedFill.compositeOver(floatingGlass))
+            }
+        }
+        val sheetVeil = base.veil.copy(alpha = VayuGlassSpec.SHEET_DIALOG_VEIL_ALPHA)
+        for (backdrop in listOf(Color.White, Color.Black)) {
+            val scrimmedBackdrop = VayuGlassSpec.OverlayScrimColor.compositeOver(backdrop)
+            for (sheen in sheenStops) {
+                val sheetGlass = VayuGlassContrast.compositeGlassSurface(scrimmedBackdrop, sheetVeil, sheen)
+                add(sheetGlass)
+                add(base.selectedFill.compositeOver(sheetGlass))
+            }
+        }
+    }
+
+    val targetContrast = CoverPalette.MIN_TEXT_CONTRAST_RATIO + 0.1f
+    if (targets.all { VayuGlassContrast.contrastRatio(candidate, it) >= targetContrast }) {
+        return candidate
+    }
+    val (h, s, initialL) = colorToHsl(accent)
+    var l = initialL
+    var stepped = hslToColor(h, s, l)
+    while (l < 0.86f - 1e-5f && targets.any { VayuGlassContrast.contrastRatio(stepped, it) < targetContrast }) {
+        l = min(0.86f, l + 0.01f)
+        stepped = hslToColor(h, s, l)
+    }
+    return if (targets.all { VayuGlassContrast.contrastRatio(stepped, it) >= targetContrast }) {
+        stepped
+    } else {
+        fallback
+    }
 }
 
 /**
@@ -538,6 +643,25 @@ fun CoverPalette.toVayuColors(): VayuColors {
     ).copy(alpha = 0.42f)
 
     val railColor = fgColor.copy(alpha = 0.22f)
+    val textTargetSurfaces = listOf(screenBackground, primarySurfaceFill, secondarySurfaceFill)
+    val baseError = if (light) Color(0xFFB3261E) else Color(0xFFF2B8B5)
+    val baseOnError = if (light) Color.White else Color(0xFF601410)
+    val resolvedError = ensureSemanticTextContrast(
+        seed = baseError,
+        onColor = baseOnError,
+        isLight = light,
+        surfaces = textTargetSurfaces,
+        fallback = fgColor,
+    )
+    val baseDestructive = if (light) Color(0xFFA63A2C) else Color(0xFFFABBB3)
+    val baseOnDestructive = if (light) Color(0xFFFFFDF8) else Color(0xFF211610)
+    val resolvedDestructive = ensureSemanticTextContrast(
+        seed = baseDestructive,
+        onColor = baseOnDestructive,
+        isLight = light,
+        surfaces = textTargetSurfaces,
+        fallback = fgColor,
+    )
 
     return VayuColors(
         background = screenBackground,
@@ -550,10 +674,10 @@ fun CoverPalette.toVayuColors(): VayuColors {
         onAccent = onAccentColor,
         onAccentContainer = fgColor,
         divider = borderColor,
-        error = if (light) Color(0xFFB3261E) else Color(0xFFF2B8B5),
-        onError = if (light) Color.White else Color(0xFF601410),
-        destructive = if (light) Color(0xFFA63A2C) else Color(0xFFFABBB3),
-        onDestructive = if (light) Color(0xFFFFFDF8) else Color(0xFF211610),
+        error = resolvedError,
+        onError = baseOnError,
+        destructive = resolvedDestructive,
+        onDestructive = baseOnDestructive,
         isLight = light,
         glassSurface = glassSurfaceFill,
         selectedFill = selectedFillColor,
@@ -627,6 +751,61 @@ internal fun VayuColors.toMaterialColorScheme(): ColorScheme =
             onError = onError,
         )
     }
+
+private fun ensureSemanticTextContrast(
+    seed: Color,
+    onColor: Color,
+    isLight: Boolean,
+    surfaces: List<Color>,
+    fallback: Color,
+): Color {
+    val targetContrast = CoverPalette.MIN_TEXT_CONTRAST_RATIO + 0.1f
+    val minExistingContrast = minOf(
+        surfaces.minOf { VayuGlassContrast.contrastRatio(seed, it) },
+        VayuGlassContrast.contrastRatio(onColor, seed),
+    )
+    if (minExistingContrast >= targetContrast) return seed
+
+    val (h, s, initialL) = colorToHsl(seed)
+    val minL = 0.20f
+    val maxL = 0.94f
+    val step = 0.01f
+    var l = initialL
+    var bestColor = seed
+    var bestScore = minExistingContrast
+
+    if (!isLight) {
+        while (l <= maxL + 1e-4f) {
+            val candidate = hslToColor(h, s, l.coerceAtMost(maxL))
+            val score = minOf(
+                surfaces.minOf { VayuGlassContrast.contrastRatio(candidate, it) },
+                VayuGlassContrast.contrastRatio(onColor, candidate),
+            )
+            if (score > bestScore) {
+                bestScore = score
+                bestColor = candidate
+            }
+            if (score >= targetContrast) return candidate
+            l += step
+        }
+    } else {
+        while (l >= minL - 1e-4f) {
+            val candidate = hslToColor(h, s, l.coerceAtLeast(minL))
+            val score = minOf(
+                surfaces.minOf { VayuGlassContrast.contrastRatio(candidate, it) },
+                VayuGlassContrast.contrastRatio(onColor, candidate),
+            )
+            if (score > bestScore) {
+                bestScore = score
+                bestColor = candidate
+            }
+            if (score >= targetContrast) return candidate
+            l -= step
+        }
+    }
+
+    return if (bestScore >= CoverPalette.MIN_TEXT_CONTRAST_RATIO) bestColor else fallback
+}
 
 private fun withHslLightness(color: Color, targetLightness: Float): Color {
     val (h, s, _) = colorToHsl(color)

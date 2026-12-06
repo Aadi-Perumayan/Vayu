@@ -233,7 +233,6 @@ fun FavoritesScreen(
                 }
             }
         } else {
-            val tracksList = uiState.tracks.ifEmpty { emptyList() }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -245,7 +244,7 @@ fun FavoritesScreen(
                 ),
             ) {
                 if (!selection.isActive) {
-                    item(key = "favorites_actions") {
+                    item(key = "favorites_actions", contentType = "actions") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

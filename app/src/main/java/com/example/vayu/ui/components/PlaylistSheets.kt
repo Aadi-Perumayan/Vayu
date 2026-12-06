@@ -111,7 +111,7 @@ fun AddToPlaylistSheet(
                 Text(
                     text = "New playlist",
                     style = typography.trackTitle,
-                    color = colors.accent,
+                    color = colors.accentText,
                 )
             }
 
@@ -123,7 +123,11 @@ fun AddToPlaylistSheet(
                         .fillMaxWidth()
                         .heightIn(max = 360.dp),
                 ) {
-                    items(playlists, key = { it.id }) { playlist ->
+                    items(
+                        items = playlists,
+                        key = { it.id },
+                        contentType = { "playlist_picker_row" },
+                    ) { playlist ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

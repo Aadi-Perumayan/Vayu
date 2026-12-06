@@ -428,7 +428,7 @@ private fun HomeSectionHeader(
             text = title,
             style = headingStyle,
             color = { colors.primaryText },
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)

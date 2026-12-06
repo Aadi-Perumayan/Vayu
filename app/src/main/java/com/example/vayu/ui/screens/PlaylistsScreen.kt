@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -1760,7 +1761,7 @@ private fun PlaylistTrackRow(
                     text = track.title,
                     style = typography.trackTitle,
                     fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isCurrent) colors.accent else colors.primaryText,
+                    color = if (isCurrent) colors.accentText else colors.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1934,25 +1935,23 @@ private fun AddTracksPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 56.dp)
-                                .clickable {
-                                    if (isSelected) {
-                                        selectedIds.remove(track.mediaStoreId)
-                                    } else {
-                                        selectedIds.add(track.mediaStoreId)
-                                    }
-                                }
+                                .toggleable(
+                                    value = isSelected,
+                                    role = Role.Checkbox,
+                                    onValueChange = { checked ->
+                                        if (checked) {
+                                            if (!isSelected) selectedIds.add(track.mediaStoreId)
+                                        } else {
+                                            selectedIds.remove(track.mediaStoreId)
+                                        }
+                                    },
+                                )
                                 .padding(horizontal = spacing.screenHorizontal, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Checkbox(
                                 checked = isSelected,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
-                                        if (!isSelected) selectedIds.add(track.mediaStoreId)
-                                    } else {
-                                        selectedIds.remove(track.mediaStoreId)
-                                    }
-                                },
+                                onCheckedChange = null,
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = colors.accent,
                                     checkmarkColor = colors.onAccent,

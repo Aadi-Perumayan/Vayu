@@ -170,9 +170,9 @@ class CoverPaletteTest {
     }
 
     @Test
-    fun darkModeAccentText_respects072LightnessCapAndReportsWhenUnreachable() {
-        // Construct a 256x256 cover with bright yellow-green in 3 quadrants (high luminance even at L=0.34)
-        // and a saturated pure blue in 1 quadrant (highest saturation -> accent hue ~240, max L=0.72).
+    fun darkModeAccentText_respectsLightnessCapAndFallsBackToForegroundWhenUnreachable() {
+        // Construct a 128x128 cover with bright yellow-green in 3 quadrants (high luminance even at L=0.34)
+        // and a saturated pure blue in 1 quadrant (highest saturation -> accent hue ~240).
         val width = 128
         val height = 128
         val argb = IntArray(width * height)
@@ -195,10 +195,11 @@ class CoverPaletteTest {
         )
 
         assertFalse(palette.isFallback)
-        val accentTextHsl = argbToHsl(palette.accentText)
-        assertTrue("Expected accentText lightness capped <= 0.73, was ${accentTextHsl.l}", accentTextHsl.l <= 0.73f)
-        assertFalse(palette.accentTextMeetsContrast)
-        assertTrue(palette.accentTextContrastRatio < CoverPalette.MIN_TEXT_CONTRAST_RATIO)
+        // Because blue cannot reach >= 4.6:1 against all bright-tile surfaces within the 0.86 cap,
+        // accentText falls back to foreground (#FFFFFF).
+        assertEquals(palette.foreground, palette.accentText)
+        assertTrue(palette.accentTextMeetsContrast)
+        assertTrue(palette.accentTextContrastRatio >= CoverPalette.MIN_TEXT_CONTRAST_RATIO)
     }
 
     @Test

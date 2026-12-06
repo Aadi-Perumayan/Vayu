@@ -308,7 +308,7 @@ fun TrackFilterBottomSheet(
                         onClick = onClearAll,
                         modifier = Modifier.heightIn(min = spacing.minTouchTarget),
                     ) {
-                        Text("Clear all", style = typography.trackTitle, color = colors.accent)
+                        Text("Clear all", style = typography.trackTitle, color = colors.accentText)
                     }
                 }
             }
@@ -569,7 +569,11 @@ fun ActiveFilterChipRow(
         horizontalArrangement = Arrangement.spacedBy(spacing.compact),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(chips, key = { it.first }) { (label, onRemove) ->
+        items(
+            items = chips,
+            key = { it.first },
+            contentType = { "active_filter_chip" },
+        ) { (label, onRemove) ->
             InputChip(
                 selected = true,
                 onClick = onRemove,
@@ -598,7 +602,7 @@ fun ActiveFilterChipRow(
                 modifier = Modifier.heightIn(min = 48.dp),
             )
         }
-        item(key = "clear_all_filters") {
+        item(key = "clear_all_filters", contentType = "clear_all_action") {
             TextButton(
                 onClick = onClearAll,
                 modifier = Modifier.heightIn(min = 48.dp),
@@ -607,7 +611,7 @@ fun ActiveFilterChipRow(
                     text = "Clear all",
                     style = typography.supportingLabel,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.accent,
+                    color = colors.accentText,
                 )
             }
         }

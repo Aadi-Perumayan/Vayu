@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,11 +55,14 @@ fun LibraryFilterIndicator(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.screenHorizontal, vertical = spacing.iconGap)
-            .clickable(onClick = onClick),
+            .heightIn(min = spacing.minTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {},
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = spacing.minTouchTarget)
                 .padding(horizontal = spacing.component, vertical = spacing.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -82,7 +87,7 @@ fun LibraryFilterIndicator(
                 text = "Edit",
                 style = typography.supportingLabel,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.accent,
+                color = colors.accentText,
             )
         }
     }

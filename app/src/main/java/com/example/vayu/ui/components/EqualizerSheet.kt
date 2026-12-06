@@ -478,7 +478,7 @@ private fun VerticalEqualizerBandSlider(
         Text(
             text = dbText,
             style = typography.supportingLabel.copy(fontFeatureSettings = "tnum"),
-            color = if (active && levelMb != 0) colors.accent else colors.secondaryText,
+            color = if (active && levelMb != 0) colors.accentText else colors.secondaryText,
             maxLines = 1,
             textAlign = TextAlign.Center,
         )
@@ -625,7 +625,7 @@ private fun EffectStrengthSlider(
             Text(
                 text = "$percent%",
                 style = typography.supportingLabel.copy(fontFeatureSettings = "tnum"),
-                color = if (active && strength > 0) colors.accent else colors.secondaryText,
+                color = if (active && strength > 0) colors.accentText else colors.secondaryText,
             )
         }
         Slider(

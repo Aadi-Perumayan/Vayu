@@ -30,10 +30,30 @@ internal object CoverPaletteExtractorEngine {
     private const val ACCENT_MAX_LIGHTNESS = 0.72f
     private const val ACCENT_TIE_TARGET_LIGHTNESS = 0.60f
 
+    private const val ACCENT_TEXT_TARGET_CONTRAST_RATIO = CoverPalette.MIN_TEXT_CONTRAST_RATIO + 0.1f
     private const val ACCENT_TEXT_STEP = 0.01f
-    private const val DARK_ACCENT_TEXT_MAX_LIGHTNESS = 0.72f
-    private const val LIGHT_ACCENT_TEXT_MIN_LIGHTNESS = 0.15f
+    private const val DARK_ACCENT_TEXT_MAX_LIGHTNESS = 0.86f
+    private const val LIGHT_ACCENT_TEXT_MIN_LIGHTNESS = 0.20f
     private const val EPSILON = 1e-5f
+
+    private const val OVERLAY_SCRIM_RGB = 0xFF100B08.toInt()
+    private const val OVERLAY_SCRIM_ALPHA = 0xA0 / 255f
+    private const val DARK_VEIL_TARGET_LIGHTNESS = 0.12f
+    private const val DARK_FLOATING_VEIL_ALPHA = 0.70f
+    private const val LIGHT_FLOATING_VEIL_ALPHA = 0.55f
+    private const val DARK_NAV_VEIL_ALPHA = 0xEB / 255f
+    private const val LIGHT_NAV_VEIL_ALPHA = 0.75f
+    private const val SHEET_DIALOG_VEIL_ALPHA = 0.90f
+    private const val DARK_GLASS_SURFACE_ALPHA = 0.10f
+    private const val LIGHT_GLASS_SURFACE_ALPHA = 0.52f
+    private const val DARK_SECONDARY_SURFACE_ALPHA = 0.16f
+    private const val LIGHT_SECONDARY_SURFACE_ALPHA = 0.66f
+    private const val SELECTED_FILL_ALPHA = 0.25f
+    private val GLASS_SHEEN_ALPHAS = floatArrayOf(
+        0x22 / 255f,
+        0x08 / 255f,
+        0x16 / 255f,
+    )
 
     private val QUADRANT_NEIGHBORS = arrayOf(
         intArrayOf(1, 2, 3), // TL -> TR, BL, BR
@@ -145,18 +165,20 @@ internal object CoverPaletteExtractorEngine {
         val accentL = bestAccentCell.l.coerceIn(ACCENT_MIN_LIGHTNESS, ACCENT_MAX_LIGHTNESS)
         val accentArgb = PaletteColorMath.hslToArgb(accentH, accentS, accentL)
 
-        val (accentTextArgb, accentTextContrast, accentTextMeetsContrast) = computeAccentText(
-            accentH = accentH,
-            accentS = accentS,
-            initialAccentL = accentL,
-            bgColors = bgColors,
-            appearance = appearance,
-        )
-
         val foregroundArgb = when (appearance) {
             CoverAppearance.DARK -> CoverPalette.COLOR_WHITE
             CoverAppearance.LIGHT -> CoverPalette.COLOR_DARK_INK
         }
+
+        val (accentTextArgb, accentTextContrast, accentTextMeetsContrast) = computeAccentText(
+            accentH = accentH,
+            accentS = accentS,
+            initialAccentL = accentL,
+            accentArgb = accentArgb,
+            bgColors = bgColors,
+            foregroundArgb = foregroundArgb,
+            appearance = appearance,
+        )
 
         return CoverPalette(
             meshTopLeft = bgColors[0],
@@ -224,14 +246,71 @@ internal object CoverPaletteExtractorEngine {
         accentH: Float,
         accentS: Float,
         initialAccentL: Float,
+        accentArgb: Int,
         bgColors: IntArray,
+        foregroundArgb: Int,
         appearance: CoverAppearance,
     ): Triple<Int, Float, Boolean> {
-        val scrimColor = when (appearance) {
-            CoverAppearance.DARK -> CoverPalette.DARK_SCRIM_COLOR
-            CoverAppearance.LIGHT -> CoverPalette.LIGHT_SCRIM_COLOR
+        val targets = buildAccentTextTargetSurfaces(
+            bgColors = bgColors,
+            accentArgb = accentArgb,
+            appearance = appearance,
+        )
+
+        fun minContrast(argb: Int): Float =
+            targets.minOf { target -> PaletteColorMath.contrastRatio(argb, target) }
+
+        var l = initialAccentL
+        var candidateArgb = PaletteColorMath.hslToArgb(accentH, accentS, l)
+        var contrast = minContrast(candidateArgb)
+
+        when (appearance) {
+            CoverAppearance.DARK -> {
+                while (
+                    contrast < ACCENT_TEXT_TARGET_CONTRAST_RATIO &&
+                    l < DARK_ACCENT_TEXT_MAX_LIGHTNESS - EPSILON
+                ) {
+                    l = min(DARK_ACCENT_TEXT_MAX_LIGHTNESS, l + ACCENT_TEXT_STEP)
+                    candidateArgb = PaletteColorMath.hslToArgb(accentH, accentS, l)
+                    contrast = minContrast(candidateArgb)
+                }
+            }
+
+            CoverAppearance.LIGHT -> {
+                while (
+                    contrast < ACCENT_TEXT_TARGET_CONTRAST_RATIO &&
+                    l > LIGHT_ACCENT_TEXT_MIN_LIGHTNESS + EPSILON
+                ) {
+                    l = max(LIGHT_ACCENT_TEXT_MIN_LIGHTNESS, l - ACCENT_TEXT_STEP)
+                    candidateArgb = PaletteColorMath.hslToArgb(accentH, accentS, l)
+                    contrast = minContrast(candidateArgb)
+                }
+            }
         }
 
+        if (contrast < ACCENT_TEXT_TARGET_CONTRAST_RATIO) {
+            val fallbackContrast = minContrast(foregroundArgb)
+            return Triple(
+                foregroundArgb,
+                fallbackContrast,
+                fallbackContrast >= CoverPalette.MIN_TEXT_CONTRAST_RATIO,
+            )
+        }
+
+        return Triple(
+            candidateArgb,
+            contrast,
+            contrast >= CoverPalette.MIN_TEXT_CONTRAST_RATIO,
+        )
+    }
+
+    private fun buildAccentTextTargetSurfaces(
+        bgColors: IntArray,
+        accentArgb: Int,
+        appearance: CoverAppearance,
+    ): IntArray {
+        val isLight = appearance == CoverAppearance.LIGHT
+        val scrimColor = if (isLight) CoverPalette.LIGHT_SCRIM_COLOR else CoverPalette.DARK_SCRIM_COLOR
         val scrimmedTiles = IntArray(bgColors.size) { idx ->
             PaletteColorMath.blendRgb(
                 baseArgb = bgColors[idx],
@@ -240,44 +319,87 @@ internal object CoverPaletteExtractorEngine {
             )
         }
 
-        val worstCaseBg = when (appearance) {
-            CoverAppearance.DARK -> scrimmedTiles.maxBy { PaletteColorMath.relativeLuminance(it) }
-            CoverAppearance.LIGHT -> scrimmedTiles.minBy { PaletteColorMath.relativeLuminance(it) }
+        var sumR = 0
+        var sumG = 0
+        var sumB = 0
+        for (bg in bgColors) {
+            sumR += (bg ushr 16) and 0xFF
+            sumG += (bg ushr 8) and 0xFF
+            sumB += bg and 0xFF
         }
-
-        var l = initialAccentL
-        var candidateArgb = PaletteColorMath.hslToArgb(accentH, accentS, l)
-        var contrast = PaletteColorMath.contrastRatio(candidateArgb, worstCaseBg)
-
-        when (appearance) {
-            CoverAppearance.DARK -> {
-                while (
-                    contrast < CoverPalette.MIN_TEXT_CONTRAST_RATIO &&
-                    l < DARK_ACCENT_TEXT_MAX_LIGHTNESS - EPSILON
-                ) {
-                    l = min(DARK_ACCENT_TEXT_MAX_LIGHTNESS, l + ACCENT_TEXT_STEP)
-                    candidateArgb = PaletteColorMath.hslToArgb(accentH, accentS, l)
-                    contrast = PaletteColorMath.contrastRatio(candidateArgb, worstCaseBg)
-                }
-            }
-
-            CoverAppearance.LIGHT -> {
-                while (
-                    contrast < CoverPalette.MIN_TEXT_CONTRAST_RATIO &&
-                    l > LIGHT_ACCENT_TEXT_MIN_LIGHTNESS + EPSILON
-                ) {
-                    l = max(LIGHT_ACCENT_TEXT_MIN_LIGHTNESS, l - ACCENT_TEXT_STEP)
-                    candidateArgb = PaletteColorMath.hslToArgb(accentH, accentS, l)
-                    contrast = PaletteColorMath.contrastRatio(candidateArgb, worstCaseBg)
-                }
-            }
-        }
-
-        return Triple(
-            candidateArgb,
-            contrast,
-            contrast >= CoverPalette.MIN_TEXT_CONTRAST_RATIO,
+        val bgMeanArgb = (0xFF shl 24) or
+            (((sumR / 4f).roundToInt().coerceIn(0, 255)) shl 16) or
+            (((sumG / 4f).roundToInt().coerceIn(0, 255)) shl 8) or
+            (sumB / 4f).roundToInt().coerceIn(0, 255)
+        val screenBackground = PaletteColorMath.blendRgb(
+            baseArgb = bgMeanArgb,
+            overlayArgb = scrimColor,
+            overlayAlpha = CoverPalette.SCRIM_OPACITY,
         )
+
+        val targets = ArrayList<Int>(48)
+        val glassSurfaceAlpha = if (isLight) LIGHT_GLASS_SURFACE_ALPHA else DARK_GLASS_SURFACE_ALPHA
+        val secondarySurfaceAlpha = if (isLight) LIGHT_SECONDARY_SURFACE_ALPHA else DARK_SECONDARY_SURFACE_ALPHA
+
+        // Background, card/surface (Albums, Settings, TrackRow), and selected-fill targets
+        for (idx in 0..scrimmedTiles.size) {
+            val base = if (idx < scrimmedTiles.size) scrimmedTiles[idx] else screenBackground
+            targets.add(base)
+            val surface = PaletteColorMath.blendRgb(base, CoverPalette.COLOR_WHITE, glassSurfaceAlpha)
+            targets.add(surface)
+            targets.add(PaletteColorMath.blendRgb(base, accentArgb, SELECTED_FILL_ALPHA))
+            targets.add(PaletteColorMath.blendRgb(surface, accentArgb, SELECTED_FILL_ALPHA))
+        }
+        val secondarySurface = PaletteColorMath.blendRgb(screenBackground, CoverPalette.COLOR_WHITE, secondarySurfaceAlpha)
+        targets.add(secondarySurface)
+        targets.add(PaletteColorMath.blendRgb(secondarySurface, accentArgb, SELECTED_FILL_ALPHA))
+
+        // Glass surfaces (floating dock/mini-player, sheets, dialogs) over mesh & backdrops
+        val baseVeilRgb = if (isLight) {
+            CoverPalette.COLOR_WHITE
+        } else {
+            val meanHsl = PaletteColorMath.rgbToHsl(
+                r = ((bgMeanArgb ushr 16) and 0xFF) / 255f,
+                g = ((bgMeanArgb ushr 8) and 0xFF) / 255f,
+                b = (bgMeanArgb and 0xFF) / 255f,
+            )
+            PaletteColorMath.hslToArgb(meanHsl.h, meanHsl.s, DARK_VEIL_TARGET_LIGHTNESS)
+        }
+        val floatingVeilAlpha = if (isLight) LIGHT_FLOATING_VEIL_ALPHA else DARK_FLOATING_VEIL_ALPHA
+        val navVeilAlpha = if (isLight) LIGHT_NAV_VEIL_ALPHA else DARK_NAV_VEIL_ALPHA
+
+        for (tile in scrimmedTiles) {
+            for (veilAlpha in floatArrayOf(floatingVeilAlpha, navVeilAlpha)) {
+                val afterVeil = PaletteColorMath.blendRgb(tile, baseVeilRgb, veilAlpha)
+                for (sheenAlpha in GLASS_SHEEN_ALPHAS) {
+                    val glass = PaletteColorMath.blendRgb(afterVeil, CoverPalette.COLOR_WHITE, sheenAlpha)
+                    targets.add(glass)
+                    targets.add(PaletteColorMath.blendRgb(glass, accentArgb, SELECTED_FILL_ALPHA))
+                }
+            }
+        }
+
+        val extremeBackdrops = intArrayOf(CoverPalette.COLOR_WHITE, CoverPalette.COLOR_DARK_INK, 0xFF000000.toInt())
+        for (backdrop in extremeBackdrops) {
+            val afterNavVeil = PaletteColorMath.blendRgb(backdrop, baseVeilRgb, navVeilAlpha)
+            for (sheenAlpha in GLASS_SHEEN_ALPHAS) {
+                targets.add(PaletteColorMath.blendRgb(afterNavVeil, CoverPalette.COLOR_WHITE, sheenAlpha))
+            }
+
+            val scrimmedSheetBackdrop = PaletteColorMath.blendRgb(
+                baseArgb = backdrop,
+                overlayArgb = OVERLAY_SCRIM_RGB,
+                overlayAlpha = OVERLAY_SCRIM_ALPHA,
+            )
+            val afterSheetVeil = PaletteColorMath.blendRgb(scrimmedSheetBackdrop, baseVeilRgb, SHEET_DIALOG_VEIL_ALPHA)
+            for (sheenAlpha in GLASS_SHEEN_ALPHAS) {
+                val sheetGlass = PaletteColorMath.blendRgb(afterSheetVeil, CoverPalette.COLOR_WHITE, sheenAlpha)
+                targets.add(sheetGlass)
+                targets.add(PaletteColorMath.blendRgb(sheetGlass, accentArgb, SELECTED_FILL_ALPHA))
+            }
+        }
+
+        return targets.toIntArray()
     }
 
     private fun sample4x4BoxAveraged(pixels: CoverPixels): List<GridCell> {

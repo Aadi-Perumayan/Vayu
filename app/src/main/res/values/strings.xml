@@ -89,12 +89,7 @@
     <string name="modes_bedside_label">Bedside</string>
     <string name="modes_sleep_timer_label">Sleep timer</string>
     <string name="modes_repeat_label">Repeat</string>
-    <string name="modes_status_off">Off</string>
-    <string name="modes_status_all">All</string>
-    <string name="modes_status_one">One</string>
     <string name="modes_status_end_of_track">End of track</string>
-    <string name="modes_status_less_than_min">Less than 1 min left</string>
-    <string name="modes_status_min_left">%1$d min left</string>
     <string name="queue_title_up_next">Up next</string>
     <string name="queue_count_one">1 track</string>
     <string name="queue_count_many">%1$d tracks</string>
@@ -117,23 +112,16 @@
     <string name="settings_artwork_desc">Tint surfaces and controls from the current cover, or keep warm neutral colors</string>
     <string name="settings_artwork_default">Default</string>
     <string name="settings_artwork_dynamic">Dynamic</string>
-    <string name="settings_palette_tweak_disabled_desc">Available with Dynamic artwork</string>
 
     <string name="settings_library_scope_title">Library scope</string>
     <string name="settings_library_scope_sheet_title">Library scope</string>
     <string name="settings_library_scope_all">All music</string>
-    <string name="settings_library_scope_all_desc">Show all indexed music on your device</string>
     <string name="settings_library_scope_whitelist">Only selected folders</string>
-    <string name="settings_library_scope_whitelist_desc">Include only the folders you choose</string>
     <string name="settings_library_scope_blacklist">Exclude folders</string>
-    <string name="settings_library_scope_blacklist_desc">Hide specific folders from your library</string>
     <string name="settings_library_scope_value_all">All music</string>
     <string name="settings_library_scope_value_whitelist">Selected (%1$d)</string>
     <string name="settings_library_scope_value_blacklist">Excluded (%1$d)</string>
-    <string name="settings_library_scope_help_title">How Library scope works</string>
     <string name="settings_library_scope_help_body">• All music: shows every music folder on your device (except active default exclusions).\n• Only selected folders: hides everything except the folders you pick.\n• Exclude folders: shows all music except the folders you hide.</string>
-    <string name="settings_library_scope_help_action">Explain library scope modes</string>
-    <string name="settings_library_scope_got_it">Got it</string>
 
     <string name="settings_library_folders_included">Included folders</string>
     <string name="settings_library_folders_excluded">Excluded folders</string>
@@ -185,9 +173,7 @@
     <string name="settings_replaygain_mode_title">ReplayGain mode</string>
     <string name="settings_replaygain_mode_desc">Choose per-track or album loudness normalization</string>
     <string name="settings_replaygain_track">Track</string>
-    <string name="settings_replaygain_track_desc">Normalize each track independently</string>
     <string name="settings_replaygain_album">Album</string>
-    <string name="settings_replaygain_album_desc">Preserve relative loudness across an album</string>
 
     <string name="settings_sleep_timer_title">Sleep timer</string>
     <string name="settings_sleep_timer_active_eot">Active · End of current track</string>
@@ -217,7 +203,6 @@
     <string name="settings_bedside_clock_title">Bedside clock</string>
     <string name="settings_bedside_clock_desc">Time format shown on the Bedside screen</string>
 
-    <string name="settings_saved_queue_title">Saved queue</string>
     <string name="settings_saved_queue_empty">Saved queue is empty</string>
     <string name="settings_saved_queue_one">1 track saved in queue</string>
     <string name="settings_saved_queue_many">%1$d tracks saved in queue</string>

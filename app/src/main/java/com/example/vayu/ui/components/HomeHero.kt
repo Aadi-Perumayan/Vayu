@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -438,6 +439,7 @@ internal fun HomeSettingsCircleButton(
     Box(
         modifier = modifier
             .size(48.dp)
+            .testTag("home_settings_button")
             .pressScale(interactionSource)
             .clickable(
                 interactionSource = interactionSource,

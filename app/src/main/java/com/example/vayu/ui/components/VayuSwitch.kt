@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.VayuGlassContrast
 import com.example.vayu.core.designsystem.VayuThemeTokens
 
 internal object VayuSwitchSpec {
@@ -51,10 +52,17 @@ internal fun resolveVayuSwitchVisualState(
     accentColor: Color,
     onSurfaceColor: Color,
 ): VayuSwitchVisualState = if (checked) {
+    val darkKnobContrast = VayuGlassContrast.contrastRatio(VayuSwitchSpec.ON_KNOB_COLOR, accentColor)
+    val knobColor = if (darkKnobContrast >= 3.0f) {
+        VayuSwitchSpec.ON_KNOB_COLOR
+    } else {
+        val whiteContrast = VayuGlassContrast.contrastRatio(Color.White, accentColor)
+        if (whiteContrast >= darkKnobContrast) Color.White else VayuSwitchSpec.ON_KNOB_COLOR
+    }
     VayuSwitchVisualState(
         knobFraction = 1f,
         trackColor = accentColor,
-        knobColor = VayuSwitchSpec.ON_KNOB_COLOR,
+        knobColor = knobColor,
     )
 } else {
     VayuSwitchVisualState(

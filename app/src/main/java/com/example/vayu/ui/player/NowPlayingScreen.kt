@@ -6,6 +6,8 @@ import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
@@ -13,7 +15,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -66,9 +66,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,6 +74,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -90,7 +89,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
@@ -115,7 +117,6 @@ import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
-import com.example.vayu.ui.components.SquigglySeekBar
 import com.example.vayu.ui.components.TrackArtworkBox
 import com.example.vayu.ui.navigation.LocalAnimatedVisibilityScope
 import com.example.vayu.ui.navigation.LocalSharedTransitionScope
@@ -127,7 +128,6 @@ import com.example.vayu.ui.navigation.buildTransitionSpecTable
 import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import com.example.vayu.ui.navigation.selectTransitionKind
 import com.example.vayu.ui.navigation.sharedCoverBounds
-import com.example.vayu.ui.theme.DynamicNowPlayingVisuals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -193,7 +193,6 @@ fun NowPlayingScreen(
     positionMsFlow: StateFlow<Long>,
     lyricsState: LyricsUiState,
     sleepTimerState: SleepTimerState = SleepTimerState(),
-    dynamicVisuals: DynamicNowPlayingVisuals,
     queuePulseTick: Int,
     isFavorite: Boolean = false,
     onCollapse: () -> Unit,
@@ -278,7 +277,6 @@ fun NowPlayingScreen(
                 playbackState = playbackState,
                 positionMsFlow = positionMsFlow,
                 sleepTimerState = sleepTimerState,
-                dynamicVisuals = dynamicVisuals,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 hasDarkPalette = darkCoverPalette != null,
                 appColors = appColors,
@@ -349,7 +347,6 @@ private fun NowPlayingScreenContent(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
     sleepTimerState: SleepTimerState,
-    dynamicVisuals: DynamicNowPlayingVisuals,
     dynamicArtworkEnabled: Boolean,
     hasDarkPalette: Boolean,
     appColors: VayuColors,
@@ -924,14 +921,22 @@ private fun NowPlayingSleepTimerPill(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    AnimatedVisibility(visible = sleepTimerState.isActive) {
+    AnimatedVisibility(
+        visible = sleepTimerState.isActive,
+        enter = if (motion.reducedMotion) EnterTransition.None else fadeIn(),
+        exit = if (motion.reducedMotion) ExitTransition.None else fadeOut(),
+    ) {
         var timerTickMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-        LaunchedEffect(sleepTimerState.isActive, sleepTimerState.mode, sleepTimerState.endElapsedMs) {
+        LaunchedEffect(lifecycleOwner, sleepTimerState.isActive, sleepTimerState.mode, sleepTimerState.endElapsedMs) {
             if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.TIMED) {
-                while (isActive) {
-                    timerTickMs = SystemClock.elapsedRealtime()
-                    delay(1_000L)
+                lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (isActive) {
+                        timerTickMs = SystemClock.elapsedRealtime()
+                        delay(1_000L)
+                    }
                 }
             }
         }
@@ -942,7 +947,7 @@ private fun NowPlayingSleepTimerPill(
         }
         Box(
             modifier = Modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = spacing.minTouchTarget)
                 .padding(bottom = 4.dp)
                 .clip(shapes.pill)
                 .clickable(onClick = onOpenSleepTimer)
@@ -1276,7 +1281,7 @@ private fun NowPlayingBottomDock(
                 label = lyricsLabel,
                 showLabel = showLabels,
                 isActive = showLyrics,
-                activeColorProvider = { colors.accent },
+                activeColorProvider = { colors.accentText },
                 inactiveColorProvider = { colors.primaryText },
                 onClick = onToggleLyrics,
                 modifier = Modifier.weight(1f),
@@ -1287,7 +1292,7 @@ private fun NowPlayingBottomDock(
                 label = queueLabel,
                 showLabel = showLabels,
                 isActive = isQueueHighlighted,
-                activeColorProvider = { colors.accent },
+                activeColorProvider = { colors.accentText },
                 inactiveColorProvider = { colors.primaryText },
                 onClick = onOpenQueue,
                 modifier = Modifier.weight(1f),
@@ -1298,11 +1303,12 @@ private fun NowPlayingBottomDock(
                 label = modesLabel,
                 showLabel = showLabels,
                 isActive = isModesOpen,
-                activeColorProvider = { colors.accent },
+                activeColorProvider = { colors.accentText },
                 inactiveColorProvider = { colors.primaryText },
                 onClick = onToggleModes,
                 modifier = Modifier
                     .weight(1f)
+                    .testTag("now_playing_modes_button")
                     .focusRequester(modesButtonFocusRequester),
             )
         }
@@ -1368,101 +1374,6 @@ private fun DockActionItem(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-internal fun NowPlayingAmbientBackdrop(
-    dynamicVisuals: DynamicNowPlayingVisuals,
-    modifier: Modifier = Modifier,
-) {
-    val colors = VayuThemeTokens.colors
-    Box(modifier = modifier.fillMaxSize()) {
-        dynamicVisuals.backdropBitmap?.let { backdrop ->
-            val imageBitmap = remember(backdrop) { backdrop.asImageBitmap() }
-            Image(
-                bitmap = imageBitmap,
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(48.dp)
-                    .alpha(if (colors.isLight) 0.10f else 0.14f),
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(
-                        Brush.verticalGradient(
-                            0.0f to colors.background.copy(alpha = 0.85f),
-                            0.55f to colors.background.copy(alpha = 0.92f),
-                            1.0f to colors.background,
-                        ),
-                    )
-                },
-        )
-    }
-}
-
-@Composable
-internal fun NowPlayingSeekSection(
-    trackId: Long,
-    positionMsFlow: StateFlow<Long>,
-    durationMs: Long,
-    isPlaying: Boolean,
-    activeColor: Color,
-    inactiveColor: Color,
-    timeTextColor: Color,
-    onSeekTo: (Long) -> Unit,
-) {
-    val typography = VayuThemeTokens.typography
-    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
-    var isScrubbing by remember(trackId) { mutableStateOf(false) }
-    var scrubPositionMs by remember(trackId) { mutableFloatStateOf(0f) }
-    val displayPositionMs = if (isScrubbing) scrubPositionMs.toLong() else positionMs
-
-    SquigglySeekBar(
-        positionMs = displayPositionMs,
-        durationMs = durationMs,
-        isPlaying = isPlaying,
-        activeColor = activeColor,
-        inactiveColor = inactiveColor,
-        onSeekPreview = { previewMs ->
-            isScrubbing = true
-            scrubPositionMs = previewMs.toFloat()
-        },
-        onSeekFinished = { targetMs ->
-            isScrubbing = false
-            onSeekTo(targetMs)
-        },
-        onSeekCancel = {
-            isScrubbing = false
-        },
-    )
-
-    val tabularStyle: TextStyle = remember(typography.supportingLabel) {
-        typography.supportingLabel.copy(fontFeatureSettings = "tnum")
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = formatTime(displayPositionMs),
-            style = tabularStyle,
-            color = timeTextColor,
-        )
-        val remaining = (durationMs - displayPositionMs).coerceAtLeast(0L)
-        Text(
-            text = "-${formatTime(remaining)}",
-            style = tabularStyle,
-            color = timeTextColor,
-        )
     }
 }
 

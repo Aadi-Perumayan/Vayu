@@ -2,6 +2,12 @@ package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -291,6 +297,7 @@ fun FolderDetailScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
     val isLargeFontScale = LocalDensity.current.fontScale >= FOLDERS_LARGE_FONT_SCALE_THRESHOLD
     val listState = rememberLazyListState()
 
@@ -369,7 +376,11 @@ fun FolderDetailScreen(
             }
         }
 
-        AnimatedVisibility(visible = uiState.isSearchExpanded && !selection.isActive) {
+        AnimatedVisibility(
+            visible = uiState.isSearchExpanded && !selection.isActive,
+            enter = if (motion.reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+            exit = if (motion.reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+        ) {
             VayuSearchPill(
                 query = uiState.searchQuery,
                 onQueryChange = viewModel::onSearchQueryChanged,
@@ -581,6 +592,7 @@ private fun FolderSecondaryPillButton(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
     val isLargeFontScale = LocalDensity.current.fontScale >= FOLDERS_LARGE_FONT_SCALE_THRESHOLD
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current

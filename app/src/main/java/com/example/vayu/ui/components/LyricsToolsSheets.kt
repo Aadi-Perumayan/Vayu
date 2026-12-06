@@ -135,6 +135,7 @@ fun LyricsCandidatesSheet(
                         items(
                             items = candidates,
                             key = { it.id },
+                            contentType = { "lyrics_candidate" },
                         ) { candidate ->
                             CandidateRow(
                                 candidate = candidate,
@@ -224,7 +225,7 @@ private fun CandidateRow(
         Text(
             text = "${candidate.sourceLabel} · ${candidate.matchQuality.label}",
             style = typography.supportingLabel,
-            color = colors.accent,
+            color = colors.accentText,
         )
     }
 }

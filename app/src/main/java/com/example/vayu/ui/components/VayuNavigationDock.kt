@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -272,6 +273,7 @@ private fun VayuNavBarItem(
     Column(
         modifier = modifier
             .heightIn(min = spacing.minTouchTarget)
+            .testTag("nav_tab_${destination.name.lowercase()}")
             .pressScale(interactionSource)
             .clip(shapes.pill)
             .selectable(

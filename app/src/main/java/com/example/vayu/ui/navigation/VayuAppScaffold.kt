@@ -50,10 +50,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +88,6 @@ import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.LyricsCandidatesSheet
 import com.example.vayu.ui.components.PasteLyricsDialog
 import com.example.vayu.ui.theme.rememberDarkCoverPalette
-import com.example.vayu.ui.theme.rememberDynamicNowPlayingVisuals
 import com.example.vayu.ui.components.AddToPlaylistSheet
 import com.example.vayu.ui.components.AudioInfoSheet
 import com.example.vayu.ui.components.BasicTrackInfoSheet
@@ -127,7 +129,7 @@ private const val ROUTE_FOLDER_DETAIL = "folder?path={path}"
 private const val ROUTE_PLAYLIST_DETAIL = "playlist/{playlistId}"
 private const val ROUTE_SMART_PLAYLIST_DETAIL = "smart_playlist/{smartType}"
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun VayuAppScaffold(
     playbackState: PlaybackUiState,
@@ -276,12 +278,6 @@ fun VayuAppScaffold(
         }
     }
 
-    val dynamicVisuals = rememberDynamicNowPlayingVisuals(
-        track = playbackState.currentTrack,
-        embeddedArtworkLoader = embeddedArtworkLoader,
-        enabled = dynamicArtworkEnabled,
-    )
-
     val density = LocalDensity.current
     var measuredNavBarHeightPx by rememberSaveable { mutableIntStateOf(0) }
     var measuredMiniPlayerHeightPx by rememberSaveable { mutableIntStateOf(0) }
@@ -398,7 +394,11 @@ fun VayuAppScaffold(
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { testTagsAsResourceId = true },
+            ) {
             val isBedsideShowing = isNowPlayingOpen && isBedsideModeOpen && playbackState.isLoaded
             VayuMeshBackground(
                 isDynamicMeshActive = dynamicArtworkEnabled && hasDynamicPalette,
@@ -1056,7 +1056,6 @@ fun VayuAppScaffold(
                     positionMsFlow = playbackController.positionMs,
                     lyricsState = lyricsState,
                     sleepTimerState = sleepTimerState,
-                    dynamicVisuals = dynamicVisuals,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
                     darkCoverPalette = nowPlayingDarkPalette,
                     sharedTransitionScope = this@SharedTransitionLayout,

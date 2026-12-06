@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -183,6 +184,7 @@ fun TrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .testTag("track_row")
             .padding(horizontal = spacing.standard)
             .heightIn(min = TRACK_ROW_MIN_HEIGHT)
             .pressScale(interactionSource)

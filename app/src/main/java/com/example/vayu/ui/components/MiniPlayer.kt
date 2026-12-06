@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -193,6 +194,7 @@ fun MiniPlayer(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = MINI_PLAYER_MIN_HEIGHT)
+                        .testTag("mini_player_open")
                         .clickable(
                             interactionSource = bodyInteractionSource,
                             indication = if (motion.reducedMotion) LocalIndication.current else null,

@@ -36,11 +36,15 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -176,16 +180,20 @@ fun NowPlayingModesOverlay(
     val bounds = dockBoundsInOverlay ?: return
 
     var nowElapsedMs by remember(visible) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(
+        lifecycleOwner,
         visible,
         sleepTimerState.isActive,
         sleepTimerState.mode,
         sleepTimerState.endElapsedMs,
     ) {
         if (visible && sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.TIMED) {
-            while (isActive) {
-                nowElapsedMs = SystemClock.elapsedRealtime()
-                delay(MODES_PANEL_TIMER_POLL_MS)
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    nowElapsedMs = SystemClock.elapsedRealtime()
+                    delay(MODES_PANEL_TIMER_POLL_MS)
+                }
             }
         }
     }
@@ -263,6 +271,7 @@ fun NowPlayingModesOverlay(
                 )
                 .focusRequester(panelFocusRequester)
                 .focusable()
+                .testTag("modes_panel")
                 .semantics { paneTitle = paneTitleText },
         ) {
             Column(

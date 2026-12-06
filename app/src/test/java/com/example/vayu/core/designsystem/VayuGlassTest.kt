@@ -228,6 +228,15 @@ class VayuGlassTest {
         // Dynamic light must meet >= 4.5:1 across all text roles
         assertTrue(dynamicLightAudit.secondaryMin >= 4.5f)
         assertTrue(dynamicLightAudit.accentTextMin >= 4.5f)
+        // Dynamic dark must meet >= 4.5:1 across all text roles including accentText
+        assertTrue(
+            "Dynamic Dark secondary=${dynamicDarkAudit.secondaryMin} < 4.5",
+            dynamicDarkAudit.secondaryMin >= 4.5f,
+        )
+        assertTrue(
+            "Dynamic Dark accentText=${dynamicDarkAudit.accentTextMin} < 4.5",
+            dynamicDarkAudit.accentTextMin >= 4.5f,
+        )
 
         // Probe minimum dynamic dark veil alpha needed at lightness=0.12 if secondary/accentText falls under 4.5:1
         if (dynamicDarkAudit.secondaryMin < 4.5f || dynamicDarkAudit.accentTextMin < 4.5f) {

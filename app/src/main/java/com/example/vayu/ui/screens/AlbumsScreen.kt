@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -339,6 +340,7 @@ private fun AlbumGridCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("album_card")
             .pressScale(interactionSource)
             .clip(AlbumCardShape)
             .drawWithCache {
@@ -746,7 +748,7 @@ fun ArtistDetailScreen(
                     bottom = contentPadding.calculateBottomPadding() + spacing.component,
                 ),
             ) {
-                item(key = "artist_header") {
+                item(key = "artist_header", contentType = "artist_header") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
