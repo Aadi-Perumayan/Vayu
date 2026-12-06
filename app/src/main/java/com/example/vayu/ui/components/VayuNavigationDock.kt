@@ -1,7 +1,6 @@
 package com.example.vayu.ui.components
 
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,18 +16,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
 import com.example.vayu.core.designsystem.VayuColorText
@@ -55,7 +58,22 @@ import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
 import com.example.vayu.ui.navigation.VayuDestination
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
+
+/**
+ * Pure target position in tab order (`0f..4f`) for the dock indicator.
+ */
+internal fun resolveDockIndicatorTarget(destination: VayuDestination): Float =
+    VayuDestination.entries.indexOf(destination).coerceAtLeast(0).toFloat()
+
+private class DockIndicatorAnchors(count: Int) {
+    var rowCoordinates: LayoutCoordinates? = null
+    val centersX = FloatArray(count)
+    val centersY = FloatArray(count)
+}
 
 @Composable
 fun VayuNavigationDock(
@@ -68,6 +86,7 @@ fun VayuNavigationDock(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
 
     val isLargeFontScale = LocalDensity.current.fontScale >= NAV_BAR_LARGE_FONT_SCALE_THRESHOLD
     val labelStyle = remember(typography.supportingLabel) {
@@ -79,7 +98,20 @@ fun VayuNavigationDock(
     }
 
     val destinations = VayuDestination.entries
-    val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
+    val targetIndicatorPosition = resolveDockIndicatorTarget(currentDestination)
+    val selectedIndex = targetIndicatorPosition.toInt().coerceIn(0, destinations.lastIndex)
+    val indicatorPosition = remember { Animatable(targetIndicatorPosition) }
+    LaunchedEffect(targetIndicatorPosition, motion.reducedMotion) {
+        if (motion.reducedMotion) {
+            indicatorPosition.snapTo(targetIndicatorPosition)
+        } else {
+            indicatorPosition.animateTo(
+                targetValue = targetIndicatorPosition,
+                animationSpec = motion.floatSpring(),
+            )
+        }
+    }
+    val anchors = remember(destinations.size) { DockIndicatorAnchors(destinations.size) }
     val veilAlphaOverride = if (colors.isLight) {
         NAV_BAR_LIGHT_VEIL_ALPHA
     } else {
@@ -113,16 +145,41 @@ fun VayuNavigationDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(spacing.iconGap)
+                .onPlaced { coordinates -> anchors.rowCoordinates = coordinates }
+                .drawBehind {
+                    val count = destinations.size
+                    if (count <= 0) return@drawBehind
+                    val pos = indicatorPosition.value.coerceIn(0f, (count - 1).toFloat())
+                    val lower = floor(pos).toInt().coerceIn(0, count - 1)
+                    val upper = ceil(pos).toInt().coerceIn(0, count - 1)
+                    val fraction = pos - lower
+                    val cx = lerp(anchors.centersX[lower], anchors.centersX[upper], fraction)
+                    val cy = lerp(anchors.centersY[lower], anchors.centersY[upper], fraction)
+                    if (cx > 0f && cy > 0f) {
+                        val pillW = NAV_INDICATOR_WIDTH.toPx()
+                        val pillH = NAV_INDICATOR_HEIGHT.toPx()
+                        val radius = pillH * 0.5f
+                        drawRoundRect(
+                            color = colors.selectedFill,
+                            topLeft = Offset(cx - pillW * 0.5f, cy - pillH * 0.5f),
+                            size = Size(pillW, pillH),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    }
+                }
                 .selectableGroup(),
         ) {
-            destinations.forEach { destination ->
+            destinations.forEachIndexed { index, destination ->
                 val isSelected = destination == currentDestination
                 val showLabel = !isLargeFontScale || isSelected
                 VayuNavBarItem(
+                    index = index,
                     destination = destination,
                     isSelected = isSelected,
                     showLabel = showLabel,
                     labelStyle = labelStyle,
+                    indicatorPosition = { indicatorPosition.value },
+                    anchors = anchors,
                     onSelectDestination = onSelectDestination,
                 )
             }
@@ -244,26 +301,23 @@ private fun VayuNavBarRow(
 
 @Composable
 private fun VayuNavBarItem(
+    index: Int,
     destination: VayuDestination,
     isSelected: Boolean,
     showLabel: Boolean,
     labelStyle: androidx.compose.ui.text.TextStyle,
+    indicatorPosition: () -> Float,
+    anchors: DockIndicatorAnchors,
     onSelectDestination: (VayuDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
     val shapes = VayuThemeTokens.shapes
     val spacing = VayuThemeTokens.spacing
-    val motion = VayuThemeTokens.motion
 
-    val selectionFractionState: State<Float> = animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = motion.shortTween(
-            durationMs = NAV_INDICATOR_TRANSITION_MS,
-            easing = EaseOut,
-        ),
-        label = "navIndicatorFraction",
-    )
+    val itemSelectionFraction = remember(indicatorPosition, index) {
+        { (1f - abs(indicatorPosition() - index)).coerceIn(0f, 1f) }
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val onClick = remember(onSelectDestination, destination) {
@@ -290,12 +344,15 @@ private fun VayuNavBarItem(
         Box(
             modifier = Modifier
                 .size(width = NAV_INDICATOR_WIDTH, height = NAV_INDICATOR_HEIGHT)
-                .clip(CircleShape)
-                .drawBehind {
-                    val fraction = selectionFractionState.value
-                    if (fraction > 0.001f) {
-                        val fill = colors.selectedFill
-                        drawRect(fill.copy(alpha = fill.alpha * fraction))
+                .onPlaced { iconCoords ->
+                    val rowCoords = anchors.rowCoordinates
+                    if (rowCoords != null && rowCoords.isAttached && iconCoords.isAttached) {
+                        val center = rowCoords.localPositionOf(
+                            iconCoords,
+                            Offset(iconCoords.size.width * 0.5f, iconCoords.size.height * 0.5f),
+                        )
+                        anchors.centersX[index] = center.x
+                        anchors.centersY[index] = center.y
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -307,7 +364,7 @@ private fun VayuNavBarItem(
                     lerp(
                         colors.secondaryText,
                         colors.primaryText,
-                        selectionFractionState.value,
+                        itemSelectionFraction(),
                     )
                 },
                 modifier = Modifier.size(NAV_ICON_SIZE),
@@ -323,7 +380,7 @@ private fun VayuNavBarItem(
                     lerp(
                         colors.secondaryText,
                         colors.accentText,
-                        selectionFractionState.value,
+                        itemSelectionFraction(),
                     )
                 },
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,

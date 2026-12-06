@@ -251,6 +251,7 @@ fun HomeHero(
         HomeHeroTopHeader(
             onOpenSettings = onOpenSettings,
             logoColors = logoColors,
+            isSplashLogoTarget = true,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -405,6 +406,7 @@ internal fun HomeHeroTopHeader(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     logoColors: VayuLogoColors = DefaultVayuLogoColors,
+    isSplashLogoTarget: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -421,6 +423,7 @@ internal fun HomeHeroTopHeader(
         VayuLogoMark(
             colors = logoColors,
             contentDescription = stringResource(R.string.app_name),
+            isSplashTarget = isSplashLogoTarget,
         )
 
         HomeSettingsCircleButton(onClick = onOpenSettings)

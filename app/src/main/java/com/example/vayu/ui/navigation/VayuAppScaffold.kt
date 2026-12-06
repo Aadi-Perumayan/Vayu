@@ -5,6 +5,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -169,6 +170,21 @@ fun VayuAppScaffold(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle(emptyList())
+    val visibleMainTabRoutes = remember(visibleEntries) {
+        visibleEntries.mapNotNull { entry ->
+            entry.destination.route?.takeIf(::isMainTabRoute)
+        }
+    }
+    val hasMultipleMainTabsComposed = visibleMainTabRoutes.size > 1
+    val hasFlyingDetailVisible = remember(visibleEntries) {
+        visibleEntries.any { entry ->
+            val route = entry.destination.route
+            route == ROUTE_ALBUM_DETAIL ||
+                route == ROUTE_PLAYLIST_DETAIL ||
+                route == ROUTE_SMART_PLAYLIST_DETAIL
+        }
+    }
 
     val currentDestination = when {
         currentRoute == VayuDestination.HOME.route ||
@@ -353,6 +369,12 @@ fun VayuAppScaffold(
             tabExit = tabExitSpec,
         )
     }
+    val tabDefaultSpec = transitionTable.getValue(
+        selectTransitionKind(
+            destinationType = VayuDestinationType.TAB,
+            reducedMotion = motion.reducedMotion,
+        ),
+    )
     val detailSlideSpec = transitionTable.getValue(
         selectTransitionKind(
             destinationType = VayuDestinationType.DETAIL,
@@ -466,19 +488,40 @@ fun VayuAppScaffold(
                     NavHost(
                         navController = navController,
                         startDestination = VayuDestination.HOME.route,
-                        enterTransition = { tabEnterSpec },
+                        enterTransition = {
+                            val fromRoute = initialState.destination.route
+                            val toRoute = targetState.destination.route
+                            if (isMainTabRoute(fromRoute) && isMainTabRoute(toRoute)) {
+                                transitionTable.getValue(
+                                    selectTabTransitionKind(
+                                        fromIndex = tabIndexForRoute(fromRoute),
+                                        toIndex = tabIndexForRoute(toRoute),
+                                        reducedMotion = motion.reducedMotion,
+                                    ),
+                                ).enter
+                            } else {
+                                tabDefaultSpec.enter
+                            }
+                        },
                         exitTransition = {
-                            val targetRoute = targetState.destination.route
-                            if (isMainTabRoute(targetRoute)) {
-                                tabExitSpec
+                            val fromRoute = initialState.destination.route
+                            val toRoute = targetState.destination.route
+                            if (isMainTabRoute(fromRoute) && isMainTabRoute(toRoute)) {
+                                transitionTable.getValue(
+                                    selectTabTransitionKind(
+                                        fromIndex = tabIndexForRoute(fromRoute),
+                                        toIndex = tabIndexForRoute(toRoute),
+                                        reducedMotion = motion.reducedMotion,
+                                    ),
+                                ).exit
                             } else {
                                 val flyingCover = isAlbumFlyingCoverRoute(
-                                    fromRoute = initialState.destination.route,
-                                    toRoute = targetRoute,
+                                    fromRoute = fromRoute,
+                                    toRoute = toRoute,
                                     useTwoPane = adaptive.useTwoPaneMasterDetail,
                                 ) || isPlaylistFlyingCoverRoute(
-                                    fromRoute = initialState.destination.route,
-                                    toRoute = targetRoute,
+                                    fromRoute = fromRoute,
+                                    toRoute = toRoute,
                                     useTwoPane = adaptive.useTwoPaneMasterDetail,
                                 )
                                 transitionTable.getValue(
@@ -491,17 +534,26 @@ fun VayuAppScaffold(
                             }
                         },
                         popEnterTransition = {
-                            val initialRoute = initialState.destination.route
-                            if (isMainTabRoute(initialRoute)) {
-                                tabEnterSpec
+                            val fromRoute = initialState.destination.route
+                            val toRoute = targetState.destination.route
+                            if (isMainTabRoute(fromRoute) && isMainTabRoute(toRoute)) {
+                                transitionTable.getValue(
+                                    selectTabTransitionKind(
+                                        fromIndex = tabIndexForRoute(fromRoute),
+                                        toIndex = tabIndexForRoute(toRoute),
+                                        reducedMotion = motion.reducedMotion,
+                                    ),
+                                ).popEnter
+                            } else if (isMainTabRoute(fromRoute)) {
+                                tabDefaultSpec.popEnter
                             } else {
                                 val flyingCover = isAlbumFlyingCoverRoute(
-                                    fromRoute = targetState.destination.route,
-                                    toRoute = initialRoute,
+                                    fromRoute = toRoute,
+                                    toRoute = fromRoute,
                                     useTwoPane = adaptive.useTwoPaneMasterDetail,
                                 ) || isPlaylistFlyingCoverRoute(
-                                    fromRoute = targetState.destination.route,
-                                    toRoute = initialRoute,
+                                    fromRoute = toRoute,
+                                    toRoute = fromRoute,
                                     useTwoPane = adaptive.useTwoPaneMasterDetail,
                                 )
                                 transitionTable.getValue(
@@ -513,16 +565,42 @@ fun VayuAppScaffold(
                                 ).popEnter
                             }
                         },
-                        popExitTransition = { tabExitSpec },
+                        popExitTransition = {
+                            val fromRoute = initialState.destination.route
+                            val toRoute = targetState.destination.route
+                            if (isMainTabRoute(fromRoute) && isMainTabRoute(toRoute)) {
+                                transitionTable.getValue(
+                                    selectTabTransitionKind(
+                                        fromIndex = tabIndexForRoute(fromRoute),
+                                        toIndex = tabIndexForRoute(toRoute),
+                                        reducedMotion = motion.reducedMotion,
+                                    ),
+                                ).popExit
+                            } else {
+                                detailSlideSpec.popExit
+                            }
+                        },
                         modifier = Modifier.fillMaxSize(),
                     ) {
             composable(VayuDestination.HOME.route) {
+                val tabTransition = this@composable.transition
+                val enableHomeSharedElement = shouldEnableTabSharedElement(
+                    tab = VayuDestination.HOME,
+                    selectedTabRoute = currentRoute,
+                    isTabSettled = tabTransition.currentState == EnterExitState.Visible &&
+                        tabTransition.targetState == EnterExitState.Visible,
+                    isDetailTransitionForThisTab = !hasMultipleMainTabsComposed &&
+                        hasFlyingDetailVisible &&
+                        visibleMainTabRoutes.singleOrNull() == VayuDestination.HOME.route,
+                    hasMultipleMainTabsComposed = hasMultipleMainTabsComposed,
+                )
                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
                     CenteredMaxWidthContainer {
                         HomeScreen(
                             contentPadding = tabDockClearancePadding,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             embeddedArtworkLoader = embeddedArtworkLoader,
+                            enableSharedElement = enableHomeSharedElement,
                             onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
                             onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                             onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
@@ -624,6 +702,17 @@ fun VayuAppScaffold(
                 }
             }
             composable(VayuDestination.ALBUMS.route) {
+                val tabTransition = this@composable.transition
+                val enableAlbumsSharedElement = shouldEnableTabSharedElement(
+                    tab = VayuDestination.ALBUMS,
+                    selectedTabRoute = currentRoute,
+                    isTabSettled = tabTransition.currentState == EnterExitState.Visible &&
+                        tabTransition.targetState == EnterExitState.Visible,
+                    isDetailTransitionForThisTab = !hasMultipleMainTabsComposed &&
+                        hasFlyingDetailVisible &&
+                        visibleMainTabRoutes.singleOrNull() == VayuDestination.ALBUMS.route,
+                    hasMultipleMainTabsComposed = hasMultipleMainTabsComposed,
+                )
                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
                     if (adaptive.useTwoPaneMasterDetail) {
                         var selectedAlbumKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -636,6 +725,7 @@ fun VayuAppScaffold(
                                 AlbumsScreen(
                                     contentPadding = tabDockClearancePadding,
                                     selectedAlbumKey = selectedAlbumKey,
+                                    enableSharedElement = enableAlbumsSharedElement,
                                     onOpenAlbum = { selectedAlbumKey = it },
                                     onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                                 )
@@ -669,6 +759,7 @@ fun VayuAppScaffold(
                         CenteredMaxWidthContainer(maxWidth = 1120.dp) {
                             AlbumsScreen(
                                 contentPadding = tabDockClearancePadding,
+                                enableSharedElement = enableAlbumsSharedElement,
                                 onOpenAlbum = { albumKey ->
                                     navController.navigate("album/${Uri.encode(albumKey)}")
                                 },
@@ -794,6 +885,17 @@ fun VayuAppScaffold(
                 }
             }
             composable(VayuDestination.PLAYLISTS.route) {
+                val tabTransition = this@composable.transition
+                val enablePlaylistsSharedElement = shouldEnableTabSharedElement(
+                    tab = VayuDestination.PLAYLISTS,
+                    selectedTabRoute = currentRoute,
+                    isTabSettled = tabTransition.currentState == EnterExitState.Visible &&
+                        tabTransition.targetState == EnterExitState.Visible,
+                    isDetailTransitionForThisTab = !hasMultipleMainTabsComposed &&
+                        hasFlyingDetailVisible &&
+                        visibleMainTabRoutes.singleOrNull() == VayuDestination.PLAYLISTS.route,
+                    hasMultipleMainTabsComposed = hasMultipleMainTabsComposed,
+                )
                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
                     if (adaptive.useTwoPaneMasterDetail) {
                         var selectedPlaylistKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -816,6 +918,7 @@ fun VayuAppScaffold(
                                     contentPadding = tabDockClearancePadding,
                                     selectedPlaylistId = activePlaylistId,
                                     selectedSmartPlaylistType = activeSmartType,
+                                    enableSharedElement = enablePlaylistsSharedElement,
                                     onOpenPlaylist = { id -> selectedPlaylistKey = "user:$id" },
                                     onOpenSmartPlaylist = { type -> selectedPlaylistKey = "smart:${type.routeKey}" },
                                 )
@@ -858,6 +961,7 @@ fun VayuAppScaffold(
                         CenteredMaxWidthContainer(maxWidth = 1120.dp) {
                             PlaylistsScreen(
                                 contentPadding = tabDockClearancePadding,
+                                enableSharedElement = enablePlaylistsSharedElement,
                                 onOpenPlaylist = { id ->
                                     navController.navigate("playlist/$id")
                                 },

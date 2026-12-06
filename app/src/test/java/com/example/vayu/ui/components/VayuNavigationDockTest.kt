@@ -45,6 +45,15 @@ class VayuNavigationDockTest {
     }
 
     @Test
+    fun resolveDockIndicatorTarget_mapsEachTabToOrderIndex() {
+        assertEquals(0f, resolveDockIndicatorTarget(VayuDestination.HOME), 0.001f)
+        assertEquals(1f, resolveDockIndicatorTarget(VayuDestination.TRACKS), 0.001f)
+        assertEquals(2f, resolveDockIndicatorTarget(VayuDestination.ALBUMS), 0.001f)
+        assertEquals(3f, resolveDockIndicatorTarget(VayuDestination.FOLDERS), 0.001f)
+        assertEquals(4f, resolveDockIndicatorTarget(VayuDestination.PLAYLISTS), 0.001f)
+    }
+
+    @Test
     fun computeDockOverlayClearance_usesMeasuredHeightsAcrossStates() {
         // Both nav bar and mini player visible (normal scale)
         assertEquals(

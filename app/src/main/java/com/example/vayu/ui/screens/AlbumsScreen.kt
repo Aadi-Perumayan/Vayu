@@ -124,12 +124,13 @@ fun AlbumsScreen(
     onOpenLibrarySettings: () -> Unit,
     modifier: Modifier = Modifier,
     selectedAlbumKey: String? = null,
+    enableSharedElement: Boolean = true,
     viewModel: AlbumsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = VayuThemeTokens.spacing
     val adaptive = LocalVayuAdaptiveLayout.current
-    val enableSharedCover = !adaptive.useTwoPaneMasterDetail
+    val enableSharedCover = enableSharedElement && !adaptive.useTwoPaneMasterDetail
     var showSortSheet by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
 

@@ -90,6 +90,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     dynamicArtworkEnabled: Boolean = true,
     embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
+    enableSharedElement: Boolean = true,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -250,6 +251,7 @@ fun HomeScreen(
                     RecentlyAddedAlbumsShelf(
                         albums = uiState.recentlyAddedAlbums,
                         onOpenAlbum = onOpenAlbum,
+                        enableSharedElement = enableSharedElement,
                     )
                     Spacer(modifier = Modifier.height(spacing.section))
                 }
@@ -465,6 +467,7 @@ private fun RecentlyAddedAlbumsShelf(
     albums: List<AlbumSummary>,
     onOpenAlbum: (String) -> Unit,
     modifier: Modifier = Modifier,
+    enableSharedElement: Boolean = true,
 ) {
     val spacing = VayuThemeTokens.spacing
     val density = LocalDensity.current
@@ -496,6 +499,7 @@ private fun RecentlyAddedAlbumsShelf(
                     album = album,
                     cardWidth = cardWidth,
                     coverMaxDimPx = coverMaxDimPx,
+                    enableSharedElement = enableSharedElement,
                     onClick = { onOpenAlbum(album.albumKey) },
                 )
             }
@@ -509,6 +513,7 @@ private fun RecentAlbumCard(
     cardWidth: Dp,
     coverMaxDimPx: Int,
     onClick: () -> Unit,
+    enableSharedElement: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -556,7 +561,7 @@ private fun RecentAlbumCard(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .sharedCoverBounds(
-                    sharedKey = sharedCoverKey,
+                    sharedKey = if (enableSharedElement) sharedCoverKey else null,
                     shape = ShelfCoverShape,
                     zIndexInOverlay = 0f,
                 ),

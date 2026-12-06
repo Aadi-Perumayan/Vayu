@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -23,9 +24,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -97,6 +101,19 @@ internal object VayuLogoGeometry {
         wavePath = PathParser().parsePathString(WAVE_PATH_DATA).toPath(),
         barsPath = PathParser().parsePathString(BARS_PATH_DATA).toPath(),
     )
+
+    val svgGlyphBounds: GlyphBounds by lazy(LazyThreadSafetyMode.NONE) {
+        computeSvgGlyphBounds()
+    }
+    val adaptiveGlyphBounds: GlyphBounds by lazy(LazyThreadSafetyMode.NONE) {
+        transformToAdaptiveIcon(svgGlyphBounds)
+    }
+    val logoGlyphWidthFraction: Float get() = svgGlyphBounds.width / SVG_VIEWBOX_SIZE
+    val logoGlyphCenterFractionX: Float get() = svgGlyphBounds.centerX / SVG_VIEWBOX_SIZE
+    val logoGlyphCenterFractionY: Float get() = svgGlyphBounds.centerY / SVG_VIEWBOX_SIZE
+    val iconGlyphWidthFraction: Float get() = adaptiveGlyphBounds.width / ADAPTIVE_VIEWPORT_SIZE
+    val iconGlyphCenterFractionX: Float get() = adaptiveGlyphBounds.centerX / ADAPTIVE_VIEWPORT_SIZE
+    val iconGlyphCenterFractionY: Float get() = adaptiveGlyphBounds.centerY / ADAPTIVE_VIEWPORT_SIZE
 
     fun computeSvgGlyphBounds(samplesPerCurve: Int = 256): GlyphBounds {
         val vBounds = computeStrokedPathBounds(V_PATH_DATA, V_STROKE_WIDTH, samplesPerCurve)
@@ -314,6 +331,7 @@ fun VayuLogoMark(
     colors: VayuLogoColors = DefaultVayuLogoColors,
     size: Dp = 44.dp,
     contentDescription: String? = stringResource(R.string.app_name),
+    isSplashTarget: Boolean = false,
 ) {
     val motion = VayuThemeTokens.motion
     val colorState = remember { VayuLogoColorState(colors) }
@@ -354,10 +372,39 @@ fun VayuLogoMark(
     } else {
         Modifier
     }
+    if (isSplashTarget) {
+        DisposableEffect(Unit) {
+            onDispose {
+                SplashLogoHandoverCoordinator.clearHeroBounds()
+            }
+        }
+    }
+    val splashModifier = if (isSplashTarget) {
+        Modifier
+            .onGloballyPositioned { coordinates ->
+                if (coordinates.isAttached) {
+                    val rect = coordinates.boundsInWindow()
+                    SplashLogoHandoverCoordinator.publishHeroBounds(
+                        SplashRectPx(
+                            left = rect.left,
+                            top = rect.top,
+                            right = rect.right,
+                            bottom = rect.bottom,
+                        ),
+                    )
+                }
+            }
+            .graphicsLayer {
+                alpha = SplashLogoHandoverCoordinator.currentLogoAlpha()
+            }
+    } else {
+        Modifier
+    }
 
     Canvas(
         modifier = modifier
             .size(size)
+            .then(splashModifier)
             .then(semanticsModifier),
     ) {
         val boxSide = this.size.minDimension

@@ -20,6 +20,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import com.example.vayu.ui.navigation.VayuDestination
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -29,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.IntOffset
 import coil3.memory.MemoryCache
 import com.example.vayu.core.designsystem.VayuMotion
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -69,10 +72,64 @@ internal enum class VayuDestinationType {
 internal enum class VayuTransitionKind {
     INSTANT,
     TAB_DEFAULT,
+    TAB_SLIDE_FROM_RIGHT,
+    TAB_SLIDE_FROM_LEFT,
     DETAIL_SLIDE_FADE,
     FLYING_COVER_FADE,
     NOW_PLAYING_BOTTOM_SLIDE,
     MODE_FADE_SCALE,
+}
+
+internal enum class TabSwitchDirection {
+    NONE,
+    LEFT,
+    RIGHT,
+}
+
+internal fun tabIndexForRoute(route: String?): Int =
+    VayuDestination.entries.indexOfFirst { it.route == route }
+
+/**
+ * Pure tab-switch direction decision:
+ * - [TabSwitchDirection.RIGHT]: switching to a higher tab index (new tab enters from right).
+ * - [TabSwitchDirection.LEFT]: switching to a lower tab index (new tab enters from left).
+ * - [TabSwitchDirection.NONE]: reduced motion enabled, same tab, or invalid index.
+ */
+internal fun resolveTabSwitchDirection(
+    fromIndex: Int,
+    toIndex: Int,
+    reducedMotion: Boolean,
+): TabSwitchDirection = when {
+    reducedMotion || fromIndex < 0 || toIndex < 0 || fromIndex == toIndex -> TabSwitchDirection.NONE
+    toIndex > fromIndex -> TabSwitchDirection.RIGHT
+    else -> TabSwitchDirection.LEFT
+}
+
+internal fun selectTabTransitionKind(
+    fromIndex: Int,
+    toIndex: Int,
+    reducedMotion: Boolean,
+): VayuTransitionKind = when (resolveTabSwitchDirection(fromIndex, toIndex, reducedMotion)) {
+    TabSwitchDirection.RIGHT -> VayuTransitionKind.TAB_SLIDE_FROM_RIGHT
+    TabSwitchDirection.LEFT -> VayuTransitionKind.TAB_SLIDE_FROM_LEFT
+    TabSwitchDirection.NONE -> VayuTransitionKind.INSTANT
+}
+
+/**
+ * Gates shared-element cover modifiers on main tabs so duplicate keys are never active
+ * simultaneously across two composed tabs during a switch, while preserving tab <-> detail
+ * cover flights.
+ */
+internal fun shouldEnableTabSharedElement(
+    tab: VayuDestination,
+    selectedTabRoute: String?,
+    isTabSettled: Boolean,
+    isDetailTransitionForThisTab: Boolean,
+    hasMultipleMainTabsComposed: Boolean,
+): Boolean {
+    if (hasMultipleMainTabsComposed) return false
+    if (isDetailTransitionForThisTab) return true
+    return tab.route == selectedTabRoute && isTabSettled
 }
 
 internal fun selectTransitionKind(
@@ -166,6 +223,32 @@ internal fun buildTransitionSpecTable(
         animationSpec = motion.intOffsetSpring(),
         initialOffsetX = { -(it * UNDER_DETAIL_SHIFT_FRACTION).toInt() },
     ) + standardFadeIn
+    val tabSlideTween = tween<IntOffset>(
+        durationMillis = TAB_SWITCH_DURATION_MS,
+        easing = FastOutSlowInEasing,
+    )
+    val tabFadeIn = fadeIn(
+        animationSpec = tween(durationMillis = TAB_SWITCH_DURATION_MS, easing = FastOutSlowInEasing),
+    )
+    val tabFadeOut = fadeOut(
+        animationSpec = tween(durationMillis = TAB_SWITCH_DURATION_MS, easing = FastOutSlowInEasing),
+    )
+    val tabForwardEnter = slideInHorizontally(
+        animationSpec = tabSlideTween,
+        initialOffsetX = { (it * TAB_SWITCH_SLIDE_FRACTION).roundToInt() },
+    ) + tabFadeIn
+    val tabForwardExit = slideOutHorizontally(
+        animationSpec = tabSlideTween,
+        targetOffsetX = { -(it * TAB_SWITCH_SLIDE_FRACTION).roundToInt() },
+    ) + tabFadeOut
+    val tabBackwardEnter = slideInHorizontally(
+        animationSpec = tabSlideTween,
+        initialOffsetX = { -(it * TAB_SWITCH_SLIDE_FRACTION).roundToInt() },
+    ) + tabFadeIn
+    val tabBackwardExit = slideOutHorizontally(
+        animationSpec = tabSlideTween,
+        targetOffsetX = { (it * TAB_SWITCH_SLIDE_FRACTION).roundToInt() },
+    ) + tabFadeOut
 
     return mapOf(
         VayuTransitionKind.INSTANT to VayuTransitionSpec(
@@ -179,6 +262,18 @@ internal fun buildTransitionSpecTable(
             exit = tabExit,
             popEnter = tabEnter,
             popExit = tabExit,
+        ),
+        VayuTransitionKind.TAB_SLIDE_FROM_RIGHT to VayuTransitionSpec(
+            enter = tabForwardEnter,
+            exit = tabForwardExit,
+            popEnter = tabForwardEnter,
+            popExit = tabForwardExit,
+        ),
+        VayuTransitionKind.TAB_SLIDE_FROM_LEFT to VayuTransitionSpec(
+            enter = tabBackwardEnter,
+            exit = tabBackwardExit,
+            popEnter = tabBackwardEnter,
+            popExit = tabBackwardExit,
         ),
         VayuTransitionKind.DETAIL_SLIDE_FADE to VayuTransitionSpec(
             enter = detailEnter,
@@ -338,6 +433,8 @@ internal fun rememberPredictiveBackProgress(
 }
 
 private const val TRANSITION_FADE_MS = 260
+private const val TAB_SWITCH_DURATION_MS = 280
+private const val TAB_SWITCH_SLIDE_FRACTION = 0.25f
 private const val FLYING_COVER_FADE_MS = 250
 private const val DETAIL_SLIDE_FRACTION = 0.30f
 private const val UNDER_DETAIL_SHIFT_FRACTION = 0.08f

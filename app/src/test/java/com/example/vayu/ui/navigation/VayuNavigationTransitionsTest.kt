@@ -1,5 +1,6 @@
 package com.example.vayu.ui.navigation
 
+import com.example.vayu.core.designsystem.isReducedMotionFromValues
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -158,5 +159,114 @@ class VayuNavigationTransitionsTest {
             resolveBackTarget(canPopNavBackStack = true),
         )
         assertNull(resolveBackTarget())
+    }
+
+    @Test
+    fun resolveTabSwitchDirection_handlesForwardBackwardSameFirstToLastAndReducedMotion() {
+        assertEquals(0, tabIndexForRoute(VayuDestination.HOME.route))
+        assertEquals(1, tabIndexForRoute(VayuDestination.TRACKS.route))
+        assertEquals(2, tabIndexForRoute(VayuDestination.ALBUMS.route))
+        assertEquals(3, tabIndexForRoute(VayuDestination.FOLDERS.route))
+        assertEquals(4, tabIndexForRoute(VayuDestination.PLAYLISTS.route))
+        assertEquals(-1, tabIndexForRoute("album/{albumKey}"))
+
+        // Forward
+        assertEquals(TabSwitchDirection.RIGHT, resolveTabSwitchDirection(0, 1, reducedMotion = false))
+        assertEquals(VayuTransitionKind.TAB_SLIDE_FROM_RIGHT, selectTabTransitionKind(0, 1, reducedMotion = false))
+
+        // First to last (no wrap-around)
+        assertEquals(TabSwitchDirection.RIGHT, resolveTabSwitchDirection(0, 4, reducedMotion = false))
+        assertEquals(VayuTransitionKind.TAB_SLIDE_FROM_RIGHT, selectTabTransitionKind(0, 4, reducedMotion = false))
+
+        // Backward (including last to first)
+        assertEquals(TabSwitchDirection.LEFT, resolveTabSwitchDirection(3, 1, reducedMotion = false))
+        assertEquals(VayuTransitionKind.TAB_SLIDE_FROM_LEFT, selectTabTransitionKind(3, 1, reducedMotion = false))
+        assertEquals(TabSwitchDirection.LEFT, resolveTabSwitchDirection(4, 0, reducedMotion = false))
+        assertEquals(VayuTransitionKind.TAB_SLIDE_FROM_LEFT, selectTabTransitionKind(4, 0, reducedMotion = false))
+
+        // Same tab or invalid index
+        assertEquals(TabSwitchDirection.NONE, resolveTabSwitchDirection(2, 2, reducedMotion = false))
+        assertEquals(VayuTransitionKind.INSTANT, selectTabTransitionKind(2, 2, reducedMotion = false))
+        assertEquals(TabSwitchDirection.NONE, resolveTabSwitchDirection(-1, 2, reducedMotion = false))
+
+        // Reduced motion (via pure reduced-motion function)
+        val reducedByScale = isReducedMotionFromValues(animatorsEnabled = true, animatorScale = 0f)
+        assertTrue(reducedByScale)
+        assertEquals(TabSwitchDirection.NONE, resolveTabSwitchDirection(0, 1, reducedMotion = reducedByScale))
+        assertEquals(TabSwitchDirection.NONE, resolveTabSwitchDirection(4, 0, reducedMotion = reducedByScale))
+        assertEquals(VayuTransitionKind.INSTANT, selectTabTransitionKind(0, 4, reducedMotion = reducedByScale))
+    }
+
+    @Test
+    fun shouldEnableTabSharedElement_enablesOnlyOnSettledSelectedTabOrSingleTabDetailFlight() {
+        // Settled & selected tab -> enabled only for that tab
+        assertTrue(
+            shouldEnableTabSharedElement(
+                tab = VayuDestination.HOME,
+                selectedTabRoute = VayuDestination.HOME.route,
+                isTabSettled = true,
+                isDetailTransitionForThisTab = false,
+                hasMultipleMainTabsComposed = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableTabSharedElement(
+                tab = VayuDestination.ALBUMS,
+                selectedTabRoute = VayuDestination.HOME.route,
+                isTabSettled = true,
+                isDetailTransitionForThisTab = false,
+                hasMultipleMainTabsComposed = false,
+            ),
+        )
+
+        // During tab switch (multiple tabs composed or not yet settled) -> disabled for both tabs
+        assertFalse(
+            shouldEnableTabSharedElement(
+                tab = VayuDestination.ALBUMS,
+                selectedTabRoute = VayuDestination.ALBUMS.route,
+                isTabSettled = false,
+                isDetailTransitionForThisTab = false,
+                hasMultipleMainTabsComposed = true,
+            ),
+        )
+        assertFalse(
+            shouldEnableTabSharedElement(
+                tab = VayuDestination.HOME,
+                selectedTabRoute = VayuDestination.ALBUMS.route,
+                isTabSettled = false,
+                isDetailTransitionForThisTab = false,
+                hasMultipleMainTabsComposed = true,
+            ),
+        )
+        assertFalse(
+            shouldEnableTabSharedElement(
+                tab = VayuDestination.ALBUMS,
+                selectedTabRoute = VayuDestination.ALBUMS.route,
+                isTabSettled = false,
+                isDetailTransitionForThisTab = false,
+                hasMultipleMainTabsComposed = false,
+            ),
+        )
+
+        // Tab <-> detail flight (single tab composed alongside detail route) -> enabled
+        assertTrue(
+            shouldEnableTabSharedElement(
+                tab = VayuDestination.HOME,
+                selectedTabRoute = "album/{albumKey}",
+                isTabSettled = false,
+                isDetailTransitionForThisTab = true,
+                hasMultipleMainTabsComposed = false,
+            ),
+        )
+        // Never enabled if multiple main tabs are composed simultaneously
+        assertFalse(
+            shouldEnableTabSharedElement(
+                tab = VayuDestination.HOME,
+                selectedTabRoute = "album/{albumKey}",
+                isTabSettled = false,
+                isDetailTransitionForThisTab = true,
+                hasMultipleMainTabsComposed = true,
+            ),
+        )
     }
 }

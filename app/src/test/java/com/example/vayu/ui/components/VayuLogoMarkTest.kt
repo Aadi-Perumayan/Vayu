@@ -110,6 +110,71 @@ class VayuLogoMarkTest {
         }
     }
 
+    @Test
+    fun computeSplashExitPlan_logoAndIconKnown_returnsFlyWithinDurationCap() {
+        val logoBounds = SplashRectPx(left = 60f, top = 120f, right = 192f, bottom = 252f)
+        val iconBounds = SplashRectPx(left = 108f, top = 768f, right = 972f, bottom = 1632f)
+
+        val plan = computeSplashExitPlan(
+            logoBounds = logoBounds,
+            iconViewBounds = iconBounds,
+            reducedMotion = false,
+            isActivityFinishing = false,
+        )
+
+        assertTrue(plan is SplashExitPlan.Fly)
+        val fly = plan as SplashExitPlan.Fly
+        // Logo is up and to the left of centered splash icon
+        assertTrue(fly.translationX < -300f)
+        assertTrue(fly.translationY < -800f)
+        // Scale matches glyph size ratio (~0.215 for 132px badge vs 864px adaptive view)
+        assertTrue(fly.targetScale in 0.15f..0.35f)
+        assertTrue(fly.flyDurationMs in 1L..SPLASH_MAX_DURATION_MS)
+        assertTrue(fly.backgroundFadeDurationMs in 1L..SPLASH_MAX_DURATION_MS)
+        assertTrue(fly.crossfadeStartFraction in 0.5f..0.95f)
+    }
+
+    @Test
+    fun computeSplashExitPlan_unknownBoundsOrReducedMotion_returnsFallbackOrNone() {
+        val iconBounds = SplashRectPx(left = 108f, top = 768f, right = 972f, bottom = 1632f)
+        val logoBounds = SplashRectPx(left = 60f, top = 120f, right = 192f, bottom = 252f)
+
+        // Unknown logo bounds -> short fade <= 150ms
+        val missingLogoPlan = computeSplashExitPlan(
+            logoBounds = null,
+            iconViewBounds = iconBounds,
+            reducedMotion = false,
+        )
+        assertTrue(missingLogoPlan is SplashExitPlan.Fade)
+        assertTrue((missingLogoPlan as SplashExitPlan.Fade).durationMs <= 150L)
+
+        // Empty or null icon bounds -> short fade <= 150ms
+        val missingIconPlan = computeSplashExitPlan(
+            logoBounds = logoBounds,
+            iconViewBounds = null,
+            reducedMotion = false,
+        )
+        assertTrue(missingIconPlan is SplashExitPlan.Fade)
+        assertTrue((missingIconPlan as SplashExitPlan.Fade).durationMs <= 150L)
+
+        // Reduced motion -> None (instant)
+        val reducedPlan = computeSplashExitPlan(
+            logoBounds = logoBounds,
+            iconViewBounds = iconBounds,
+            reducedMotion = true,
+        )
+        assertEquals(SplashExitPlan.None, reducedPlan)
+
+        // Activity finishing -> None (instant)
+        val finishingPlan = computeSplashExitPlan(
+            logoBounds = logoBounds,
+            iconViewBounds = iconBounds,
+            reducedMotion = false,
+            isActivityFinishing = true,
+        )
+        assertEquals(SplashExitPlan.None, finishingPlan)
+    }
+
     private fun solidPixels(width: Int, height: Int, argb: Int): CoverPixels =
         CoverPixels(width, height, IntArray(width * height) { argb })
 }

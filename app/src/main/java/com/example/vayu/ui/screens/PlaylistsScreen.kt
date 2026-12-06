@@ -186,13 +186,14 @@ fun PlaylistsScreen(
     selectedPlaylistId: Long? = null,
     onOpenSmartPlaylist: (SmartPlaylistType) -> Unit = {},
     selectedSmartPlaylistType: SmartPlaylistType? = null,
+    enableSharedElement: Boolean = true,
     viewModel: PlaylistsViewModel = hiltViewModel(),
 ) {
     val tabState by viewModel.tabUiState.collectAsStateWithLifecycle()
     val coverAppearance = resolveCoverAppearance(tabState.themeMode)
     val spacing = VayuThemeTokens.spacing
     val adaptive = LocalVayuAdaptiveLayout.current
-    val enableSharedCover = !adaptive.useTwoPaneMasterDetail
+    val enableSharedCover = enableSharedElement && !adaptive.useTwoPaneMasterDetail
     val compactListState = rememberLazyListState()
     val wideGridState = rememberLazyGridState()
 
