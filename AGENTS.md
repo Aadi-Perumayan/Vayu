@@ -13,4 +13,5 @@
 - Folders is a pushed page, the tabs are Home, Tracks, Albums, Stats and Playlists; statistics are computed on demand from one lightweight projection by pure functions, only while the Stats tab is visible, and tracks under MIN_STATS_TRACK_MS are ignored for shortest and average.
 - Listening statistics come from play_history through pure functions, computed only while the Stats tab is visible, using each row's stored utcOffsetMinutes for day boundaries; only counted sessions count as plays.
 - Top rotation and skip rules use MIN_SESSIONS_FOR_RANKING and FORGOTTEN_MIN_AGE_DAYS as named constants.
+- Monthly statistics are an opt-in section (monthly_stats_enabled, off by default), computed from the cached play_history rows only while Stats is visible and the toggle is on, using stored utcOffsetMinutes for month and day boundaries.
 

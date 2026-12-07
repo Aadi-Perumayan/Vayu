@@ -191,6 +191,7 @@ private enum class SettingsEntryKey {
     LISTENING_HISTORY_RECORD,
     LISTENING_HISTORY_COUNT,
     LISTENING_HISTORY_CLEAR,
+    EXPERIMENTAL_MONTHLY_STATS,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -213,6 +214,7 @@ fun SettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val recordListeningHistory by viewModel.recordListeningHistory.collectAsStateWithLifecycle()
     val recordedPlaysCount by viewModel.recordedPlaysCount.collectAsStateWithLifecycle()
+    val monthlyStatsEnabled by viewModel.monthlyStatsEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val density = LocalDensity.current
     val colors = VayuThemeTokens.colors
@@ -344,6 +346,12 @@ fun SettingsScreen(
                         SettingsEntryKey.LISTENING_HISTORY_RECORD,
                         SettingsEntryKey.LISTENING_HISTORY_COUNT,
                         SettingsEntryKey.LISTENING_HISTORY_CLEAR,
+                    ),
+                ),
+                SettingsSectionSpec(
+                    id = SettingsSectionId.EXPERIMENTAL,
+                    items = listOf(
+                        SettingsEntryKey.EXPERIMENTAL_MONTHLY_STATS,
                     ),
                 ),
             ),
@@ -499,6 +507,7 @@ fun SettingsScreen(
                                     uiState = uiState,
                                     recordListeningHistory = recordListeningHistory,
                                     recordedPlaysCount = recordedPlaysCount,
+                                    monthlyStatsEnabled = monthlyStatsEnabled,
                                     context = context,
                                     runtimeVersionName = runtimeVersionName,
                                     hasAudioPermission = hasAudioPermission,
@@ -536,6 +545,7 @@ fun SettingsScreen(
                                     onOpenAllFilesSettings = openAllFilesSettings,
                                     onOpenGitHub = openGitHubRepo,
                                     onSetRecordListeningHistory = viewModel::setRecordListeningHistory,
+                                    onSetMonthlyStatsEnabled = viewModel::setMonthlyStatsEnabled,
                                 )
                             }
                         }
@@ -771,6 +781,7 @@ private fun sectionTitle(id: SettingsSectionId): String = when (id) {
     SettingsSectionId.ABOUT -> stringResource(R.string.settings_section_about)
     SettingsSectionId.DANGER_ZONE -> stringResource(R.string.settings_section_danger_zone)
     SettingsSectionId.LISTENING_HISTORY -> stringResource(R.string.settings_section_listening_history)
+    SettingsSectionId.EXPERIMENTAL -> stringResource(R.string.settings_section_experimental)
 }
 
 @Composable
@@ -785,6 +796,7 @@ private fun SettingsEntryRow(
     uiState: SettingsUiState,
     recordListeningHistory: Boolean,
     recordedPlaysCount: Int,
+    monthlyStatsEnabled: Boolean,
     context: Context,
     runtimeVersionName: String?,
     hasAudioPermission: Boolean,
@@ -819,6 +831,7 @@ private fun SettingsEntryRow(
     onOpenAllFilesSettings: () -> Unit,
     onOpenGitHub: () -> Unit,
     onSetRecordListeningHistory: (Boolean) -> Unit,
+    onSetMonthlyStatsEnabled: (Boolean) -> Unit,
 ) {
     when (entry) {
         SettingsEntryKey.APPEARANCE_THEME_MODE -> {
@@ -1534,6 +1547,18 @@ private fun SettingsEntryRow(
                 trailing = SettingsRowTrailing.Chevron(),
                 isDestructive = true,
                 onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_LISTENING_HISTORY) },
+            )
+        }
+
+        SettingsEntryKey.EXPERIMENTAL_MONTHLY_STATS -> {
+            SettingsRow(
+                icon = VayuIcons.Stats,
+                title = stringResource(R.string.settings_monthly_stats_title),
+                description = stringResource(R.string.settings_monthly_stats_desc),
+                trailing = SettingsRowTrailing.Switch(
+                    checked = monthlyStatsEnabled,
+                    onCheckedChange = onSetMonthlyStatsEnabled,
+                ),
             )
         }
     }

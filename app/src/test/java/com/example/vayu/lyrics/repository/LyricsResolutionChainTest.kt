@@ -446,6 +446,7 @@ class LyricsResolutionChainTest {
         override val bedsideClockFormat: Flow<BedsideClockFormat> = MutableStateFlow(BedsideClockFormat.SYSTEM)
         override val resumePlaybackEnabled: Flow<Boolean> = MutableStateFlow(true)
         override val recordListeningHistory: Flow<Boolean> = MutableStateFlow(true)
+        override val monthlyStatsEnabled: Flow<Boolean> = MutableStateFlow(false)
         override val sleepTimerDefaultMinutes: Flow<Int> = MutableStateFlow(30)
         override val sleepTimerDefaultEndOfTrack: Flow<Boolean> = MutableStateFlow(false)
         override val sleepTimerFadeEnabled: Flow<Boolean> = MutableStateFlow(true)
@@ -484,6 +485,7 @@ class LyricsResolutionChainTest {
         override suspend fun setBedsideClockFormat(format: BedsideClockFormat) = Unit
         override suspend fun setResumePlaybackEnabled(enabled: Boolean) = Unit
         override suspend fun setRecordListeningHistory(enabled: Boolean) = Unit
+        override suspend fun setMonthlyStatsEnabled(enabled: Boolean) = Unit
         override suspend fun isResumePlaybackEnabled(): Boolean = true
         override suspend fun setSleepTimerDefaultMinutes(minutes: Int) = Unit
         override suspend fun setSleepTimerDefaultEndOfTrack(endOfTrack: Boolean) = Unit

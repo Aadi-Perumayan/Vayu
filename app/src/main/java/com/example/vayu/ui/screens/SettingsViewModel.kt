@@ -177,6 +177,13 @@ class SettingsViewModel @Inject constructor(
             initialValue = 0,
         )
 
+    val monthlyStatsEnabled: StateFlow<Boolean> =
+        preferencesRepository.monthlyStatsEnabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = false,
+        )
+
     private val baseFlow = combine(
         preferencesRepository.themeMode,
         preferencesRepository.dynamicArtworkEnabled,
@@ -452,6 +459,12 @@ class SettingsViewModel @Inject constructor(
     fun clearListeningHistory() {
         viewModelScope.launch {
             listeningHistoryRecorder.clearHistory()
+        }
+    }
+
+    fun setMonthlyStatsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setMonthlyStatsEnabled(enabled)
         }
     }
 

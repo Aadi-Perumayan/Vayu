@@ -47,6 +47,7 @@ class Stage4SettingsPersistenceTest {
         assertEquals(30, prefs.sleepTimerFadeDurationSec.first())
         assertFalse(prefs.equalizerSettings.first().enabled)
         assertEquals(NowPlayingBackground.COVER_FILL, prefs.nowPlayingBackground.first())
+        assertFalse(prefs.monthlyStatsEnabled.first())
 
         // Update theme, playback, and timer defaults
         prefs.setThemeMode(ThemeMode.DARK)
@@ -58,6 +59,7 @@ class Stage4SettingsPersistenceTest {
         prefs.setSleepTimerDefaultEndOfTrack(true)
         prefs.setSleepTimerFadeEnabled(false)
         prefs.setSleepTimerFadeDurationSec(200) // clamped to 120
+        prefs.setMonthlyStatsEnabled(true)
 
         assertEquals(ThemeMode.DARK, prefs.themeMode.first())
         assertFalse(prefs.dynamicArtworkEnabled.first())
@@ -69,6 +71,7 @@ class Stage4SettingsPersistenceTest {
         assertTrue(prefs.sleepTimerDefaultEndOfTrack.first())
         assertFalse(prefs.sleepTimerFadeEnabled.first())
         assertEquals(120, prefs.sleepTimerFadeDurationSec.first())
+        assertTrue(prefs.monthlyStatsEnabled.first())
 
         prefs.setSleepTimerFadeDurationSec(1) // clamped to 5
         assertEquals(5, prefs.sleepTimerFadeDurationSec.first())

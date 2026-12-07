@@ -20,7 +20,7 @@ abstract class PlayHistoryDao {
 
     @Query(
         """
-        SELECT trackId, title, artist, genre, startedAt, utcOffsetMinutes, listenedMs, endReason, counted
+        SELECT trackId, title, artist, genre, trackAddedAt, startedAt, utcOffsetMinutes, listenedMs, endReason, counted
         FROM play_history
         ORDER BY startedAt ASC, id ASC
         """,

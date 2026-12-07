@@ -37,6 +37,7 @@ interface PreferencesRepository {
     val bedsideClockFormat: Flow<BedsideClockFormat>
     val resumePlaybackEnabled: Flow<Boolean>
     val recordListeningHistory: Flow<Boolean>
+    val monthlyStatsEnabled: Flow<Boolean>
     val sleepTimerDefaultMinutes: Flow<Int>
     val sleepTimerDefaultEndOfTrack: Flow<Boolean>
     val sleepTimerFadeEnabled: Flow<Boolean>
@@ -68,6 +69,7 @@ interface PreferencesRepository {
     suspend fun setBedsideClockFormat(format: BedsideClockFormat)
     suspend fun setResumePlaybackEnabled(enabled: Boolean)
     suspend fun setRecordListeningHistory(enabled: Boolean)
+    suspend fun setMonthlyStatsEnabled(enabled: Boolean)
     suspend fun isResumePlaybackEnabled(): Boolean
     suspend fun setSleepTimerDefaultMinutes(minutes: Int)
     suspend fun setSleepTimerDefaultEndOfTrack(endOfTrack: Boolean)
@@ -113,6 +115,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val bedsideClockFormat: Flow<BedsideClockFormat> = dataStore.bedsideClockFormat
     override val resumePlaybackEnabled: Flow<Boolean> = dataStore.resumePlaybackEnabled
     override val recordListeningHistory: Flow<Boolean> = dataStore.recordListeningHistory
+    override val monthlyStatsEnabled: Flow<Boolean> = dataStore.monthlyStatsEnabled
     override val sleepTimerDefaultMinutes: Flow<Int> = dataStore.sleepTimerDefaultMinutes
     override val sleepTimerDefaultEndOfTrack: Flow<Boolean> = dataStore.sleepTimerDefaultEndOfTrack
     override val sleepTimerFadeEnabled: Flow<Boolean> = dataStore.sleepTimerFadeEnabled
@@ -195,6 +198,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setRecordListeningHistory(enabled: Boolean) {
         dataStore.setRecordListeningHistory(enabled)
+    }
+
+    override suspend fun setMonthlyStatsEnabled(enabled: Boolean) {
+        dataStore.setMonthlyStatsEnabled(enabled)
     }
 
     override suspend fun isResumePlaybackEnabled(): Boolean =

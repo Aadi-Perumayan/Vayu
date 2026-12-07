@@ -418,4 +418,51 @@
     <string name="stats_rotation_genres">Genres</string>
     <string name="stats_rotation_empty_list">Nothing yet</string>
     <string name="stats_rotation_bar_cd">%1$d%% of top entry</string>
+
+    <string name="settings_section_experimental">Experimental</string>
+    <string name="settings_monthly_stats_title">Monthly statistics</string>
+    <string name="settings_monthly_stats_desc">Show monthly stats on the Stats tab</string>
+
+    <string name="stats_section_monthly">Monthly</string>
+    <string name="stats_month_prev_cd">Previous month</string>
+    <string name="stats_month_next_cd">Next month</string>
+    <string name="stats_monthly_empty_past">Nothing recorded in this month</string>
+    <string name="stats_card_monthly_listening">Listening time and active days</string>
+    <string name="stats_monthly_compare_up">+%1$s%% from last month</string>
+    <string name="stats_monthly_compare_down">%1$s%% from last month</string>
+    <string name="stats_monthly_compare_same">No change from last month</string>
+    <string name="stats_monthly_last_month_partly">Last month is only partly recorded</string>
+    <string name="stats_monthly_active_days_label">Active days</string>
+    <plurals name="stats_monthly_active_days_past">
+        <item quantity="one">%1$s out of %2$s day</item>
+        <item quantity="other">%1$s out of %2$s days</item>
+    </plurals>
+    <plurals name="stats_monthly_active_days_current">
+        <item quantity="one">%1$s out of %2$s day so far</item>
+        <item quantity="other">%1$s out of %2$s days so far</item>
+    </plurals>
+    <string name="stats_monthly_most_active_day_label">Most active day</string>
+    <string name="stats_card_monthly_obsession">Obsession and repeat days</string>
+    <string name="stats_monthly_most_played_day_label">Most played in a day</string>
+    <string name="stats_monthly_most_played_week_label">Most played in a week</string>
+    <string name="stats_monthly_nothing_stands_out">Nothing stands out yet</string>
+    <string name="stats_monthly_week_of">Week of %1$s</string>
+    <plurals name="stats_monthly_plays_count">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <string name="stats_monthly_repeat_days_label">One-track repeat days</string>
+    <plurals name="stats_monthly_repeats_count">
+        <item quantity="one">%1$s repeat</item>
+        <item quantity="other">%1$s repeats</item>
+    </plurals>
+    <plurals name="stats_monthly_on_days">
+        <item quantity="one">on %1$s day</item>
+        <item quantity="other">on %1$s days</item>
+    </plurals>
+    <plurals name="stats_monthly_most_looped">
+        <item quantity="one">Most looped: %1$s, %2$s time</item>
+        <item quantity="other">Most looped: %1$s, %2$s times</item>
+    </plurals>
+    <string name="stats_monthly_no_loops">No loops this month</string>
 </resources>

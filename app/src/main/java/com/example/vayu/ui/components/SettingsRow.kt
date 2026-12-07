@@ -66,6 +66,7 @@ enum class SettingsSectionId {
     ABOUT,
     DANGER_ZONE,
     LISTENING_HISTORY,
+    EXPERIMENTAL,
 }
 
 data class SettingsSectionSpec<T>(

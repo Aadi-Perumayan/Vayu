@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.LibraryStatistics
 import com.example.vayu.core.model.ListeningStatistics
+import com.example.vayu.core.model.MonthlyStatistics
 import com.example.vayu.core.model.StatsClock
 import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StatsTrackRow
@@ -17,7 +18,9 @@ import com.example.vayu.core.model.TopRotationRange
 import com.example.vayu.core.model.computeForgottenGemsStats
 import com.example.vayu.core.model.computeLibraryStatistics
 import com.example.vayu.core.model.computeListeningStatistics
+import com.example.vayu.core.model.computeMonthlyStatistics
 import com.example.vayu.core.model.computeTopRotationStats
+import com.example.vayu.core.model.currentYearMonth
 import com.example.vayu.core.model.localCalendarDayKey
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.YearMonth
 import java.util.Locale
 import javax.inject.Inject
 
@@ -43,6 +47,9 @@ data class StatisticsUiState(
     val recordListeningHistory: Boolean = true,
     val topRotationMetric: TopRotationMetric = TopRotationMetric.PLAYS,
     val topRotationRange: TopRotationRange = TopRotationRange.ALL_TIME,
+    val monthlyStatsEnabled: Boolean = false,
+    val selectedMonth: YearMonth? = null,
+    val monthlyStatistics: MonthlyStatistics? = null,
 )
 
 @HiltViewModel
@@ -53,13 +60,20 @@ class StatisticsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val isTabVisible = MutableStateFlow(false)
-    private val _uiState = MutableStateFlow(StatisticsUiState())
+    private val _uiState = MutableStateFlow(
+        StatisticsUiState(
+            selectedMonth = statsClock.nowEpochMs().let { now ->
+                currentYearMonth(now, statsClock.currentUtcOffsetMinutes(now))
+            },
+        ),
+    )
     val uiState: StateFlow<StatisticsUiState> = _uiState.asStateFlow()
 
     private var cachedTrackRows: List<StatsTrackRow>? = null
     private var cachedHistoryRows: List<StatsPlayHistoryRow>? = null
     private var cachedHistoryDayKey: Long? = null
     private var topRotationJob: Job? = null
+    private var monthlyJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -127,7 +141,8 @@ class StatisticsViewModel @Inject constructor(
                     val todayDayKey = localCalendarDayKey(nowEpochMs, offsetMinutes)
                     if (cachedHistoryRows == rows &&
                         cachedHistoryDayKey == todayDayKey &&
-                        _uiState.value.listeningStatistics != null
+                        _uiState.value.listeningStatistics != null &&
+                        (!_uiState.value.monthlyStatsEnabled || _uiState.value.monthlyStatistics != null)
                     ) {
                         return@collect
                     }
@@ -135,6 +150,9 @@ class StatisticsViewModel @Inject constructor(
                     val tracksSnapshot = cachedTrackRows
                     val metric = _uiState.value.topRotationMetric
                     val range = _uiState.value.topRotationRange
+                    val monthlyEnabled = _uiState.value.monthlyStatsEnabled
+                    val targetMonth = _uiState.value.selectedMonth
+                        ?: currentYearMonth(nowEpochMs, offsetMinutes)
                     val computed = withContext(Dispatchers.Default) {
                         computeListeningStatistics(
                             sessions = rows,
@@ -146,12 +164,28 @@ class StatisticsViewModel @Inject constructor(
                             locale = locale,
                         )
                     }
+                    val computedMonthly = if (monthlyEnabled) {
+                        withContext(Dispatchers.Default) {
+                            computeMonthlyStatistics(
+                                sessions = rows,
+                                selectedMonth = targetMonth,
+                                nowEpochMs = nowEpochMs,
+                                currentUtcOffsetMinutes = offsetMinutes,
+                                locale = locale,
+                            )
+                        }
+                    } else {
+                        null
+                    }
                     cachedHistoryRows = rows
                     cachedHistoryDayKey = todayDayKey
 
                     val latestTracks = cachedTrackRows
                     val latestMetric = _uiState.value.topRotationMetric
                     val latestRange = _uiState.value.topRotationRange
+                    val latestMonthlyEnabled = _uiState.value.monthlyStatsEnabled
+                    val latestMonth = _uiState.value.selectedMonth
+                        ?: currentYearMonth(nowEpochMs, offsetMinutes)
                     val reconciled = if (
                         (computed.forgottenGems == null && latestTracks != null) ||
                         latestMetric != metric ||
@@ -183,7 +217,26 @@ class StatisticsViewModel @Inject constructor(
                     } else {
                         computed
                     }
-                    _uiState.update { it.copy(listeningStatistics = reconciled) }
+                    val reconciledMonthly = when {
+                        !latestMonthlyEnabled -> null
+                        computedMonthly != null && latestMonth == targetMonth -> computedMonthly
+                        else -> withContext(Dispatchers.Default) {
+                            computeMonthlyStatistics(
+                                sessions = rows,
+                                selectedMonth = latestMonth,
+                                nowEpochMs = nowEpochMs,
+                                currentUtcOffsetMinutes = offsetMinutes,
+                                locale = locale,
+                            )
+                        }
+                    }
+                    _uiState.update {
+                        it.copy(
+                            listeningStatistics = reconciled,
+                            selectedMonth = reconciledMonthly?.selectedMonth ?: it.selectedMonth,
+                            monthlyStatistics = reconciledMonthly,
+                        )
+                    }
                 }
         }
 
@@ -200,10 +253,57 @@ class StatisticsViewModel @Inject constructor(
                     _uiState.update { it.copy(recordListeningHistory = enabled) }
                 }
         }
+
+        viewModelScope.launch {
+            isTabVisible
+                .flatMapLatest { visible ->
+                    if (visible) {
+                        preferencesRepository.monthlyStatsEnabled.distinctUntilChanged()
+                    } else {
+                        emptyFlow()
+                    }
+                }
+                .collect { enabled ->
+                    _uiState.update { current ->
+                        current.copy(
+                            monthlyStatsEnabled = enabled,
+                            monthlyStatistics = if (enabled) current.monthlyStatistics else null,
+                        )
+                    }
+                    if (enabled) {
+                        recomputeMonthlyFromCache()
+                    } else {
+                        monthlyJob?.cancel()
+                    }
+                }
+        }
     }
 
     fun setTabVisible(visible: Boolean) {
         isTabVisible.value = visible
+        if (!visible) {
+            monthlyJob?.cancel()
+        }
+    }
+
+    fun selectPreviousMonth() {
+        stepSelectedMonth(-1L)
+    }
+
+    fun selectNextMonth() {
+        stepSelectedMonth(1L)
+    }
+
+    private fun stepSelectedMonth(deltaMonths: Long) {
+        val current = _uiState.value
+        if (!current.monthlyStatsEnabled) return
+        val monthly = current.monthlyStatistics ?: return
+        val baseMonth = current.selectedMonth ?: monthly.selectedMonth
+        val nextMonth = baseMonth.plusMonths(deltaMonths)
+            .coerceIn(monthly.earliestMonth, monthly.latestMonth)
+        if (nextMonth == baseMonth) return
+        _uiState.update { it.copy(selectedMonth = nextMonth) }
+        recomputeMonthlyFromCache()
     }
 
     fun setTopRotationMetric(metric: TopRotationMetric) {
@@ -239,6 +339,38 @@ class StatisticsViewModel @Inject constructor(
                 current.copy(
                     listeningStatistics = current.listeningStatistics?.copy(topRotation = updatedRotation),
                 )
+            }
+        }
+    }
+
+    private fun recomputeMonthlyFromCache() {
+        if (!isTabVisible.value || !_uiState.value.monthlyStatsEnabled) return
+        val historySnapshot = cachedHistoryRows ?: return
+        val nowEpochMs = statsClock.nowEpochMs()
+        val offsetMinutes = statsClock.currentUtcOffsetMinutes(nowEpochMs)
+        val targetMonth = _uiState.value.selectedMonth
+            ?: currentYearMonth(nowEpochMs, offsetMinutes)
+        val locale = Locale.getDefault()
+        monthlyJob?.cancel()
+        monthlyJob = viewModelScope.launch {
+            val computed = withContext(Dispatchers.Default) {
+                computeMonthlyStatistics(
+                    sessions = historySnapshot,
+                    selectedMonth = targetMonth,
+                    nowEpochMs = nowEpochMs,
+                    currentUtcOffsetMinutes = offsetMinutes,
+                    locale = locale,
+                )
+            }
+            _uiState.update { current ->
+                if (!current.monthlyStatsEnabled) {
+                    current.copy(monthlyStatistics = null)
+                } else {
+                    current.copy(
+                        selectedMonth = computed.selectedMonth,
+                        monthlyStatistics = computed,
+                    )
+                }
             }
         }
     }

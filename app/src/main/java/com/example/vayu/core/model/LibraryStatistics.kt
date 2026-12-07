@@ -697,6 +697,7 @@ data class StatsPlayHistoryRow(
     val listenedMs: Long,
     val endReason: SessionEndReason,
     val counted: Boolean,
+    val trackAddedAt: Long? = null,
 )
 
 @Immutable
@@ -1010,7 +1011,7 @@ fun computePeakListeningHours(
 private const val UNKNOWN_DISPLAY_TITLE = "Unknown Title"
 private const val UNKNOWN_DISPLAY_ARTIST = "Unknown Artist"
 
-private fun buildTrackGroupKey(session: StatsPlayHistoryRow): String {
+internal fun buildTrackGroupKey(session: StatsPlayHistoryRow): String {
     val id = session.trackId
     if (id != null) return "id:$id"
     val normTitle = session.title.orEmpty().trim().lowercase(Locale.ROOT)
@@ -1018,10 +1019,10 @@ private fun buildTrackGroupKey(session: StatsPlayHistoryRow): String {
     return "meta:$normTitle\u0000$normArtist"
 }
 
-private fun cleanTrackTitle(raw: String?): String =
+internal fun cleanTrackTitle(raw: String?): String =
     raw?.trim()?.takeIf { it.isNotEmpty() } ?: UNKNOWN_DISPLAY_TITLE
 
-private fun cleanTrackArtist(raw: String?): String =
+internal fun cleanTrackArtist(raw: String?): String =
     raw?.trim()?.takeIf { it.isNotEmpty() } ?: UNKNOWN_DISPLAY_ARTIST
 
 private fun normalizeNonUnknownSnapshotValue(raw: String?): String? {
