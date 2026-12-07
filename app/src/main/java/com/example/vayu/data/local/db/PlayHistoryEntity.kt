@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
+import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.playback.SessionEndReason
 
 class PlayHistoryConverters {
@@ -37,4 +38,28 @@ data class PlayHistoryEntity(
     val durationMs: Long,
     val endReason: SessionEndReason,
     val counted: Boolean,
+)
+
+data class PlayHistoryStatsProjection(
+    val trackId: Long?,
+    val title: String?,
+    val artist: String?,
+    val genre: String?,
+    val startedAt: Long,
+    val utcOffsetMinutes: Int,
+    val listenedMs: Long,
+    val endReason: SessionEndReason,
+    val counted: Boolean,
+)
+
+fun PlayHistoryStatsProjection.toStatsRow(): StatsPlayHistoryRow = StatsPlayHistoryRow(
+    trackId = trackId,
+    title = title,
+    artist = artist,
+    genre = genre,
+    startedAt = startedAt,
+    utcOffsetMinutes = utcOffsetMinutes,
+    listenedMs = listenedMs,
+    endReason = endReason,
+    counted = counted,
 )

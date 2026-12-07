@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -161,6 +162,7 @@ fun SettingsSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    contentPadding: PaddingValues = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -184,7 +186,7 @@ fun SettingsSectionHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
+            .padding(contentPadding),
     ) {
         VayuColorText(
             text = title,

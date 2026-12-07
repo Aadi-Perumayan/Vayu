@@ -3,6 +3,7 @@ package com.example.vayu.data.repository
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
+import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
@@ -32,6 +33,7 @@ interface LibraryRepository {
     ): Flow<List<Track>>
 
     fun observeStatsTracks(): Flow<List<StatsTrackRow>>
+    fun observeStatsPlayHistory(): Flow<List<StatsPlayHistoryRow>>
 
     fun observeRecentlyAdded(limit: Int = 12): Flow<List<Track>>
     fun observeAvailableGenres(): Flow<List<String>>

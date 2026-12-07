@@ -1,5 +1,7 @@
 package com.example.vayu.di
 
+import com.example.vayu.core.model.StatsClock
+import com.example.vayu.core.model.SystemStatsClock
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.LibraryRepositoryImpl
 import com.example.vayu.data.repository.PlaylistRepository
@@ -33,4 +35,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindHeroTrackArtworkChecker(impl: DefaultHeroTrackArtworkChecker): HeroTrackArtworkChecker
+
+    @Binds
+    @Singleton
+    abstract fun bindStatsClock(impl: SystemStatsClock): StatsClock
 }

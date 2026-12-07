@@ -1,15 +1,13 @@
 package com.example.vayu.ui.screens
 
+import android.text.format.DateFormat
 import android.text.format.Formatter
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,15 +35,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -72,10 +73,15 @@ import com.example.vayu.core.model.AudioQualitySegment
 import com.example.vayu.core.model.AudioQualityStats
 import com.example.vayu.core.model.LengthExtremesStats
 import com.example.vayu.core.model.LibraryStatistics
+import com.example.vayu.core.model.ListeningHabitBlock
+import com.example.vayu.core.model.ListeningStreaksStats
 import com.example.vayu.core.model.MusicalErasStats
+import com.example.vayu.core.model.PeakListeningHoursStats
 import com.example.vayu.core.model.StorageHeavyweightsStats
+import com.example.vayu.core.model.formatHourLabel
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.ui.components.SettingsCard
+import com.example.vayu.ui.components.SettingsSectionHeader
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.PI
@@ -85,6 +91,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 private const val DONUT_SWEEP_DURATION_MS = 420
+private const val PEAK_BARS_DURATION_MS = 420
 private const val CONTENT_FADE_DURATION_MS = 260
 
 @Composable
@@ -108,6 +115,57 @@ fun StatisticsScreen(
     val motion = VayuThemeTokens.motion
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val listState = rememberLazyListState()
+
+    val hasLibraryStats = uiState.libraryStatistics != null
+    val hasListeningStats = uiState.listeningStatistics != null
+    val hasPeakHoursData = uiState.listeningStatistics?.peakHours?.hasEnoughData == true
+
+    val libraryAlpha = remember { Animatable(if (motion.reducedMotion || hasLibraryStats) 1f else 0f) }
+    val streaksAlpha = remember { Animatable(if (motion.reducedMotion || hasListeningStats) 1f else 0f) }
+    val peakHoursAlpha = remember { Animatable(if (motion.reducedMotion || hasListeningStats) 1f else 0f) }
+    val peakBarsGrowth = remember { Animatable(if (motion.reducedMotion || hasPeakHoursData) 1f else 0f) }
+
+    LaunchedEffect(motion.reducedMotion, hasLibraryStats) {
+        if (motion.reducedMotion) {
+            libraryAlpha.snapTo(1f)
+        } else if (hasLibraryStats && libraryAlpha.value < 1f) {
+            libraryAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = CONTENT_FADE_DURATION_MS, easing = EaseOut),
+            )
+        }
+    }
+
+    LaunchedEffect(motion.reducedMotion, hasListeningStats) {
+        if (motion.reducedMotion) {
+            streaksAlpha.snapTo(1f)
+            peakHoursAlpha.snapTo(1f)
+        } else if (hasListeningStats) {
+            if (streaksAlpha.value < 1f) {
+                streaksAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = CONTENT_FADE_DURATION_MS, easing = EaseOut),
+                )
+            }
+            if (peakHoursAlpha.value < 1f) {
+                peakHoursAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = CONTENT_FADE_DURATION_MS, easing = EaseOut),
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(motion.reducedMotion, hasPeakHoursData) {
+        if (motion.reducedMotion) {
+            peakBarsGrowth.snapTo(1f)
+        } else if (hasPeakHoursData && peakBarsGrowth.value < 1f) {
+            peakBarsGrowth.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = PEAK_BARS_DURATION_MS, easing = EaseOut),
+            )
+        }
+    }
 
     val titleStyle = remember(typography.screenTitle) {
         typography.screenTitle.copy(
@@ -143,23 +201,12 @@ fun StatisticsScreen(
             )
         }
 
-        AnimatedVisibility(
-            visible = uiState is StatisticsUiState.Ready,
-            enter = if (motion.reducedMotion) {
-                EnterTransition.None
-            } else {
-                fadeIn(animationSpec = tween(durationMillis = CONTENT_FADE_DURATION_MS, easing = EaseOut))
-            },
-            exit = ExitTransition.None,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            val stats = (uiState as? StatisticsUiState.Ready)?.statistics ?: return@AnimatedVisibility
+        if (hasLibraryStats || hasListeningStats) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .verticalEdgeFade(
                         listState = listState,
                         bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
@@ -170,34 +217,99 @@ fun StatisticsScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(spacing.component),
             ) {
-                if (stats.isEmpty) {
-                    item(key = "stats_empty", contentType = "stats_empty") {
-                        StatsCardContainer(title = stringResource(R.string.stats_title), showTitle = false) {
-                            VayuColorText(
-                                text = stringResource(R.string.stats_empty_message),
-                                style = typography.body,
-                                color = { colors.secondaryText },
+                val stats = uiState.libraryStatistics
+                if (stats != null) {
+                    item(key = "stats_section_library", contentType = "stats_section_header") {
+                        SettingsSectionHeader(
+                            title = stringResource(R.string.stats_section_library),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 0.dp),
+                            modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                        )
+                    }
+                    if (stats.isEmpty) {
+                        item(key = "stats_empty", contentType = "stats_empty") {
+                            StatsCardContainer(
+                                title = stringResource(R.string.stats_title),
+                                showTitle = false,
+                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                            ) {
+                                VayuColorText(
+                                    text = stringResource(R.string.stats_empty_message),
+                                    style = typography.body,
+                                    color = { colors.secondaryText },
+                                )
+                            }
+                        }
+                    } else {
+                        item(key = "stats_footprint", contentType = "stats_footprint") {
+                            FootprintCard(
+                                stats = stats,
+                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                            )
+                        }
+                        item(key = "stats_audio_quality", contentType = "stats_audio_quality") {
+                            AudioQualityCard(
+                                stats = stats.audioQuality,
+                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                            )
+                        }
+                        item(key = "stats_musical_eras", contentType = "stats_musical_eras") {
+                            MusicalErasCard(
+                                stats = stats.musicalEras,
+                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                            )
+                        }
+                        item(key = "stats_length_extremes", contentType = "stats_length_extremes") {
+                            LengthExtremesCard(
+                                stats = stats.lengthExtremes,
+                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                            )
+                        }
+                        item(key = "stats_storage_heavyweights", contentType = "stats_storage_heavyweights") {
+                            StorageHeavyweightsCard(
+                                stats = stats.storageHeavyweights,
+                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
                             )
                         }
                     }
-                } else {
-                    item(key = "stats_footprint", contentType = "stats_footprint") {
-                        FootprintCard(stats = stats)
+                }
+
+                val listeningStats = uiState.listeningStatistics
+                if (listeningStats != null) {
+                    item(key = "stats_section_listening", contentType = "stats_section_header") {
+                        SettingsSectionHeader(
+                            title = stringResource(R.string.stats_section_listening),
+                            subtitle = if (!uiState.recordListeningHistory) {
+                                stringResource(R.string.stats_history_disabled_notice)
+                            } else {
+                                null
+                            },
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = if (stats != null) 8.dp else 4.dp,
+                                bottom = 0.dp,
+                            ),
+                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                        )
                     }
-                    item(key = "stats_audio_quality", contentType = "stats_audio_quality") {
-                        AudioQualityCard(stats = stats.audioQuality)
+                    item(key = "stats_listening_streaks", contentType = "stats_listening_streaks") {
+                        ListeningStreaksCard(
+                            stats = listeningStats.streaks,
+                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                        )
                     }
-                    item(key = "stats_musical_eras", contentType = "stats_musical_eras") {
-                        MusicalErasCard(stats = stats.musicalEras)
-                    }
-                    item(key = "stats_length_extremes", contentType = "stats_length_extremes") {
-                        LengthExtremesCard(stats = stats.lengthExtremes)
-                    }
-                    item(key = "stats_storage_heavyweights", contentType = "stats_storage_heavyweights") {
-                        StorageHeavyweightsCard(stats = stats.storageHeavyweights)
+                    item(key = "stats_peak_listening_hours", contentType = "stats_peak_listening_hours") {
+                        PeakListeningHoursCard(
+                            stats = listeningStats.peakHours,
+                            barGrowthFraction = { peakBarsGrowth.value },
+                            modifier = Modifier.graphicsLayer { alpha = peakHoursAlpha.value },
+                        )
                     }
                 }
             }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }
@@ -243,7 +355,10 @@ private fun StatsCardContainer(
 }
 
 @Composable
-private fun FootprintCard(stats: LibraryStatistics) {
+private fun FootprintCard(
+    stats: LibraryStatistics,
+    modifier: Modifier = Modifier,
+) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
@@ -284,7 +399,10 @@ private fun FootprintCard(stats: LibraryStatistics) {
         intFmt.format(stats.artistCount),
     )
 
-    StatsCardContainer(title = stringResource(R.string.stats_card_footprint)) {
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_footprint),
+        modifier = modifier,
+    ) {
         VayuColorText(
             text = stats.playtime.headline,
             style = headlineStyle,
@@ -337,7 +455,10 @@ private fun FootprintCard(stats: LibraryStatistics) {
 }
 
 @Composable
-private fun AudioQualityCard(stats: AudioQualityStats) {
+private fun AudioQualityCard(
+    stats: AudioQualityStats,
+    modifier: Modifier = Modifier,
+) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val motion = VayuThemeTokens.motion
@@ -402,7 +523,10 @@ private fun AudioQualityCard(stats: AudioQualityStats) {
         "${stats.losslessPercentage}% lossless. $parts"
     }
 
-    StatsCardContainer(title = stringResource(R.string.stats_card_audio_quality)) {
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_audio_quality),
+        modifier = modifier,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -555,7 +679,10 @@ private fun DonutRingCanvas(
 }
 
 @Composable
-private fun MusicalErasCard(stats: MusicalErasStats) {
+private fun MusicalErasCard(
+    stats: MusicalErasStats,
+    modifier: Modifier = Modifier,
+) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
@@ -577,7 +704,10 @@ private fun MusicalErasCard(stats: MusicalErasStats) {
         )
     }
 
-    StatsCardContainer(title = stringResource(R.string.stats_card_musical_eras)) {
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_musical_eras),
+        modifier = modifier,
+    ) {
         stats.topDecadeLabel?.let { topDecade ->
             VayuColorText(
                 text = "Most of your music is from the $topDecade",
@@ -633,7 +763,10 @@ private fun MusicalErasCard(stats: MusicalErasStats) {
 }
 
 @Composable
-private fun LengthExtremesCard(stats: LengthExtremesStats) {
+private fun LengthExtremesCard(
+    stats: LengthExtremesStats,
+    modifier: Modifier = Modifier,
+) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
 
@@ -662,7 +795,10 @@ private fun LengthExtremesCard(stats: LengthExtremesStats) {
         )
     }
 
-    StatsCardContainer(title = stringResource(R.string.stats_card_length_extremes)) {
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_length_extremes),
+        modifier = modifier,
+    ) {
         LengthStatRow(
             label = "Longest track",
             primaryValue = stats.longest?.title ?: "-",
@@ -753,7 +889,10 @@ private fun LengthStatRow(
 }
 
 @Composable
-private fun StorageHeavyweightsCard(stats: StorageHeavyweightsStats) {
+private fun StorageHeavyweightsCard(
+    stats: StorageHeavyweightsStats,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -788,7 +927,10 @@ private fun StorageHeavyweightsCard(stats: StorageHeavyweightsStats) {
         Formatter.formatShortFileSize(context, stats.totalKnownSizeBytes)
     }
 
-    StatsCardContainer(title = stringResource(R.string.stats_card_storage_heavyweights)) {
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_storage_heavyweights),
+        modifier = modifier,
+    ) {
         VayuColorText(
             text = "Total library size: $totalSizeFormatted",
             style = secondaryStyle,
@@ -899,6 +1041,371 @@ private fun StorageHeavyweightRow(
             fillColor = colors.accent,
             trackColor = colors.rail,
         )
+    }
+}
+
+@Composable
+private fun ListeningStreaksCard(
+    stats: ListeningStreaksStats,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+
+    val bigFigureStyle = remember(typography.screenTitle) {
+        TextStyle(
+            fontFamily = typography.screenTitle.fontFamily,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val subFigureStyle = remember(typography.sectionHeading) {
+        TextStyle(
+            fontFamily = typography.sectionHeading.fontFamily,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val initialStyle = remember(typography.supportingLabel) {
+        TextStyle(
+            fontFamily = typography.supportingLabel.fontFamily,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val initialTodayStyle = remember(typography.supportingLabel) {
+        TextStyle(
+            fontFamily = typography.supportingLabel.fontFamily,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_listening_streaks),
+        modifier = modifier,
+    ) {
+        if (!stats.hasEnoughData) {
+            VayuColorText(
+                text = stringResource(R.string.stats_thin_data_placeholder),
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+            return@StatsCardContainer
+        }
+
+        val currentStreakText = pluralStringResource(
+            R.plurals.stats_streak_days,
+            stats.currentStreak,
+            intFmt.format(stats.currentStreak),
+        )
+        Column(
+            modifier = Modifier.semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            VayuColorText(
+                text = currentStreakText,
+                style = bigFigureStyle,
+                color = { colors.accentText },
+            )
+            VayuColorText(
+                text = stringResource(R.string.stats_current_streak_caption),
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+            if (stats.currentStreak == 0) {
+                Spacer(modifier = Modifier.height(2.dp))
+                VayuColorText(
+                    text = stringResource(R.string.stats_zero_streak_prompt),
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                )
+            }
+        }
+
+        val bestStreakText = pluralStringResource(
+            R.plurals.stats_streak_days,
+            stats.bestStreak,
+            intFmt.format(stats.bestStreak),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                VayuColorText(
+                    text = bestStreakText,
+                    style = subFigureStyle,
+                    color = { colors.primaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                VayuColorText(
+                    text = stringResource(R.string.stats_best_streak_caption),
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                VayuColorText(
+                    text = intFmt.format(stats.totalListeningDays),
+                    style = subFigureStyle,
+                    color = { colors.primaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                VayuColorText(
+                    text = stringResource(R.string.stats_total_listening_days_caption),
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                )
+            }
+        }
+
+        val last7Summary = pluralStringResource(
+            R.plurals.stats_last_7_days_summary,
+            stats.listenedDaysInLast7,
+            intFmt.format(stats.listenedDaysInLast7),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            VayuColorText(
+                text = last7Summary,
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                stats.last7Days.forEach { day ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (day.isListeningDay) {
+                                        Modifier.background(colors.accent)
+                                    } else {
+                                        Modifier.border(
+                                            width = 1.5.dp,
+                                            color = colors.secondaryText.copy(alpha = 0.55f),
+                                            shape = CircleShape,
+                                        )
+                                    },
+                                ),
+                        )
+                        VayuColorText(
+                            text = day.weekdayInitial,
+                            style = if (day.isToday) initialTodayStyle else initialStyle,
+                            color = { if (day.isToday) colors.primaryText else colors.secondaryText },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeakListeningHoursCard(
+    stats: PeakListeningHoursStats,
+    barGrowthFraction: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val locale = Locale.getDefault()
+
+    val habitTitleStyle = remember(typography.screenTitle) {
+        TextStyle(
+            fontFamily = typography.screenTitle.fontFamily,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val summaryStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val axisLabelStyle = remember(typography.supportingLabel) {
+        TextStyle(
+            fontFamily = typography.supportingLabel.fontFamily,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_peak_listening_hours),
+        modifier = modifier,
+    ) {
+        if (!stats.hasEnoughData) {
+            VayuColorText(
+                text = stringResource(R.string.stats_thin_data_placeholder),
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+            )
+            return@StatsCardContainer
+        }
+
+        val habitLabel = when (stats.habitBlock) {
+            ListeningHabitBlock.EARLY_BIRD -> stringResource(R.string.stats_habit_early_bird)
+            ListeningHabitBlock.DAYTIME_LISTENER -> stringResource(R.string.stats_habit_daytime_listener)
+            ListeningHabitBlock.EVENING_LISTENER -> stringResource(R.string.stats_habit_evening_listener)
+            ListeningHabitBlock.NIGHT_OWL -> stringResource(R.string.stats_habit_night_owl)
+        }
+        val peakHourLabel = remember(stats.peakHour, is24Hour, locale) {
+            formatHourLabel(stats.peakHour, is24Hour, locale)
+        }
+        val axisLabels = remember(is24Hour, locale) {
+            listOf(0, 6, 12, 18).map { formatHourLabel(it, is24Hour, locale) }
+        }
+        val peakSummaryText = stringResource(R.string.stats_peak_hour_summary, peakHourLabel)
+        val chartDescription = stringResource(R.string.stats_peak_hours_chart_cd, peakHourLabel)
+
+        Column(
+            modifier = Modifier.semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            VayuColorText(
+                text = habitLabel,
+                style = habitTitleStyle,
+                color = { colors.accentText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            VayuColorText(
+                text = peakSummaryText,
+                style = summaryStyle,
+                color = { colors.primaryText },
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp)
+                    .semantics { contentDescription = chartDescription },
+            ) {
+                val growth = barGrowthFraction().coerceIn(0f, 1f)
+                val slotWidth = size.width / 24f
+                val barWidth = (slotWidth * 0.54f).coerceIn(2.dp.toPx(), 10.dp.toPx())
+                val minBarHeight = 3.dp.toPx()
+                val maxBarHeight = size.height
+                val corner = CornerRadius(barWidth * 0.5f, barWidth * 0.5f)
+                val peakColor = colors.accent
+                val dimmedColor = colors.accent.copy(alpha = 0.36f)
+                val emptyColor = colors.rail
+                val maxMinutes = stats.maxHourlyMinutes
+
+                for (hour in 0 until 24) {
+                    val minutes = stats.hourlyMinutes[hour]
+                    val ratio = if (maxMinutes > 0.0) {
+                        (minutes / maxMinutes).toFloat().coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val targetHeight = if (minutes > 0.0) {
+                        minBarHeight + (maxBarHeight - minBarHeight) * ratio
+                    } else {
+                        minBarHeight
+                    }
+                    val barHeight = (targetHeight * growth).coerceAtLeast(minBarHeight)
+                    val x = hour * slotWidth + (slotWidth - barWidth) * 0.5f
+                    val y = maxBarHeight - barHeight
+                    val barColor = when {
+                        hour == stats.peakHour && minutes > 0.0 -> peakColor
+                        minutes > 0.0 -> dimmedColor
+                        else -> emptyColor
+                    }
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = Offset(x, y),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = corner,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                axisLabels.forEach { label ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        VayuColorText(
+                            text = label,
+                            style = axisLabelStyle,
+                            color = { colors.secondaryText },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -1,13 +1,51 @@
 package com.example.vayu.core.model
 
 import androidx.compose.runtime.Immutable
+import com.example.vayu.playback.SessionEndReason
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 const val MIN_STATS_TRACK_MS: Long = 60_000L
+const val MIN_STREAKS_COUNTED_PLAYS: Int = 1
+const val MIN_PEAK_HOURS_LISTENED_MS: Long = 10L * 60_000L
 private const val MIN_VALID_ERA_YEAR = 1900
+private const val MS_PER_MINUTE = 60_000L
+private const val MS_PER_HOUR = 3_600_000L
+private const val MS_PER_DAY = 86_400_000L
+private const val HOURS_PER_DAY = 24
+private const val STREAK_WINDOW_DAYS = 7
+
+interface StatsClock {
+    fun nowEpochMs(): Long
+    fun currentUtcOffsetMinutes(epochMs: Long = nowEpochMs()): Int
+    fun currentYear(epochMs: Long = nowEpochMs()): Int
+}
+
+@Singleton
+class SystemStatsClock @Inject constructor() : StatsClock {
+    override fun nowEpochMs(): Long = System.currentTimeMillis()
+
+    override fun currentUtcOffsetMinutes(epochMs: Long): Int =
+        Instant.ofEpochMilli(epochMs)
+            .atZone(ZoneId.systemDefault())
+            .offset
+            .totalSeconds / 60
+
+    override fun currentYear(epochMs: Long): Int =
+        Instant.ofEpochMilli(epochMs)
+            .atZone(ZoneId.systemDefault())
+            .year
+}
 
 @Immutable
 data class StatsTrackRow(
@@ -626,5 +664,262 @@ fun computeLibraryStatistics(
         musicalEras = bucketMusicalEras(tracks, currentYear),
         lengthExtremes = computeLengthExtremes(tracks),
         storageHeavyweights = computeStorageHeavyweights(tracks),
+    )
+}
+
+@Immutable
+data class StatsPlayHistoryRow(
+    val trackId: Long?,
+    val title: String?,
+    val artist: String?,
+    val genre: String?,
+    val startedAt: Long,
+    val utcOffsetMinutes: Int,
+    val listenedMs: Long,
+    val endReason: SessionEndReason,
+    val counted: Boolean,
+)
+
+@Immutable
+data class StreakDayDot(
+    val dayKey: Long,
+    val weekdayInitial: String,
+    val isListeningDay: Boolean,
+    val isToday: Boolean,
+)
+
+@Immutable
+data class ListeningStreaksStats(
+    val hasEnoughData: Boolean,
+    val currentStreak: Int,
+    val bestStreak: Int,
+    val totalListeningDays: Int,
+    val last7Days: List<StreakDayDot>,
+    val listenedDaysInLast7: Int,
+)
+
+enum class ListeningHabitBlock(
+    val label: String,
+) {
+    EARLY_BIRD("Early Bird"),
+    DAYTIME_LISTENER("Daytime Listener"),
+    EVENING_LISTENER("Evening Listener"),
+    NIGHT_OWL("Night Owl"),
+}
+
+@Immutable
+data class PeakListeningHoursStats(
+    val hasEnoughData: Boolean,
+    val totalListenedMs: Long,
+    val hourlyMinutes: List<Double>,
+    val maxHourlyMinutes: Double,
+    val peakHour: Int,
+    val formattedPeakHour: String,
+    val axisLabels: List<String>,
+    val habitBlock: ListeningHabitBlock,
+)
+
+@Immutable
+data class ListeningStatistics(
+    val streaks: ListeningStreaksStats,
+    val peakHours: PeakListeningHoursStats,
+)
+
+fun localCalendarDayKey(
+    epochMs: Long,
+    utcOffsetMinutes: Int,
+): Long = Math.floorDiv(epochMs + utcOffsetMinutes.toLong() * MS_PER_MINUTE, MS_PER_DAY)
+
+fun computeListeningStreaks(
+    sessions: List<StatsPlayHistoryRow>,
+    todayDayKey: Long,
+    locale: Locale = Locale.getDefault(),
+): ListeningStreaksStats {
+    val countedDays = HashSet<Long>()
+    var countedPlayCount = 0
+    for (session in sessions) {
+        if (session.counted) {
+            countedPlayCount += 1
+            countedDays.add(localCalendarDayKey(session.startedAt, session.utcOffsetMinutes))
+        }
+    }
+
+    val last7Days = ((todayDayKey - (STREAK_WINDOW_DAYS - 1L))..todayDayKey).map { dayKey ->
+        val initial = LocalDate.ofEpochDay(dayKey)
+            .dayOfWeek
+            .getDisplayName(TextStyle.NARROW_STANDALONE, locale)
+        StreakDayDot(
+            dayKey = dayKey,
+            weekdayInitial = initial,
+            isListeningDay = dayKey in countedDays,
+            isToday = dayKey == todayDayKey,
+        )
+    }
+
+    if (countedPlayCount < MIN_STREAKS_COUNTED_PLAYS) {
+        return ListeningStreaksStats(
+            hasEnoughData = false,
+            currentStreak = 0,
+            bestStreak = 0,
+            totalListeningDays = 0,
+            last7Days = last7Days,
+            listenedDaysInLast7 = 0,
+        )
+    }
+
+    val sortedDays = countedDays.sorted()
+    var bestStreak = 0
+    var run = 0
+    var prevDay: Long? = null
+    for (day in sortedDays) {
+        run = if (prevDay != null && day == prevDay + 1L) run + 1 else 1
+        if (run > bestStreak) {
+            bestStreak = run
+        }
+        prevDay = day
+    }
+
+    val anchorDay = when {
+        todayDayKey in countedDays -> todayDayKey
+        (todayDayKey - 1L) in countedDays -> todayDayKey - 1L
+        else -> null
+    }
+    var currentStreak = 0
+    if (anchorDay != null) {
+        var cursor = anchorDay
+        while (cursor in countedDays) {
+            currentStreak += 1
+            cursor -= 1L
+        }
+    }
+
+    return ListeningStreaksStats(
+        hasEnoughData = true,
+        currentStreak = currentStreak,
+        bestStreak = bestStreak,
+        totalListeningDays = countedDays.size,
+        last7Days = last7Days,
+        listenedDaysInLast7 = last7Days.count { it.isListeningDay },
+    )
+}
+
+fun habitBlockForHour(hour: Int): ListeningHabitBlock = when (((hour % HOURS_PER_DAY) + HOURS_PER_DAY) % HOURS_PER_DAY) {
+    in 5..10 -> ListeningHabitBlock.EARLY_BIRD
+    in 11..16 -> ListeningHabitBlock.DAYTIME_LISTENER
+    in 17..21 -> ListeningHabitBlock.EVENING_LISTENER
+    else -> ListeningHabitBlock.NIGHT_OWL
+}
+
+fun formatHourLabel(
+    hour: Int,
+    is24Hour: Boolean,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val safeHour = ((hour % HOURS_PER_DAY) + HOURS_PER_DAY) % HOURS_PER_DAY
+    val time = LocalTime.of(safeHour, 0)
+    return if (is24Hour) {
+        DateTimeFormatter.ofPattern("HH:mm", locale).format(time)
+    } else {
+        DateTimeFormatter.ofPattern("h a", locale).format(time).lowercase(locale)
+    }
+}
+
+fun computePeakListeningHours(
+    sessions: List<StatsPlayHistoryRow>,
+    is24Hour: Boolean = false,
+    locale: Locale = Locale.getDefault(),
+): PeakListeningHoursStats {
+    val bucketMinutes = DoubleArray(HOURS_PER_DAY)
+    var totalListenedMs = 0L
+
+    for (session in sessions) {
+        val listened = session.listenedMs
+        if (listened <= 0L) continue
+        totalListenedMs += listened
+
+        val localStartMs = session.startedAt + session.utcOffsetMinutes.toLong() * MS_PER_MINUTE
+        var cursorMs = Math.floorMod(localStartMs, MS_PER_DAY)
+        var remainingMs = listened
+        while (remainingMs > 0L) {
+            val hour = ((cursorMs / MS_PER_HOUR) % HOURS_PER_DAY).toInt()
+            val msIntoHour = cursorMs % MS_PER_HOUR
+            val msAvailableInHour = MS_PER_HOUR - msIntoHour
+            val chunkMs = minOf(remainingMs, msAvailableInHour)
+            bucketMinutes[hour] += chunkMs.toDouble() / MS_PER_MINUTE.toDouble()
+            remainingMs -= chunkMs
+            cursorMs = (cursorMs + chunkMs) % MS_PER_DAY
+        }
+    }
+
+    val axisLabels = listOf(0, 6, 12, 18).map { formatHourLabel(it, is24Hour, locale) }
+    val hasEnoughData = totalListenedMs >= MIN_PEAK_HOURS_LISTENED_MS
+
+    if (!hasEnoughData) {
+        return PeakListeningHoursStats(
+            hasEnoughData = false,
+            totalListenedMs = totalListenedMs,
+            hourlyMinutes = bucketMinutes.toList(),
+            maxHourlyMinutes = 0.0,
+            peakHour = 0,
+            formattedPeakHour = formatHourLabel(0, is24Hour, locale),
+            axisLabels = axisLabels,
+            habitBlock = ListeningHabitBlock.EARLY_BIRD,
+        )
+    }
+
+    var peakHour = 0
+    var maxHourlyMinutes = bucketMinutes[0]
+    for (hour in 1 until HOURS_PER_DAY) {
+        if (bucketMinutes[hour] > maxHourlyMinutes) {
+            maxHourlyMinutes = bucketMinutes[hour]
+            peakHour = hour
+        }
+    }
+
+    val blockTotals = DoubleArray(ListeningHabitBlock.entries.size)
+    for (hour in 0 until HOURS_PER_DAY) {
+        blockTotals[habitBlockForHour(hour).ordinal] += bucketMinutes[hour]
+    }
+    var winningBlock = ListeningHabitBlock.EARLY_BIRD
+    var winningMinutes = -1.0
+    for (block in ListeningHabitBlock.entries) {
+        val total = blockTotals[block.ordinal]
+        if (total > winningMinutes) {
+            winningMinutes = total
+            winningBlock = block
+        }
+    }
+
+    return PeakListeningHoursStats(
+        hasEnoughData = true,
+        totalListenedMs = totalListenedMs,
+        hourlyMinutes = bucketMinutes.toList(),
+        maxHourlyMinutes = maxHourlyMinutes,
+        peakHour = peakHour,
+        formattedPeakHour = formatHourLabel(peakHour, is24Hour, locale),
+        axisLabels = axisLabels,
+        habitBlock = winningBlock,
+    )
+}
+
+fun computeListeningStatistics(
+    sessions: List<StatsPlayHistoryRow>,
+    nowEpochMs: Long,
+    currentUtcOffsetMinutes: Int,
+    is24Hour: Boolean = false,
+    locale: Locale = Locale.getDefault(),
+): ListeningStatistics {
+    val todayDayKey = localCalendarDayKey(nowEpochMs, currentUtcOffsetMinutes)
+    return ListeningStatistics(
+        streaks = computeListeningStreaks(
+            sessions = sessions,
+            todayDayKey = todayDayKey,
+            locale = locale,
+        ),
+        peakHours = computePeakListeningHours(
+            sessions = sessions,
+            is24Hour = is24Hour,
+            locale = locale,
+        ),
     )
 }

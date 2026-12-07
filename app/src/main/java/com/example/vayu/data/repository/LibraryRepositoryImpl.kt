@@ -8,6 +8,7 @@ import com.example.vayu.core.model.FolderHierarchyBuilder
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
+import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.Track
@@ -118,6 +119,11 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override fun observeStatsTracks(): Flow<List<StatsTrackRow>> =
         trackDao.observeStatsTracks()
+            .map { projections -> projections.map { it.toStatsRow() } }
+            .flowOn(Dispatchers.Default)
+
+    override fun observeStatsPlayHistory(): Flow<List<StatsPlayHistoryRow>> =
+        playHistoryDao.observeStatsHistory()
             .map { projections -> projections.map { it.toStatsRow() } }
             .flowOn(Dispatchers.Default)
 

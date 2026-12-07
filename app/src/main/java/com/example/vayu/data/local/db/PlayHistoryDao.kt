@@ -20,6 +20,15 @@ abstract class PlayHistoryDao {
 
     @Query(
         """
+        SELECT trackId, title, artist, genre, startedAt, utcOffsetMinutes, listenedMs, endReason, counted
+        FROM play_history
+        ORDER BY startedAt ASC, id ASC
+        """,
+    )
+    abstract fun observeStatsHistory(): Flow<List<PlayHistoryStatsProjection>>
+
+    @Query(
+        """
         SELECT t.* FROM play_history h
         INNER JOIN tracks t ON h.trackId = t.mediaStoreId
         WHERE t.isVisible = 1
