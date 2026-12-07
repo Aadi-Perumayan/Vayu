@@ -39,7 +39,7 @@ interface TrackDao {
 
     @Query(
         """
-        SELECT mediaStoreId, title, artist, albumId, album, albumArtist, year, durationMs, sizeBytes, bitrateBps, mimeType, format, displayName
+        SELECT mediaStoreId, title, artist, albumId, album, albumArtist, year, durationMs, sizeBytes, bitrateBps, mimeType, format, displayName, dateAddedSec, isVisible
         FROM tracks
         WHERE isVisible = 1
         ORDER BY mediaStoreId ASC

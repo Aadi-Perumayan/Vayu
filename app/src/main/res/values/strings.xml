@@ -378,4 +378,44 @@
     <string name="stats_habit_night_owl">Night Owl</string>
     <string name="stats_peak_hour_summary">You listen most around %1$s</string>
     <string name="stats_peak_hours_chart_cd">Hourly listening activity. You listen most around %1$s.</string>
+    <string name="stats_card_skip_rate">Skip rate</string>
+    <string name="stats_skip_rate_summary">%1$s of %2$s listens were skips</string>
+    <string name="stats_most_skipped">Most skipped</string>
+    <string name="stats_most_finished">Most finished</string>
+    <string name="stats_skip_rate_empty_list">Songs appear here after 3 listens</string>
+    <plurals name="stats_listens_count">
+        <item quantity="one">%1$s listen</item>
+        <item quantity="other">%1$s listens</item>
+    </plurals>
+    <string name="stats_card_forgotten_gems">Forgotten gems</string>
+    <plurals name="stats_forgotten_songs_waiting">
+        <item quantity="one">%1$s song waiting</item>
+        <item quantity="other">%1$s songs waiting</item>
+    </plurals>
+    <plurals name="stats_added_days_ago">
+        <item quantity="one">Added %1$s day ago</item>
+        <item quantity="other">Added %1$s days ago</item>
+    </plurals>
+    <plurals name="stats_added_months_ago">
+        <item quantity="one">Added %1$s month ago</item>
+        <item quantity="other">Added %1$s months ago</item>
+    </plurals>
+    <plurals name="stats_added_years_ago">
+        <item quantity="one">Added %1$s year ago</item>
+        <item quantity="other">Added %1$s years ago</item>
+    </plurals>
+    <string name="stats_forgotten_since">Based on listening since %1$s</string>
+    <string name="stats_forgotten_gems_none">No forgotten songs. Nice.</string>
+    <string name="stats_card_top_rotation">Top rotation</string>
+    <string name="stats_rotation_plays">Plays</string>
+    <string name="stats_rotation_minutes">Minutes</string>
+    <string name="stats_rotation_all_time">All time</string>
+    <string name="stats_rotation_last_30_days">Last 30 days</string>
+    <string name="stats_rotation_metric_cd">Top rotation metric</string>
+    <string name="stats_rotation_range_cd">Top rotation time range</string>
+    <string name="stats_rotation_tracks">Tracks</string>
+    <string name="stats_rotation_artists">Artists</string>
+    <string name="stats_rotation_genres">Genres</string>
+    <string name="stats_rotation_empty_list">Nothing yet</string>
+    <string name="stats_rotation_bar_cd">%1$d%% of top entry</string>
 </resources>

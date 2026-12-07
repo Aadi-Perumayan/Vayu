@@ -79,6 +79,8 @@ data class TrackStatsProjection(
     val mimeType: String,
     val format: String,
     val displayName: String,
+    val dateAddedSec: Long,
+    val isVisible: Boolean,
 )
 
 fun TrackStatsProjection.toStatsRow(): StatsTrackRow = StatsTrackRow(
@@ -95,6 +97,8 @@ fun TrackStatsProjection.toStatsRow(): StatsTrackRow = StatsTrackRow(
     mimeType = mimeType,
     format = format,
     displayName = displayName,
+    dateAddedSec = dateAddedSec,
+    isVisible = isVisible,
 )
 
 fun TrackEntity.toDomain(): Track = Track(

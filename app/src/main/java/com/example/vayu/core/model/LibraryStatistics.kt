@@ -7,7 +7,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import javax.inject.Inject
@@ -18,12 +20,24 @@ import kotlin.math.roundToLong
 const val MIN_STATS_TRACK_MS: Long = 60_000L
 const val MIN_STREAKS_COUNTED_PLAYS: Int = 1
 const val MIN_PEAK_HOURS_LISTENED_MS: Long = 10L * 60_000L
+const val MIN_SESSIONS_FOR_RANKING: Int = 3
+const val FORGOTTEN_MIN_AGE_DAYS: Int = 30
 private const val MIN_VALID_ERA_YEAR = 1900
 private const val MS_PER_MINUTE = 60_000L
 private const val MS_PER_HOUR = 3_600_000L
 private const val MS_PER_DAY = 86_400_000L
 private const val HOURS_PER_DAY = 24
 private const val STREAK_WINDOW_DAYS = 7
+private const val SKIP_RATE_LIST_LIMIT = 3
+private const val FORGOTTEN_GEMS_LIST_LIMIT = 5
+private const val TOP_ROTATION_LIST_LIMIT = 5
+private const val TOP_ROTATION_WINDOW_DAYS = 30L
+private const val FORGOTTEN_DAYS_THRESHOLD = 60
+private const val DAYS_PER_APPROX_MONTH = 30
+private const val FORGOTTEN_MONTHS_THRESHOLD = 24
+private const val DAYS_PER_YEAR = 365
+private const val MINUTES_TWO_HOURS = 120L
+private const val MINUTES_PER_HOUR = 60L
 
 interface StatsClock {
     fun nowEpochMs(): Long
@@ -62,7 +76,12 @@ data class StatsTrackRow(
     val mimeType: String,
     val format: String,
     val displayName: String,
+    val dateAddedSec: Long = 0L,
+    val isVisible: Boolean = true,
 )
+
+fun normalizeDateAddedSecToMs(dateAddedSec: Long): Long? =
+    if (dateAddedSec > 0L) dateAddedSec * 1_000L else null
 
 enum class AudioQualityBucket(val label: String) {
     FLAC("FLAC"),
@@ -720,9 +739,95 @@ data class PeakListeningHoursStats(
 )
 
 @Immutable
+data class SkipRateItem(
+    val groupKey: String,
+    val trackId: Long?,
+    val title: String,
+    val artist: String,
+    val percentage: Int,
+    val sessionCount: Int,
+)
+
+@Immutable
+data class SkipRateStats(
+    val hasEnoughData: Boolean,
+    val overallSkipPercentage: Int,
+    val skippedSessionCount: Int,
+    val totalSessionCount: Int,
+    val mostSkipped: List<SkipRateItem>,
+    val mostFinished: List<SkipRateItem>,
+)
+
+enum class ForgottenAgeUnit {
+    DAYS,
+    MONTHS,
+    YEARS,
+}
+
+@Immutable
+data class ForgottenAge(
+    val unit: ForgottenAgeUnit,
+    val count: Int,
+)
+
+@Immutable
+data class ForgottenGemItem(
+    val mediaStoreId: Long,
+    val title: String,
+    val artist: String,
+    val dateAddedMs: Long,
+    val age: ForgottenAge,
+    val formattedAddedAgo: String,
+)
+
+@Immutable
+data class ForgottenGemsStats(
+    val hasEnoughData: Boolean,
+    val totalQualifyingCount: Int,
+    val items: List<ForgottenGemItem>,
+    val listeningSinceDateFormatted: String,
+)
+
+enum class TopRotationMetric {
+    PLAYS,
+    MINUTES,
+}
+
+enum class TopRotationRange {
+    ALL_TIME,
+    LAST_30_DAYS,
+}
+
+@Immutable
+data class TopRotationRow(
+    val groupKey: String,
+    val rank: Int,
+    val name: String,
+    val subtitle: String?,
+    val plays: Int,
+    val minutes: Long,
+    val totalListenedMs: Long,
+    val formattedValue: String,
+    val fractionOfTop: Float,
+)
+
+@Immutable
+data class TopRotationStats(
+    val hasEnoughData: Boolean,
+    val metric: TopRotationMetric,
+    val range: TopRotationRange,
+    val tracks: List<TopRotationRow>,
+    val artists: List<TopRotationRow>,
+    val genres: List<TopRotationRow>,
+)
+
+@Immutable
 data class ListeningStatistics(
     val streaks: ListeningStreaksStats,
     val peakHours: PeakListeningHoursStats,
+    val skipRate: SkipRateStats,
+    val forgottenGems: ForgottenGemsStats? = null,
+    val topRotation: TopRotationStats,
 )
 
 fun localCalendarDayKey(
@@ -902,10 +1007,461 @@ fun computePeakListeningHours(
     )
 }
 
+private const val UNKNOWN_DISPLAY_TITLE = "Unknown Title"
+private const val UNKNOWN_DISPLAY_ARTIST = "Unknown Artist"
+
+private fun buildTrackGroupKey(session: StatsPlayHistoryRow): String {
+    val id = session.trackId
+    if (id != null) return "id:$id"
+    val normTitle = session.title.orEmpty().trim().lowercase(Locale.ROOT)
+    val normArtist = session.artist.orEmpty().trim().lowercase(Locale.ROOT)
+    return "meta:$normTitle\u0000$normArtist"
+}
+
+private fun cleanTrackTitle(raw: String?): String =
+    raw?.trim()?.takeIf { it.isNotEmpty() } ?: UNKNOWN_DISPLAY_TITLE
+
+private fun cleanTrackArtist(raw: String?): String =
+    raw?.trim()?.takeIf { it.isNotEmpty() } ?: UNKNOWN_DISPLAY_ARTIST
+
+private fun normalizeNonUnknownSnapshotValue(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    val lower = trimmed.lowercase(Locale.ROOT)
+    if (lower == "<unknown>" ||
+        lower == "unknown" ||
+        lower == "unknown artist" ||
+        lower == "unknown genre" ||
+        (lower.startsWith("<") && lower.endsWith(">") && lower.contains("unknown"))
+    ) {
+        return null
+    }
+    return trimmed
+}
+
+private data class SkipTrackAccum(
+    val groupKey: String,
+    val trackId: Long?,
+    var title: String,
+    var artist: String,
+    var latestStartedAt: Long,
+    var latestIndex: Int,
+    var totalSessions: Int = 0,
+    var skippedCount: Int = 0,
+    var finishedCount: Int = 0,
+)
+
+fun computeSkipRateStats(
+    sessions: List<StatsPlayHistoryRow>,
+): SkipRateStats {
+    if (sessions.isEmpty()) {
+        return SkipRateStats(
+            hasEnoughData = false,
+            overallSkipPercentage = 0,
+            skippedSessionCount = 0,
+            totalSessionCount = 0,
+            mostSkipped = emptyList(),
+            mostFinished = emptyList(),
+        )
+    }
+
+    var skippedTotal = 0
+    val groups = HashMap<String, SkipTrackAccum>()
+
+    sessions.forEachIndexed { index, session ->
+        if (session.endReason == SessionEndReason.SKIPPED) {
+            skippedTotal += 1
+        }
+        val key = buildTrackGroupKey(session)
+        val existing = groups[key]
+        if (existing == null) {
+            groups[key] = SkipTrackAccum(
+                groupKey = key,
+                trackId = session.trackId,
+                title = cleanTrackTitle(session.title),
+                artist = cleanTrackArtist(session.artist),
+                latestStartedAt = session.startedAt,
+                latestIndex = index,
+                totalSessions = 1,
+                skippedCount = if (session.endReason == SessionEndReason.SKIPPED) 1 else 0,
+                finishedCount = if (session.endReason == SessionEndReason.FINISHED) 1 else 0,
+            )
+        } else {
+            existing.totalSessions += 1
+            if (session.endReason == SessionEndReason.SKIPPED) {
+                existing.skippedCount += 1
+            } else if (session.endReason == SessionEndReason.FINISHED) {
+                existing.finishedCount += 1
+            }
+            if (session.startedAt > existing.latestStartedAt ||
+                (session.startedAt == existing.latestStartedAt && index >= existing.latestIndex)
+            ) {
+                existing.latestStartedAt = session.startedAt
+                existing.latestIndex = index
+                existing.title = cleanTrackTitle(session.title)
+                existing.artist = cleanTrackArtist(session.artist)
+            }
+        }
+    }
+
+    val eligible = groups.values.filter { it.totalSessions >= MIN_SESSIONS_FOR_RANKING }
+
+    fun rankByShare(countSelector: (SkipTrackAccum) -> Int): List<SkipRateItem> =
+        eligible
+            .filter { countSelector(it) > 0 }
+            .sortedWith { a, b ->
+                val aCount = countSelector(a).toLong()
+                val bCount = countSelector(b).toLong()
+                val shareCmp = (bCount * a.totalSessions.toLong()).compareTo(aCount * b.totalSessions.toLong())
+                if (shareCmp != 0) return@sortedWith shareCmp
+                val sessionCmp = b.totalSessions.compareTo(a.totalSessions)
+                if (sessionCmp != 0) return@sortedWith sessionCmp
+                val titleCmp = a.title.lowercase(Locale.ROOT).compareTo(b.title.lowercase(Locale.ROOT))
+                if (titleCmp != 0) return@sortedWith titleCmp
+                val idCmp = (a.trackId ?: Long.MAX_VALUE).compareTo(b.trackId ?: Long.MAX_VALUE)
+                if (idCmp != 0) return@sortedWith idCmp
+                a.groupKey.compareTo(b.groupKey)
+            }
+            .take(SKIP_RATE_LIST_LIMIT)
+            .map { acc ->
+                val count = countSelector(acc)
+                val pct = ((count.toDouble() * 100.0) / acc.totalSessions.toDouble())
+                    .roundToInt()
+                    .coerceIn(0, 100)
+                SkipRateItem(
+                    groupKey = acc.groupKey,
+                    trackId = acc.trackId,
+                    title = acc.title,
+                    artist = acc.artist,
+                    percentage = pct,
+                    sessionCount = acc.totalSessions,
+                )
+            }
+
+    val totalSessionCount = sessions.size
+    val overallSkipPct = ((skippedTotal.toDouble() * 100.0) / totalSessionCount.toDouble())
+        .roundToInt()
+        .coerceIn(0, 100)
+
+    return SkipRateStats(
+        hasEnoughData = true,
+        overallSkipPercentage = overallSkipPct,
+        skippedSessionCount = skippedTotal,
+        totalSessionCount = totalSessionCount,
+        mostSkipped = rankByShare { it.skippedCount },
+        mostFinished = rankByShare { it.finishedCount },
+    )
+}
+
+fun computeForgottenAge(ageMs: Long): ForgottenAge {
+    val ageDays = (ageMs.coerceAtLeast(0L) / MS_PER_DAY).toInt()
+    if (ageDays < FORGOTTEN_DAYS_THRESHOLD) {
+        return ForgottenAge(unit = ForgottenAgeUnit.DAYS, count = ageDays)
+    }
+    val months = ageDays / DAYS_PER_APPROX_MONTH
+    if (months < FORGOTTEN_MONTHS_THRESHOLD) {
+        return ForgottenAge(unit = ForgottenAgeUnit.MONTHS, count = months)
+    }
+    val years = (ageDays / DAYS_PER_YEAR).coerceAtLeast(2)
+    return ForgottenAge(unit = ForgottenAgeUnit.YEARS, count = years)
+}
+
+fun formatForgottenAge(
+    ageMs: Long,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val age = computeForgottenAge(ageMs)
+    val numText = NumberFormat.getIntegerInstance(locale).format(age.count)
+    val unitLabel = when (age.unit) {
+        ForgottenAgeUnit.DAYS -> if (age.count == 1) "day" else "days"
+        ForgottenAgeUnit.MONTHS -> if (age.count == 1) "month" else "months"
+        ForgottenAgeUnit.YEARS -> if (age.count == 1) "year" else "years"
+    }
+    return "Added $numText $unitLabel ago"
+}
+
+fun computeForgottenGemsStats(
+    tracks: List<StatsTrackRow>,
+    sessions: List<StatsPlayHistoryRow>,
+    nowEpochMs: Long,
+    locale: Locale = Locale.getDefault(),
+): ForgottenGemsStats {
+    if (sessions.isEmpty()) {
+        return ForgottenGemsStats(
+            hasEnoughData = false,
+            totalQualifyingCount = 0,
+            items = emptyList(),
+            listeningSinceDateFormatted = "",
+        )
+    }
+
+    val earliestSession = sessions.minBy { it.startedAt }
+    val zoneOffset = ZoneOffset.ofTotalSeconds(earliestSession.utcOffsetMinutes * 60)
+    val earliestDate = Instant.ofEpochMilli(earliestSession.startedAt).atZone(zoneOffset).toLocalDate()
+    val sinceFormatted = DateTimeFormatter
+        .ofLocalizedDate(FormatStyle.MEDIUM)
+        .withLocale(locale)
+        .format(earliestDate)
+
+    val playedTrackIds = HashSet<Long>()
+    for (session in sessions) {
+        val id = session.trackId
+        if (session.counted && id != null) {
+            playedTrackIds.add(id)
+        }
+    }
+
+    val minAgeMs = FORGOTTEN_MIN_AGE_DAYS.toLong() * MS_PER_DAY
+    val qualifying = buildList {
+        for (track in tracks) {
+            if (!track.isVisible) continue
+            val addedMs = normalizeDateAddedSecToMs(track.dateAddedSec) ?: continue
+            val ageMs = nowEpochMs - addedMs
+            if (ageMs <= minAgeMs) continue
+            if (track.mediaStoreId in playedTrackIds) continue
+            add(track to addedMs)
+        }
+    }.sortedWith(
+        compareBy<Pair<StatsTrackRow, Long>> { it.second }
+            .thenBy { it.first.mediaStoreId },
+    )
+
+    val items = qualifying
+        .take(FORGOTTEN_GEMS_LIST_LIMIT)
+        .map { (track, addedMs) ->
+            val ageMs = nowEpochMs - addedMs
+            ForgottenGemItem(
+                mediaStoreId = track.mediaStoreId,
+                title = track.title,
+                artist = track.artist,
+                dateAddedMs = addedMs,
+                age = computeForgottenAge(ageMs),
+                formattedAddedAgo = formatForgottenAge(ageMs, locale),
+            )
+        }
+
+    return ForgottenGemsStats(
+        hasEnoughData = true,
+        totalQualifyingCount = qualifying.size,
+        items = items,
+        listeningSinceDateFormatted = sinceFormatted,
+    )
+}
+
+fun formatRotationMinutes(
+    totalListenedMs: Long,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val intFmt = NumberFormat.getIntegerInstance(locale)
+    val totalMinutes = totalListenedMs.coerceAtLeast(0L) / MS_PER_MINUTE
+    if (totalMinutes < MINUTES_TWO_HOURS) {
+        return "${intFmt.format(totalMinutes)} min"
+    }
+    val hours = totalMinutes / MINUTES_PER_HOUR
+    val remainingMinutes = totalMinutes % MINUTES_PER_HOUR
+    return if (remainingMinutes == 0L) {
+        "${intFmt.format(hours)} hr"
+    } else {
+        "${intFmt.format(hours)} hr ${intFmt.format(remainingMinutes)} min"
+    }
+}
+
+private data class RotationAccum(
+    val groupKey: String,
+    val idForTieBreak: Long,
+    var name: String,
+    var subtitle: String?,
+    var latestStartedAt: Long,
+    var latestIndex: Int,
+    var plays: Int = 0,
+    var totalListenedMs: Long = 0L,
+)
+
+fun computeTopRotationStats(
+    sessions: List<StatsPlayHistoryRow>,
+    metric: TopRotationMetric,
+    range: TopRotationRange,
+    nowEpochMs: Long,
+    locale: Locale = Locale.getDefault(),
+): TopRotationStats {
+    if (sessions.isEmpty()) {
+        return TopRotationStats(
+            hasEnoughData = false,
+            metric = metric,
+            range = range,
+            tracks = emptyList(),
+            artists = emptyList(),
+            genres = emptyList(),
+        )
+    }
+
+    val cutoffMs = nowEpochMs - TOP_ROTATION_WINDOW_DAYS * MS_PER_DAY
+    val intFmt = NumberFormat.getIntegerInstance(locale)
+
+    val trackGroups = HashMap<String, RotationAccum>()
+    val artistGroups = HashMap<String, RotationAccum>()
+    val genreGroups = HashMap<String, RotationAccum>()
+
+    fun accumulate(
+        map: MutableMap<String, RotationAccum>,
+        key: String,
+        idForTieBreak: Long,
+        name: String,
+        subtitle: String?,
+        session: StatsPlayHistoryRow,
+        index: Int,
+    ) {
+        val listened = session.listenedMs.coerceAtLeast(0L)
+        val countedDelta = if (session.counted) 1 else 0
+        val existing = map[key]
+        if (existing == null) {
+            map[key] = RotationAccum(
+                groupKey = key,
+                idForTieBreak = idForTieBreak,
+                name = name,
+                subtitle = subtitle,
+                latestStartedAt = session.startedAt,
+                latestIndex = index,
+                plays = countedDelta,
+                totalListenedMs = listened,
+            )
+        } else {
+            existing.plays += countedDelta
+            existing.totalListenedMs += listened
+            if (session.startedAt > existing.latestStartedAt ||
+                (session.startedAt == existing.latestStartedAt && index >= existing.latestIndex)
+            ) {
+                existing.latestStartedAt = session.startedAt
+                existing.latestIndex = index
+                existing.name = name
+                existing.subtitle = subtitle
+            }
+        }
+    }
+
+    sessions.forEachIndexed { index, session ->
+        if (range == TopRotationRange.LAST_30_DAYS && session.startedAt < cutoffMs) {
+            return@forEachIndexed
+        }
+
+        accumulate(
+            map = trackGroups,
+            key = buildTrackGroupKey(session),
+            idForTieBreak = session.trackId ?: Long.MAX_VALUE,
+            name = cleanTrackTitle(session.title),
+            subtitle = cleanTrackArtist(session.artist),
+            session = session,
+            index = index,
+        )
+
+        val artistName = normalizeNonUnknownSnapshotValue(session.artist)
+        if (artistName != null) {
+            accumulate(
+                map = artistGroups,
+                key = artistName.lowercase(Locale.ROOT),
+                idForTieBreak = Long.MAX_VALUE,
+                name = artistName,
+                subtitle = null,
+                session = session,
+                index = index,
+            )
+        }
+
+        val genreName = normalizeNonUnknownSnapshotValue(session.genre)
+        if (genreName != null) {
+            accumulate(
+                map = genreGroups,
+                key = genreName.lowercase(Locale.ROOT),
+                idForTieBreak = Long.MAX_VALUE,
+                name = genreName,
+                subtitle = null,
+                session = session,
+                index = index,
+            )
+        }
+    }
+
+    fun rankGroups(map: Map<String, RotationAccum>): List<TopRotationRow> {
+        fun minutesOf(acc: RotationAccum): Long = acc.totalListenedMs / MS_PER_MINUTE
+        fun primaryValueOf(acc: RotationAccum): Long = when (metric) {
+            TopRotationMetric.PLAYS -> acc.plays.toLong()
+            TopRotationMetric.MINUTES -> minutesOf(acc)
+        }
+
+        val sorted = map.values
+            .filter { primaryValueOf(it) > 0L }
+            .sortedWith { a, b ->
+                val aPrimary = primaryValueOf(a)
+                val bPrimary = primaryValueOf(b)
+                val primaryCmp = bPrimary.compareTo(aPrimary)
+                if (primaryCmp != 0) return@sortedWith primaryCmp
+
+                val secondaryCmp = when (metric) {
+                    TopRotationMetric.PLAYS -> {
+                        val minCmp = minutesOf(b).compareTo(minutesOf(a))
+                        if (minCmp != 0) minCmp else b.totalListenedMs.compareTo(a.totalListenedMs)
+                    }
+                    TopRotationMetric.MINUTES -> b.plays.compareTo(a.plays)
+                }
+                if (secondaryCmp != 0) return@sortedWith secondaryCmp
+
+                val nameCmp = a.name.lowercase(Locale.ROOT).compareTo(b.name.lowercase(Locale.ROOT))
+                if (nameCmp != 0) return@sortedWith nameCmp
+
+                val idCmp = a.idForTieBreak.compareTo(b.idForTieBreak)
+                if (idCmp != 0) return@sortedWith idCmp
+
+                a.groupKey.compareTo(b.groupKey)
+            }
+            .take(TOP_ROTATION_LIST_LIMIT)
+
+        val maxPrimary = sorted.firstOrNull()?.let { primaryValueOf(it) } ?: 0L
+        return sorted.mapIndexed { idx, acc ->
+            val minutes = minutesOf(acc)
+            val primary = primaryValueOf(acc)
+            val fraction = if (maxPrimary > 0L) {
+                (primary.toFloat() / maxPrimary.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val formatted = when (metric) {
+                TopRotationMetric.PLAYS -> {
+                    val unit = if (acc.plays == 1) "play" else "plays"
+                    "${intFmt.format(acc.plays)} $unit"
+                }
+                TopRotationMetric.MINUTES -> formatRotationMinutes(acc.totalListenedMs, locale)
+            }
+            TopRotationRow(
+                groupKey = acc.groupKey,
+                rank = idx + 1,
+                name = acc.name,
+                subtitle = acc.subtitle,
+                plays = acc.plays,
+                minutes = minutes,
+                totalListenedMs = acc.totalListenedMs,
+                formattedValue = formatted,
+                fractionOfTop = fraction,
+            )
+        }
+    }
+
+    return TopRotationStats(
+        hasEnoughData = true,
+        metric = metric,
+        range = range,
+        tracks = rankGroups(trackGroups),
+        artists = rankGroups(artistGroups),
+        genres = rankGroups(genreGroups),
+    )
+}
+
 fun computeListeningStatistics(
     sessions: List<StatsPlayHistoryRow>,
     nowEpochMs: Long,
     currentUtcOffsetMinutes: Int,
+    tracks: List<StatsTrackRow>? = null,
+    topRotationMetric: TopRotationMetric = TopRotationMetric.PLAYS,
+    topRotationRange: TopRotationRange = TopRotationRange.ALL_TIME,
     is24Hour: Boolean = false,
     locale: Locale = Locale.getDefault(),
 ): ListeningStatistics {
@@ -919,6 +1475,22 @@ fun computeListeningStatistics(
         peakHours = computePeakListeningHours(
             sessions = sessions,
             is24Hour = is24Hour,
+            locale = locale,
+        ),
+        skipRate = computeSkipRateStats(sessions = sessions),
+        forgottenGems = tracks?.let {
+            computeForgottenGemsStats(
+                tracks = it,
+                sessions = sessions,
+                nowEpochMs = nowEpochMs,
+                locale = locale,
+            )
+        },
+        topRotation = computeTopRotationStats(
+            sessions = sessions,
+            metric = topRotationMetric,
+            range = topRotationRange,
+            nowEpochMs = nowEpochMs,
             locale = locale,
         ),
     )

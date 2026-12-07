@@ -324,4 +324,350 @@ class ListeningStatisticsTest {
         assertEquals(listOf("00:00", "06:00", "12:00", "18:00"), h24.axisLabels)
         assertEquals("22:00", h24.formattedPeakHour)
     }
+
+    private fun detailedSession(
+        startedAt: Long,
+        trackId: Long? = 1L,
+        title: String? = "Song",
+        artist: String? = "Artist",
+        genre: String? = "Rock",
+        utcOffsetMinutes: Int = 0,
+        listenedMs: Long = 180_000L,
+        endReason: SessionEndReason = SessionEndReason.FINISHED,
+        counted: Boolean = true,
+    ): StatsPlayHistoryRow = StatsPlayHistoryRow(
+        trackId = trackId,
+        title = title,
+        artist = artist,
+        genre = genre,
+        startedAt = startedAt,
+        utcOffsetMinutes = utcOffsetMinutes,
+        listenedMs = listenedMs,
+        endReason = endReason,
+        counted = counted,
+    )
+
+    private fun trackRow(
+        id: Long,
+        title: String = "Track $id",
+        artist: String = "Artist $id",
+        dateAddedSec: Long = 0L,
+        isVisible: Boolean = true,
+    ): StatsTrackRow = StatsTrackRow(
+        mediaStoreId = id,
+        title = title,
+        artist = artist,
+        albumId = id,
+        album = "Album $id",
+        albumArtist = null,
+        year = 2020,
+        durationMs = 180_000L,
+        sizeBytes = 1_000_000L,
+        bitrateBps = 320_000,
+        mimeType = "audio/flac",
+        format = "FLAC",
+        displayName = "track_$id.flac",
+        dateAddedSec = dateAddedSec,
+        isVisible = isVisible,
+    )
+
+    @Test
+    fun skipRate_zeroSessionsShowsPlaceholder_andOverallPercentageCountsAllSessions() {
+        val empty = computeSkipRateStats(emptyList())
+        assertFalse(empty.hasEnoughData)
+        assertEquals(0, empty.overallSkipPercentage)
+        assertEquals(0, empty.totalSessionCount)
+        assertTrue(empty.mostSkipped.isEmpty())
+        assertTrue(empty.mostFinished.isEmpty())
+
+        val base = epochMs(2026, 12, 7, 10, 0)
+        val nonEmpty = computeSkipRateStats(
+            listOf(
+                detailedSession(base, trackId = 1L, endReason = SessionEndReason.SKIPPED, counted = false),
+                detailedSession(base + 10_000L, trackId = 2L, endReason = SessionEndReason.STOPPED, counted = true),
+                detailedSession(base + 20_000L, trackId = 3L, endReason = SessionEndReason.FINISHED, counted = true),
+            ),
+        )
+        assertTrue(nonEmpty.hasEnoughData)
+        assertEquals(33, nonEmpty.overallSkipPercentage)
+        assertEquals(1, nonEmpty.skippedSessionCount)
+        assertEquals(3, nonEmpty.totalSessionCount)
+        assertTrue(nonEmpty.mostSkipped.isEmpty())
+        assertTrue(nonEmpty.mostFinished.isEmpty())
+    }
+
+    @Test
+    fun skipRate_thresholdExactly3Vs2_andZeroShareExclusion() {
+        val t0 = epochMs(2026, 12, 7, 10, 0)
+        val sessions = listOf(
+            // Track 1: 2 sessions (below MIN_SESSIONS_FOR_RANKING = 3)
+            detailedSession(t0, trackId = 1L, title = "Two Only", endReason = SessionEndReason.SKIPPED, counted = false),
+            detailedSession(t0 + 1_000L, trackId = 1L, title = "Two Only", endReason = SessionEndReason.FINISHED, counted = true),
+            // Track 2: 3 sessions, all FINISHED (0 skipped -> excluded from mostSkipped)
+            detailedSession(t0 + 2_000L, trackId = 2L, title = "Always Finished", endReason = SessionEndReason.FINISHED, counted = true),
+            detailedSession(t0 + 3_000L, trackId = 2L, title = "Always Finished", endReason = SessionEndReason.FINISHED, counted = true),
+            detailedSession(t0 + 4_000L, trackId = 2L, title = "Always Finished", endReason = SessionEndReason.FINISHED, counted = true),
+            // Track 3: 3 sessions, all SKIPPED (0 finished -> excluded from mostFinished)
+            detailedSession(t0 + 5_000L, trackId = 3L, title = "Always Skipped", endReason = SessionEndReason.SKIPPED, counted = false),
+            detailedSession(t0 + 6_000L, trackId = 3L, title = "Always Skipped", endReason = SessionEndReason.SKIPPED, counted = false),
+            detailedSession(t0 + 7_000L, trackId = 3L, title = "Always Skipped", endReason = SessionEndReason.SKIPPED, counted = false),
+        )
+
+        val stats = computeSkipRateStats(sessions)
+        assertEquals(3, MIN_SESSIONS_FOR_RANKING)
+        assertEquals(listOf(3L), stats.mostSkipped.map { it.trackId })
+        assertEquals(listOf(100), stats.mostSkipped.map { it.percentage })
+        assertEquals(listOf(2L), stats.mostFinished.map { it.trackId })
+        assertEquals(listOf(100), stats.mostFinished.map { it.percentage })
+    }
+
+    @Test
+    fun skipRate_ratioOrderingTieBreaksAndGroupingWithAndWithoutTrackId() {
+        val t0 = epochMs(2026, 12, 7, 10, 0)
+        val sessions = mutableListOf<StatsPlayHistoryRow>()
+
+        // ID 10: 4 sessions, 2 skipped (50%), more sessions than 50% with 3 sessions
+        // Also rename in latest session to test display title/artist from most recent session
+        sessions += detailedSession(t0 + 1_000L, trackId = 10L, title = "Old Name", artist = "Old Artist", endReason = SessionEndReason.SKIPPED)
+        sessions += detailedSession(t0 + 2_000L, trackId = 10L, title = "Old Name", artist = "Old Artist", endReason = SessionEndReason.SKIPPED)
+        sessions += detailedSession(t0 + 3_000L, trackId = 10L, title = "Old Name", artist = "Old Artist", endReason = SessionEndReason.STOPPED)
+        sessions += detailedSession(t0 + 9_000L, trackId = 10L, title = "Alpha", artist = "Latest Artist", endReason = SessionEndReason.FINISHED)
+
+        // ID 20: 3 sessions, 1 skipped (33%), 2 finished (67%) -> title "Beta"
+        sessions += detailedSession(t0 + 1_000L, trackId = 20L, title = "Beta", artist = "B", endReason = SessionEndReason.SKIPPED)
+        sessions += detailedSession(t0 + 2_000L, trackId = 20L, title = "Beta", artist = "B", endReason = SessionEndReason.FINISHED)
+        sessions += detailedSession(t0 + 3_000L, trackId = 20L, title = "Beta", artist = "B", endReason = SessionEndReason.FINISHED)
+
+        // ID 5: 3 sessions, 1 skipped (33%), 2 finished (67%) -> title "Beta", lower trackId than 20
+        sessions += detailedSession(t0 + 1_000L, trackId = 5L, title = "Beta", artist = "B2", endReason = SessionEndReason.SKIPPED)
+        sessions += detailedSession(t0 + 2_000L, trackId = 5L, title = "Beta", artist = "B2", endReason = SessionEndReason.FINISHED)
+        sessions += detailedSession(t0 + 3_000L, trackId = 5L, title = "Beta", artist = "B2", endReason = SessionEndReason.FINISHED)
+
+        // ID 30: 3 sessions, 1 skipped (33%), 1 finished -> title "aardvark" (before "Beta" alphabetically)
+        sessions += detailedSession(t0 + 1_000L, trackId = 30L, title = "aardvark", artist = "A", endReason = SessionEndReason.SKIPPED)
+        sessions += detailedSession(t0 + 2_000L, trackId = 30L, title = "aardvark", artist = "A", endReason = SessionEndReason.FINISHED)
+        sessions += detailedSession(t0 + 3_000L, trackId = 30L, title = "aardvark", artist = "A", endReason = SessionEndReason.STOPPED)
+
+        // Null trackId grouped by lowercase trimmed title + artist (3 sessions, 3 skipped = 100%)
+        sessions += detailedSession(t0 + 1_000L, trackId = null, title = "  null song ", artist = " some artist ", endReason = SessionEndReason.SKIPPED)
+        sessions += detailedSession(t0 + 2_000L, trackId = null, title = "NULL SONG", artist = "SOME ARTIST", endReason = SessionEndReason.SKIPPED)
+        sessions += detailedSession(t0 + 5_000L, trackId = null, title = "Null Song", artist = "Some Artist", endReason = SessionEndReason.SKIPPED)
+
+        val stats = computeSkipRateStats(sessions)
+
+        // Most skipped top 3: Null Song (100%), Alpha (50%, 4 sessions), aardvark (33%, title before Beta)
+        assertEquals(3, stats.mostSkipped.size)
+        assertEquals("Null Song", stats.mostSkipped[0].title)
+        assertEquals("Some Artist", stats.mostSkipped[0].artist)
+        assertEquals(100, stats.mostSkipped[0].percentage)
+        assertEquals("Alpha", stats.mostSkipped[1].title)
+        assertEquals("Latest Artist", stats.mostSkipped[1].artist)
+        assertEquals(50, stats.mostSkipped[1].percentage)
+        assertEquals(4, stats.mostSkipped[1].sessionCount)
+        assertEquals("aardvark", stats.mostSkipped[2].title)
+        assertEquals(33, stats.mostSkipped[2].percentage)
+
+        // Most finished top 3: ID 5 (67%, 3, Beta, id=5), ID 20 (67%, 3, Beta, id=20), ID 30 (33%, 3, aardvark)
+        assertEquals(3, stats.mostFinished.size)
+        assertEquals(5L, stats.mostFinished[0].trackId)
+        assertEquals(20L, stats.mostFinished[1].trackId)
+        assertEquals(30L, stats.mostFinished[2].trackId)
+    }
+
+    @Test
+    fun forgottenGems_emptyHistoryShowsPlaceholder() {
+        val now = epochMs(2026, 12, 7, 12, 0)
+        val tracks = listOf(trackRow(1L, dateAddedSec = (now / 1_000L) - 40L * 86_400L))
+        val stats = computeForgottenGemsStats(tracks = tracks, sessions = emptyList(), nowEpochMs = now, locale = Locale.US)
+        assertFalse(stats.hasEnoughData)
+        assertEquals(0, stats.totalQualifyingCount)
+        assertTrue(stats.items.isEmpty())
+    }
+
+    @Test
+    fun forgottenGems_boundary30Days_playedVsSkipped_nullTrackId_andCap5() {
+        assertEquals(null, normalizeDateAddedSecToMs(0L))
+        assertEquals(null, normalizeDateAddedSecToMs(-5L))
+        assertEquals(1_700_000_000_000L, normalizeDateAddedSecToMs(1_700_000_000L))
+
+        val now = epochMs(2026, 12, 7, 12, 0)
+        val nowSec = now / 1_000L
+        val thirtyDaysSec = FORGOTTEN_MIN_AGE_DAYS.toLong() * 86_400L
+
+        val tracks = listOf(
+            // Exactly 30 days ago -> NOT > 30 days -> excluded
+            trackRow(1L, title = "Exact 30d", dateAddedSec = nowSec - thirtyDaysSec),
+            // Just over 30 days (30 days + 1 second) -> included
+            trackRow(2L, title = "Over 30d", dateAddedSec = nowSec - thirtyDaysSec - 1L),
+            // Missing dateAddedSec (0) -> excluded
+            trackRow(3L, title = "Zero Date", dateAddedSec = 0L),
+            // Hidden track -> excluded
+            trackRow(4L, title = "Hidden", dateAddedSec = nowSec - 100L * 86_400L, isVisible = false),
+            // Counted play -> excluded
+            trackRow(5L, title = "Played", dateAddedSec = nowSec - 100L * 86_400L),
+            // Only skipped / uncounted session -> INCLUDED
+            trackRow(6L, title = "Skipped Only", dateAddedSec = nowSec - 90L * 86_400L),
+            // More old tracks to verify 5-row cap and oldest-first ordering
+            trackRow(7L, title = "Oldest 1", dateAddedSec = nowSec - 800L * 86_400L),
+            trackRow(8L, title = "Oldest 2", dateAddedSec = nowSec - 400L * 86_400L),
+            trackRow(9L, title = "Oldest 3", dateAddedSec = nowSec - 200L * 86_400L),
+            trackRow(10L, title = "Oldest 4", dateAddedSec = nowSec - 120L * 86_400L),
+        )
+
+        val earliestAt = epochMs(2026, 1, 15, 10, 0)
+        val sessions = listOf(
+            // Counted play for track 5
+            detailedSession(earliestAt, trackId = 5L, counted = true, endReason = SessionEndReason.FINISHED),
+            // Skipped uncounted play for track 6 (does NOT exclude track 6)
+            detailedSession(earliestAt + 60_000L, trackId = 6L, counted = false, endReason = SessionEndReason.SKIPPED),
+            // Null trackId counted session (ignored for matching)
+            detailedSession(earliestAt + 120_000L, trackId = null, title = "Over 30d", counted = true),
+        )
+
+        val stats = computeForgottenGemsStats(
+            tracks = tracks,
+            sessions = sessions,
+            nowEpochMs = now,
+            locale = Locale.US,
+        )
+
+        assertTrue(stats.hasEnoughData)
+        // Qualifying IDs: 7, 8, 9, 10, 6, 2 -> 6 total
+        assertEquals(6, stats.totalQualifyingCount)
+        assertEquals(5, stats.items.size)
+        assertEquals(listOf(7L, 8L, 9L, 10L, 6L), stats.items.map { it.mediaStoreId })
+        assertEquals("Jan 15, 2026", stats.listeningSinceDateFormatted)
+
+        // When all tracks are played -> "No forgotten songs. Nice." state (0 qualifying)
+        val noneLeft = computeForgottenGemsStats(
+            tracks = listOf(trackRow(5L, dateAddedSec = nowSec - 100L * 86_400L)),
+            sessions = sessions,
+            nowEpochMs = now,
+            locale = Locale.US,
+        )
+        assertTrue(noneLeft.hasEnoughData)
+        assertEquals(0, noneLeft.totalQualifyingCount)
+        assertTrue(noneLeft.items.isEmpty())
+    }
+
+    @Test
+    fun forgottenGems_ageFormatterThresholdsAndPlurals() {
+        val day = 86_400_000L
+        assertEquals("Added 1 day ago", formatForgottenAge(1L * day, Locale.US))
+        assertEquals("Added 31 days ago", formatForgottenAge(31L * day, Locale.US))
+        assertEquals("Added 59 days ago", formatForgottenAge(59L * day, Locale.US))
+        assertEquals("Added 2 months ago", formatForgottenAge(60L * day, Locale.US))
+        assertEquals("Added 23 months ago", formatForgottenAge(719L * day, Locale.US))
+        assertEquals("Added 2 years ago", formatForgottenAge(720L * day, Locale.US))
+        assertEquals("Added 3 years ago", formatForgottenAge(1095L * day, Locale.US))
+    }
+
+    @Test
+    fun topRotation_emptyAndRangeBoundariesAndFormatting() {
+        val now = epochMs(2026, 12, 7, 12, 0)
+        val empty = computeTopRotationStats(
+            sessions = emptyList(),
+            metric = TopRotationMetric.PLAYS,
+            range = TopRotationRange.ALL_TIME,
+            nowEpochMs = now,
+            locale = Locale.US,
+        )
+        assertFalse(empty.hasEnoughData)
+        assertTrue(empty.tracks.isEmpty())
+        assertTrue(empty.artists.isEmpty())
+        assertTrue(empty.genres.isEmpty())
+
+        assertEquals("45 min", formatRotationMinutes(45L * 60_000L, Locale.US))
+        assertEquals("119 min", formatRotationMinutes(119L * 60_000L, Locale.US))
+        assertEquals("2 hr", formatRotationMinutes(120L * 60_000L, Locale.US))
+        assertEquals("2 hr 8 min", formatRotationMinutes(128L * 60_000L, Locale.US))
+
+        val thirtyDaysMs = 30L * 86_400_000L
+        val exactBoundary = now - thirtyDaysMs
+        val justOutside = exactBoundary - 1L
+
+        val sessions = listOf(
+            detailedSession(justOutside, trackId = 1L, title = "Outside", artist = "Old Artist", genre = "Jazz", listenedMs = 120_000L, counted = true),
+            detailedSession(exactBoundary, trackId = 2L, title = "Boundary", artist = "Bound Artist", genre = "Rock", listenedMs = 60_000L, counted = true),
+        )
+
+        val last30 = computeTopRotationStats(
+            sessions = sessions,
+            metric = TopRotationMetric.PLAYS,
+            range = TopRotationRange.LAST_30_DAYS,
+            nowEpochMs = now,
+            locale = Locale.US,
+        )
+        assertTrue(last30.hasEnoughData)
+        assertEquals(listOf("Boundary"), last30.tracks.map { it.name })
+        assertEquals(listOf("Bound Artist"), last30.artists.map { it.name })
+        assertEquals(listOf("Rock"), last30.genres.map { it.name })
+
+        val allTime = computeTopRotationStats(
+            sessions = sessions,
+            metric = TopRotationMetric.PLAYS,
+            range = TopRotationRange.ALL_TIME,
+            nowEpochMs = now,
+            locale = Locale.US,
+        )
+        assertEquals(2, allTime.tracks.size)
+        // Tied on 1 play each -> more minutes first ("Outside" 2 min > "Boundary" 1 min)
+        assertEquals(listOf("Outside", "Boundary"), allTime.tracks.map { it.name })
+    }
+
+    @Test
+    fun topRotation_metricsTiesCaseInsensitiveGroupingBlankUnknownExclusionAndCap5() {
+        val now = epochMs(2026, 12, 7, 12, 0)
+        val sessions = listOf(
+            // Case-insensitive trimmed artist & genre grouping, taking most recent display name
+            detailedSession(now - 5_000L, trackId = 10L, title = "T1", artist = "  daft punk ", genre = " electronic ", listenedMs = 120_000L, counted = true),
+            detailedSession(now - 1_000L, trackId = 10L, title = "T1", artist = "Daft Punk", genre = "Electronic", listenedMs = 120_000L, counted = true),
+            // Blank and "<unknown>"-style artists/genres excluded, while track still counted
+            detailedSession(now - 2_000L, trackId = 20L, title = "T2", artist = "<unknown>", genre = "   ", listenedMs = 180_000L, counted = true),
+            detailedSession(now - 2_000L, trackId = 30L, title = "T3", artist = "Unknown Artist", genre = "unknown", listenedMs = 180_000L, counted = true),
+            // Uncounted session with 60s listenedMs -> 0 plays (hidden in PLAYS), 1 min (shown in MINUTES)
+            detailedSession(now - 3_000L, trackId = 40L, title = "Uncounted Min", artist = "Solo", genre = "Ambient", listenedMs = 60_000L, counted = false),
+            // Ties on Minutes (2 min each), different plays, same name/different id
+            detailedSession(now - 4_000L, trackId = 50L, title = "Same", artist = "A1", genre = "Pop", listenedMs = 120_000L, counted = true),
+            detailedSession(now - 4_000L, trackId = 51L, title = "Same", artist = "A2", genre = "Folk", listenedMs = 120_000L, counted = true),
+            detailedSession(now - 4_000L, trackId = 60L, title = "Extra", artist = "A3", genre = "Blues", listenedMs = 120_000L, counted = true),
+        )
+
+        val byPlays = computeTopRotationStats(
+            sessions = sessions,
+            metric = TopRotationMetric.PLAYS,
+            range = TopRotationRange.ALL_TIME,
+            nowEpochMs = now,
+            locale = Locale.US,
+        )
+        // 5-row cap on tracks (6 counted tracks exist, Uncounted Min is hidden because plays == 0)
+        assertEquals(5, byPlays.tracks.size)
+        assertEquals("T1", byPlays.tracks[0].name)
+        assertEquals(1, byPlays.tracks[0].rank)
+        assertEquals("2 plays", byPlays.tracks[0].formattedValue)
+        assertEquals(1f, byPlays.tracks[0].fractionOfTop, 0.001f)
+        // T2 and T3 tied at 1 play & 3 min -> T2 before T3 alphabetically
+        assertEquals("T2", byPlays.tracks[1].name)
+        assertEquals("T3", byPlays.tracks[2].name)
+        assertTrue(byPlays.tracks.none { it.name == "Uncounted Min" })
+
+        // Artists: Daft Punk (2 plays), A1/A2/A3/Solo -> Solo has 0 plays so excluded; <unknown>/Unknown Artist excluded -> 4 artists
+        assertEquals(listOf("Daft Punk", "A1", "A2", "A3"), byPlays.artists.map { it.name })
+        // Genres: Electronic (2 plays), Blues/Folk/Pop (1 play each alphabetically), Ambient has 0 plays so excluded
+        assertEquals(listOf("Electronic", "Blues", "Folk", "Pop"), byPlays.genres.map { it.name })
+
+        val byMinutes = computeTopRotationStats(
+            sessions = sessions,
+            metric = TopRotationMetric.MINUTES,
+            range = TopRotationRange.ALL_TIME,
+            nowEpochMs = now,
+            locale = Locale.US,
+        )
+        assertEquals(5, byMinutes.tracks.size)
+        // T1 has 4 min (240_000ms), T2 3 min, T3 3 min, Extra 2 min, Same(50) 2 min (tie-break by name "Extra" < "Same", and 50 < 51)
+        assertEquals(listOf("T1", "T2", "T3", "Extra", "Same"), byMinutes.tracks.map { it.name })
+        assertEquals("4 min", byMinutes.tracks[0].formattedValue)
+        // Genres in MINUTES: Electronic (4 min), Blues (2 min), Folk (2 min), Pop (2 min), Ambient (1 min) -> 5 genres
+        assertEquals(listOf("Electronic", "Blues", "Folk", "Pop", "Ambient"), byMinutes.genres.map { it.name })
+    }
 }
