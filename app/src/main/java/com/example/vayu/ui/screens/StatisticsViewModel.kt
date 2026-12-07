@@ -89,13 +89,18 @@ class StatisticsViewModel @Inject constructor(
                     val nowEpochMs = statsClock.nowEpochMs()
                     val offsetMinutes = statsClock.currentUtcOffsetMinutes(nowEpochMs)
                     val todayDayKey = localCalendarDayKey(nowEpochMs, offsetMinutes)
+                    val monthlyNeedsUpdate = _uiState.value.monthlyStatsEnabled &&
+                        cachedHistoryRows != null &&
+                        _uiState.value.monthlyStatistics == null
                     if (cachedTrackRows == rows &&
                         _uiState.value.libraryStatistics != null &&
-                        cachedHistoryDayKey == todayDayKey
+                        cachedHistoryDayKey == todayDayKey &&
+                        !monthlyNeedsUpdate
                     ) {
                         return@collect
                     }
                     val currentYear = statsClock.currentYear(nowEpochMs)
+                    val zoneId = statsClock.currentZoneId()
                     val locale = Locale.getDefault()
                     val computed = withContext(Dispatchers.Default) {
                         computeLibraryStatistics(
@@ -117,9 +122,36 @@ class StatisticsViewModel @Inject constructor(
                                 locale = locale,
                             )
                         }
+                        val targetMonth = _uiState.value.selectedMonth
+                            ?: currentYearMonth(nowEpochMs, offsetMinutes)
+                        val updatedMonthly = if (isTabVisible.value && _uiState.value.monthlyStatsEnabled) {
+                            withContext(Dispatchers.Default) {
+                                computeMonthlyStatistics(
+                                    sessions = historySnapshot,
+                                    selectedMonth = targetMonth,
+                                    nowEpochMs = nowEpochMs,
+                                    currentUtcOffsetMinutes = offsetMinutes,
+                                    locale = locale,
+                                    tracks = rows,
+                                    zoneId = zoneId,
+                                )
+                            }
+                        } else {
+                            null
+                        }
                         _uiState.update { current ->
                             current.copy(
                                 listeningStatistics = current.listeningStatistics?.copy(forgottenGems = gems),
+                                selectedMonth = if (current.monthlyStatsEnabled && updatedMonthly != null) {
+                                    updatedMonthly.selectedMonth
+                                } else {
+                                    current.selectedMonth
+                                },
+                                monthlyStatistics = if (current.monthlyStatsEnabled) {
+                                    updatedMonthly ?: current.monthlyStatistics
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }
@@ -147,6 +179,7 @@ class StatisticsViewModel @Inject constructor(
                         return@collect
                     }
                     val locale = Locale.getDefault()
+                    val zoneId = statsClock.currentZoneId()
                     val tracksSnapshot = cachedTrackRows
                     val metric = _uiState.value.topRotationMetric
                     val range = _uiState.value.topRotationRange
@@ -172,6 +205,8 @@ class StatisticsViewModel @Inject constructor(
                                 nowEpochMs = nowEpochMs,
                                 currentUtcOffsetMinutes = offsetMinutes,
                                 locale = locale,
+                                tracks = tracksSnapshot.orEmpty(),
+                                zoneId = zoneId,
                             )
                         }
                     } else {
@@ -219,7 +254,7 @@ class StatisticsViewModel @Inject constructor(
                     }
                     val reconciledMonthly = when {
                         !latestMonthlyEnabled -> null
-                        computedMonthly != null && latestMonth == targetMonth -> computedMonthly
+                        computedMonthly != null && latestMonth == targetMonth && latestTracks == tracksSnapshot -> computedMonthly
                         else -> withContext(Dispatchers.Default) {
                             computeMonthlyStatistics(
                                 sessions = rows,
@@ -227,6 +262,8 @@ class StatisticsViewModel @Inject constructor(
                                 nowEpochMs = nowEpochMs,
                                 currentUtcOffsetMinutes = offsetMinutes,
                                 locale = locale,
+                                tracks = latestTracks.orEmpty(),
+                                zoneId = zoneId,
                             )
                         }
                     }
@@ -346,8 +383,10 @@ class StatisticsViewModel @Inject constructor(
     private fun recomputeMonthlyFromCache() {
         if (!isTabVisible.value || !_uiState.value.monthlyStatsEnabled) return
         val historySnapshot = cachedHistoryRows ?: return
+        val tracksSnapshot = cachedTrackRows.orEmpty()
         val nowEpochMs = statsClock.nowEpochMs()
         val offsetMinutes = statsClock.currentUtcOffsetMinutes(nowEpochMs)
+        val zoneId = statsClock.currentZoneId()
         val targetMonth = _uiState.value.selectedMonth
             ?: currentYearMonth(nowEpochMs, offsetMinutes)
         val locale = Locale.getDefault()
@@ -360,6 +399,8 @@ class StatisticsViewModel @Inject constructor(
                     nowEpochMs = nowEpochMs,
                     currentUtcOffsetMinutes = offsetMinutes,
                     locale = locale,
+                    tracks = tracksSnapshot,
+                    zoneId = zoneId,
                 )
             }
             _uiState.update { current ->

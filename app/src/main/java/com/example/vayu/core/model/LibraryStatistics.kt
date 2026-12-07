@@ -43,6 +43,7 @@ interface StatsClock {
     fun nowEpochMs(): Long
     fun currentUtcOffsetMinutes(epochMs: Long = nowEpochMs()): Int
     fun currentYear(epochMs: Long = nowEpochMs()): Int
+    fun currentZoneId(): ZoneId = ZoneId.systemDefault()
 }
 
 @Singleton

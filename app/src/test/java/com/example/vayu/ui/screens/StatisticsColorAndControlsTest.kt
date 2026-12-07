@@ -12,6 +12,7 @@ import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -47,6 +48,37 @@ class StatisticsColorAndControlsTest {
                 assertTrue("$label $bucket contrast vs bg $ratioBg < 3.0", ratioBg >= 3.0f)
                 assertTrue("$label $bucket contrast vs surface $ratioSurface < 3.0", ratioSurface >= 3.0f)
                 assertTrue("$label $bucket contrast vs primarySurface $ratioPrimary < 3.0", ratioPrimary >= 3.0f)
+            }
+        }
+    }
+
+    @Test
+    fun deriveDiscoveryComfortColors_achieves3to1ContrastAndDistinctInAllThemesAndModes() {
+        val palettesToCheck = mutableListOf<Pair<String, VayuColors>>(
+            "Default Light" to LightVayuColors,
+            "Default Dark" to DarkVayuColors,
+            "Dynamic Fallback" to CoverPalette.FALLBACK.toVayuColors(),
+        )
+
+        for (hueDeg in 0 until 360 step 30) {
+            val argb = hsvToArgb(hueDeg.toFloat(), 0.85f, 0.75f)
+            val pixels = CoverPixels(4, 4, IntArray(16) { argb })
+            palettesToCheck += "Dynamic Dark $hueDeg" to CoverPalette.extract(pixels, CoverAppearance.DARK).toVayuColors()
+            palettesToCheck += "Dynamic Light $hueDeg" to CoverPalette.extract(pixels, CoverAppearance.LIGHT).toVayuColors()
+        }
+
+        for ((label, colors) in palettesToCheck) {
+            val (discoveryColor, comfortColor) = deriveDiscoveryComfortColors(colors)
+            assertNotEquals("$label discovery and comfort colors must differ", discoveryColor, comfortColor)
+
+            val surface = colors.glassSurface.compositeOver(colors.background)
+            listOf("discovery" to discoveryColor, "comfort" to comfortColor).forEach { (name, segColor) ->
+                val ratioBg = VayuGlassContrast.contrastRatio(segColor, colors.background)
+                val ratioSurface = VayuGlassContrast.contrastRatio(segColor, surface)
+                val ratioPrimary = VayuGlassContrast.contrastRatio(segColor, colors.primarySurface)
+                assertTrue("$label $name contrast vs bg $ratioBg < 3.0", ratioBg >= 3.0f)
+                assertTrue("$label $name contrast vs surface $ratioSurface < 3.0", ratioSurface >= 3.0f)
+                assertTrue("$label $name contrast vs primarySurface $ratioPrimary < 3.0", ratioPrimary >= 3.0f)
             }
         }
     }

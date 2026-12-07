@@ -465,4 +465,37 @@
         <item quantity="other">Most looped: %1$s, %2$s times</item>
     </plurals>
     <string name="stats_monthly_no_loops">No loops this month</string>
+
+    <string name="stats_card_monthly_fresh_discovery">Fresh additions and discovery</string>
+    <string name="stats_monthly_fresh_additions_label">Fresh additions</string>
+    <plurals name="stats_monthly_new_songs_count">
+        <item quantity="one">%1$s new song</item>
+        <item quantity="other">%1$s new songs</item>
+    </plurals>
+    <string name="stats_monthly_most_played_new_song_label">Most played new song</string>
+    <string name="stats_monthly_no_plays_new_current">No plays of new songs yet</string>
+    <string name="stats_monthly_no_plays_new_past">No plays of new songs</string>
+    <string name="stats_monthly_discovery_comfort_label">Discovery vs comfort</string>
+    <string name="stats_monthly_not_enough_plays_past">Not enough plays in this month</string>
+    <string name="stats_monthly_discovery_label">Discovery %1$s%%</string>
+    <string name="stats_monthly_comfort_label">Comfort %1$s%%</string>
+    <string name="stats_monthly_discovery_bar_cd">Discovery %1$s%%, Comfort %2$s%%</string>
+    <string name="stats_monthly_discovery_explainer">Discovery means songs added this month.</string>
+
+    <string name="stats_card_monthly_weekend_movers">Weekend vs weekday and movers</string>
+    <string name="stats_monthly_weekend_weekday_label">Weekend vs weekday</string>
+    <string name="stats_monthly_weekdays">Weekdays</string>
+    <string name="stats_monthly_weekends">Weekends</string>
+    <string name="stats_monthly_per_day">%1$s/day</string>
+    <string name="stats_monthly_value_dash">-</string>
+    <string name="stats_monthly_top_artist">Top artist: %1$s</string>
+    <string name="stats_monthly_verdict_weekends">You listen more on weekends</string>
+    <string name="stats_monthly_verdict_weekdays">You listen more on weekdays</string>
+    <string name="stats_monthly_verdict_evenly_split">Evenly split</string>
+    <string name="stats_monthly_weekend_bar_cd">%1$s average listening bar, %2$d%% of larger</string>
+    <string name="stats_monthly_movers_label">Movers</string>
+    <string name="stats_monthly_movers_no_prev">No previous month to compare</string>
+    <string name="stats_monthly_movers_climbed">Climbed to #%1$s from #%2$s</string>
+    <string name="stats_monthly_movers_new">New at #%1$s</string>
+    <string name="stats_monthly_movers_none">No big movers this month</string>
 </resources>

@@ -45,11 +45,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -83,15 +86,20 @@ import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.AudioQualityBucket
 import com.example.vayu.core.model.AudioQualitySegment
 import com.example.vayu.core.model.AudioQualityStats
+import com.example.vayu.core.model.DayTypeListeningStats
 import com.example.vayu.core.model.ForgottenAgeUnit
 import com.example.vayu.core.model.ForgottenGemsStats
 import com.example.vayu.core.model.LengthExtremesStats
 import com.example.vayu.core.model.LibraryStatistics
 import com.example.vayu.core.model.ListeningHabitBlock
 import com.example.vayu.core.model.ListeningStreaksStats
+import com.example.vayu.core.model.MonthlyFreshAndDiscoveryStats
 import com.example.vayu.core.model.MonthlyListeningStats
+import com.example.vayu.core.model.MonthlyMoverItem
+import com.example.vayu.core.model.MonthlyMoverKind
 import com.example.vayu.core.model.MonthlyObsessionStats
 import com.example.vayu.core.model.MonthlyStatistics
+import com.example.vayu.core.model.MonthlyWeekendAndMoversStats
 import com.example.vayu.core.model.MusicalErasStats
 import com.example.vayu.core.model.PeakListeningHoursStats
 import com.example.vayu.core.model.SkipRateItem
@@ -101,6 +109,7 @@ import com.example.vayu.core.model.TopRotationMetric
 import com.example.vayu.core.model.TopRotationRange
 import com.example.vayu.core.model.TopRotationRow
 import com.example.vayu.core.model.TopRotationStats
+import com.example.vayu.core.model.WeekendWeekdayVerdict
 import com.example.vayu.core.model.formatHourLabel
 import com.example.vayu.core.model.formatMonthPickerLabel
 import com.example.vayu.core.palette.CoverPalette
@@ -119,6 +128,7 @@ import kotlin.math.sin
 
 private const val DONUT_SWEEP_DURATION_MS = 420
 private const val PEAK_BARS_DURATION_MS = 420
+private const val DISCOVERY_BAR_DURATION_MS = 420
 private const val CONTENT_FADE_DURATION_MS = 260
 private const val TOP_ROTATION_CROSSFADE_MS = 200
 private const val MONTHLY_CROSSFADE_MS = 200
@@ -399,7 +409,22 @@ fun StatisticsScreen(
                             modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
                         )
                     }
-                    // Stage 8b appends the next two monthly cards here.
+                    item(key = "stats_monthly_fresh_discovery", contentType = "stats_monthly_fresh_discovery") {
+                        MonthlyFreshAndDiscoveryCard(
+                            selectedMonth = monthlyStats.selectedMonth,
+                            isCurrentMonth = monthlyStats.isCurrentMonth,
+                            stats = monthlyStats.freshAndDiscovery,
+                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                        )
+                    }
+                    item(key = "stats_monthly_weekend_movers", contentType = "stats_monthly_weekend_movers") {
+                        MonthlyWeekendAndMoversCard(
+                            selectedMonth = monthlyStats.selectedMonth,
+                            isCurrentMonth = monthlyStats.isCurrentMonth,
+                            stats = monthlyStats.weekendAndMovers,
+                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                        )
+                    }
                 }
             }
         } else {
@@ -2495,6 +2520,615 @@ private fun MonthlyObsessionRow(
 }
 
 @Composable
+private fun MonthlyFreshAndDiscoveryCard(
+    selectedMonth: YearMonth,
+    isCurrentMonth: Boolean,
+    stats: MonthlyFreshAndDiscoveryStats,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val motion = VayuThemeTokens.motion
+    val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+
+    val (discoveryColor, comfortColor) = remember(
+        colors.accent,
+        colors.background,
+        colors.primarySurface,
+        colors.glassSurface,
+        colors.isLight,
+        colors.isDynamicPalette,
+        colors.meshTopLeft,
+        colors.meshTopRight,
+        colors.meshBottomLeft,
+        colors.meshBottomRight,
+    ) {
+        deriveDiscoveryComfortColors(colors)
+    }
+
+    val barGrowth = remember { Animatable(if (motion.reducedMotion || stats.discovery.hasEnoughData) 1f else 0f) }
+    LaunchedEffect(motion.reducedMotion, stats.discovery.hasEnoughData) {
+        if (motion.reducedMotion) {
+            barGrowth.snapTo(1f)
+        } else if (stats.discovery.hasEnoughData && barGrowth.value < 1f) {
+            barGrowth.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = DISCOVERY_BAR_DURATION_MS, easing = EaseOut),
+            )
+        }
+    }
+
+    val bigFigureStyle = remember(typography.screenTitle) {
+        TextStyle(
+            fontFamily = typography.screenTitle.fontFamily,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val sectionLabelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val labelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val valueStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val noteStyle = remember(typography.supportingLabel) {
+        TextStyle(
+            fontFamily = typography.supportingLabel.fontFamily,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_monthly_fresh_discovery),
+        modifier = modifier,
+    ) {
+        Crossfade(
+            targetState = selectedMonth to stats,
+            animationSpec = if (motion.reducedMotion) snap() else tween(durationMillis = MONTHLY_CROSSFADE_MS),
+            label = "monthlyFreshDiscoveryCrossfade",
+        ) { (_, currentStats) ->
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    VayuColorText(
+                        text = stringResource(R.string.stats_monthly_fresh_additions_label),
+                        style = sectionLabelStyle,
+                        color = { colors.accentText },
+                    )
+                    VayuColorText(
+                        text = pluralStringResource(
+                            R.plurals.stats_monthly_new_songs_count,
+                            currentStats.freshCount,
+                            intFmt.format(currentStats.freshCount),
+                        ),
+                        style = bigFigureStyle,
+                        color = { colors.accentText },
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    VayuColorText(
+                        text = stringResource(R.string.stats_monthly_most_played_new_song_label),
+                        style = labelStyle,
+                        color = { colors.secondaryText },
+                    )
+                    val topNew = currentStats.mostPlayedNewSong
+                    if (topNew == null) {
+                        VayuColorText(
+                            text = stringResource(
+                                if (isCurrentMonth) {
+                                    R.string.stats_monthly_no_plays_new_current
+                                } else {
+                                    R.string.stats_monthly_no_plays_new_past
+                                },
+                            ),
+                            style = secondaryStyle,
+                            color = { colors.secondaryText },
+                        )
+                    } else {
+                        VayuColorText(
+                            text = topNew.title,
+                            style = valueStyle,
+                            color = { colors.primaryText },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        VayuColorText(
+                            text = topNew.artist,
+                            style = secondaryStyle,
+                            color = { colors.secondaryText },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        VayuColorText(
+                            text = pluralStringResource(
+                                R.plurals.stats_monthly_plays_count,
+                                topNew.playCount,
+                                intFmt.format(topNew.playCount),
+                            ),
+                            style = secondaryStyle,
+                            color = { colors.accentText },
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VayuColorText(
+                        text = stringResource(R.string.stats_monthly_discovery_comfort_label),
+                        style = sectionLabelStyle,
+                        color = { colors.accentText },
+                    )
+                    val discovery = currentStats.discovery
+                    if (!discovery.hasEnoughData) {
+                        VayuColorText(
+                            text = stringResource(
+                                if (isCurrentMonth) {
+                                    R.string.stats_thin_data_placeholder
+                                } else {
+                                    R.string.stats_monthly_not_enough_plays_past
+                                },
+                            ),
+                            style = secondaryStyle,
+                            color = { colors.secondaryText },
+                        )
+                    } else {
+                        val barCd = stringResource(
+                            R.string.stats_monthly_discovery_bar_cd,
+                            intFmt.format(discovery.discoveryPercentage),
+                            intFmt.format(discovery.comfortPercentage),
+                        )
+                        DiscoveryComfortBarCanvas(
+                            discoveryPercentage = discovery.discoveryPercentage,
+                            comfortPercentage = discovery.comfortPercentage,
+                            discoveryColor = discoveryColor,
+                            comfortColor = comfortColor,
+                            trackColor = colors.rail,
+                            growthFraction = { barGrowth.value },
+                            barDescription = barCd,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {},
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(discoveryColor),
+                                )
+                                VayuColorText(
+                                    text = stringResource(
+                                        R.string.stats_monthly_discovery_label,
+                                        intFmt.format(discovery.discoveryPercentage),
+                                    ),
+                                    style = labelStyle,
+                                    color = { colors.primaryText },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(comfortColor),
+                                )
+                                VayuColorText(
+                                    text = stringResource(
+                                        R.string.stats_monthly_comfort_label,
+                                        intFmt.format(discovery.comfortPercentage),
+                                    ),
+                                    style = labelStyle,
+                                    color = { colors.primaryText },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        VayuColorText(
+                            text = stringResource(R.string.stats_monthly_discovery_explainer),
+                            style = noteStyle,
+                            color = { colors.secondaryText },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryComfortBarCanvas(
+    discoveryPercentage: Int,
+    comfortPercentage: Int,
+    discoveryColor: Color,
+    comfortColor: Color,
+    trackColor: Color,
+    growthFraction: () -> Float,
+    barDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .semantics { contentDescription = barDescription },
+    ) {
+        val radius = size.height * 0.5f
+        val corner = CornerRadius(radius, radius)
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset.Zero,
+            size = size,
+            cornerRadius = corner,
+        )
+
+        val growth = growthFraction().coerceIn(0f, 1f)
+        val totalBarWidth = size.width * growth
+        if (totalBarWidth <= 0f) return@Canvas
+
+        val discPct = discoveryPercentage.coerceIn(0, 100)
+        val comfPct = comfortPercentage.coerceIn(0, 100)
+        when {
+            discPct > 0 && comfPct > 0 -> {
+                val gapPx = 2.dp.toPx().coerceAtMost(totalBarWidth * 0.1f)
+                val usableWidth = (totalBarWidth - gapPx).coerceAtLeast(0f)
+                val leftWidth = usableWidth * (discPct / 100f)
+                val rightWidth = (usableWidth - leftWidth).coerceAtLeast(0f)
+                val clipShape = Path().apply {
+                    addRoundRect(
+                        androidx.compose.ui.geometry.RoundRect(
+                            rect = Rect(0f, 0f, totalBarWidth, size.height),
+                            cornerRadius = corner,
+                        ),
+                    )
+                }
+                clipPath(clipShape) {
+                    if (leftWidth > 0f) {
+                        drawRect(
+                            color = discoveryColor,
+                            topLeft = Offset.Zero,
+                            size = Size(leftWidth, size.height),
+                        )
+                    }
+                    if (rightWidth > 0f) {
+                        drawRect(
+                            color = comfortColor,
+                            topLeft = Offset(leftWidth + gapPx, 0f),
+                            size = Size(rightWidth, size.height),
+                        )
+                    }
+                }
+            }
+            discPct > 0 -> {
+                drawRoundRect(
+                    color = discoveryColor,
+                    topLeft = Offset.Zero,
+                    size = Size(totalBarWidth, size.height),
+                    cornerRadius = corner,
+                )
+            }
+            comfPct > 0 -> {
+                drawRoundRect(
+                    color = comfortColor,
+                    topLeft = Offset.Zero,
+                    size = Size(totalBarWidth, size.height),
+                    cornerRadius = corner,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyWeekendAndMoversCard(
+    selectedMonth: YearMonth,
+    isCurrentMonth: Boolean,
+    stats: MonthlyWeekendAndMoversStats,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val motion = VayuThemeTokens.motion
+    val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+
+    val sectionLabelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val labelStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val valueStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val secondaryStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_monthly_weekend_movers),
+        modifier = modifier,
+    ) {
+        Crossfade(
+            targetState = selectedMonth to stats,
+            animationSpec = if (motion.reducedMotion) snap() else tween(durationMillis = MONTHLY_CROSSFADE_MS),
+            label = "monthlyWeekendMoversCrossfade",
+        ) { (_, currentStats) ->
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (!currentStats.hasData) {
+                    VayuColorText(
+                        text = stringResource(
+                            if (isCurrentMonth) {
+                                R.string.stats_thin_data_placeholder
+                            } else {
+                                R.string.stats_monthly_empty_past
+                            },
+                        ),
+                        style = secondaryStyle,
+                        color = { colors.secondaryText },
+                    )
+                    return@Column
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VayuColorText(
+                        text = stringResource(R.string.stats_monthly_weekend_weekday_label),
+                        style = sectionLabelStyle,
+                        color = { colors.accentText },
+                    )
+
+                    val ww = currentStats.weekendWeekday
+                    WeekendWeekdayRow(
+                        label = stringResource(R.string.stats_monthly_weekdays),
+                        dayStats = ww.weekdays,
+                        valueStyle = valueStyle,
+                        secondaryStyle = secondaryStyle,
+                    )
+                    WeekendWeekdayRow(
+                        label = stringResource(R.string.stats_monthly_weekends),
+                        dayStats = ww.weekends,
+                        valueStyle = valueStyle,
+                        secondaryStyle = secondaryStyle,
+                    )
+
+                    val verdict = ww.verdict
+                    if (verdict != null) {
+                        val verdictText = when (verdict) {
+                            WeekendWeekdayVerdict.MORE_ON_WEEKENDS ->
+                                stringResource(R.string.stats_monthly_verdict_weekends)
+                            WeekendWeekdayVerdict.MORE_ON_WEEKDAYS ->
+                                stringResource(R.string.stats_monthly_verdict_weekdays)
+                            WeekendWeekdayVerdict.EVENLY_SPLIT ->
+                                stringResource(R.string.stats_monthly_verdict_evenly_split)
+                        }
+                        VayuColorText(
+                            text = verdictText,
+                            style = labelStyle,
+                            color = { colors.primaryText },
+                        )
+                    }
+                }
+
+                MonthlyMoverSection(
+                    mover = currentStats.mover,
+                    intFmt = intFmt,
+                    sectionLabelStyle = sectionLabelStyle,
+                    valueStyle = valueStyle,
+                    secondaryStyle = secondaryStyle,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekendWeekdayRow(
+    label: String,
+    dayStats: DayTypeListeningStats,
+    valueStyle: TextStyle,
+    secondaryStyle: TextStyle,
+) {
+    val colors = VayuThemeTokens.colors
+    val valueText = dayStats.formattedAveragePerDay?.let { formatted ->
+        stringResource(R.string.stats_monthly_per_day, formatted)
+    } ?: stringResource(R.string.stats_monthly_value_dash)
+    val barPercent = (dayStats.barFraction * 100f).roundToInt().coerceIn(0, 100)
+    val barCd = stringResource(R.string.stats_monthly_weekend_bar_cd, label, barPercent)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            VayuColorText(
+                text = label,
+                style = valueStyle,
+                color = { colors.primaryText },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            VayuColorText(
+                text = valueText,
+                style = valueStyle,
+                color = { if (dayStats.formattedAveragePerDay != null) colors.accentText else colors.secondaryText },
+            )
+        }
+        StatsProportionBar(
+            fraction = dayStats.barFraction,
+            fillColor = colors.accent,
+            trackColor = colors.rail,
+            barDescription = barCd,
+        )
+        if (!dayStats.topArtist.isNullOrBlank()) {
+            VayuColorText(
+                text = stringResource(R.string.stats_monthly_top_artist, dayStats.topArtist),
+                style = secondaryStyle,
+                color = { colors.secondaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthlyMoverSection(
+    mover: MonthlyMoverItem,
+    intFmt: NumberFormat,
+    sectionLabelStyle: TextStyle,
+    valueStyle: TextStyle,
+    secondaryStyle: TextStyle,
+) {
+    val colors = VayuThemeTokens.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        VayuColorText(
+            text = stringResource(R.string.stats_monthly_movers_label),
+            style = sectionLabelStyle,
+            color = { colors.accentText },
+        )
+        when (mover.kind) {
+            MonthlyMoverKind.NO_PREVIOUS_MONTH -> {
+                VayuColorText(
+                    text = stringResource(R.string.stats_monthly_movers_no_prev),
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                )
+            }
+            MonthlyMoverKind.NONE -> {
+                VayuColorText(
+                    text = stringResource(R.string.stats_monthly_movers_none),
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                )
+            }
+            MonthlyMoverKind.CLIMBED -> {
+                VayuColorText(
+                    text = stringResource(
+                        R.string.stats_monthly_movers_climbed,
+                        intFmt.format(mover.currentRank ?: 0),
+                        intFmt.format(mover.previousRank ?: 0),
+                    ),
+                    style = valueStyle,
+                    color = { colors.accentText },
+                )
+                VayuColorText(
+                    text = mover.title.orEmpty(),
+                    style = valueStyle,
+                    color = { colors.primaryText },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                VayuColorText(
+                    text = mover.artist.orEmpty(),
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            MonthlyMoverKind.NEW_ENTRY -> {
+                VayuColorText(
+                    text = stringResource(
+                        R.string.stats_monthly_movers_new,
+                        intFmt.format(mover.currentRank ?: 0),
+                    ),
+                    style = valueStyle,
+                    color = { colors.accentText },
+                )
+                VayuColorText(
+                    text = mover.title.orEmpty(),
+                    style = valueStyle,
+                    color = { colors.primaryText },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                VayuColorText(
+                    text = mover.artist.orEmpty(),
+                    style = secondaryStyle,
+                    color = { colors.secondaryText },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun StatsProportionBar(
     fraction: Float,
     fillColor: Color,
@@ -2524,6 +3158,33 @@ private fun StatsProportionBar(
             )
         }
     }
+}
+
+internal fun deriveDiscoveryComfortColors(colors: VayuColors): Pair<Color, Color> {
+    val surfaces = buildCardContrastTargets(colors)
+    val accentLab = colors.accent.toOklab()
+    val accentChroma = hypot(accentLab.a, accentLab.b)
+    val baseHueRad = if (accentChroma < 0.02f) 0.65f else atan2(accentLab.b, accentLab.a)
+    val baseChroma = accentChroma.coerceIn(0.11f, 0.16f)
+
+    val (discoveryL, comfortL) = if (colors.isLight) 0.48f to 0.54f else 0.78f to 0.68f
+    val discoveryColor = enforceContrastInOklab(
+        l = discoveryL,
+        a = baseChroma * cos(baseHueRad),
+        b = baseChroma * sin(baseHueRad),
+        isLight = colors.isLight,
+        targets = surfaces,
+    )
+    val comfortHueRad = baseHueRad + (150f * PI.toFloat() / 180f)
+    val comfortChroma = baseChroma * 0.85f
+    val comfortColor = enforceContrastInOklab(
+        l = comfortL,
+        a = comfortChroma * cos(comfortHueRad),
+        b = comfortChroma * sin(comfortHueRad),
+        isLight = colors.isLight,
+        targets = surfaces,
+    )
+    return discoveryColor to comfortColor
 }
 
 internal fun deriveDonutSegmentColorMap(colors: VayuColors): Map<AudioQualityBucket, Color> {
