@@ -162,11 +162,13 @@ import com.example.vayu.ui.components.DetailHeroImageSource
 import com.example.vayu.ui.components.DetailPlayShuffleRow
 import com.example.vayu.ui.components.EditPlaylistDialog
 import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
-import com.example.vayu.ui.components.JumpToCurrentTrackButton
+import com.example.vayu.ui.components.JUMP_PRIORITY_DETAIL
+import com.example.vayu.ui.components.JUMP_PRIORITY_TAB
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.MultiDuplicateDialog
 import com.example.vayu.ui.components.PlaylistCoverBox
 import com.example.vayu.ui.components.PlaylistEditorDialog
+import com.example.vayu.ui.components.RegisterJumpToCurrentTrackTarget
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.SingleDuplicateDialog
@@ -1564,6 +1566,7 @@ fun PlaylistDetailScreen(
     onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true,
+    isFrontScreen: Boolean = true,
     smartPlaylistType: SmartPlaylistType? = null,
     coverGradientEnabled: Boolean = true,
     coverGradientStrength: com.example.vayu.core.model.CoverGradientStrength = com.example.vayu.core.model.CoverGradientStrength.NORMAL,
@@ -1773,6 +1776,15 @@ fun PlaylistDetailScreen(
                     }
                 }
             }
+            RegisterJumpToCurrentTrackTarget(
+                listState = listState,
+                targetIndex = currentTrackLazyIndex,
+                enabled = isFrontScreen && !selection.isActive && !isDragging,
+                priority = if (showBackButton) JUMP_PRIORITY_DETAIL else JUMP_PRIORITY_TAB,
+                bottomOverlayInsetPx = {
+                    if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = !showBackButton)
+                },
+            )
 
             Column(modifier = Modifier.fillMaxSize()) {
                 if (selection.isActive) {
@@ -1961,24 +1973,6 @@ fun PlaylistDetailScreen(
                         }
                     }
                 }
-
-                    JumpToCurrentTrackButton(
-                        listState = listState,
-                        targetIndex = currentTrackLazyIndex,
-                        bottomOverlayInsetPx = {
-                            if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = spacing.screenHorizontal,
-                                bottom = if (selection.isActive) {
-                                    spacing.component
-                                } else {
-                                    contentPadding.calculateBottomPadding() + spacing.component
-                                },
-                            ),
-                    )
                 }
 
                 if (selection.isActive) {

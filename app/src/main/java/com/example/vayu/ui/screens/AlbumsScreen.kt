@@ -102,11 +102,13 @@ import com.example.vayu.ui.components.DetailHeroImageSource
 import com.example.vayu.ui.components.DetailPlayShuffleRow
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
-import com.example.vayu.ui.components.JumpToCurrentTrackButton
+import com.example.vayu.ui.components.JUMP_PRIORITY_DETAIL
+import com.example.vayu.ui.components.JUMP_PRIORITY_TAB
 import com.example.vayu.ui.components.LibraryCircleIconButton
 import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
+import com.example.vayu.ui.components.RegisterJumpToCurrentTrackTarget
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackRow
@@ -463,6 +465,7 @@ fun AlbumDetailScreen(
     onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true,
+    isFrontScreen: Boolean = true,
     coverGradientEnabled: Boolean = true,
     coverGradientStrength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     dynamicArtworkEnabled: Boolean = true,
@@ -580,6 +583,15 @@ fun AlbumDetailScreen(
                     if (idx >= 0) detailHeaderCount + idx else null
                 }
             }
+            RegisterJumpToCurrentTrackTarget(
+                listState = listState,
+                targetIndex = currentTrackLazyIndex,
+                enabled = isFrontScreen && !selection.isActive,
+                priority = if (showBackButton) JUMP_PRIORITY_DETAIL else JUMP_PRIORITY_TAB,
+                bottomOverlayInsetPx = {
+                    if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = !showBackButton)
+                },
+            )
 
             Column(modifier = Modifier.fillMaxSize()) {
                 if (selection.isActive) {
@@ -667,24 +679,6 @@ fun AlbumDetailScreen(
                         )
                     }
                 }
-
-                    JumpToCurrentTrackButton(
-                        listState = listState,
-                        targetIndex = currentTrackLazyIndex,
-                        bottomOverlayInsetPx = {
-                            if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = spacing.screenHorizontal,
-                                bottom = if (selection.isActive) {
-                                    spacing.component
-                                } else {
-                                    contentPadding.calculateBottomPadding() + spacing.component
-                                },
-                            ),
-                    )
                 }
 
                 if (selection.isActive) {

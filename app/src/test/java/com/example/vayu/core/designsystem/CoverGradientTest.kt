@@ -11,10 +11,15 @@ import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverColorSample
+import com.example.vayu.core.palette.CoverColorSampler
+import com.example.vayu.core.palette.CoverCorner
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPaletteOptions
 import com.example.vayu.core.palette.CoverPixels
+import com.example.vayu.core.palette.CoverZonePosition
 import com.example.vayu.core.palette.OklabMath
+import com.example.vayu.core.palette.ZoneColorSample
 import com.example.vayu.data.preferences.AppPreferencesDataStore
 import com.example.vayu.ui.theme.CoverGradientRoute
 import com.example.vayu.ui.theme.CoverGradientSource
@@ -308,6 +313,85 @@ class CoverGradientTest {
             CoverGradientSource.None,
             resolveCoverGradientSource(CoverGradientRoute.OTHER, currentTrack = current),
         )
+    }
+
+    @Test
+    fun sampleGradient_preservesVividZonesAndNeutralHazeAndStrengthAndHomeSpan() {
+        val redGoldSample = CoverColorSample(
+            zoneColors = listOf(
+                ZoneColorSample(0xFFE02020.toInt(), CoverZonePosition.TOP_LEFT),
+                ZoneColorSample(0xFFF2B705.toInt(), CoverZonePosition.TOP_RIGHT),
+                ZoneColorSample(0xFF2855C8.toInt(), CoverZonePosition.BOTTOM_LEFT),
+            ),
+            brightestCorner = CoverCorner.TOP_RIGHT,
+            isNeutral = false,
+        )
+
+        // Setting off -> null
+        assertNull(
+            resolveCoverGradientColorsFromSample(
+                enabled = false,
+                dynamicArtworkEnabled = true,
+                isDarkAppearance = true,
+                colorSample = redGoldSample,
+            ),
+        )
+
+        // Default mode -> warm cream/brown accent unchanged
+        val defaultLight = resolveCoverGradientColorsFromSample(
+            enabled = true,
+            dynamicArtworkEnabled = false,
+            isDarkAppearance = false,
+            colorSample = redGoldSample,
+        )!!
+        assertEquals(
+            LightVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA),
+            defaultLight.primary,
+        )
+
+        // Dynamic mode -> luminous vivid stops respecting Soft < Normal < Vivid
+        val softDark = resolveCoverGradientColorsFromSample(
+            enabled = true,
+            dynamicArtworkEnabled = true,
+            isDarkAppearance = true,
+            colorSample = redGoldSample,
+            strength = CoverGradientStrength.SOFT,
+            heightFraction = CoverGradientSpec.HOME_GRADIENT_HEIGHT_FRACTION,
+        )!!
+        val vividDark = resolveCoverGradientColorsFromSample(
+            enabled = true,
+            dynamicArtworkEnabled = true,
+            isDarkAppearance = true,
+            colorSample = redGoldSample,
+            strength = CoverGradientStrength.VIVID,
+            heightFraction = CoverGradientSpec.HOME_GRADIENT_HEIGHT_FRACTION,
+        )!!
+        assertFalse(softDark.isNeutralHaze)
+        assertEquals(CoverGradientSpec.HOME_GRADIENT_HEIGHT_FRACTION, softDark.heightFraction, 1e-5f)
+        val builtHome = buildCoverGradientStops(vividDark)
+        assertEquals(CoverGradientSpec.HOME_GRADIENT_HEIGHT_FRACTION, builtHome.last().first, 1e-4f)
+        assertEquals(0f, builtHome.last().second.alpha, 1e-5f)
+        assertGradientContrast("SampleVividDark", vividDark.primary, DarkVayuColors, isDefaultTheme = true)
+
+        // Neutral sample -> frosted neutral white/grey haze (R==G==B), zero invented hues
+        val neutralSample = CoverColorSample.NEUTRAL_DEFAULT.copy(brightestCorner = CoverCorner.TOP_RIGHT)
+        for (isDark in listOf(false, true)) {
+            val hazeStops = resolveCoverGradientColorsFromSample(
+                enabled = true,
+                dynamicArtworkEnabled = true,
+                isDarkAppearance = isDark,
+                colorSample = neutralSample,
+                strength = CoverGradientStrength.VIVID,
+            )!!
+            assertTrue(hazeStops.isNeutralHaze)
+            assertEquals(CoverCorner.TOP_RIGHT.xFraction, hazeStops.brightestXFraction, 1e-5f)
+            for (c in listOf(hazeStops.primary, hazeStops.secondary, hazeStops.accent)) {
+                assertEquals(c.red, c.green, 0.005f)
+                assertEquals(c.green, c.blue, 0.005f)
+            }
+            val theme = if (isDark) DarkVayuColors else LightVayuColors
+            assertGradientContrast("NeutralHaze[isDark=$isDark]", hazeStops.primary, theme, isDefaultTheme = true)
+        }
     }
 
     @Test

@@ -81,7 +81,9 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.QueueEntry
 import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.components.JUMP_PRIORITY_DETAIL
 import com.example.vayu.ui.components.JumpToCurrentTrackButton
+import com.example.vayu.ui.components.RegisterJumpToCurrentTrackTarget
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackArtworkBox
@@ -188,6 +190,7 @@ internal fun QueuePanelContent(
     scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
     favoriteIds: Set<Long> = emptySet(),
     scrollToCurrentOnOpen: Boolean = false,
+    isMiniPlayerVisible: Boolean = false,
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
     onTapTrack: (Int) -> Unit,
@@ -578,16 +581,25 @@ internal fun QueuePanelContent(
                 }
             }
 
-                JumpToCurrentTrackButton(
-                    listState = listState,
-                    targetIndex = currentRowLazyIndex,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(
-                            end = spacing.screenHorizontal,
-                            bottom = spacing.component,
-                        ),
-                )
+                if (isMiniPlayerVisible) {
+                    RegisterJumpToCurrentTrackTarget(
+                        listState = listState,
+                        targetIndex = currentRowLazyIndex,
+                        enabled = !selection.isActive,
+                        priority = JUMP_PRIORITY_DETAIL,
+                    )
+                } else {
+                    JumpToCurrentTrackButton(
+                        listState = listState,
+                        targetIndex = currentRowLazyIndex,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = spacing.screenHorizontal,
+                                bottom = spacing.component,
+                            ),
+                    )
+                }
             }
 
             if (selection.isActive) {

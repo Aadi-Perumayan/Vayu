@@ -45,15 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -66,8 +61,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,13 +72,11 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import com.example.vayu.R
-import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMotion
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
-import com.example.vayu.core.model.Track
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.player.NowPlayingCoverFallbackBlack
@@ -101,7 +92,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Immutable
@@ -114,7 +104,6 @@ private data class HeroTransitionKey(
 private data class HeroRenderState(
     val key: HeroTransitionKey,
     val subject: HomeHeroSubject,
-    val fanStackTracks: List<Track>,
 )
 
 internal fun computeHeroCollageTileSizePx(
@@ -143,7 +132,6 @@ fun HomeHero(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     variant: HeroVariant = HeroVariant.COLLAGE,
-    fanStackTracks: List<Track> = emptyList(),
     dynamicArtworkEnabled: Boolean = true,
     embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
     showTopHeader: Boolean = true,
@@ -201,11 +189,10 @@ fun HomeHero(
     }
 
     val heroShape = if (showTopHeader) HomeHeroShape else HomeHeroStandaloneShape
-    val renderState = remember(variant, subject, fanStackTracks) {
+    val renderState = remember(variant, subject) {
         HeroRenderState(
             key = HeroTransitionKey(variant = variant, subjectKey = subject.key),
             subject = subject,
-            fanStackTracks = fanStackTracks,
         )
     }
     val isHeroPlaying = isHeroSubjectPlaying(
@@ -259,28 +246,12 @@ fun HomeHero(
                         topHeaderClearance = topHeaderClearance,
                         bottomPlayClearance = bottomPlayClearance,
                     )
-                    HeroVariant.BIG_COVER -> BigCoverHeroLook(
-                        subject = activeSubject,
-                        topHeaderClearance = topHeaderClearance,
-                        bottomPlayClearance = bottomPlayClearance,
-                    )
                     HeroVariant.FULL_BLEED -> FullBleedHeroLook(
                         subject = activeSubject,
                         showTopHeader = showTopHeader,
                         topHeaderClearance = topHeaderClearance,
                         bottomPlayClearance = bottomPlayClearance,
                         readabilityOverlayColor = fullBleedOverlayColor,
-                    )
-                    HeroVariant.FAN_STACK -> FanStackHeroLook(
-                        subject = activeSubject,
-                        fanStackTracks = activeState.fanStackTracks,
-                        topHeaderClearance = topHeaderClearance,
-                        bottomPlayClearance = bottomPlayClearance,
-                    )
-                    HeroVariant.BIG_TYPE -> BigTypeHeroLook(
-                        subject = activeSubject,
-                        topHeaderClearance = topHeaderClearance,
-                        bottomPlayClearance = bottomPlayClearance,
                     )
                 }
             }
@@ -394,113 +365,6 @@ private fun CollageHeroLook(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BigCoverHeroLook(
-    subject: HomeHeroSubject,
-    topHeaderClearance: Dp,
-    bottomPlayClearance: Dp,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val shapes = VayuThemeTokens.shapes
-    val density = LocalDensity.current
-
-    val titleStyle = remember(typography.nowPlayingTitle) {
-        typography.nowPlayingTitle.copy(
-            fontWeight = FontWeight.Bold,
-        )
-    }
-    val artistStyle = remember(typography.artistMetadata) {
-        typography.artistMetadata.copy(
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        )
-    }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = HOME_HERO_HORIZONTAL_PADDING,
-                end = HOME_HERO_HORIZONTAL_PADDING,
-                top = topHeaderClearance,
-                bottom = bottomPlayClearance,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        val innerPad = 16.dp
-        val maxCoverByHeight = (maxHeight - innerPad * 2).coerceAtLeast(88.dp)
-        val maxCoverByWidth = ((maxWidth - innerPad * 2) * 0.44f).coerceAtLeast(88.dp)
-        val coverSizeDp = minOf(maxCoverByHeight, maxCoverByWidth).coerceIn(88.dp, 184.dp)
-        val coverDimPx = with(density) { coverSizeDp.roundToPx().coerceAtLeast(1) }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shapes.card)
-                .drawWithCache {
-                    val strokePx = max(1f, 1.dp.toPx())
-                    val halfStroke = strokePx * 0.5f
-                    val radiusPx = BIG_COVER_CARD_RADIUS.toPx()
-                    val innerRadius = (radiusPx - halfStroke).coerceAtLeast(0f)
-                    val borderCorner = CornerRadius(innerRadius, innerRadius)
-                    val topLeft = Offset(halfStroke, halfStroke)
-                    val borderSize = Size(
-                        width = (size.width - strokePx).coerceAtLeast(0f),
-                        height = (size.height - strokePx).coerceAtLeast(0f),
-                    )
-                    val stroke = Stroke(width = strokePx)
-                    onDrawBehind {
-                        drawRect(colors.glassSurface)
-                        drawRoundRect(
-                            color = colors.border,
-                            topLeft = topLeft,
-                            size = borderSize,
-                            cornerRadius = borderCorner,
-                            style = stroke,
-                        )
-                    }
-                }
-                .padding(innerPad),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeroTrackCover(
-                track = subject.artworkTrack,
-                fallbackSeed = subject.title + subject.artist,
-                shape = shapes.card,
-                maxDimensionPx = coverDimPx,
-                largePlaceholder = true,
-                modifier = Modifier.size(coverSizeDp),
-            )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                VayuColorText(
-                    text = subject.title,
-                    style = titleStyle,
-                    color = { colors.primaryText },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subject.artist.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    VayuColorText(
-                        text = subject.artist,
-                        style = artistStyle,
-                        color = { colors.secondaryText },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
     }
@@ -677,294 +541,6 @@ private fun FullBleedHeroLook(
             }
         }
     }
-}
-
-@Composable
-private fun FanStackHeroLook(
-    subject: HomeHeroSubject,
-    fanStackTracks: List<Track>,
-    topHeaderClearance: Dp,
-    bottomPlayClearance: Dp,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val shapes = VayuThemeTokens.shapes
-    val density = LocalDensity.current
-
-    val titleStyle = remember(typography.sectionHeading) {
-        typography.sectionHeading.copy(
-            fontWeight = FontWeight.Bold,
-        )
-    }
-    val artistStyle = remember(typography.artistMetadata) {
-        typography.artistMetadata.copy(
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        )
-    }
-
-    val cards = remember(fanStackTracks, subject) {
-        if (fanStackTracks.isNotEmpty()) {
-            fanStackTracks
-        } else {
-            listOfNotNull(subject.artworkTrack)
-        }
-    }
-    val centerTrack = cards.getOrNull(0)
-    val leftTrack = cards.getOrNull(1)
-    val rightTrack = cards.getOrNull(2)
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = HOME_HERO_HORIZONTAL_PADDING,
-                end = HOME_HERO_HORIZONTAL_PADDING,
-                top = topHeaderClearance,
-                bottom = bottomPlayClearance,
-            ),
-    ) {
-        val estimatedTextReserveDp = ((26f * 2f + 20f + 16f) * density.fontScale.coerceAtLeast(1f))
-            .coerceAtMost(maxHeight.value * 0.56f)
-        val maxStackByHeight = (maxHeight.value - estimatedTextReserveDp).dp
-        val maxStackByWidth = (maxWidth - 72.dp).coerceAtLeast(72.dp)
-        val cardSizeDp = minOf(maxStackByHeight, maxStackByWidth).coerceIn(72.dp, 152.dp)
-        val cardDimPx = with(density) { cardSizeDp.roundToPx().coerceAtLeast(1) }
-        val fanOffsetPx = with(density) { (cardSizeDp * 0.28f).toPx() }
-        val cardShape = shapes.card
-
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.Start,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(cardSizeDp + 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (leftTrack != null) {
-                    FanStackCard(
-                        track = leftTrack,
-                        shape = cardShape,
-                        maxDimensionPx = cardDimPx,
-                        modifier = Modifier
-                            .size(cardSizeDp)
-                            .graphicsLayer {
-                                rotationZ = -FAN_STACK_ROTATION_DEG
-                                translationX = -fanOffsetPx
-                            },
-                    )
-                }
-
-                if (rightTrack != null) {
-                    FanStackCard(
-                        track = rightTrack,
-                        shape = cardShape,
-                        maxDimensionPx = cardDimPx,
-                        modifier = Modifier
-                            .size(cardSizeDp)
-                            .graphicsLayer {
-                                rotationZ = FAN_STACK_ROTATION_DEG
-                                translationX = fanOffsetPx
-                            },
-                    )
-                }
-
-                FanStackCard(
-                    track = centerTrack,
-                    fallbackSeed = subject.title + subject.artist,
-                    shape = cardShape,
-                    maxDimensionPx = cardDimPx,
-                    modifier = Modifier
-                        .size(cardSizeDp)
-                        .graphicsLayer {
-                            rotationZ = 0f
-                        },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            VayuColorText(
-                text = subject.title,
-                style = titleStyle,
-                color = { colors.primaryText },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (subject.artist.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                VayuColorText(
-                    text = subject.artist,
-                    style = artistStyle,
-                    color = { colors.secondaryText },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FanStackCard(
-    track: Track?,
-    shape: Shape,
-    maxDimensionPx: Int,
-    modifier: Modifier = Modifier,
-    fallbackSeed: String = track?.let { it.album + it.artist }.orEmpty(),
-) {
-    val colors = VayuThemeTokens.colors
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .drawWithCache {
-                val strokePx = max(1f, 1.dp.toPx())
-                val halfStroke = strokePx * 0.5f
-                val radiusPx = BIG_COVER_CARD_RADIUS.toPx()
-                val innerRadius = (radiusPx - halfStroke).coerceAtLeast(0f)
-                val borderCorner = CornerRadius(innerRadius, innerRadius)
-                val topLeft = Offset(halfStroke, halfStroke)
-                val borderSize = Size(
-                    width = (size.width - strokePx).coerceAtLeast(0f),
-                    height = (size.height - strokePx).coerceAtLeast(0f),
-                )
-                val stroke = Stroke(width = strokePx)
-                onDrawWithContent {
-                    drawContent()
-                    drawRoundRect(
-                        color = colors.border,
-                        topLeft = topLeft,
-                        size = borderSize,
-                        cornerRadius = borderCorner,
-                        style = stroke,
-                    )
-                }
-            },
-    ) {
-        HeroTrackCover(
-            track = track,
-            fallbackSeed = fallbackSeed,
-            shape = shape,
-            maxDimensionPx = maxDimensionPx,
-            largePlaceholder = false,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-@Composable
-private fun BigTypeHeroLook(
-    subject: HomeHeroSubject,
-    topHeaderClearance: Dp,
-    bottomPlayClearance: Dp,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val shapes = VayuThemeTokens.shapes
-    val density = LocalDensity.current
-
-    val coverSizeDp = BIG_TYPE_COVER_SIZE
-    val coverDimPx = with(density) { coverSizeDp.roundToPx().coerceAtLeast(1) }
-    val artistStyle = remember(typography.artistMetadata) {
-        typography.artistMetadata.copy(
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        )
-    }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = HOME_HERO_HORIZONTAL_PADDING,
-                end = HOME_HERO_HORIZONTAL_PADDING,
-                top = topHeaderClearance,
-                bottom = bottomPlayClearance,
-            ),
-    ) {
-        val coverGapDp = 12.dp
-        val availableTextHeightDp = (maxHeight.value - coverSizeDp.value - coverGapDp.value).coerceAtLeast(60f)
-        val effectiveTitleSp = remember(subject.title, density.fontScale, availableTextHeightDp) {
-            resolveBigTypeTitleSizeSp(
-                title = subject.title,
-                fontScale = density.fontScale,
-                maxHeightDp = availableTextHeightDp,
-                maxLines = 3,
-            )
-        }
-        val titleFontSize = with(density) { effectiveTitleSp.dp.toSp() }
-        val titleLineHeight = with(density) { (effectiveTitleSp * BIG_TYPE_LINE_HEIGHT_RATIO).dp.toSp() }
-        val titleStyle = remember(titleFontSize, titleLineHeight) {
-            TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Bold,
-                fontSize = titleFontSize,
-                lineHeight = titleLineHeight,
-                letterSpacing = (-0.035).em,
-            )
-        }
-
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Bottom,
-            horizontalAlignment = Alignment.Start,
-        ) {
-            HeroTrackCover(
-                track = subject.artworkTrack,
-                fallbackSeed = subject.title + subject.artist,
-                shape = shapes.smallButton,
-                maxDimensionPx = coverDimPx,
-                largePlaceholder = false,
-                modifier = Modifier.size(coverSizeDp),
-            )
-
-            Spacer(modifier = Modifier.height(coverGapDp))
-
-            VayuColorText(
-                text = subject.title,
-                style = titleStyle,
-                color = { colors.primaryText },
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (subject.artist.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                VayuColorText(
-                    text = subject.artist,
-                    style = artistStyle,
-                    color = { colors.secondaryText },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroTrackCover(
-    track: Track?,
-    fallbackSeed: String,
-    shape: Shape,
-    maxDimensionPx: Int,
-    largePlaceholder: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    TrackArtworkBox(
-        track = track,
-        fallbackSeed = fallbackSeed,
-        shape = shape,
-        largePlaceholder = largePlaceholder,
-        badgeLabel = track?.format?.label,
-        contentDescription = null,
-        maxDimensionPx = maxDimensionPx,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -1186,7 +762,6 @@ internal fun HomeSettingsCircleButton(
 private const val HOME_HERO_ARTWORK_DIM_PX = 256
 private const val HOME_HERO_LOGO_PALETTE_DIM_PX = 64
 private const val HOME_HERO_COLLAGE_ROTATION_DEG = -16f
-private const val FAN_STACK_ROTATION_DEG = 8f
 private const val FULL_BLEED_IMAGE_FADE_START = 0.65f
 private const val FULL_BLEED_TOP_SCRIM_ALPHA = 0.36f
 private const val FULL_BLEED_DEFAULT_TITLE_REACH = 0.60f
@@ -1200,8 +775,6 @@ private val HOME_HERO_BOTTOM_PADDING = 24.dp
 private val HOME_HERO_PLAY_GAP = 16.dp
 private val HOME_HERO_TILE_GAP = 12.dp
 private val HOME_HERO_TILE_CORNER_RADIUS = 26.dp
-private val BIG_COVER_CARD_RADIUS = 24.dp
-private val BIG_TYPE_COVER_SIZE = 72.dp
 private val FULL_BLEED_READABILITY_RAMP_DP = 56.dp
 
 private val HomeHeroShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)

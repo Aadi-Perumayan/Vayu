@@ -13,6 +13,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverColorSample
+import com.example.vayu.core.palette.CoverColorSampleCache
+import com.example.vayu.core.palette.CoverColorSampleExtractor
+import com.example.vayu.core.palette.CoverColorSampler
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPaletteCache
 import com.example.vayu.core.palette.CoverPaletteCacheKey
@@ -30,6 +34,11 @@ object ThemePaletteCache {
     private val paletteCache = CoverPaletteCache(maxEntries = CoverPaletteCache.DEFAULT_MAX_ENTRIES)
     private val extractor = CoverPaletteExtractor(
         cache = paletteCache,
+        dispatcher = Dispatchers.Default,
+    )
+    private val colorSampleCache = CoverColorSampleCache(maxEntries = CoverColorSampleCache.DEFAULT_MAX_ENTRIES)
+    private val colorSampleExtractor = CoverColorSampleExtractor(
+        cache = colorSampleCache,
         dispatcher = Dispatchers.Default,
     )
 
@@ -62,10 +71,72 @@ object ThemePaletteCache {
         appearance = appearance,
     )
 
+    fun buildTrackIdentity(track: Track): String {
+        val coverSource = "${track.mediaStoreId}:${track.albumArtUri ?: track.contentUri}"
+        return "$coverSource#${track.dateModifiedSec}"
+    }
+
+    fun buildCustomCoverIdentity(coverPath: String, updatedAtMs: Long): String =
+        "playlist_cover:$coverPath#$updatedAtMs"
+
     fun getCached(key: CoverPaletteCacheKey): CoverPalette? = paletteCache.get(key)
+
+    fun getCachedColorSample(coverIdentity: String): CoverColorSample? =
+        colorSampleCache.get(coverIdentity)
 
     fun hasKnownNoArtwork(coverIdentity: String): Boolean = synchronized(noArtworkLock) {
         noArtworkCoverIds[coverIdentity] == true
+    }
+
+    internal suspend fun resolveColorSampleForTrack(
+        track: Track,
+        embeddedArtworkLoader: EmbeddedArtworkLoader,
+        maxDimensionPx: Int = CoverColorSampler.SAMPLE_DIMENSION_PX,
+    ): CoverColorSample? {
+        val identity = buildTrackIdentity(track)
+        colorSampleCache.get(identity)?.let { return it }
+        if (hasKnownNoArtwork(identity)) return null
+
+        val bitmap = withContext(Dispatchers.IO) {
+            embeddedArtworkLoader.loadBitmap(
+                albumArtUri = track.albumArtUri?.let(Uri::parse),
+                trackContentUri = Uri.parse(track.contentUri),
+                format = track.format,
+                maxDimensionPx = maxDimensionPx,
+            )
+        }
+
+        if (bitmap == null) {
+            synchronized(noArtworkLock) {
+                noArtworkCoverIds[identity] = true
+            }
+            return null
+        }
+
+        return colorSampleExtractor.getOrSampleFromBitmap(identity) { bitmap }
+    }
+
+    internal suspend fun resolveColorSampleForCustomCover(
+        coverPath: String,
+        updatedAtMs: Long,
+        maxDimensionPx: Int = CoverColorSampler.SAMPLE_DIMENSION_PX,
+    ): CoverColorSample? {
+        val identity = buildCustomCoverIdentity(coverPath, updatedAtMs)
+        colorSampleCache.get(identity)?.let { return it }
+        if (hasKnownNoArtwork(identity)) return null
+
+        val bitmap = withContext(Dispatchers.IO) {
+            decodeSampledFileBitmap(coverPath, maxDimensionPx)
+        }
+
+        if (bitmap == null) {
+            synchronized(noArtworkLock) {
+                noArtworkCoverIds[identity] = true
+            }
+            return null
+        }
+
+        return colorSampleExtractor.getOrSampleFromBitmap(identity) { bitmap }
     }
 
     internal suspend fun resolveForTrack(
@@ -94,6 +165,9 @@ object ThemePaletteCache {
             return null
         }
 
+        if (colorSampleCache.get(key.coverIdentity) == null) {
+            colorSampleExtractor.getOrSampleFromBitmap(key.coverIdentity) { bitmap }
+        }
         return extractor.getOrExtractFromBitmap(key) { bitmap }
     }
 
@@ -118,6 +192,9 @@ object ThemePaletteCache {
             return null
         }
 
+        if (colorSampleCache.get(key.coverIdentity) == null) {
+            colorSampleExtractor.getOrSampleFromBitmap(key.coverIdentity) { bitmap }
+        }
         return extractor.getOrExtractFromBitmap(key) { bitmap }
     }
 
@@ -142,6 +219,7 @@ object ThemePaletteCache {
 
     fun clear() {
         paletteCache.clear()
+        colorSampleCache.clear()
         synchronized(noArtworkLock) {
             noArtworkCoverIds.clear()
         }
@@ -231,3 +309,135 @@ fun rememberDarkCoverPalette(
     embeddedArtworkLoader = embeddedArtworkLoader,
     maxDimensionPx = maxDimensionPx,
 )
+
+/**
+ * Resolves the shared [CoverColorSample] for [track] off the main thread, cached in an in-memory
+ * LRU keyed by artwork identity so scrolling and recomposition never recompute.
+ */
+@Composable
+fun rememberTrackCoverColorSample(
+    track: Track?,
+    enabled: Boolean,
+    embeddedArtworkLoader: EmbeddedArtworkLoader?,
+): CoverColorSample? {
+    val coverIdentity = remember(
+        track?.mediaStoreId,
+        track?.albumArtUri,
+        track?.contentUri,
+        track?.dateModifiedSec,
+        enabled,
+        embeddedArtworkLoader != null,
+    ) {
+        if (enabled && track != null && embeddedArtworkLoader != null) {
+            ThemePaletteCache.buildTrackIdentity(track)
+        } else {
+            null
+        }
+    }
+
+    val immediateCached = remember(coverIdentity) {
+        coverIdentity?.let(ThemePaletteCache::getCachedColorSample)
+    }
+    var asyncSample by remember(coverIdentity) { mutableStateOf(immediateCached) }
+
+    LaunchedEffect(coverIdentity, embeddedArtworkLoader) {
+        if (coverIdentity == null || track == null || embeddedArtworkLoader == null) {
+            asyncSample = null
+            return@LaunchedEffect
+        }
+        val cached = ThemePaletteCache.getCachedColorSample(coverIdentity)
+        if (cached != null) {
+            asyncSample = cached
+            return@LaunchedEffect
+        }
+        if (ThemePaletteCache.hasKnownNoArtwork(coverIdentity)) {
+            asyncSample = null
+            return@LaunchedEffect
+        }
+        asyncSample = ThemePaletteCache.resolveColorSampleForTrack(
+            track = track,
+            embeddedArtworkLoader = embeddedArtworkLoader,
+        )
+    }
+
+    return when {
+        coverIdentity == null -> null
+        immediateCached != null -> immediateCached
+        ThemePaletteCache.hasKnownNoArtwork(coverIdentity) -> null
+        else -> asyncSample
+    }
+}
+
+/**
+ * Resolves the shared [CoverColorSample] for a [CoverGradientSource] off the main thread,
+ * cached in an in-memory LRU keyed by artwork identity.
+ */
+@Composable
+fun rememberCoverGradientColorSample(
+    source: CoverGradientSource,
+    enabled: Boolean,
+    dynamicArtworkEnabled: Boolean,
+    embeddedArtworkLoader: EmbeddedArtworkLoader?,
+): CoverColorSample? {
+    if (!enabled || !dynamicArtworkEnabled) return null
+
+    val coverIdentity = remember(source, embeddedArtworkLoader != null) {
+        when (source) {
+            CoverGradientSource.None -> null
+            is CoverGradientSource.TrackCover -> {
+                if (embeddedArtworkLoader != null) {
+                    ThemePaletteCache.buildTrackIdentity(source.track)
+                } else {
+                    null
+                }
+            }
+            is CoverGradientSource.CustomCover -> {
+                ThemePaletteCache.buildCustomCoverIdentity(source.coverPath, source.updatedAtMs)
+            }
+        }
+    }
+
+    val immediateCached = remember(coverIdentity) {
+        coverIdentity?.let(ThemePaletteCache::getCachedColorSample)
+    }
+    var asyncSample by remember(coverIdentity) { mutableStateOf(immediateCached) }
+
+    LaunchedEffect(coverIdentity, source, embeddedArtworkLoader) {
+        if (coverIdentity == null) {
+            asyncSample = null
+            return@LaunchedEffect
+        }
+        val cached = ThemePaletteCache.getCachedColorSample(coverIdentity)
+        if (cached != null) {
+            asyncSample = cached
+            return@LaunchedEffect
+        }
+        if (ThemePaletteCache.hasKnownNoArtwork(coverIdentity)) {
+            asyncSample = null
+            return@LaunchedEffect
+        }
+        asyncSample = when (source) {
+            CoverGradientSource.None -> null
+            is CoverGradientSource.TrackCover -> {
+                val loader = embeddedArtworkLoader ?: return@LaunchedEffect
+                ThemePaletteCache.resolveColorSampleForTrack(
+                    track = source.track,
+                    embeddedArtworkLoader = loader,
+                )
+            }
+            is CoverGradientSource.CustomCover -> {
+                ThemePaletteCache.resolveColorSampleForCustomCover(
+                    coverPath = source.coverPath,
+                    updatedAtMs = source.updatedAtMs,
+                )
+            }
+        }
+    }
+
+    return when {
+        coverIdentity == null -> null
+        immediateCached != null -> immediateCached
+        ThemePaletteCache.hasKnownNoArtwork(coverIdentity) -> null
+        else -> asyncSample
+    }
+}

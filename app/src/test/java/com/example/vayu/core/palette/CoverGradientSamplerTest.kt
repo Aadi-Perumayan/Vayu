@@ -10,7 +10,7 @@ import org.junit.Test
 class CoverGradientSamplerTest {
 
     @Test
-    fun multiColorGrid_picksDistinctSecondaryAndAccent() {
+    fun multiColorGrid_picksDistinctVividStopsWithoutHueRotation() {
         // 3x3 grid of distinct colors (12x12 image -> 4x4 per zone)
         val zoneColors = intArrayOf(
             0xFF2855B8.toInt(), 0xFF3A6EC8.toInt(), 0xFF24499E.toInt(), // blue top row
@@ -42,33 +42,25 @@ class CoverGradientSamplerTest {
     }
 
     @Test
-    fun singleColorImage_usesFallbackAndProducesDistinctStops() {
-        val pixels = solidArgbArray(width = 24, height = 24, argb = 0xFFC84A32.toInt())
-
-        val result = CoverGradientSampler.extractRawGradientColors(
-            argb = pixels,
-            width = 24,
-            height = 24,
-        )
-
-        assertDistinctStops(result)
-    }
-
-    @Test
-    fun allBlackAndAllWhiteImages_doNotCrashAndReturnSaneDistinctColors() {
+    fun singleColorAndNeutralImages_usePureNeutralHazeWithoutHueRotation() {
+        val singleColor = solidArgbArray(width = 24, height = 24, argb = 0xFFC84A32.toInt())
         val black = solidArgbArray(width = 18, height = 18, argb = 0xFF000000.toInt())
         val white = solidArgbArray(width = 18, height = 18, argb = 0xFFFFFFFF.toInt())
 
-        for (pixels in listOf(black, white)) {
+        for (pixels in listOf(singleColor, black, white)) {
             val result = CoverGradientSampler.extractRawGradientColors(
                 argb = pixels,
-                width = 18,
-                height = 18,
+                width = if (pixels.size == 24 * 24) 24 else 18,
+                height = if (pixels.size == 24 * 24) 24 else 18,
             )
-            assertEquals(0xFF, (result.primary ushr 24) and 0xFF)
-            assertEquals(0xFF, (result.secondary ushr 24) and 0xFF)
-            assertEquals(0xFF, (result.accent ushr 24) and 0xFF)
-            assertDistinctStops(result)
+            for (argb in listOf(result.primary, result.secondary, result.accent)) {
+                assertEquals(0xFF, (argb ushr 24) and 0xFF)
+                val r = (argb ushr 16) and 0xFF
+                val g = (argb ushr 8) and 0xFF
+                val b = argb and 0xFF
+                assertEquals("Neutral haze must not invent hue (R!=G)", r, g)
+                assertEquals("Neutral haze must not invent hue (G!=B)", g, b)
+            }
         }
     }
 
@@ -95,12 +87,14 @@ class CoverGradientSamplerTest {
         assertNotNull(zones[8])
 
         val result = CoverGradientSampler.extractRawGradientColors(pixels, width = 12, height = 12)
-        assertDistinctStops(result)
+        // Two vivid zones exist (blue + crimson), so result must contain real colors (non-neutral)
+        assertTrue(
+            OklabMath.chroma(OklabMath.argbToOklab(result.primary)) > 0.05f,
+        )
     }
 
     @Test
-    fun minimumOklabDistance_isRespectedAcrossCloseColors() {
-        // Slightly varied shades of warm coral-red that might fall below minimum distance
+    fun nearIdenticalShades_areFlaggedNeutralWithNeutralHaze() {
         val zoneColors = intArrayOf(
             0xFFCC4438.toInt(), 0xFFCE463A.toInt(), 0xFFCA4236.toInt(),
             0xFFCD4539.toInt(), 0xFFCC4438.toInt(), 0xFFCF473B.toInt(),
@@ -109,7 +103,13 @@ class CoverGradientSamplerTest {
         val pixels = build3x3ZonePixels(width = 12, height = 12, zoneColors = zoneColors)
 
         val result = CoverGradientSampler.extractRawGradientColors(pixels, width = 12, height = 12)
-        assertDistinctStops(result)
+        for (argb in listOf(result.primary, result.secondary, result.accent)) {
+            val r = (argb ushr 16) and 0xFF
+            val g = (argb ushr 8) and 0xFF
+            val b = argb and 0xFF
+            assertEquals(r, g)
+            assertEquals(g, b)
+        }
     }
 
     private fun assertDistinctStops(colors: RawCoverGradientColors) {

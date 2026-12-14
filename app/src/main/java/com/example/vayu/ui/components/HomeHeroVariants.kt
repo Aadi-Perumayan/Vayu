@@ -32,10 +32,7 @@ import kotlin.random.Random
 
 enum class HeroVariant {
     COLLAGE,
-    BIG_COVER,
     FULL_BLEED,
-    FAN_STACK,
-    BIG_TYPE,
 }
 
 @Immutable
@@ -50,7 +47,6 @@ fun interface HeroTrackArtworkChecker {
 
 internal val NO_ARTWORK_ELIGIBLE_VARIANTS: List<HeroVariant> = listOf(
     HeroVariant.COLLAGE,
-    HeroVariant.BIG_TYPE,
 )
 
 internal fun eligibleHeroVariants(hasArtwork: Boolean): List<HeroVariant> =
@@ -70,82 +66,6 @@ fun pickNextVariant(
         distinct
     }
     return candidates[random.nextInt(candidates.size)]
-}
-
-internal const val BIG_TYPE_STEP_SHORT_SP = 44f
-internal const val BIG_TYPE_STEP_MEDIUM_SP = 36f
-internal const val BIG_TYPE_STEP_LONG_SP = 30f
-internal const val BIG_TYPE_SHORT_MAX_CHARS = 16
-internal const val BIG_TYPE_MEDIUM_MAX_CHARS = 30
-internal const val BIG_TYPE_MIN_FONT_SIZE_SP = 18f
-internal const val BIG_TYPE_LINE_HEIGHT_RATIO = 1.08f
-
-internal fun resolveBigTypeBaseTitleSizeSp(title: String): Float {
-    val len = title.trim().length
-    return when {
-        len <= BIG_TYPE_SHORT_MAX_CHARS -> BIG_TYPE_STEP_SHORT_SP
-        len <= BIG_TYPE_MEDIUM_MAX_CHARS -> BIG_TYPE_STEP_MEDIUM_SP
-        else -> BIG_TYPE_STEP_LONG_SP
-    }
-}
-
-/**
- * Pure sizing function for [HeroVariant.BIG_TYPE].
- *
- * Selects a base title size step (44 / 36 / 30 sp) by title length, multiplies by [fontScale],
- * and caps the result so [maxLines] of the title plus [artistReserveDp] never overflow [maxHeightDp].
- */
-internal fun resolveBigTypeTitleSizeSp(
-    title: String,
-    fontScale: Float = 1f,
-    maxHeightDp: Float = 182f,
-    maxLines: Int = 3,
-    artistReserveDp: Float = 26f * fontScale.coerceAtLeast(1f),
-): Float {
-    val safeFontScale = fontScale.coerceAtLeast(0.5f)
-    val baseSp = resolveBigTypeBaseTitleSizeSp(title)
-    val scaledTargetSp = baseSp * safeFontScale
-    val availableTitleHeightDp = (maxHeightDp - artistReserveDp).coerceAtLeast(BIG_TYPE_MIN_FONT_SIZE_SP)
-    val maxCapSp = (availableTitleHeightDp / (maxLines.coerceAtLeast(1) * BIG_TYPE_LINE_HEIGHT_RATIO))
-        .coerceAtLeast(BIG_TYPE_MIN_FONT_SIZE_SP)
-    return minOf(scaledTargetSp, maxCapSp)
-}
-
-/**
- * Selects up to 3 tracks for [HeroVariant.FAN_STACK]:
- * index 0 is always [currentTrack] (rendered on top in the centre),
- * followed by up to 2 distinct companion covers taken from the upcoming queue first
- * and then from [libraryTracksByRecent] (assumed sorted most recently added first).
- */
-internal fun selectFanStackTracks(
-    currentTrack: Track,
-    queueTracks: List<Track>,
-    currentQueueIndex: Int,
-    libraryTracksByRecent: List<Track>,
-): List<Track> {
-    val result = ArrayList<Track>(3)
-    result.add(currentTrack)
-    val seenTrackIds = HashSet<Long>(4).apply { add(currentTrack.mediaStoreId) }
-    val seenCoverKeys = HashSet<String>(4).apply { add(trackHeroArtworkKey(currentTrack)) }
-
-    fun tryAdd(candidate: Track): Boolean {
-        if (!seenTrackIds.add(candidate.mediaStoreId)) return false
-        val coverKey = trackHeroArtworkKey(candidate)
-        if (!seenCoverKeys.add(coverKey)) return false
-        result.add(candidate)
-        return result.size >= 3
-    }
-
-    val upcomingStart = if (currentQueueIndex in queueTracks.indices) currentQueueIndex + 1 else 0
-    for (i in upcomingStart until queueTracks.size) {
-        if (tryAdd(queueTracks[i])) return result
-    }
-
-    for (candidate in libraryTracksByRecent) {
-        if (tryAdd(candidate)) return result
-    }
-
-    return result
 }
 
 /**

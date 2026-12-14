@@ -120,13 +120,13 @@ import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuIcons
-import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
 import com.example.vayu.lyrics.model.LyricsLine
@@ -454,6 +454,7 @@ fun LyricsScreen(
     isVisible: Boolean = true,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
+    coverColorSample: CoverColorSample? = null,
     appColorsOverride: VayuColors? = null,
 ) {
     VayuAlwaysDarkScope(
@@ -469,7 +470,7 @@ fun LyricsScreen(
             dynamicArtworkEnabled = dynamicArtworkEnabled,
             nowPlayingBackground = nowPlayingBackground,
             lyricsStyle = lyricsStyle,
-            hasDarkPalette = darkCoverPalette != null,
+            coverColorSample = coverColorSample,
             menuColors = menuColors,
             isVisible = isVisible,
             onCollapse = onCollapse,
@@ -495,7 +496,7 @@ private fun LyricsScreenContent(
     dynamicArtworkEnabled: Boolean,
     nowPlayingBackground: NowPlayingBackground,
     lyricsStyle: LyricsStyle,
-    hasDarkPalette: Boolean,
+    coverColorSample: CoverColorSample?,
     menuColors: VayuColors,
     isVisible: Boolean,
     onCollapse: () -> Unit,
@@ -512,9 +513,6 @@ private fun LyricsScreenContent(
     val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val backgroundMode = remember(nowPlayingBackground) {
-        selectLyricsBackgroundMode(nowPlayingBackground)
-    }
 
     val safeDurationMs = playbackState.durationMs.coerceAtLeast(0L)
     val currentDurationMs by rememberUpdatedState(safeDurationMs)
@@ -649,35 +647,13 @@ private fun LyricsScreenContent(
                 }
             },
     ) {
-        when (backgroundMode) {
-            LyricsBackgroundMode.COVER_FILL -> {
-                BlurredCoverBackdrop(track = track)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            drawRect(Color.Black.copy(alpha = LYRICS_COVER_FILL_TINT_ALPHA))
-                        },
-                )
-            }
-
-            LyricsBackgroundMode.GRADIENT_MESH -> {
-                VayuMeshBackground(
-                    isDynamicMeshActive = dynamicArtworkEnabled && hasDarkPalette,
-                    isDarkAppearance = true,
-                    dynamicArtworkEnabled = dynamicArtworkEnabled,
-                    isBedsideVisible = false,
-                )
-            }
-
-            LyricsBackgroundMode.PLAIN_BLACK -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind { drawRect(Color.Black) },
-                )
-            }
-        }
+        NowPlayingBackgroundLayer(
+            track = track,
+            nowPlayingBackground = nowPlayingBackground,
+            dynamicArtworkEnabled = dynamicArtworkEnabled,
+            colorSample = coverColorSample,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         Box(
             modifier = Modifier
@@ -806,7 +782,7 @@ private fun LyricsScreenContent(
             ) {
                 LyricsTopBar(
                     track = track,
-                    isCoverFill = backgroundMode == LyricsBackgroundMode.COVER_FILL,
+                    isCoverFill = selectLyricsBackgroundMode(nowPlayingBackground) == LyricsBackgroundMode.COVER_FILL,
                     toolsMenuExpanded = toolsMenuExpanded,
                     menuColors = menuColors,
                     onCollapse = onCollapse,

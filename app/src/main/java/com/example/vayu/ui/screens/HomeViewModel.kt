@@ -27,7 +27,6 @@ import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.ui.components.HeroVariant
 import com.example.vayu.ui.components.HomeHeroVariantStateHolder
-import com.example.vayu.ui.components.selectFanStackTracks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -204,7 +203,6 @@ data class HomeUiState(
     val trackCount: Int = 0,
     val heroSubject: HomeHeroSubject? = null,
     val heroVariant: HeroVariant = HeroVariant.COLLAGE,
-    val fanStackTracks: List<Track> = emptyList(),
     val isPlaying: Boolean = false,
     val recentTracks: List<Track> = emptyList(),
     val recentlyAddedTracks: List<Track> = emptyList(),
@@ -311,21 +309,10 @@ class HomeViewModel @Inject constructor(
             playStats = snapshot.playStats,
             lastHistoryTrack = snapshot.lastHistoryTrack,
         )
-        val fanStackTracks = if (heroSubject is HomeHeroSubject.TrackSubject) {
-            selectFanStackTracks(
-                currentTrack = heroSubject.track,
-                queueTracks = playback.queueTracks,
-                currentQueueIndex = playback.currentIndex,
-                libraryTracksByRecent = sortedByAddedTracks,
-            )
-        } else {
-            emptyList()
-        }
         HomeUiState(
             isLibraryLoaded = true,
             trackCount = snapshot.allTracks.size,
             heroSubject = heroSubject,
-            fanStackTracks = fanStackTracks,
             isPlaying = playback.isPlaying,
             recentTracks = snapshot.recentTracks,
             recentlyAddedTracks = recentlyAddedTracks,

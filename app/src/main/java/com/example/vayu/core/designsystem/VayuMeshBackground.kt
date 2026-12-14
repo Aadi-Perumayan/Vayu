@@ -124,13 +124,16 @@ private class CachedCornerBrushHolder(
         if (existing != null && lastWidth == width && lastHeight == height && lastColorArgb == argb) {
             return existing
         }
+        val c1 = color.copy(alpha = color.alpha * 0.72f).toArgb()
+        val c2 = color.copy(alpha = color.alpha * 0.36f).toArgb()
+        val c3 = color.copy(alpha = color.alpha * 0.10f).toArgb()
         val endArgb = color.copy(alpha = 0f).toArgb()
         val shader = RadialGradient(
             0f,
             0f,
             1f,
-            intArrayOf(argb, endArgb),
-            floatArrayOf(0f, 1f),
+            intArrayOf(argb, c1, c2, c3, endArgb),
+            floatArrayOf(0f, 0.30f, 0.60f, 0.85f, 1f),
             Shader.TileMode.CLAMP,
         )
         val matrix = Matrix().apply {

@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +43,120 @@ import com.example.vayu.core.designsystem.pressScale
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+internal class JumpToCurrentTrackRegistration(
+    val owner: Any,
+    val priority: Int,
+    val canJumpState: State<Boolean>,
+    val onJump: () -> Unit,
+)
+
+/**
+ * Shared holder observed by the mini player for the front-most list's jump-to-current target.
+ * Reads [canJump] through [derivedStateOf] so list scrolling only invalidates observers when
+ * visibility flips.
+ */
+@Stable
+class JumpToCurrentTrackHost {
+    private var registrations by mutableStateOf<List<JumpToCurrentTrackRegistration>>(emptyList())
+
+    private val activeRegistration: JumpToCurrentTrackRegistration? by derivedStateOf {
+        var best: JumpToCurrentTrackRegistration? = null
+        for (entry in registrations) {
+            if (best == null || entry.priority >= best.priority) {
+                best = entry
+            }
+        }
+        best
+    }
+
+    val canJump: Boolean by derivedStateOf {
+        activeRegistration?.canJumpState?.value == true
+    }
+
+    fun jump() {
+        activeRegistration?.onJump?.invoke()
+    }
+
+    internal fun register(
+        owner: Any,
+        priority: Int,
+        canJumpState: State<Boolean>,
+        onJump: () -> Unit,
+    ) {
+        val updated = JumpToCurrentTrackRegistration(
+            owner = owner,
+            priority = priority,
+            canJumpState = canJumpState,
+            onJump = onJump,
+        )
+        registrations = registrations.filterNot { it.owner === owner } + updated
+    }
+
+    internal fun unregister(owner: Any) {
+        if (registrations.any { it.owner === owner }) {
+            registrations = registrations.filterNot { it.owner === owner }
+        }
+    }
+}
+
+val LocalJumpToCurrentTrackHost = staticCompositionLocalOf<JumpToCurrentTrackHost?> { null }
+
+internal const val JUMP_PRIORITY_TAB = 1
+internal const val JUMP_PRIORITY_DETAIL = 2
+
+/**
+ * Registers the front list screen's jump-to-current target with [LocalJumpToCurrentTrackHost]
+ * while [enabled] is true, and unregisters on disposal or when no longer in front.
+ */
+@Composable
+fun RegisterJumpToCurrentTrackTarget(
+    listState: LazyListState,
+    targetIndex: Int?,
+    enabled: Boolean,
+    priority: Int = JUMP_PRIORITY_TAB,
+    bottomOverlayInsetPx: () -> Float = { 0f },
+) {
+    val host = LocalJumpToCurrentTrackHost.current ?: return
+    val motion = VayuThemeTokens.motion
+    val coroutineScope = rememberCoroutineScope()
+    val visibleState = rememberJumpToCurrentTrackVisible(
+        listState = listState,
+        targetIndex = targetIndex,
+        bottomOverlayInsetPx = bottomOverlayInsetPx,
+    )
+    val latestTargetIndex by rememberUpdatedState(targetIndex)
+    val latestReducedMotion by rememberUpdatedState(motion.reducedMotion)
+    val owner = remember { Any() }
+
+    DisposableEffect(host, owner, enabled, priority) {
+        if (enabled) {
+            host.register(
+                owner = owner,
+                priority = priority,
+                canJumpState = visibleState,
+                onJump = {
+                    val idx = latestTargetIndex
+                    val total = listState.layoutInfo.totalItemsCount
+                    if (idx != null && idx in 0 until total) {
+                        coroutineScope.launch {
+                            if (latestReducedMotion) {
+                                listState.scrollToItem(idx)
+                            } else {
+                                listState.animateScrollToItem(idx)
+                            }
+                        }
+                    }
+                },
+            )
+        } else {
+            host.unregister(owner)
+        }
+        onDispose {
+            host.unregister(owner)
+        }
+    }
+}
 
 internal data class JumpListItemBounds(
     val index: Int,
@@ -120,8 +239,6 @@ fun JumpToCurrentTrackButton(
     modifier: Modifier = Modifier,
     bottomOverlayInsetPx: () -> Float = { 0f },
 ) {
-    val colors = VayuThemeTokens.colors
-    val spacing = VayuThemeTokens.spacing
     val motion = VayuThemeTokens.motion
     val coroutineScope = rememberCoroutineScope()
 
@@ -131,8 +248,6 @@ fun JumpToCurrentTrackButton(
         bottomOverlayInsetPx = bottomOverlayInsetPx,
     )
     val latestTargetIndex by rememberUpdatedState(targetIndex)
-    val jumpDescription = stringResource(R.string.jump_to_current_track)
-
     val enterTransition = remember(motion) {
         if (motion.reducedMotion) {
             fadeIn(animationSpec = tween(durationMillis = REDUCED_MOTION_FADE_IN_MS))
@@ -162,58 +277,75 @@ fun JumpToCurrentTrackButton(
         exit = exitTransition,
         modifier = modifier,
     ) {
-        val interactionSource = remember { MutableInteractionSource() }
-        val indication = LocalIndication.current
-
-        Box(
-            modifier = Modifier
-                .size(spacing.minTouchTarget)
-                .pressScale(interactionSource)
-                .clip(CircleShape)
-                .drawWithCache {
-                    val strokePx = max(1f, 1.dp.toPx())
-                    val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
-                    val stroke = Stroke(width = strokePx)
-                    onDrawBehind {
-                        drawRect(colors.primarySurface)
-                        drawRect(colors.selectedFill)
-                        drawCircle(
-                            color = colors.accent,
-                            radius = radius.coerceAtLeast(0f),
-                            style = stroke,
-                        )
+        JumpToCurrentTrackIconButton(
+            onClick = {
+                val idx = latestTargetIndex
+                val total = listState.layoutInfo.totalItemsCount
+                if (idx != null && idx in 0 until total) {
+                    coroutineScope.launch {
+                        if (motion.reducedMotion) {
+                            listState.scrollToItem(idx)
+                        } else {
+                            listState.animateScrollToItem(idx)
+                        }
                     }
                 }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = indication,
-                    role = Role.Button,
-                    onClick = {
-                        val idx = latestTargetIndex
-                        val total = listState.layoutInfo.totalItemsCount
-                        if (idx != null && idx in 0 until total) {
-                            coroutineScope.launch {
-                                if (motion.reducedMotion) {
-                                    listState.scrollToItem(idx)
-                                } else {
-                                    listState.animateScrollToItem(idx)
-                                }
-                            }
-                        }
-                    },
-                )
-                .semantics(mergeDescendants = true) {
-                    contentDescription = jumpDescription
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            VayuTintedIcon(
-                imageVector = VayuIcons.LocateTrack,
-                contentDescription = null,
-                tint = { colors.accentText },
-                modifier = Modifier.size(20.dp),
+            },
+        )
+    }
+}
+
+/**
+ * Shared round "Jump to current track" button used inside the mini player pill and as the
+ * floating button in Queue when the mini player is not visible.
+ */
+@Composable
+fun JumpToCurrentTrackIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val jumpDescription = stringResource(R.string.jump_to_current_track)
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Box(
+        modifier = modifier
+            .size(spacing.minTouchTarget)
+            .pressScale(interactionSource)
+            .clip(CircleShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.primarySurface)
+                    drawRect(colors.selectedFill)
+                    drawCircle(
+                        color = colors.accent,
+                        radius = radius.coerceAtLeast(0f),
+                        style = stroke,
+                    )
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
             )
-        }
+            .semantics(mergeDescendants = true) {
+                contentDescription = jumpDescription
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = VayuIcons.LocateTrack,
+            contentDescription = null,
+            tint = { colors.accentText },
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

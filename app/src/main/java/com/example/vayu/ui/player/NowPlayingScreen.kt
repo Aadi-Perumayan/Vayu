@@ -130,7 +130,6 @@ import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuIcons
-import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
@@ -143,6 +142,7 @@ import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.lyrics.model.LyricsUiState
 import com.example.vayu.playback.PlaybackUiState
@@ -276,6 +276,7 @@ fun NowPlayingScreen(
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     darkCoverPalette: CoverPalette? = null,
+    coverColorSample: CoverColorSample? = null,
     backEnabled: Boolean = true,
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
 ) {
@@ -362,7 +363,7 @@ fun NowPlayingScreen(
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 nowPlayingBackground = nowPlayingBackground,
                 lyricsStyle = lyricsStyle,
-                hasDarkPalette = darkCoverPalette != null,
+                coverColorSample = coverColorSample,
                 appColors = appColors,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -445,6 +446,7 @@ fun NowPlayingScreen(
                     nowPlayingBackground = nowPlayingBackground,
                     lyricsStyle = lyricsStyle,
                     darkCoverPalette = darkCoverPalette,
+                    coverColorSample = coverColorSample,
                     isVisible = showLyrics,
                     appColorsOverride = appColors,
                     onCollapse = { showLyrics = false },
@@ -480,7 +482,7 @@ private fun NowPlayingScreenContent(
     dynamicArtworkEnabled: Boolean,
     nowPlayingBackground: NowPlayingBackground,
     lyricsStyle: LyricsStyle,
-    hasDarkPalette: Boolean,
+    coverColorSample: CoverColorSample?,
     appColors: VayuColors,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
@@ -714,26 +716,13 @@ private fun NowPlayingScreenContent(
                 rootOriginInRoot = coords.positionInRoot()
             },
     ) {
-        when (nowPlayingBackground) {
-            NowPlayingBackground.COVER_FILL -> {
-                BlurredCoverBackdrop(track = track)
-            }
-            NowPlayingBackground.GRADIENT_MESH -> {
-                VayuMeshBackground(
-                    isDynamicMeshActive = dynamicArtworkEnabled && hasDarkPalette,
-                    isDarkAppearance = true,
-                    dynamicArtworkEnabled = dynamicArtworkEnabled,
-                    isBedsideVisible = false,
-                )
-            }
-            NowPlayingBackground.PLAIN_BLACK -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind { drawRect(Color.Black) },
-                )
-            }
-        }
+        NowPlayingBackgroundLayer(
+            track = track,
+            nowPlayingBackground = nowPlayingBackground,
+            dynamicArtworkEnabled = dynamicArtworkEnabled,
+            colorSample = coverColorSample,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         when (layoutVariant) {
             NowPlayingLayoutVariant.COVER_FILL_PORTRAIT -> {
@@ -1327,8 +1316,8 @@ private fun CoverFillPortraitLayout(
                                 .coerceIn((fadeStartStop + 0.01f).coerceAtMost(0.99f), 0.995f)
                             val brush = Brush.verticalGradient(
                                 fadeStartStop to Color.Transparent,
-                                titleReachStop to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_TITLE),
-                                1.0f to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_BOTTOM),
+                                titleReachStop to readabilityOverlayColor.copy(alpha = 0.44f),
+                                1.0f to readabilityOverlayColor.copy(alpha = 0.14f),
                                 startY = 0f,
                                 endY = totalH,
                             )
@@ -1530,15 +1519,15 @@ private fun CoverFillTwoPaneLayout(
                     val horizontalBrush = if (!isRtl) {
                         Brush.horizontalGradient(
                             fadeStartFraction to Color.Transparent,
-                            controlsStartFraction to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_TITLE),
-                            1.0f to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_BOTTOM),
+                            controlsStartFraction to readabilityOverlayColor.copy(alpha = 0.36f),
+                            1.0f to readabilityOverlayColor.copy(alpha = 0.14f),
                         )
                     } else {
                         val rtlFadeStop = (1f - fadeStartFraction).coerceIn(0.02f, 1f)
                         val rtlControlsStop = (1f - controlsStartFraction).coerceIn(0.01f, rtlFadeStop - 0.01f)
                         Brush.horizontalGradient(
-                            0.0f to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_BOTTOM),
-                            rtlControlsStop to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_TITLE),
+                            0.0f to readabilityOverlayColor.copy(alpha = 0.14f),
+                            rtlControlsStop to readabilityOverlayColor.copy(alpha = 0.36f),
                             rtlFadeStop to Color.Transparent,
                         )
                     }

@@ -15,8 +15,13 @@ import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverColorSample
+import com.example.vayu.core.palette.CoverCorner
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
+import com.example.vayu.core.palette.CoverZonePosition
+import com.example.vayu.core.palette.PaletteColorMath
+import com.example.vayu.core.palette.ZoneColorSample
 import com.example.vayu.data.preferences.AppPreferencesDataStore
 import com.example.vayu.ui.adaptive.VayuAdaptiveLayoutInfo
 import kotlinx.coroutines.flow.Flow
@@ -365,5 +370,75 @@ class NowPlayingHelpersTest {
             }
         }
         assertEquals(NowPlayingBackground.COVER_FILL, prefs.nowPlayingBackground.first())
+    }
+
+    @Test
+    fun coverFillBlurIsLighter_andScrimEnsuresContrastFromLuminance() {
+        assertTrue(BLUR_RADIUS_PX < 12)
+        assertTrue(BLUR_BOX_PASSES < 3)
+
+        val darkScrim = computeRequiredDarkScrimAlpha(backgroundLuminance = 0.05f)
+        assertEquals(COVER_FILL_BASE_SCRIM_ALPHA, darkScrim, 1e-4f)
+
+        val whiteLuminance = 1.0f
+        val whiteScrim = computeRequiredDarkScrimAlpha(backgroundLuminance = whiteLuminance)
+        assertTrue("Expected white cover scrim > 0.45f, was $whiteScrim", whiteScrim > 0.45f)
+        val compositedWhite = PaletteColorMath.blendRgb(
+            baseArgb = CoverPalette.COLOR_WHITE,
+            overlayArgb = CoverPalette.DARK_SCRIM_COLOR,
+            overlayAlpha = whiteScrim,
+        )
+        val contrast = PaletteColorMath.contrastRatio(CoverPalette.COLOR_WHITE, compositedWhite)
+        assertTrue("Expected contrast >= 4.5:1 over pure white, was $contrast", contrast >= 4.5f)
+    }
+
+    @Test
+    fun gradientMeshSpec_placesZoneGlowsAndNeutralHazeTowardBrightestCorner() {
+        val colorful = CoverColorSample(
+            zoneColors = listOf(
+                ZoneColorSample(0xFFE02020.toInt(), CoverZonePosition.TOP_LEFT),
+                ZoneColorSample(0xFFF2B705.toInt(), CoverZonePosition.TOP_RIGHT),
+                ZoneColorSample(0xFF2855C8.toInt(), CoverZonePosition.BOTTOM_RIGHT),
+            ),
+            brightestCorner = CoverCorner.TOP_RIGHT,
+            isNeutral = false,
+        )
+        val colorSpec = buildNowPlayingMeshGlowSpec(colorful, dynamicArtworkEnabled = true)
+        assertFalse(colorSpec.isNeutralHaze)
+        assertEquals(3, colorSpec.spots.size)
+        assertEquals(CoverZonePosition.TOP_LEFT.xFraction, colorSpec.spots[0].centerXFraction, 1e-4f)
+        assertEquals(CoverZonePosition.TOP_RIGHT.xFraction, colorSpec.spots[1].centerXFraction, 1e-4f)
+        assertEquals(CoverZonePosition.BOTTOM_RIGHT.yFraction, colorSpec.spots[2].centerYFraction, 1e-4f)
+
+        for (spot in colorSpec.spots) {
+            val blended = PaletteColorMath.blendRgb(colorSpec.baseFillArgb, spot.colorArgb, spot.centerAlpha)
+            val scrimmed = PaletteColorMath.blendRgb(blended, CoverPalette.DARK_SCRIM_COLOR, colorSpec.scrimAlpha)
+            val contrast = PaletteColorMath.contrastRatio(CoverPalette.COLOR_WHITE, scrimmed)
+            assertTrue("Expected mesh contrast >= 4.5:1, was $contrast", contrast >= 4.5f)
+        }
+
+        val neutral = CoverColorSample.NEUTRAL_DEFAULT.copy(brightestCorner = CoverCorner.BOTTOM_RIGHT)
+        val neutralSpec = buildNowPlayingMeshGlowSpec(neutral, dynamicArtworkEnabled = true)
+        assertTrue(neutralSpec.isNeutralHaze)
+        assertEquals(CoverCorner.BOTTOM_RIGHT.xFraction, neutralSpec.spots[0].centerXFraction, 1e-4f)
+        assertEquals(CoverCorner.BOTTOM_RIGHT.yFraction, neutralSpec.spots[0].centerYFraction, 1e-4f)
+        for (spot in neutralSpec.spots) {
+            val r = (spot.colorArgb ushr 16) and 0xFF
+            val g = (spot.colorArgb ushr 8) and 0xFF
+            val b = spot.colorArgb and 0xFF
+            assertEquals(r, g)
+            assertEquals(g, b)
+        }
+        val peakNeutral = PaletteColorMath.blendRgb(
+            neutralSpec.baseFillArgb,
+            neutralSpec.spots[0].colorArgb,
+            neutralSpec.spots[0].centerAlpha,
+        )
+        val scrimmedNeutral = PaletteColorMath.blendRgb(
+            peakNeutral,
+            CoverPalette.DARK_SCRIM_COLOR,
+            neutralSpec.scrimAlpha,
+        )
+        assertTrue(PaletteColorMath.contrastRatio(CoverPalette.COLOR_WHITE, scrimmedNeutral) >= 4.5f)
     }
 }

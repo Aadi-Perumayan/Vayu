@@ -87,16 +87,16 @@ import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.ALPHABET_STRIP_END_INSET
 import com.example.vayu.ui.components.ALPHABET_STRIP_ROW_EXTRA_END_PADDING
-import com.example.vayu.ui.components.ALPHABET_STRIP_WIDTH
 import com.example.vayu.ui.components.ActiveFiltersBannerPill
 import com.example.vayu.ui.components.AlphabetScrollStrip
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
-import com.example.vayu.ui.components.JumpToCurrentTrackButton
+import com.example.vayu.ui.components.JUMP_PRIORITY_TAB
 import com.example.vayu.ui.components.LibraryCircleIconButton
 import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.LibraryNoMatchingContent
+import com.example.vayu.ui.components.RegisterJumpToCurrentTrackTarget
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackFilterBottomSheet
@@ -117,6 +117,7 @@ fun TracksScreen(
     onSetFavorites: (List<Track>, Boolean) -> Unit,
     onDeleteTracks: (List<Track>) -> Unit,
     modifier: Modifier = Modifier,
+    isFrontScreen: Boolean = true,
     viewModel: TracksViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -208,6 +209,15 @@ fun TracksScreen(
             if (idx >= 0) headerItemCount + idx else null
         }
     }
+    RegisterJumpToCurrentTrackTarget(
+        listState = listState,
+        targetIndex = currentTrackLazyIndex,
+        enabled = isFrontScreen && !selectionActive,
+        priority = JUMP_PRIORITY_TAB,
+        bottomOverlayInsetPx = {
+            if (selectionActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true)
+        },
+    )
     val sortDescription = remember(uiState.sortSpec) {
         val direction = if (uiState.sortSpec.ascending) "ascending" else "descending"
         "Sort tracks, current: ${uiState.sortSpec.option.label}, $direction"
@@ -425,28 +435,6 @@ fun TracksScreen(
                         ),
                 )
             }
-
-            JumpToCurrentTrackButton(
-                listState = listState,
-                targetIndex = currentTrackLazyIndex,
-                bottomOverlayInsetPx = {
-                    if (selectionActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true)
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = if (showAlphabetStrip) {
-                            ALPHABET_STRIP_END_INSET + ALPHABET_STRIP_WIDTH + spacing.standard
-                        } else {
-                            spacing.screenHorizontal
-                        },
-                        bottom = if (selectionActive) {
-                            spacing.component
-                        } else {
-                            contentPadding.calculateBottomPadding() + spacing.component
-                        },
-                    ),
-            )
         }
 
         if (selectionActive) {

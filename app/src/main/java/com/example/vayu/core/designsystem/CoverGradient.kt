@@ -29,6 +29,9 @@ data class CoverGradientStops(
     val primary: Color,
     val secondary: Color,
     val accent: Color,
+    val isNeutralHaze: Boolean = false,
+    val brightestXFraction: Float = 0.5f,
+    val heightFraction: Float = CoverGradientSpec.GRADIENT_HEIGHT_FRACTION,
 ) {
     fun withAlpha(alpha: Float): CoverGradientStops {
         val a = alpha.coerceIn(0f, 1f)
@@ -36,6 +39,9 @@ data class CoverGradientStops(
             primary = primary.copy(alpha = a),
             secondary = secondary.copy(alpha = a),
             accent = accent.copy(alpha = a),
+            isNeutralHaze = isNeutralHaze,
+            brightestXFraction = brightestXFraction,
+            heightFraction = heightFraction,
         )
     }
 
@@ -57,6 +63,9 @@ object CoverGradientSpec {
     /** Total vertical span of the gradient relative to window height (45%). */
     const val GRADIENT_HEIGHT_FRACTION: Float = 0.45f
 
+    /** Extended vertical span on Home so the fade flows past the hero into content below. */
+    const val HOME_GRADIENT_HEIGHT_FRACTION: Float = 0.68f
+
     /** Downsampled bitmap dimension used for lazy CoverPalette extraction (~64px). */
     const val BITMAP_SAMPLE_DIM_PX: Int = 64
 
@@ -69,15 +78,21 @@ object CoverGradientSpec {
     /** Contrast-capped top alpha for Default Dark mode (warm accent #C69A7D). */
     const val DEFAULT_DARK_TOP_ALPHA: Float = 0.16f
 
-    /** Contrast-capped top alpha for Dynamic Light mode (pastel cover gradient stops). */
-    const val DYNAMIC_LIGHT_TOP_ALPHA: Float = 0.24f
+    /** Contrast-capped top alpha for Dynamic Light mode (luminous cover gradient stops). */
+    const val DYNAMIC_LIGHT_TOP_ALPHA: Float = 0.28f
 
-    /** Contrast-capped top alpha for Dynamic Dark mode (deep rich cover gradient stops). */
-    const val DYNAMIC_DARK_TOP_ALPHA: Float = 0.22f
+    /** Contrast-capped top alpha for Dynamic Dark mode (luminous cover gradient stops). */
+    const val DYNAMIC_DARK_TOP_ALPHA: Float = 0.28f
 
-    /** Appearance-safe OKLab lightness windows for gradient stops. */
-    const val DARK_MIN_OKLAB_L: Float = 0.22f
-    const val DARK_MAX_OKLAB_L: Float = 0.44f
+    /** Contrast-safe top alpha for neutral frosted haze in Dynamic Dark mode. */
+    const val NEUTRAL_HAZE_DARK_TOP_ALPHA: Float = 0.14f
+
+    /** Contrast-safe top alpha for neutral frosted haze in Dynamic Light mode. */
+    const val NEUTRAL_HAZE_LIGHT_TOP_ALPHA: Float = 0.30f
+
+    /** Appearance-safe OKLab lightness windows for luminous gradient stops. */
+    const val DARK_MIN_OKLAB_L: Float = 0.30f
+    const val DARK_MAX_OKLAB_L: Float = 0.46f
     const val LIGHT_MIN_OKLAB_L: Float = 0.87f
     const val LIGHT_MAX_OKLAB_L: Float = 0.94f
 
@@ -211,6 +226,94 @@ fun resolveCoverGradientColors(
 }
 
 /**
+ * Resolves [CoverGradientStops] from the shared [com.example.vayu.core.palette.CoverColorSample].
+ *
+ * - Default (non-Dynamic) mode keeps the warm cream and brown theme intact.
+ * - Dynamic mode with colourful covers uses the sampler's real vivid zone colours in a lighter,
+ *   more luminous glow family while preserving contrast.
+ * - Dynamic mode with `IS_NEUTRAL` covers uses neutral frosted white and light-grey haze
+ *   lighter toward the cover's brightest corner, with zero invented hues.
+ */
+fun resolveCoverGradientColorsFromSample(
+    enabled: Boolean,
+    dynamicArtworkEnabled: Boolean,
+    isDarkAppearance: Boolean,
+    colorSample: com.example.vayu.core.palette.CoverColorSample?,
+    strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
+    heightFraction: Float = CoverGradientSpec.GRADIENT_HEIGHT_FRACTION,
+): CoverGradientStops? {
+    if (!enabled) return null
+    if (!dynamicArtworkEnabled) {
+        val defaultColor = if (isDarkAppearance) {
+            DarkVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA)
+        } else {
+            LightVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA)
+        }
+        return CoverGradientStops(
+            primary = defaultColor,
+            secondary = defaultColor,
+            accent = defaultColor,
+            heightFraction = heightFraction,
+        )
+    }
+    if (colorSample == null) return null
+
+    if (colorSample.isNeutral) {
+        val strengthScale = when (strength) {
+            CoverGradientStrength.SOFT -> 0.80f
+            CoverGradientStrength.NORMAL -> 1.00f
+            CoverGradientStrength.VIVID -> 1.12f
+        }
+        val baseAlpha = if (isDarkAppearance) {
+            CoverGradientSpec.NEUTRAL_HAZE_DARK_TOP_ALPHA * strengthScale
+        } else {
+            CoverGradientSpec.NEUTRAL_HAZE_LIGHT_TOP_ALPHA * strengthScale
+        }.coerceIn(0f, 0.45f)
+
+        val neutralStops = if (isDarkAppearance) {
+            Triple(
+                Color(0xFFEAEAEA).copy(alpha = baseAlpha),
+                Color(0xFFD0D0D0).copy(alpha = baseAlpha * 0.88f),
+                Color(0xFFB4B4B4).copy(alpha = baseAlpha * 0.72f),
+            )
+        } else {
+            Triple(
+                Color(0xFFFFFFFF).copy(alpha = baseAlpha),
+                Color(0xFFE6E6E6).copy(alpha = baseAlpha * 0.90f),
+                Color(0xFFD0D0D0).copy(alpha = baseAlpha * 0.76f),
+            )
+        }
+        return CoverGradientStops(
+            primary = neutralStops.first,
+            secondary = neutralStops.second,
+            accent = neutralStops.third,
+            isNeutralHaze = true,
+            brightestXFraction = colorSample.brightestCorner.xFraction,
+            heightFraction = heightFraction,
+        )
+    }
+
+    val topAlpha = if (isDarkAppearance) {
+        CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA
+    } else {
+        CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA
+    }
+    val zones = colorSample.zoneColors
+    val primaryArgb = zones.firstOrNull()?.argb ?: com.example.vayu.core.palette.CoverColorSampler.HAZE_LIGHT_GREY_1_ARGB
+    val secondaryArgb = zones.getOrNull(1)?.argb ?: primaryArgb
+    val accentArgb = zones.getOrNull(2)?.argb ?: zones.lastOrNull()?.argb ?: secondaryArgb
+
+    return CoverGradientStops(
+        primary = adaptRawStopForAppearance(primaryArgb, strength, isDarkAppearance, topAlpha),
+        secondary = adaptRawStopForAppearance(secondaryArgb, strength, isDarkAppearance, topAlpha),
+        accent = adaptRawStopForAppearance(accentArgb, strength, isDarkAppearance, topAlpha),
+        isNeutralHaze = false,
+        brightestXFraction = colorSample.brightestCorner.xFraction,
+        heightFraction = heightFraction,
+    )
+}
+
+/**
  * Convenience accessor returning the top gradient color for the current theme mode,
  * artwork setting, and [CoverPalette].
  */
@@ -249,6 +352,11 @@ internal fun buildCoverGradientStops(
     val pLab = stops.primary.toOklab()
     val sLab = stops.secondary.toOklab()
     val aLab = stops.accent.toOklab()
+    val heightScale = if (CoverGradientSpec.GRADIENT_HEIGHT_FRACTION > 0f) {
+        (stops.heightFraction / CoverGradientSpec.GRADIENT_HEIGHT_FRACTION).coerceIn(0.5f, 2f)
+    } else {
+        1f
+    }
 
     val stop0Color = stops.primary
     val stop1Color = lerpOklab(pLab, sLab, 1f / 3f)
@@ -273,7 +381,8 @@ internal fun buildCoverGradientStops(
     for (index in positions.indices) {
         val base = rawColors[index]
         val stopAlpha = (base.alpha * clampedMultiplier * weights[index]).coerceIn(0f, 1f)
-        out[index] = positions[index] to base.copy(alpha = stopAlpha)
+        val scaledPos = (positions[index] * heightScale).coerceIn(0f, 1f)
+        out[index] = scaledPos to base.copy(alpha = stopAlpha)
     }
     return out
 }
@@ -393,6 +502,9 @@ fun CoverGradientBackground(
                 primary = lerpOklab(fromP, toP, value),
                 secondary = lerpOklab(fromS, toS, value),
                 accent = lerpOklab(fromA, toA, value),
+                isNeutralHaze = toStops.isNeutralHaze,
+                brightestXFraction = toStops.brightestXFraction,
+                heightFraction = toStops.heightFraction,
             )
         }
         stopsState.value = resolvedTarget ?: CoverGradientStops.Transparent
@@ -433,6 +545,19 @@ fun CoverGradientBackground(
                     height = size.height,
                 )
                 drawRect(brush = brush)
+                if (drawStops.isNeutralHaze && vis > 0.001f) {
+                    val sideRight = drawStops.brightestXFraction >= 0.5f
+                    val centerX = if (sideRight) size.width else 0f
+                    val hazeRadius = (size.height * drawStops.heightFraction).coerceAtLeast(1f)
+                    val sideBrush = Brush.radialGradient(
+                        0f to Color.White.copy(alpha = 0.06f * vis),
+                        0.55f to Color.White.copy(alpha = 0.025f * vis),
+                        1f to Color.White.copy(alpha = 0f),
+                        center = androidx.compose.ui.geometry.Offset(centerX, 0f),
+                        radius = hazeRadius,
+                    )
+                    drawRect(brush = sideBrush)
+                }
             },
     )
 }

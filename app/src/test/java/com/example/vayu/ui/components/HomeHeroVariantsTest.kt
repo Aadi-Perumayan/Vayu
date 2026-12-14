@@ -106,7 +106,7 @@ class HomeHeroVariantsTest {
         assertEquals(
             HeroVariant.COLLAGE,
             pickNextVariant(
-                previous = HeroVariant.BIG_TYPE,
+                previous = HeroVariant.FULL_BLEED,
                 eligible = emptyList(),
                 random = Random(1),
             ),
@@ -124,8 +124,8 @@ class HomeHeroVariantsTest {
     @Test
     fun pickNextVariant_noArtworkTrack_neverChoosesIneligibleVariants() {
         val noArtEligible = eligibleHeroVariants(hasArtwork = false)
-        assertEquals(listOf(HeroVariant.COLLAGE, HeroVariant.BIG_TYPE), noArtEligible)
-        val forbidden = setOf(HeroVariant.BIG_COVER, HeroVariant.FULL_BLEED, HeroVariant.FAN_STACK)
+        assertEquals(listOf(HeroVariant.COLLAGE), noArtEligible)
+        val forbidden = setOf(HeroVariant.FULL_BLEED)
 
         val random = Random(2026)
         var previous: HeroVariant? = null
@@ -136,9 +136,7 @@ class HomeHeroVariantsTest {
                 random = random,
             )
             assertTrue("Picked forbidden variant $picked", picked !in forbidden)
-            if (previous != null) {
-                assertNotEquals(previous, picked)
-            }
+            assertEquals(HeroVariant.COLLAGE, picked)
             previous = picked
         }
     }
@@ -175,98 +173,26 @@ class HomeHeroVariantsTest {
         }
         assertEquals(1, checkerCalls)
 
-        // Switching to an artwork-less track only picks COLLAGE or BIG_TYPE and never repeats previous.
+        // Switching to an artwork-less track only picks COLLAGE.
         val second = holder.onTrackChanged(track2NoArt)
         assertEquals(2L, second.trackId)
-        assertTrue(second.variant == HeroVariant.COLLAGE || second.variant == HeroVariant.BIG_TYPE)
-        assertNotEquals(first.variant, second.variant)
+        assertEquals(HeroVariant.COLLAGE, second.variant)
         assertEquals(2, checkerCalls)
 
         // Same media id again does not re-pick.
         assertEquals(second, holder.onTrackChanged(track2NoArt))
         assertEquals(2, checkerCalls)
 
-        // Switching to track 3 picks a variant different from track 2's variant.
+        // Switching to track 3 picks a variant different from track 2's variant (FULL_BLEED).
         val third = holder.onTrackChanged(track3)
         assertEquals(3L, third.trackId)
         assertNotEquals(second.variant, third.variant)
+        assertEquals(HeroVariant.FULL_BLEED, third.variant)
         assertEquals(3, checkerCalls)
 
         // Idle with no track and no history resets to COLLAGE.
         val cleared = holder.onTrackChanged(null)
         assertEquals(HeroVariantSelection(trackId = null, variant = HeroVariant.COLLAGE), cleared)
-    }
-
-    @Test
-    fun resolveBigTypeTitleSizeSp_stepsByLength_scalesAndCapsWithinBounds() {
-        val maxHeight = 182f
-
-        // Base steps at fontScale = 1f
-        assertEquals(44f, resolveBigTypeTitleSizeSp("Short", fontScale = 1f, maxHeightDp = maxHeight), 0.01f)
-        assertEquals(36f, resolveBigTypeTitleSizeSp("Medium Length Title", fontScale = 1f, maxHeightDp = maxHeight), 0.01f)
-        assertEquals(
-            30f,
-            resolveBigTypeTitleSizeSp("A Much Longer Track Title That Exceeds Thirty Characters", fontScale = 1f, maxHeightDp = maxHeight),
-            0.01f,
-        )
-
-        // Multiplies by fontScale when height allows
-        assertEquals(
-            44f * 1.2f,
-            resolveBigTypeTitleSizeSp("Short", fontScale = 1.2f, maxHeightDp = 300f),
-            0.01f,
-        )
-
-        // Caps at high fontScale so 3 lines + artist reserve never overflow maxHeightDp
-        for (fontScale in listOf(1.3f, 1.5f, 2.0f)) {
-            val artistReserve = 26f * fontScale
-            val sizeSp = resolveBigTypeTitleSizeSp(
-                title = "Short",
-                fontScale = fontScale,
-                maxHeightDp = maxHeight,
-                maxLines = 3,
-                artistReserveDp = artistReserve,
-            )
-            val totalHeightDp = sizeSp * BIG_TYPE_LINE_HEIGHT_RATIO * 3f + artistReserve
-            assertTrue(
-                "BIG_TYPE height $totalHeightDp exceeded maxHeight $maxHeight at fontScale=$fontScale",
-                totalHeightDp <= maxHeight + 0.05f,
-            )
-        }
-    }
-
-    @Test
-    fun selectFanStackTracks_prefersUpcomingQueueThenNewestLibrary_neverRepeatsCover() {
-        val current = sampleTrack(id = 1L, albumId = 10L)
-        val sameAlbumInQueue = sampleTrack(id = 2L, albumId = 10L)
-        val nextDistinct1 = sampleTrack(id = 3L, albumId = 20L)
-        val duplicateNext1 = sampleTrack(id = 4L, albumId = 20L)
-        val olderLib = sampleTrack(id = 5L, albumId = 30L, dateAddedSec = 100L)
-        val newestLib = sampleTrack(id = 6L, albumId = 40L, dateAddedSec = 900L)
-        val sameAsCurrentLib = sampleTrack(id = 7L, albumId = 10L, dateAddedSec = 1000L)
-
-        // Upcoming queue has 1 distinct cover -> fills 3rd slot from library newest first
-        val queue = listOf(sampleTrack(id = 99L, albumId = 99L), current, sameAlbumInQueue, nextDistinct1, duplicateNext1)
-        val libraryNewestFirst = listOf(sameAsCurrentLib, newestLib, olderLib)
-
-        val selected = selectFanStackTracks(
-            currentTrack = current,
-            queueTracks = queue,
-            currentQueueIndex = 1,
-            libraryTracksByRecent = libraryNewestFirst,
-        )
-
-        assertEquals(listOf(current, nextDistinct1, newestLib), selected)
-        assertEquals(3, selected.map { it.albumId }.distinct().size)
-
-        // If library only has 1 distinct album total, never repeats a cover
-        val singleCoverOnly = selectFanStackTracks(
-            currentTrack = current,
-            queueTracks = listOf(current, sameAlbumInQueue),
-            currentQueueIndex = 0,
-            libraryTracksByRecent = listOf(current, sameAlbumInQueue),
-        )
-        assertEquals(listOf(current), singleCoverOnly)
     }
 
     @Test

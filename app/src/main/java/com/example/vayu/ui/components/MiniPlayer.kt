@@ -9,8 +9,12 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -111,9 +115,8 @@ fun MiniPlayer(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
+    val jumpHost = LocalJumpToCurrentTrackHost.current
 
-    val isLargeFontScale = LocalDensity.current.fontScale >= LARGE_FONT_SCALE_THRESHOLD
-    val maxTextLines = if (isLargeFontScale) 2 else 1
     val artistTextStyle = remember(typography.artistMetadata) {
         typography.artistMetadata.copy(fontSize = 14.sp, lineHeight = 20.sp)
     }
@@ -251,18 +254,20 @@ fun MiniPlayer(
                             style = typography.trackTitle,
                             fontWeight = FontWeight.Bold,
                             color = { colors.primaryText },
-                            maxLines = maxTextLines,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         VayuColorText(
                             text = track.artist,
                             style = artistTextStyle,
                             color = { colors.secondaryText },
-                            maxLines = maxTextLines,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+
+                MiniPlayerJumpButtonSlot(jumpHost = jumpHost)
 
                 IconButton(
                     onClick = onTogglePlayPause,
@@ -322,6 +327,53 @@ fun MiniPlayer(
                     .padding(horizontal = MINI_PLAYER_PROGRESS_HORIZONTAL_INSET),
             )
         }
+    }
+}
+
+@Composable
+private fun MiniPlayerJumpButtonSlot(
+    jumpHost: JumpToCurrentTrackHost?,
+) {
+    if (jumpHost == null) return
+    val motion = VayuThemeTokens.motion
+    val enterTransition = remember(motion) {
+        if (motion.reducedMotion) {
+            fadeIn(animationSpec = tween(durationMillis = JUMP_REDUCED_FADE_IN_MS))
+        } else {
+            fadeIn(animationSpec = motion.shortTween(160)) +
+                scaleIn(
+                    initialScale = JUMP_ENTRY_SCALE,
+                    animationSpec = motion.floatSpring(),
+                ) +
+                expandHorizontally(
+                    animationSpec = motion.intSizeSpring(),
+                    expandFrom = Alignment.End,
+                )
+        }
+    }
+    val exitTransition = remember(motion) {
+        if (motion.reducedMotion) {
+            fadeOut(animationSpec = tween(durationMillis = JUMP_REDUCED_FADE_OUT_MS))
+        } else {
+            fadeOut(animationSpec = motion.shortTween(140)) +
+                scaleOut(
+                    targetScale = JUMP_ENTRY_SCALE,
+                    animationSpec = motion.floatSpring(),
+                ) +
+                shrinkHorizontally(
+                    animationSpec = motion.intSizeSpring(),
+                    shrinkTowards = Alignment.End,
+                )
+        }
+    }
+    AnimatedVisibility(
+        visible = jumpHost.canJump,
+        enter = enterTransition,
+        exit = exitTransition,
+    ) {
+        JumpToCurrentTrackIconButton(
+            onClick = jumpHost::jump,
+        )
     }
 }
 
@@ -455,8 +507,8 @@ internal fun resolveMiniPlayerProgressUpdate(
     }
 }
 
-internal const val MINI_PLAYER_DARK_VEIL_ALPHA = 0xF0 / 255f
-internal const val MINI_PLAYER_LIGHT_VEIL_ALPHA = 0.85f
+internal const val MINI_PLAYER_DARK_VEIL_ALPHA = 0.97f
+internal const val MINI_PLAYER_LIGHT_VEIL_ALPHA = 0.96f
 internal const val MINI_PLAYER_PROGRESS_SMOOTH_MS = 180
 internal const val MANUAL_SEEK_THRESHOLD_MS = 1_200L
 
@@ -464,7 +516,9 @@ private val MINI_PLAYER_MIN_HEIGHT = 64.dp
 private val MINI_PLAYER_THUMBNAIL_SIZE = 44.dp
 private val MINI_PLAYER_PROGRESS_HEIGHT = 3.dp
 private val MINI_PLAYER_PROGRESS_HORIZONTAL_INSET = 32.dp
-private const val LARGE_FONT_SCALE_THRESHOLD = 1.5f
+private const val JUMP_ENTRY_SCALE = 0.85f
+private const val JUMP_REDUCED_FADE_IN_MS = 120
+private const val JUMP_REDUCED_FADE_OUT_MS = 100
 private const val SWIPE_THRESHOLD_PX = 96f
 private const val SWIPE_UP_THRESHOLD_PX = 72f
 

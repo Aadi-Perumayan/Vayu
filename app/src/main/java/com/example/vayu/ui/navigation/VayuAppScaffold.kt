@@ -72,6 +72,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.vayu.core.designsystem.CoverGradientBackground
+import com.example.vayu.core.designsystem.CoverGradientSpec
 import com.example.vayu.core.designsystem.DarkSurfaceContext
 import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
@@ -102,10 +103,13 @@ import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.ui.components.LyricsCandidatesSheet
 import com.example.vayu.ui.components.PasteLyricsDialog
 import com.example.vayu.ui.theme.rememberDarkCoverPalette
+import com.example.vayu.ui.theme.rememberTrackCoverColorSample
 import com.example.vayu.ui.components.AddToPlaylistSheet
 import com.example.vayu.ui.components.AudioInfoSheet
 import com.example.vayu.ui.components.BasicTrackInfoSheet
 import com.example.vayu.ui.components.EqualizerSheet
+import com.example.vayu.ui.components.JumpToCurrentTrackHost
+import com.example.vayu.ui.components.LocalJumpToCurrentTrackHost
 import com.example.vayu.ui.components.MiniPlayer
 import com.example.vayu.ui.components.PlaybackSettingsSheet
 import com.example.vayu.ui.components.SleepTimerSheet
@@ -438,6 +442,11 @@ fun VayuAppScaffold(
         enabled = dynamicArtworkEnabled,
         embeddedArtworkLoader = embeddedArtworkLoader,
     )
+    val nowPlayingColorSample = rememberTrackCoverColorSample(
+        track = if (isNowPlayingOpen && playbackState.isLoaded) playbackState.currentTrack else null,
+        enabled = dynamicArtworkEnabled,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+    )
     val isAlwaysDarkPlayerActive = isNowPlayingOpen && playbackState.isLoaded
     val activeDarkSurfaceContext = remember(
         isAlwaysDarkPlayerActive,
@@ -463,10 +472,12 @@ fun VayuAppScaffold(
         onDarkSurfaceContextChanged(activeDarkSurfaceContext)
     }
 
+    val jumpToCurrentTrackHost = remember { JumpToCurrentTrackHost() }
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this@SharedTransitionLayout,
             LocalVayuDockOverlayMetrics provides dockOverlayMetrics,
+            LocalJumpToCurrentTrackHost provides jumpToCurrentTrackHost,
         ) {
             Box(
                 modifier = Modifier
@@ -508,6 +519,11 @@ fun VayuAppScaffold(
                 appearance = coverAppearance,
                 embeddedArtworkLoader = embeddedArtworkLoader,
                 strength = coverGradientStrength,
+                heightFraction = if (rootGradientRoute == CoverGradientRoute.HOME) {
+                    CoverGradientSpec.HOME_GRADIENT_HEIGHT_FRACTION
+                } else {
+                    CoverGradientSpec.GRADIENT_HEIGHT_FRACTION
+                },
             )
             CoverGradientBackground(
                 targetStops = rootGradientStops,
@@ -725,6 +741,7 @@ fun VayuAppScaffold(
                     TracksScreen(
                         contentPadding = tabDockClearancePadding,
                         favoriteIds = favoriteIds,
+                        isFrontScreen = !isNowPlayingOpen && currentRoute == VayuDestination.TRACKS.route,
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
                         onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                         onOpenFolders = { navController.navigate(ROUTE_FOLDERS) },
@@ -776,6 +793,7 @@ fun VayuAppScaffold(
                                         contentPadding = detailDockClearancePadding,
                                         favoriteIds = favoriteIds,
                                         showBackButton = false,
+                                        isFrontScreen = !isNowPlayingOpen && currentRoute == VayuDestination.ALBUMS.route,
                                         onNavigateBack = { selectedAlbumKey = null },
                                         onOpenArtist = navigateToArtist,
                                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
@@ -843,6 +861,7 @@ fun VayuAppScaffold(
                             albumKey = albumKey,
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
+                            isFrontScreen = !isNowPlayingOpen && currentRoute == ROUTE_ALBUM_DETAIL,
                             coverGradientEnabled = coverGradientEnabled,
                             coverGradientStrength = coverGradientStrength,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
@@ -985,6 +1004,7 @@ fun VayuAppScaffold(
                                         contentPadding = detailDockClearancePadding,
                                         favoriteIds = favoriteIds,
                                         showBackButton = false,
+                                        isFrontScreen = !isNowPlayingOpen && currentRoute == VayuDestination.PLAYLISTS.route,
                                         onNavigateBack = { selectedPlaylistKey = null },
                                         onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                                         onSetFavorites = onSetFavorites,
@@ -996,6 +1016,7 @@ fun VayuAppScaffold(
                                         contentPadding = detailDockClearancePadding,
                                         favoriteIds = favoriteIds,
                                         showBackButton = false,
+                                        isFrontScreen = !isNowPlayingOpen && currentRoute == VayuDestination.PLAYLISTS.route,
                                         onNavigateBack = { selectedPlaylistKey = null },
                                         onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                                         onSetFavorites = onSetFavorites,
@@ -1063,6 +1084,7 @@ fun VayuAppScaffold(
                             playlistId = playlistId,
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
+                            isFrontScreen = !isNowPlayingOpen && currentRoute == ROUTE_PLAYLIST_DETAIL,
                             coverGradientEnabled = coverGradientEnabled,
                             coverGradientStrength = coverGradientStrength,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
@@ -1120,6 +1142,7 @@ fun VayuAppScaffold(
                             smartPlaylistType = smartType,
                             contentPadding = detailDockClearancePadding,
                             favoriteIds = favoriteIds,
+                            isFrontScreen = !isNowPlayingOpen && currentRoute == ROUTE_SMART_PLAYLIST_DETAIL,
                             coverGradientEnabled = coverGradientEnabled,
                             coverGradientStrength = coverGradientStrength,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
@@ -1274,6 +1297,7 @@ fun VayuAppScaffold(
                     nowPlayingBackground = nowPlayingBackground,
                     lyricsStyle = lyricsStyle,
                     darkCoverPalette = nowPlayingDarkPalette,
+                    coverColorSample = nowPlayingColorSample,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@AnimatedVisibility,
                     queuePulseTick = queuePulseTick,
