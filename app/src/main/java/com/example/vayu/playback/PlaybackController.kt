@@ -152,12 +152,19 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    fun playTracks(tracks: List<Track>, startIndex: Int) {
+    fun playTracks(
+        tracks: List<Track>,
+        startIndex: Int,
+        shuffleEnabled: Boolean? = null,
+    ) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
             val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
+            if (shuffleEnabled != null) {
+                controller.shuffleModeEnabled = shuffleEnabled
+            }
             controller.setMediaItems(mediaItems, safeIndex, 0L)
             controller.prepare()
             controller.play()

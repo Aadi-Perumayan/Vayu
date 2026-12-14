@@ -1146,6 +1146,28 @@ object VayuIcons {
         }
     }
 
+    val LocateTrack: ImageVector by lazy {
+        vayuIcon(name = "LocateTrack") {
+            outlinePath {
+                moveTo(18f, 12f)
+                arcTo(6f, 6f, 0f, isMoreThanHalf = true, isPositiveArc = true, 6f, 12f)
+                arcTo(6f, 6f, 0f, isMoreThanHalf = true, isPositiveArc = true, 18f, 12f)
+                close()
+                moveTo(12f, 3.5f)
+                lineTo(12f, 6f)
+                moveTo(12f, 18f)
+                lineTo(12f, 20.5f)
+                moveTo(3.5f, 12f)
+                lineTo(6f, 12f)
+                moveTo(18f, 12f)
+                lineTo(20.5f, 12f)
+            }
+            filledPath {
+                dotAt(12f, 12f, radius = 2f)
+            }
+        }
+    }
+
     private inline fun vayuIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

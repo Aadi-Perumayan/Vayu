@@ -102,6 +102,7 @@ import com.example.vayu.ui.components.DetailHeroImageSource
 import com.example.vayu.ui.components.DetailPlayShuffleRow
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
+import com.example.vayu.ui.components.JumpToCurrentTrackButton
 import com.example.vayu.ui.components.LibraryCircleIconButton
 import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
@@ -572,6 +573,14 @@ fun AlbumDetailScreen(
             val title = albumSummary?.title ?: rep.album
             val artist = albumSummary?.artist ?: rep.artist
 
+            val detailHeaderCount = if (selection.isActive) 0 else 2
+            val currentTrackLazyIndex = remember(albumTracks, uiState.activeTrackId, detailHeaderCount) {
+                uiState.activeTrackId?.let { id ->
+                    val idx = albumTracks.indexOfFirst { it.mediaStoreId == id }
+                    if (idx >= 0) detailHeaderCount + idx else null
+                }
+            }
+
             Column(modifier = Modifier.fillMaxSize()) {
                 if (selection.isActive) {
                     SelectionTopBar(
@@ -586,26 +595,30 @@ fun AlbumDetailScreen(
                     )
                 }
 
-                LazyColumn(
-                    state = listState,
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .verticalEdgeFade(
-                            listState = listState,
-                            topEdgeInsetPx = { if (selection.isActive) 0f else statusBarTopPx.toFloat() },
-                            bottomEdgeInsetPx = {
-                                if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                        .fillMaxWidth(),
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalEdgeFade(
+                                listState = listState,
+                                topEdgeInsetPx = { if (selection.isActive) 0f else statusBarTopPx.toFloat() },
+                                bottomEdgeInsetPx = {
+                                    if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                                },
+                            ),
+                        contentPadding = PaddingValues(
+                            bottom = if (selection.isActive) {
+                                spacing.component
+                            } else {
+                                contentPadding.calculateBottomPadding() + spacing.component
                             },
                         ),
-                    contentPadding = PaddingValues(
-                        bottom = if (selection.isActive) {
-                            spacing.component
-                        } else {
-                            contentPadding.calculateBottomPadding() + spacing.component
-                        },
-                    ),
-                ) {
+                    ) {
                     if (!selection.isActive) {
                         item(key = "detail_hero", contentType = "detail_hero") {
                             DetailHero(
@@ -653,6 +666,25 @@ fun AlbumDetailScreen(
                             onMoreClick = { onOpenTrackOptions(track, albumTracks) },
                         )
                     }
+                }
+
+                    JumpToCurrentTrackButton(
+                        listState = listState,
+                        targetIndex = currentTrackLazyIndex,
+                        bottomOverlayInsetPx = {
+                            if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = spacing.screenHorizontal,
+                                bottom = if (selection.isActive) {
+                                    spacing.component
+                                } else {
+                                    contentPadding.calculateBottomPadding() + spacing.component
+                                },
+                            ),
+                    )
                 }
 
                 if (selection.isActive) {

@@ -81,6 +81,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.QueueEntry
 import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.components.JumpToCurrentTrackButton
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackArtworkBox
@@ -346,6 +347,14 @@ internal fun QueuePanelContent(
             val earlierEntries = sections.previouslyPlayed
             var previouslyPlayedExpanded by rememberSaveable { mutableStateOf(false) }
             val listState = rememberLazyListState()
+            val currentRowLazyIndex = remember(currentEntry, earlierEntries.size, previouslyPlayedExpanded) {
+                when {
+                    currentEntry == null -> null
+                    earlierEntries.isEmpty() -> 1
+                    previouslyPlayedExpanded -> earlierEntries.size + 3
+                    else -> 2
+                }
+            }
 
             LaunchedEffect(scrollToCurrentOnOpen) {
                 if (scrollToCurrentOnOpen && currentEntry != null) {
@@ -358,13 +367,16 @@ internal fun QueuePanelContent(
                 }
             }
 
-            LazyColumn(
-                state = listState,
+            Box(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = spacing.compact),
             ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = spacing.compact),
+                ) {
                 if (earlierEntries.isNotEmpty()) {
                     item(
                         key = "header_previously_played",
@@ -564,6 +576,18 @@ internal fun QueuePanelContent(
                         )
                     }
                 }
+            }
+
+                JumpToCurrentTrackButton(
+                    listState = listState,
+                    targetIndex = currentRowLazyIndex,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = spacing.screenHorizontal,
+                            bottom = spacing.component,
+                        ),
+                )
             }
 
             if (selection.isActive) {

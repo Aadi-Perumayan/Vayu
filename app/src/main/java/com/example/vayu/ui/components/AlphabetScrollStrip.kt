@@ -64,8 +64,7 @@ internal const val ALPHABET_STRIP_RESTING_EMPTY_ALPHA =
     ALPHABET_STRIP_RESTING_NORMAL_ALPHA * ALPHABET_STRIP_EMPTY_SLOT_RELATIVE_ALPHA
 internal const val ALPHABET_STRIP_ACTIVE_ALPHA = 1.0f
 internal const val ALPHABET_STRIP_ACTIVE_SCALE = 1.25f
-internal const val ALPHABET_STRIP_IDLE_HIDE_DELAY_MS = 1_500L
-internal const val ALPHABET_STRIP_TAP_HOLD_MS = 200L
+internal const val ALPHABET_STRIP_TAP_HOLD_MS = 400L
 internal val ALPHABET_STRIP_WIDTH = 28.dp
 internal val ALPHABET_STRIP_MIN_SLOT_HEIGHT = 14.dp
 internal val ALPHABET_STRIP_END_INSET = 6.dp
@@ -100,8 +99,8 @@ fun AlphabetScrollStrip(
     val stripScale = remember { Animatable(1f) }
     val stripAlpha = remember { Animatable(ALPHABET_STRIP_RESTING_NORMAL_ALPHA) }
 
-    LaunchedEffect(listState, motion.reducedMotion) {
-        snapshotFlow { listState.isScrollInProgress || isTouching }
+    LaunchedEffect(motion.reducedMotion) {
+        snapshotFlow { isTouching }
             .distinctUntilChanged()
             .dropWhile { active -> !active }
             .collectLatest { active ->
@@ -124,7 +123,6 @@ fun AlphabetScrollStrip(
                         }
                     }
                 } else {
-                    delay(ALPHABET_STRIP_IDLE_HIDE_DELAY_MS)
                     if (motion.reducedMotion) {
                         stripScale.snapTo(1f)
                         stripAlpha.snapTo(ALPHABET_STRIP_RESTING_NORMAL_ALPHA)

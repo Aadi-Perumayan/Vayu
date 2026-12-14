@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -347,7 +348,11 @@ class PlaylistsViewModel @Inject constructor(
         }
     }
 
-    fun playTracks(tracks: List<Track>, startIndex: Int = 0) {
+    fun playTracks(
+        tracks: List<Track>,
+        startIndex: Int = 0,
+        shuffleEnabled: Boolean? = null,
+    ) {
         val scope = uiState.value.scopeConfig
         val available = tracks.filter {
             LibraryScopeFilter.isTrackVisible(it.relativePath, it.displayName, scope)
@@ -362,7 +367,37 @@ class PlaylistsViewModel @Inject constructor(
         } else {
             0
         }
-        playbackController.playTracks(available, mappedIndex)
+        playbackController.playTracks(available, mappedIndex, shuffleEnabled = shuffleEnabled)
+    }
+
+    fun playPlaylist(playlistId: Long) {
+        viewModelScope.launch {
+            val details = playlistRepository.observePlaylistDetails(playlistId).firstOrNull()
+                ?: return@launch
+            val tracks = details.entries.map { it.track }
+            if (tracks.isEmpty()) return@launch
+            playTracks(tracks, startIndex = 0, shuffleEnabled = false)
+        }
+    }
+
+    fun shufflePlaylist(playlistId: Long) {
+        viewModelScope.launch {
+            val details = playlistRepository.observePlaylistDetails(playlistId).firstOrNull()
+                ?: return@launch
+            val tracks = details.entries.map { it.track }
+            if (tracks.isEmpty()) return@launch
+            shuffleTracks(tracks)
+        }
+    }
+
+    fun playSmartPlaylist(smartPlaylist: SmartPlaylist) {
+        if (smartPlaylist.tracks.isEmpty()) return
+        playTracks(smartPlaylist.tracks, startIndex = 0, shuffleEnabled = false)
+    }
+
+    fun shuffleSmartPlaylist(smartPlaylist: SmartPlaylist) {
+        if (smartPlaylist.tracks.isEmpty()) return
+        shuffleTracks(smartPlaylist.tracks)
     }
 
     fun shuffleTracks(tracks: List<Track>) {

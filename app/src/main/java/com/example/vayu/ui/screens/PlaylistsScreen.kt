@@ -17,7 +17,10 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +56,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
@@ -99,6 +101,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -159,6 +162,7 @@ import com.example.vayu.ui.components.DetailHeroImageSource
 import com.example.vayu.ui.components.DetailPlayShuffleRow
 import com.example.vayu.ui.components.EditPlaylistDialog
 import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
+import com.example.vayu.ui.components.JumpToCurrentTrackButton
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.MultiDuplicateDialog
 import com.example.vayu.ui.components.PlaylistCoverBox
@@ -271,6 +275,8 @@ fun PlaylistsScreen(
                             enableSharedCover = enableSharedCover,
                             onToggleExpanded = viewModel::toggleSmartListsExpanded,
                             onOpenSmartPlaylist = onOpenSmartPlaylist,
+                            onPlaySmartPlaylist = viewModel::playSmartPlaylist,
+                            onShuffleSmartPlaylist = viewModel::shuffleSmartPlaylist,
                         )
                     }
                 }
@@ -304,6 +310,8 @@ fun PlaylistsScreen(
                             coverAppearance = coverAppearance,
                             resolvePalette = resolveTintPalette,
                             onClick = { onOpenPlaylist(playlist.id) },
+                            onPlay = { viewModel.playPlaylist(playlist.id) },
+                            onShuffle = { viewModel.shufflePlaylist(playlist.id) },
                             onEdit = { playlistToEdit = playlist },
                             onDelete = { playlistToDelete = playlist },
                         )
@@ -315,7 +323,7 @@ fun PlaylistsScreen(
                 val cols = computeAdaptiveGridColumns(
                     availableWidthDp = maxWidth.value.toInt(),
                     horizontalPaddingDp = 40,
-                    minCellWidthDp = 260,
+                    minCellWidthDp = 340,
                     minColumns = 1,
                 )
                 LazyVerticalGrid(
@@ -349,6 +357,8 @@ fun PlaylistsScreen(
                                 enableSharedCover = enableSharedCover,
                                 onToggleExpanded = viewModel::toggleSmartListsExpanded,
                                 onOpenSmartPlaylist = onOpenSmartPlaylist,
+                                onPlaySmartPlaylist = viewModel::playSmartPlaylist,
+                                onShuffleSmartPlaylist = viewModel::shuffleSmartPlaylist,
                             )
                         }
                     }
@@ -390,6 +400,8 @@ fun PlaylistsScreen(
                                 coverAppearance = coverAppearance,
                                 resolvePalette = resolveTintPalette,
                                 onClick = { onOpenPlaylist(playlist.id) },
+                                onPlay = { viewModel.playPlaylist(playlist.id) },
+                                onShuffle = { viewModel.shufflePlaylist(playlist.id) },
                                 onEdit = { playlistToEdit = playlist },
                                 onDelete = { playlistToDelete = playlist },
                             )
@@ -776,6 +788,8 @@ private fun PlaylistRowCard(
     coverAppearance: CoverAppearance,
     resolvePalette: suspend (PlaylistTintSource, CoverAppearance) -> CoverPalette?,
     onClick: () -> Unit,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -839,23 +853,33 @@ private fun PlaylistRowCard(
             )
         },
         trailing = {
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = Color.Unspecified,
-                        disabledContainerColor = Color.Transparent,
-                        disabledContentColor = Color.Unspecified,
-                    ),
-                    modifier = Modifier.size(spacing.minTouchTarget),
-                ) {
-                    VayuTintedIcon(
-                        imageVector = VayuIcons.More,
-                        contentDescription = "Playlist options for ${playlist.name}",
-                        tint = { colors.secondaryText },
-                        modifier = Modifier.size(20.dp),
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlaylistRowActionButtons(
+                    playlistName = playlist.name,
+                    enabled = playlist.trackCount > 0,
+                    onPlay = onPlay,
+                    onShuffle = onShuffle,
+                )
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Unspecified,
+                            disabledContainerColor = Color.Transparent,
+                            disabledContentColor = Color.Unspecified,
+                        ),
+                        modifier = Modifier
+                            .size(spacing.minTouchTarget)
+                            .semantics(mergeDescendants = true) {},
+                    ) {
+                        VayuTintedIcon(
+                            imageVector = VayuIcons.More,
+                            contentDescription = "Playlist options for ${playlist.name}",
+                            tint = { colors.secondaryText },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         },
@@ -896,6 +920,8 @@ private fun SmartListsPill(
     enableSharedCover: Boolean,
     onToggleExpanded: () -> Unit,
     onOpenSmartPlaylist: (SmartPlaylistType) -> Unit,
+    onPlaySmartPlaylist: (SmartPlaylist) -> Unit,
+    onShuffleSmartPlaylist: (SmartPlaylist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -1054,6 +1080,8 @@ private fun SmartListsPill(
                             isSelected = selectedSmartPlaylistType == smartPlaylist.type,
                             enableSharedCover = enableSharedCover,
                             onClick = { onOpenSmartPlaylist(smartPlaylist.type) },
+                            onPlay = { onPlaySmartPlaylist(smartPlaylist) },
+                            onShuffle = { onShuffleSmartPlaylist(smartPlaylist) },
                         )
                     }
                 }
@@ -1068,6 +1096,8 @@ private fun SmartListExpandedRow(
     isSelected: Boolean,
     enableSharedCover: Boolean,
     onClick: () -> Unit,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -1199,15 +1229,120 @@ private fun SmartListExpandedRow(
 
         Spacer(modifier = Modifier.width(spacing.iconGap))
 
+        PlaylistRowActionButtons(
+            playlistName = smartPlaylist.title,
+            enabled = smartPlaylist.trackCount > 0,
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+        )
+    }
+}
+
+@Composable
+private fun PlaylistRowActionButtons(
+    playlistName: String,
+    enabled: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlaylistRoundIconButton(
+            icon = VayuIcons.Play,
+            contentDescription = "Play $playlistName",
+            highlighted = true,
+            enabled = enabled,
+            onClick = onPlay,
+        )
+        PlaylistRoundIconButton(
+            icon = VayuIcons.Shuffle,
+            contentDescription = "Shuffle $playlistName",
+            highlighted = false,
+            enabled = enabled,
+            onClick = onShuffle,
+        )
+    }
+}
+
+@Composable
+private fun PlaylistRoundIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    highlighted: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val disabledTapConsumer = if (!enabled) {
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                while (true) {
+                    val event = awaitPointerEvent()
+                    event.changes.forEach { it.consume() }
+                    if (event.changes.none { it.pressed }) break
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .size(spacing.minTouchTarget)
+            .alpha(if (enabled) 1f else 0.45f)
+            .then(disabledTapConsumer)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                this.contentDescription = contentDescription
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
-            modifier = Modifier.size(spacing.minTouchTarget),
+            modifier = Modifier
+                .size(PLAYLIST_ROW_ACTION_CIRCLE_SIZE)
+                .pressScale(interactionSource, enabled = enabled)
+                .clip(CircleShape)
+                .indication(interactionSource, indication)
+                .drawWithCache {
+                    val strokePx = max(1f, 1.dp.toPx())
+                    val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                    val stroke = Stroke(width = strokePx)
+                    onDrawBehind {
+                        drawRect(colors.glassSurface)
+                        if (highlighted) {
+                            drawRect(colors.selectedFill)
+                        }
+                        drawCircle(
+                            color = if (highlighted) colors.accent else colors.border,
+                            radius = radius.coerceAtLeast(0f),
+                            style = stroke,
+                        )
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             VayuTintedIcon(
-                imageVector = Icons.Rounded.ChevronRight,
+                imageVector = icon,
                 contentDescription = null,
-                tint = { colors.secondaryText },
-                modifier = Modifier.size(20.dp),
+                tint = { if (highlighted) colors.accentText else colors.primaryText },
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -1406,6 +1541,7 @@ private val PLAYLIST_CARD_COVER_CORNER_RADIUS = 16.dp
 private val PLAYLIST_CARD_INNER_PADDING = 8.dp
 private val PLAYLIST_CARD_MIN_HEIGHT = 96.dp
 private val PLAYLIST_ROW_COVER_SIZE = 80.dp
+private val PLAYLIST_ROW_ACTION_CIRCLE_SIZE = 38.dp
 private val SMART_LIST_PILL_MIN_HEIGHT = 56.dp
 private val SMART_LIST_PILL_HORIZONTAL_PADDING = 16.dp
 private val SMART_LIST_ROW_MIN_HEIGHT = 72.dp
@@ -1626,6 +1762,18 @@ fun PlaylistDetailScreen(
                 stringResource(R.string.detail_hero_subtitle_smart_list_other, availableTracks.size)
             }
 
+            val detailHeaderCount = if (selection.isActive) 0 else 2
+            val currentTrackLazyIndex = remember(displayedEntries, uiState.activeTrackId, detailHeaderCount, isDragging) {
+                if (isDragging) {
+                    null
+                } else {
+                    uiState.activeTrackId?.let { id ->
+                        val idx = displayedEntries.indexOfFirst { it.track.mediaStoreId == id }
+                        if (idx >= 0) detailHeaderCount + idx else null
+                    }
+                }
+            }
+
             Column(modifier = Modifier.fillMaxSize()) {
                 if (selection.isActive) {
                     SelectionTopBar(
@@ -1640,26 +1788,30 @@ fun PlaylistDetailScreen(
                     )
                 }
 
-                LazyColumn(
-                    state = listState,
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .verticalEdgeFade(
-                            listState = listState,
-                            topEdgeInsetPx = { if (selection.isActive) 0f else statusBarTopPx.toFloat() },
-                            bottomEdgeInsetPx = {
-                                if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                        .fillMaxWidth(),
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalEdgeFade(
+                                listState = listState,
+                                topEdgeInsetPx = { if (selection.isActive) 0f else statusBarTopPx.toFloat() },
+                                bottomEdgeInsetPx = {
+                                    if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                                },
+                            ),
+                        contentPadding = PaddingValues(
+                            bottom = if (selection.isActive) {
+                                spacing.component
+                            } else {
+                                contentPadding.calculateBottomPadding() + spacing.component
                             },
                         ),
-                    contentPadding = PaddingValues(
-                        bottom = if (selection.isActive) {
-                            spacing.component
-                        } else {
-                            contentPadding.calculateBottomPadding() + spacing.component
-                        },
-                    ),
-                ) {
+                    ) {
                     if (!selection.isActive) {
                         item(key = "detail_hero", contentType = "detail_hero") {
                             DetailHero(
@@ -1688,7 +1840,7 @@ fun PlaylistDetailScreen(
 
                         item(key = "detail_actions", contentType = "detail_actions") {
                             DetailPlayShuffleRow(
-                                onPlayAll = { viewModel.playTracks(tracksList, 0) },
+                                onPlayAll = { viewModel.playTracks(tracksList, 0, shuffleEnabled = false) },
                                 onShuffle = { viewModel.shuffleTracks(tracksList) },
                                 enabled = availableTracks.isNotEmpty() && !isReorderMode,
                                 modifier = Modifier.padding(
@@ -1808,6 +1960,25 @@ fun PlaylistDetailScreen(
                             )
                         }
                     }
+                }
+
+                    JumpToCurrentTrackButton(
+                        listState = listState,
+                        targetIndex = currentTrackLazyIndex,
+                        bottomOverlayInsetPx = {
+                            if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = spacing.screenHorizontal,
+                                bottom = if (selection.isActive) {
+                                    spacing.component
+                                } else {
+                                    contentPadding.calculateBottomPadding() + spacing.component
+                                },
+                            ),
+                    )
                 }
 
                 if (selection.isActive) {

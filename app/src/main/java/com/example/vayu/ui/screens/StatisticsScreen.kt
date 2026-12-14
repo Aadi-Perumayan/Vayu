@@ -38,7 +38,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -114,7 +118,6 @@ import com.example.vayu.core.model.formatHourLabel
 import com.example.vayu.core.model.formatMonthPickerLabel
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.ui.components.SettingsCard
-import com.example.vayu.ui.components.SettingsSectionHeader
 import com.example.vayu.ui.components.VayuSegmentedSelector
 import java.text.NumberFormat
 import java.time.YearMonth
@@ -153,16 +156,32 @@ fun StatisticsScreen(
     val spacing = VayuThemeTokens.spacing
     val motion = VayuThemeTokens.motion
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
-    val listState = rememberLazyListState()
+
+    var selectedSubTab by rememberSaveable { mutableStateOf(StatsSubTab.LIBRARY) }
+    val effectiveSubTab = if (!uiState.monthlyStatsEnabled && selectedSubTab == StatsSubTab.MONTHLY) {
+        StatsSubTab.LIBRARY
+    } else {
+        selectedSubTab
+    }
+    LaunchedEffect(uiState.monthlyStatsEnabled) {
+        if (!uiState.monthlyStatsEnabled && selectedSubTab == StatsSubTab.MONTHLY) {
+            selectedSubTab = StatsSubTab.LIBRARY
+        }
+    }
+    LaunchedEffect(effectiveSubTab) {
+        viewModel.setSelectedSubTab(effectiveSubTab)
+    }
 
     val hasLibraryStats = uiState.libraryStatistics != null
     val hasListeningStats = uiState.listeningStatistics != null
+    val hasMonthlyStats = uiState.monthlyStatsEnabled && uiState.monthlyStatistics != null
     val hasPeakHoursData = uiState.listeningStatistics?.peakHours?.hasEnoughData == true
 
     val libraryAlpha = remember { Animatable(if (motion.reducedMotion || hasLibraryStats) 1f else 0f) }
     val streaksAlpha = remember { Animatable(if (motion.reducedMotion || hasListeningStats) 1f else 0f) }
     val peakHoursAlpha = remember { Animatable(if (motion.reducedMotion || hasListeningStats) 1f else 0f) }
     val peakBarsGrowth = remember { Animatable(if (motion.reducedMotion || hasPeakHoursData) 1f else 0f) }
+    val monthlyAlpha = remember { Animatable(if (motion.reducedMotion || hasMonthlyStats) 1f else 0f) }
 
     LaunchedEffect(motion.reducedMotion, hasLibraryStats) {
         if (motion.reducedMotion) {
@@ -206,6 +225,17 @@ fun StatisticsScreen(
         }
     }
 
+    LaunchedEffect(motion.reducedMotion, hasMonthlyStats) {
+        if (motion.reducedMotion) {
+            monthlyAlpha.snapTo(1f)
+        } else if (hasMonthlyStats && monthlyAlpha.value < 1f) {
+            monthlyAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = CONTENT_FADE_DURATION_MS, easing = EaseOut),
+            )
+        }
+    }
+
     val titleStyle = remember(typography.screenTitle) {
         typography.screenTitle.copy(
             fontSize = 32.sp,
@@ -240,195 +270,255 @@ fun StatisticsScreen(
             )
         }
 
-        if (hasLibraryStats || hasListeningStats) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalEdgeFade(
-                        listState = listState,
-                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
-                    ),
-                contentPadding = PaddingValues(
-                    top = spacing.compact,
-                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
-                ),
-                verticalArrangement = Arrangement.spacedBy(spacing.component),
-            ) {
+        val subTabs = remember(uiState.monthlyStatsEnabled) {
+            if (uiState.monthlyStatsEnabled) {
+                listOf(StatsSubTab.LIBRARY, StatsSubTab.LISTENING, StatsSubTab.MONTHLY)
+            } else {
+                listOf(StatsSubTab.LIBRARY, StatsSubTab.LISTENING)
+            }
+        }
+        val libraryLabel = stringResource(R.string.stats_section_library)
+        val listeningLabel = stringResource(R.string.stats_section_listening)
+        val monthlyLabel = stringResource(R.string.stats_section_monthly)
+        val subTabLabels = remember(subTabs, libraryLabel, listeningLabel, monthlyLabel) {
+            subTabs.map { tab ->
+                when (tab) {
+                    StatsSubTab.LIBRARY -> libraryLabel
+                    StatsSubTab.LISTENING -> listeningLabel
+                    StatsSubTab.MONTHLY -> monthlyLabel
+                }
+            }
+        }
+        val selectedSubTabIndex = subTabs.indexOf(effectiveSubTab).coerceAtLeast(0)
+
+        VayuSegmentedSelector(
+            options = subTabLabels,
+            selectedIndex = selectedSubTabIndex,
+            onSelect = { idx ->
+                subTabs.getOrNull(idx)?.let { picked -> selectedSubTab = picked }
+            },
+            optionRole = Role.Tab,
+            modifier = Modifier
+                .padding(horizontal = spacing.screenHorizontal)
+                .padding(bottom = spacing.compact),
+        )
+
+        when (effectiveSubTab) {
+            StatsSubTab.LIBRARY -> {
                 val stats = uiState.libraryStatistics
                 if (stats != null) {
-                    item(key = "stats_section_library", contentType = "stats_section_header") {
-                        SettingsSectionHeader(
-                            title = stringResource(R.string.stats_section_library),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 0.dp),
-                            modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
-                        )
+                    key(StatsSubTab.LIBRARY) {
+                        val subListState = rememberLazyListState()
+                        LazyColumn(
+                            state = subListState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalEdgeFade(
+                                    listState = subListState,
+                                    bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                                ),
+                            contentPadding = PaddingValues(
+                                top = spacing.compact,
+                                bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(spacing.component),
+                        ) {
+                            if (stats.isEmpty) {
+                                item(key = "stats_empty", contentType = "stats_empty") {
+                                    StatsCardContainer(
+                                        title = stringResource(R.string.stats_title),
+                                        showTitle = false,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    ) {
+                                        VayuColorText(
+                                            text = stringResource(R.string.stats_empty_message),
+                                            style = typography.body,
+                                            color = { colors.secondaryText },
+                                        )
+                                    }
+                                }
+                            } else {
+                                item(key = "stats_footprint", contentType = "stats_footprint") {
+                                    FootprintCard(
+                                        stats = stats,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    )
+                                }
+                                item(key = "stats_audio_quality", contentType = "stats_audio_quality") {
+                                    AudioQualityCard(
+                                        stats = stats.audioQuality,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    )
+                                }
+                                item(key = "stats_musical_eras", contentType = "stats_musical_eras") {
+                                    MusicalErasCard(
+                                        stats = stats.musicalEras,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    )
+                                }
+                                item(key = "stats_length_extremes", contentType = "stats_length_extremes") {
+                                    LengthExtremesCard(
+                                        stats = stats.lengthExtremes,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    )
+                                }
+                                item(key = "stats_storage_heavyweights", contentType = "stats_storage_heavyweights") {
+                                    StorageHeavyweightsCard(
+                                        stats = stats.storageHeavyweights,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    )
+                                }
+                            }
+                        }
                     }
-                    if (stats.isEmpty) {
-                        item(key = "stats_empty", contentType = "stats_empty") {
-                            StatsCardContainer(
-                                title = stringResource(R.string.stats_title),
-                                showTitle = false,
-                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
-                            ) {
-                                VayuColorText(
-                                    text = stringResource(R.string.stats_empty_message),
-                                    style = typography.body,
-                                    color = { colors.secondaryText },
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            StatsSubTab.LISTENING -> {
+                val listeningStats = uiState.listeningStatistics
+                if (listeningStats != null) {
+                    key(StatsSubTab.LISTENING) {
+                        val subListState = rememberLazyListState()
+                        LazyColumn(
+                            state = subListState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalEdgeFade(
+                                    listState = subListState,
+                                    bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                                ),
+                            contentPadding = PaddingValues(
+                                top = spacing.compact,
+                                bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(spacing.component),
+                        ) {
+                            if (!uiState.recordListeningHistory) {
+                                item(key = "stats_history_disabled_notice", contentType = "stats_notice") {
+                                    VayuColorText(
+                                        text = stringResource(R.string.stats_history_disabled_notice),
+                                        style = typography.artistMetadata,
+                                        color = { colors.secondaryText },
+                                        modifier = Modifier
+                                            .padding(horizontal = spacing.screenHorizontal)
+                                            .graphicsLayer { alpha = streaksAlpha.value },
+                                    )
+                                }
+                            }
+                            item(key = "stats_listening_streaks", contentType = "stats_listening_streaks") {
+                                ListeningStreaksCard(
+                                    stats = listeningStats.streaks,
+                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                )
+                            }
+                            item(key = "stats_peak_listening_hours", contentType = "stats_peak_listening_hours") {
+                                PeakListeningHoursCard(
+                                    stats = listeningStats.peakHours,
+                                    barGrowthFraction = { peakBarsGrowth.value },
+                                    modifier = Modifier.graphicsLayer { alpha = peakHoursAlpha.value },
+                                )
+                            }
+                            item(key = "stats_skip_rate", contentType = "stats_skip_rate") {
+                                SkipRateCard(
+                                    stats = listeningStats.skipRate,
+                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                )
+                            }
+                            val forgottenGems = listeningStats.forgottenGems
+                            if (forgottenGems != null) {
+                                item(key = "stats_forgotten_gems", contentType = "stats_forgotten_gems") {
+                                    ForgottenGemsCard(
+                                        stats = forgottenGems,
+                                        modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                    )
+                                }
+                            }
+                            item(key = "stats_top_rotation", contentType = "stats_top_rotation") {
+                                TopRotationCard(
+                                    stats = listeningStats.topRotation,
+                                    selectedMetric = uiState.topRotationMetric,
+                                    selectedRange = uiState.topRotationRange,
+                                    onSelectMetric = viewModel::setTopRotationMetric,
+                                    onSelectRange = viewModel::setTopRotationRange,
+                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
                                 )
                             }
                         }
-                    } else {
-                        item(key = "stats_footprint", contentType = "stats_footprint") {
-                            FootprintCard(
-                                stats = stats,
-                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
-                            )
-                        }
-                        item(key = "stats_audio_quality", contentType = "stats_audio_quality") {
-                            AudioQualityCard(
-                                stats = stats.audioQuality,
-                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
-                            )
-                        }
-                        item(key = "stats_musical_eras", contentType = "stats_musical_eras") {
-                            MusicalErasCard(
-                                stats = stats.musicalEras,
-                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
-                            )
-                        }
-                        item(key = "stats_length_extremes", contentType = "stats_length_extremes") {
-                            LengthExtremesCard(
-                                stats = stats.lengthExtremes,
-                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
-                            )
-                        }
-                        item(key = "stats_storage_heavyweights", contentType = "stats_storage_heavyweights") {
-                            StorageHeavyweightsCard(
-                                stats = stats.storageHeavyweights,
-                                modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
-                            )
-                        }
                     }
-                }
-
-                val listeningStats = uiState.listeningStatistics
-                if (listeningStats != null) {
-                    item(key = "stats_section_listening", contentType = "stats_section_header") {
-                        SettingsSectionHeader(
-                            title = stringResource(R.string.stats_section_listening),
-                            subtitle = if (!uiState.recordListeningHistory) {
-                                stringResource(R.string.stats_history_disabled_notice)
-                            } else {
-                                null
-                            },
-                            contentPadding = PaddingValues(
-                                start = 20.dp,
-                                end = 20.dp,
-                                top = if (stats != null) 8.dp else 4.dp,
-                                bottom = 0.dp,
-                            ),
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    item(key = "stats_listening_streaks", contentType = "stats_listening_streaks") {
-                        ListeningStreaksCard(
-                            stats = listeningStats.streaks,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    item(key = "stats_peak_listening_hours", contentType = "stats_peak_listening_hours") {
-                        PeakListeningHoursCard(
-                            stats = listeningStats.peakHours,
-                            barGrowthFraction = { peakBarsGrowth.value },
-                            modifier = Modifier.graphicsLayer { alpha = peakHoursAlpha.value },
-                        )
-                    }
-                    item(key = "stats_skip_rate", contentType = "stats_skip_rate") {
-                        SkipRateCard(
-                            stats = listeningStats.skipRate,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    val forgottenGems = listeningStats.forgottenGems
-                    if (forgottenGems != null) {
-                        item(key = "stats_forgotten_gems", contentType = "stats_forgotten_gems") {
-                            ForgottenGemsCard(
-                                stats = forgottenGems,
-                                modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                            )
-                        }
-                    }
-                    item(key = "stats_top_rotation", contentType = "stats_top_rotation") {
-                        TopRotationCard(
-                            stats = listeningStats.topRotation,
-                            selectedMetric = uiState.topRotationMetric,
-                            selectedRange = uiState.topRotationRange,
-                            onSelectMetric = viewModel::setTopRotationMetric,
-                            onSelectRange = viewModel::setTopRotationRange,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                }
-
-                val monthlyStats = uiState.monthlyStatistics
-                if (uiState.monthlyStatsEnabled && monthlyStats != null) {
-                    item(key = "stats_section_monthly", contentType = "stats_section_header") {
-                        SettingsSectionHeader(
-                            title = stringResource(R.string.stats_section_monthly),
-                            contentPadding = PaddingValues(
-                                start = 20.dp,
-                                end = 20.dp,
-                                top = if (stats != null || listeningStats != null) 8.dp else 4.dp,
-                                bottom = 0.dp,
-                            ),
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    item(key = "stats_monthly_picker", contentType = "stats_month_picker") {
-                        MonthPickerCard(
-                            monthlyStats = monthlyStats,
-                            onPreviousMonth = viewModel::selectPreviousMonth,
-                            onNextMonth = viewModel::selectNextMonth,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    item(key = "stats_monthly_listening", contentType = "stats_monthly_listening") {
-                        MonthlyListeningCard(
-                            selectedMonth = monthlyStats.selectedMonth,
-                            stats = monthlyStats.listening,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    item(key = "stats_monthly_obsession", contentType = "stats_monthly_obsession") {
-                        MonthlyObsessionCard(
-                            selectedMonth = monthlyStats.selectedMonth,
-                            isCurrentMonth = monthlyStats.isCurrentMonth,
-                            stats = monthlyStats.obsession,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    item(key = "stats_monthly_fresh_discovery", contentType = "stats_monthly_fresh_discovery") {
-                        MonthlyFreshAndDiscoveryCard(
-                            selectedMonth = monthlyStats.selectedMonth,
-                            isCurrentMonth = monthlyStats.isCurrentMonth,
-                            stats = monthlyStats.freshAndDiscovery,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
-                    item(key = "stats_monthly_weekend_movers", contentType = "stats_monthly_weekend_movers") {
-                        MonthlyWeekendAndMoversCard(
-                            selectedMonth = monthlyStats.selectedMonth,
-                            isCurrentMonth = monthlyStats.isCurrentMonth,
-                            stats = monthlyStats.weekendAndMovers,
-                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                        )
-                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
-        } else {
-            Spacer(modifier = Modifier.weight(1f))
+
+            StatsSubTab.MONTHLY -> {
+                val monthlyStats = uiState.monthlyStatistics
+                if (uiState.monthlyStatsEnabled && monthlyStats != null) {
+                    key(StatsSubTab.MONTHLY) {
+                        val subListState = rememberLazyListState()
+                        LazyColumn(
+                            state = subListState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalEdgeFade(
+                                    listState = subListState,
+                                    bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                                ),
+                            contentPadding = PaddingValues(
+                                top = spacing.compact,
+                                bottom = contentPadding.calculateBottomPadding() + spacing.component,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(spacing.component),
+                        ) {
+                            item(key = "stats_monthly_picker", contentType = "stats_month_picker") {
+                                MonthPickerCard(
+                                    monthlyStats = monthlyStats,
+                                    onPreviousMonth = viewModel::selectPreviousMonth,
+                                    onNextMonth = viewModel::selectNextMonth,
+                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
+                                )
+                            }
+                            item(key = "stats_monthly_listening", contentType = "stats_monthly_listening") {
+                                MonthlyListeningCard(
+                                    selectedMonth = monthlyStats.selectedMonth,
+                                    stats = monthlyStats.listening,
+                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
+                                )
+                            }
+                            item(key = "stats_monthly_obsession", contentType = "stats_monthly_obsession") {
+                                MonthlyObsessionCard(
+                                    selectedMonth = monthlyStats.selectedMonth,
+                                    isCurrentMonth = monthlyStats.isCurrentMonth,
+                                    stats = monthlyStats.obsession,
+                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
+                                )
+                            }
+                            item(key = "stats_monthly_fresh_discovery", contentType = "stats_monthly_fresh_discovery") {
+                                MonthlyFreshAndDiscoveryCard(
+                                    selectedMonth = monthlyStats.selectedMonth,
+                                    isCurrentMonth = monthlyStats.isCurrentMonth,
+                                    stats = monthlyStats.freshAndDiscovery,
+                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
+                                )
+                            }
+                            item(key = "stats_monthly_weekend_movers", contentType = "stats_monthly_weekend_movers") {
+                                MonthlyWeekendAndMoversCard(
+                                    selectedMonth = monthlyStats.selectedMonth,
+                                    isCurrentMonth = monthlyStats.isCurrentMonth,
+                                    stats = monthlyStats.weekendAndMovers,
+                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }

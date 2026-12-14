@@ -125,6 +125,7 @@ fun VayuSegmentedSelector(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    optionRole: Role = Role.RadioButton,
 ) {
     if (options.isEmpty()) return
 
@@ -291,6 +292,7 @@ fun VayuSegmentedSelector(
                             label = label,
                             selected = index == safeSelectedIndex,
                             enabled = enabled,
+                            optionRole = optionRole,
                             labelStyle = effectiveLabelStyle,
                             selectedTextColor = selectedTextColor,
                             unselectedTextColor = colors.primaryText,
@@ -309,6 +311,7 @@ fun VayuSegmentedSelector(
                             label = label,
                             selected = index == safeSelectedIndex,
                             enabled = enabled,
+                            optionRole = optionRole,
                             labelStyle = effectiveLabelStyle,
                             selectedTextColor = selectedTextColor,
                             unselectedTextColor = colors.primaryText,
@@ -327,6 +330,7 @@ private fun SegmentedOptionItem(
     label: String,
     selected: Boolean,
     enabled: Boolean,
+    optionRole: Role,
     labelStyle: TextStyle,
     selectedTextColor: Color,
     unselectedTextColor: Color,
@@ -344,7 +348,7 @@ private fun SegmentedOptionItem(
             .selectable(
                 selected = selected,
                 enabled = enabled,
-                role = Role.RadioButton,
+                role = optionRole,
                 interactionSource = interactionSource,
                 indication = indication,
                 onClick = onClick,

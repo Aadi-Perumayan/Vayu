@@ -498,4 +498,5 @@
     <string name="stats_monthly_movers_climbed">Climbed to #%1$s from #%2$s</string>
     <string name="stats_monthly_movers_new">New at #%1$s</string>
     <string name="stats_monthly_movers_none">No big movers this month</string>
+    <string name="jump_to_current_track">Jump to current track</string>
 </resources>
