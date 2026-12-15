@@ -115,6 +115,21 @@ class ThemeContrastAuditTest {
     }
 
     @Test
+    fun withAmoledBlack_usesPureBlackBackgroundAndNeutralSurfacesInDarkOnly() {
+        val amoledDark = DarkVayuColors.withAmoledBlack()
+        assertEquals(androidx.compose.ui.graphics.Color.Black, amoledDark.background)
+        assertTrue(amoledDark.isAmoledBlack)
+        assertEquals(DarkVayuColors.primaryText, amoledDark.primaryText)
+        assertEquals(DarkVayuColors.accent, amoledDark.accent)
+        assertTrue(VayuGlassContrast.contrastRatio(amoledDark.primaryText, amoledDark.background) >= 4.5f)
+        assertTrue(VayuGlassContrast.contrastRatio(amoledDark.secondaryText, amoledDark.secondarySurface) >= 4.5f)
+
+        val amoledLight = LightVayuColors.withAmoledBlack()
+        assertEquals(LightVayuColors.background, amoledLight.background)
+        assertEquals(false, amoledLight.isAmoledBlack)
+    }
+
+    @Test
     fun lightModePalette_fallsBackToForegroundWhenAccentTextCapIsHit() {
         // Near-black canvas in light appearance cannot hit 4.5:1 cleanly within min-L cap for mid-grey.
         val pixels = solidPixels(r = 128, g = 128, b = 132)

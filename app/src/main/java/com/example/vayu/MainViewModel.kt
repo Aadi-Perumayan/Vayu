@@ -76,6 +76,13 @@ class MainViewModel @Inject constructor(
             initialValue = ThemeMode.SYSTEM,
         )
 
+    val amoledBlack: StateFlow<Boolean> = preferencesRepository.amoledBlack
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
     val dynamicArtworkEnabled: StateFlow<Boolean> = preferencesRepository.dynamicArtworkEnabled
         .stateIn(
             scope = viewModelScope,

@@ -435,6 +435,7 @@ class LyricsResolutionChainTest {
         disabled: Set<String> = emptySet(),
     ) : PreferencesRepository {
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.SYSTEM)
+        override val amoledBlack: Flow<Boolean> = MutableStateFlow(false)
         override val dynamicArtworkEnabled: Flow<Boolean> = MutableStateFlow(true)
         override val nowPlayingBackground: Flow<NowPlayingBackground> = MutableStateFlow(NowPlayingBackground.COVER_FILL)
         override val coverGradientEnabled: Flow<Boolean> = MutableStateFlow(true)
@@ -474,6 +475,7 @@ class LyricsResolutionChainTest {
         override suspend fun setAlbumsSortSpec(spec: AlbumSortSpec) = Unit
 
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
+        override suspend fun setAmoledBlack(enabled: Boolean) = Unit
         override suspend fun setDynamicArtworkEnabled(enabled: Boolean) = Unit
         override suspend fun setNowPlayingBackground(background: NowPlayingBackground) = Unit
         override suspend fun setCoverGradientEnabled(enabled: Boolean) = Unit

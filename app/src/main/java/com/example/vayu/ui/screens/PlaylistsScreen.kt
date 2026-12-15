@@ -1577,6 +1577,7 @@ fun PlaylistDetailScreen(
 ) {
     val isReadOnly = smartPlaylistType != null
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val recordListeningHistory by viewModel.recordListeningHistory.collectAsStateWithLifecycle()
     val detailsFlow = remember(playlistId, smartPlaylistType) {
         if (smartPlaylistType != null) {
             viewModel.observeSmartPlaylistDetails(smartPlaylistType)
@@ -1861,6 +1862,22 @@ fun PlaylistDetailScreen(
                                 ),
                             )
                         }
+
+                        if (smartPlaylistType?.isHistoryDriven == true && !recordListeningHistory) {
+                            item(key = "history_recording_off_note", contentType = "history_note") {
+                                Text(
+                                    text = stringResource(R.string.smart_list_history_recording_off),
+                                    style = typography.artistMetadata,
+                                    color = colors.secondaryText,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = spacing.screenHorizontal,
+                                            vertical = spacing.compact,
+                                        ),
+                                )
+                            }
+                        }
                     }
 
                     if (displayedEntries.isEmpty()) {
@@ -1871,6 +1888,15 @@ fun PlaylistDetailScreen(
                                     .padding(horizontal = spacing.screenHorizontal, vertical = spacing.section),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
+                                val emptyBody = if (isReadOnly) {
+                                    if (smartPlaylistType == SmartPlaylistType.NEVER_PLAYED) {
+                                        stringResource(R.string.smart_list_empty_never_played)
+                                    } else {
+                                        stringResource(R.string.smart_list_empty_default)
+                                    }
+                                } else {
+                                    "Open the menu to add songs."
+                                }
                                 Text(
                                     text = if (isReadOnly) "No tracks" else "This playlist is empty",
                                     style = typography.trackTitle,
@@ -1878,11 +1904,7 @@ fun PlaylistDetailScreen(
                                 )
                                 Spacer(modifier = Modifier.height(spacing.iconGap))
                                 Text(
-                                    text = if (isReadOnly) {
-                                        "Tracks matching this list will appear here automatically."
-                                    } else {
-                                        "Open the menu to add songs."
-                                    },
+                                    text = emptyBody,
                                     style = typography.artistMetadata,
                                     color = colors.secondaryText,
                                     textAlign = TextAlign.Center,

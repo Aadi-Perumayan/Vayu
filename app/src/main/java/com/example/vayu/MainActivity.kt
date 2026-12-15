@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
             val mainViewModel: MainViewModel = hiltViewModel()
             val permissionViewModel: PermissionViewModel = hiltViewModel()
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
+            val amoledBlack by mainViewModel.amoledBlack.collectAsStateWithLifecycle()
             val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
             val nowPlayingBackground by mainViewModel.nowPlayingBackground.collectAsStateWithLifecycle()
             val coverGradientEnabled by mainViewModel.coverGradientEnabled.collectAsStateWithLifecycle()
@@ -220,6 +221,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalVayuAdaptiveLayout provides adaptiveLayout) {
                 VayuTheme(
                     themeMode = themeMode,
+                    amoledBlack = amoledBlack,
                     dynamicPalette = activeCoverPalette,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
                 ) {

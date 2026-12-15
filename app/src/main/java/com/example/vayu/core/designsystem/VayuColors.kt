@@ -55,6 +55,7 @@ class VayuColors(
     meshBottomLeft: Color = background,
     meshBottomRight: Color = background,
     isDynamicPalette: Boolean = false,
+    isAmoledBlack: Boolean = false,
 ) {
     var background: Color by mutableStateOf(background)
         internal set
@@ -116,6 +117,8 @@ class VayuColors(
         internal set
     var isDynamicPalette: Boolean by mutableStateOf(isDynamicPalette)
         internal set
+    var isAmoledBlack: Boolean by mutableStateOf(isAmoledBlack)
+        internal set
 
     fun copyOf(): VayuColors = VayuColors(
         background = background,
@@ -148,6 +151,7 @@ class VayuColors(
         meshBottomLeft = meshBottomLeft,
         meshBottomRight = meshBottomRight,
         isDynamicPalette = isDynamicPalette,
+        isAmoledBlack = isAmoledBlack,
     )
 
     internal fun updateFrom(other: VayuColors) {
@@ -181,6 +185,7 @@ class VayuColors(
         if (meshBottomLeft != other.meshBottomLeft) meshBottomLeft = other.meshBottomLeft
         if (meshBottomRight != other.meshBottomRight) meshBottomRight = other.meshBottomRight
         if (isDynamicPalette != other.isDynamicPalette) isDynamicPalette = other.isDynamicPalette
+        if (isAmoledBlack != other.isAmoledBlack) isAmoledBlack = other.isAmoledBlack
     }
 
     internal fun matchesColors(other: VayuColors): Boolean =
@@ -213,7 +218,8 @@ class VayuColors(
             meshTopRight == other.meshTopRight &&
             meshBottomLeft == other.meshBottomLeft &&
             meshBottomRight == other.meshBottomRight &&
-            isDynamicPalette == other.isDynamicPalette
+            isDynamicPalette == other.isDynamicPalette &&
+            isAmoledBlack == other.isAmoledBlack
 
     internal fun toOklabSnapshot(): OklabPaletteSnapshot = OklabPaletteSnapshot(
         source = copyOf(),
@@ -290,6 +296,7 @@ class VayuColors(
         meshBottomLeft = lerpOklab(from.meshBottomLeft, to.meshBottomLeft, t)
         meshBottomRight = lerpOklab(from.meshBottomRight, to.meshBottomRight, t)
         isDynamicPalette = if (t >= 0.5f) to.source.isDynamicPalette else from.source.isDynamicPalette
+        isAmoledBlack = if (t >= 0.5f) to.source.isAmoledBlack else from.source.isAmoledBlack
     }
 }
 
@@ -390,6 +397,53 @@ val DarkVayuColors = VayuColors(
     meshBottomRight = Color(0xFF171513),
     isDynamicPalette = false,
 )
+
+private val AmoledPrimarySurface = Color(0xFF0E0E0E)
+private val AmoledSecondarySurface = Color(0xFF141414)
+private val AmoledVeil = Color(0xFF101010).copy(alpha = 0.88f)
+private val AmoledBorder = Color(0xFF242424)
+private val AmoledDivider = Color(0xFF222222)
+
+/**
+ * Applies true-black `#000000` backgrounds and neutral dark-grey elevated surfaces (`#0E0E0E`–`#141414`)
+ * for dark themes while leaving light/cream themes untouched.
+ */
+fun VayuColors.withAmoledBlack(): VayuColors {
+    if (isLight) return this
+    return VayuColors(
+        background = Color.Black,
+        primarySurface = AmoledPrimarySurface,
+        secondarySurface = AmoledSecondarySurface,
+        primaryText = primaryText,
+        secondaryText = secondaryText,
+        accent = accent,
+        accentContainer = accentContainer,
+        onAccent = onAccent,
+        onAccentContainer = onAccentContainer,
+        divider = AmoledDivider,
+        error = error,
+        onError = onError,
+        destructive = destructive,
+        onDestructive = onDestructive,
+        isLight = false,
+        glassSurface = AmoledPrimarySurface,
+        selectedFill = selectedFill,
+        border = AmoledBorder,
+        rim = rim,
+        rimSubtle = AmoledBorder,
+        veil = AmoledVeil,
+        glow = glow,
+        accentText = accentText,
+        rail = rail,
+        switchOff = switchOff,
+        meshTopLeft = meshTopLeft,
+        meshTopRight = meshTopRight,
+        meshBottomLeft = meshBottomLeft,
+        meshBottomRight = meshBottomRight,
+        isDynamicPalette = isDynamicPalette,
+        isAmoledBlack = true,
+    )
+}
 
 private val NowPlayingPrimaryCream = Color(0xFFF5F1EA)
 private val NowPlayingSecondaryCream = NowPlayingPrimaryCream.copy(alpha = 0.70f)

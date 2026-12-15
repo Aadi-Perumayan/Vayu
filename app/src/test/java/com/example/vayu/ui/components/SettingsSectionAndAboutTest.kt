@@ -58,13 +58,13 @@ class SettingsSectionAndAboutTest {
     @Test
     fun buildVisibleSettingsSections_skipsEmptySectionsAndEnforcesFixedOrder() {
         val sections = listOf(
+            SettingsSectionSpec(SettingsSectionId.ABOUT, listOf("version")),
             SettingsSectionSpec(SettingsSectionId.DANGER_ZONE, listOf("clear_cache")),
             SettingsSectionSpec(SettingsSectionId.OTHER, emptyList()),
-            SettingsSectionSpec(SettingsSectionId.ABOUT, listOf("version")),
+            SettingsSectionSpec(SettingsSectionId.LISTENING_HISTORY, listOf("record_history")),
             SettingsSectionSpec(SettingsSectionId.PLAYBACK, listOf("resume")),
             SettingsSectionSpec(SettingsSectionId.LYRICS, emptyList()),
             SettingsSectionSpec(SettingsSectionId.APPEARANCE, listOf("theme")),
-            SettingsSectionSpec(SettingsSectionId.HOME_LAYOUT, listOf("home_layout")),
             SettingsSectionSpec(SettingsSectionId.LIBRARY, listOf("scope")),
         )
 
@@ -73,13 +73,111 @@ class SettingsSectionAndAboutTest {
         assertEquals(
             listOf(
                 SettingsSectionId.APPEARANCE,
-                SettingsSectionId.HOME_LAYOUT,
                 SettingsSectionId.LIBRARY,
                 SettingsSectionId.PLAYBACK,
-                SettingsSectionId.ABOUT,
+                SettingsSectionId.LISTENING_HISTORY,
                 SettingsSectionId.DANGER_ZONE,
+                SettingsSectionId.ABOUT,
             ),
             visible.map { it.id },
         )
+    }
+
+    private data class FakeSearchEntry(
+        override val title: String,
+        override val subtitle: String? = null,
+        override val keywords: List<String> = emptyList(),
+    ) : SettingsSearchable
+
+    @Test
+    fun filterSettingsSections_matchesTitleSubtitleAndKeywordsCaseInsensitively() {
+        val sections = listOf(
+            SettingsSectionSpec(
+                SettingsSectionId.APPEARANCE,
+                listOf(
+                    FakeSearchEntry("Theme", "Choose light or dark", listOf("AMOLED", "black")),
+                    FakeSearchEntry("Artwork", "Dynamic cover tint"),
+                ),
+            ),
+            SettingsSectionSpec(
+                SettingsSectionId.ABOUT,
+                listOf(
+                    FakeSearchEntry("Version", "1.0 FLAC"),
+                ),
+            ),
+        )
+
+        val byKeyword = filterSettingsSections(sections, "amoled")
+        assertEquals(listOf(SettingsSectionId.APPEARANCE), byKeyword.map { it.id })
+        assertEquals(listOf("Theme"), byKeyword.single().items.map { it.title })
+
+        val bySubtitle = filterSettingsSections(sections, "FLAC")
+        assertEquals(listOf(SettingsSectionId.ABOUT), bySubtitle.map { it.id })
+        assertEquals(listOf("Version"), bySubtitle.single().items.map { it.title })
+
+        val empty = filterSettingsSections(sections, "nonexistent")
+        assertTrue(empty.isEmpty())
+    }
+
+    @Test
+    fun filterSettingsSections_matchesHomeLayoutInAppearanceAndExperimentalInDangerZone() {
+        val sections = listOf(
+            SettingsSectionSpec(
+                SettingsSectionId.APPEARANCE,
+                listOf(
+                    FakeSearchEntry("Theme", "Choose light or dark"),
+                    FakeSearchEntry("Home layout", "Drag to reorder", listOf("home", "reorder")),
+                ),
+            ),
+            SettingsSectionSpec(
+                SettingsSectionId.DANGER_ZONE,
+                listOf(
+                    FakeSearchEntry("Clear artwork cache", "Free cached covers"),
+                    FakeSearchEntry("Monthly statistics", "Wrapped summary", listOf("experimental", "monthly")),
+                ),
+            ),
+            SettingsSectionSpec(
+                SettingsSectionId.ABOUT,
+                listOf(FakeSearchEntry("Vayu", "Version 1.0")),
+            ),
+        )
+
+        val homeMatch = filterSettingsSections(sections, "reorder")
+        assertEquals(listOf(SettingsSectionId.APPEARANCE), homeMatch.map { it.id })
+        assertEquals(listOf("Home layout"), homeMatch.single().items.map { it.title })
+
+        val experimentalMatch = filterSettingsSections(sections, "experimental")
+        assertEquals(listOf(SettingsSectionId.DANGER_ZONE), experimentalMatch.map { it.id })
+        assertEquals(listOf("Monthly statistics"), experimentalMatch.single().items.map { it.title })
+
+        val expandedForExperimental = resolveEffectiveExpandedSections(
+            userExpanded = emptySet(),
+            visibleSections = experimentalMatch,
+            query = "experimental",
+        )
+        assertEquals(setOf(SettingsSectionId.DANGER_ZONE), expandedForExperimental)
+    }
+
+    @Test
+    fun resolveEffectiveExpandedSections_opensMatchesWithoutMutatingUserState() {
+        val userExpanded = setOf(SettingsSectionId.ABOUT)
+        val sections = listOf(
+            SettingsSectionSpec(SettingsSectionId.APPEARANCE, listOf(FakeSearchEntry("Theme"))),
+            SettingsSectionSpec(SettingsSectionId.ABOUT, listOf(FakeSearchEntry("Version"))),
+        )
+
+        val duringSearch = resolveEffectiveExpandedSections(
+            userExpanded = userExpanded,
+            visibleSections = listOf(sections.first()),
+            query = "theme",
+        )
+        assertEquals(setOf(SettingsSectionId.APPEARANCE), duringSearch)
+
+        val afterClear = resolveEffectiveExpandedSections(
+            userExpanded = userExpanded,
+            visibleSections = sections,
+            query = "",
+        )
+        assertEquals(userExpanded, afterClear)
     }
 }

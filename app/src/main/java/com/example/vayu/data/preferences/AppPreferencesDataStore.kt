@@ -67,6 +67,10 @@ class AppPreferencesDataStore internal constructor(
         ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
     }
 
+    val amoledBlack: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_AMOLED_BLACK] ?: false
+    }
+
     val dynamicArtworkEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] ?: true
     }
@@ -268,6 +272,12 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setAmoledBlack(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AMOLED_BLACK] = enabled
         }
     }
 
@@ -587,6 +597,7 @@ class AppPreferencesDataStore internal constructor(
 
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val KEY_DYNAMIC_ARTWORK_ENABLED = booleanPreferencesKey("dynamic_artwork_enabled")
         val KEY_THEME_ENGINE_DYNAMIC_ARTWORK = booleanPreferencesKey("theme_engine_dynamic_artwork")
         val KEY_NOW_PLAYING_BACKGROUND = stringPreferencesKey("now_playing_background")

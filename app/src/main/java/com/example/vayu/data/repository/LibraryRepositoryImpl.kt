@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.FolderHierarchyBuilder
 import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.HistorySmartListRow
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
 import com.example.vayu.core.model.StatsPlayHistoryRow
@@ -125,6 +126,20 @@ class LibraryRepositoryImpl @Inject constructor(
     override fun observeStatsPlayHistory(): Flow<List<StatsPlayHistoryRow>> =
         playHistoryDao.observeStatsHistory()
             .map { projections -> projections.map { it.toStatsRow() } }
+            .flowOn(Dispatchers.Default)
+
+    override fun observeHistorySmartListRows(): Flow<List<HistorySmartListRow>> =
+        playHistoryDao.observeCountedHistoryForSmartLists()
+            .map { projections ->
+                projections.map { row ->
+                    HistorySmartListRow(
+                        id = row.id,
+                        trackId = row.trackId,
+                        startedAt = row.startedAt,
+                        counted = row.counted,
+                    )
+                }
+            }
             .flowOn(Dispatchers.Default)
 
     override fun observeRecentlyAdded(limit: Int): Flow<List<Track>> =

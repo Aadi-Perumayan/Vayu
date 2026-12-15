@@ -263,4 +263,95 @@ class SmartPlaylistCalculatorTest {
             assertEquals(listOf(1L), smartList.tracks.map { it.mediaStoreId })
         }
     }
+
+    @Test
+    fun recentlyPlayedFromHistory_ordersNewestFirst_dedupes_ignoresUncountedAndDeleted_capsAt100() {
+        val tracks = (1L..110L).map { id -> track(id = id, title = "Track $id") }
+        val rows = buildList {
+            // Uncounted play on track 1 at very high timestamp -> ignored
+            add(HistorySmartListRow(id = 1L, trackId = 1L, startedAt = 999_999L, counted = false))
+            // Deleted track 999 -> ignored
+            add(HistorySmartListRow(id = 2L, trackId = 999L, startedAt = 999_998L, counted = true))
+            // Track 2 played twice -> appears once at its latest timestamp (500)
+            add(HistorySmartListRow(id = 3L, trackId = 2L, startedAt = 100L, counted = true))
+            add(HistorySmartListRow(id = 4L, trackId = 2L, startedAt = 500L, counted = true))
+            // Tracks 3..105 played once each
+            for (id in 3L..105L) {
+                add(HistorySmartListRow(id = id + 10L, trackId = id, startedAt = id, counted = true))
+            }
+        }
+
+        val recent = SmartPlaylistCalculator.buildRecentlyPlayedFromHistory(tracks, rows)
+        assertEquals(HISTORY_SMART_LIST_LIMIT, recent.size)
+        assertEquals(2L, recent.first().mediaStoreId)
+        assertTrue(recent.none { it.mediaStoreId == 1L || it.mediaStoreId == 999L })
+        assertEquals(1, recent.count { it.mediaStoreId == 2L })
+    }
+
+    @Test
+    fun mostPlayedFromHistory_ordersByCountThenRecency_ignoresUncountedAndDeleted_capsAt100() {
+        val tracks = (1L..110L).map { id -> track(id = id, title = "Track %03d".format(id)) }
+        val rows = buildList {
+            // Uncounted plays on track 1 -> excluded
+            repeat(5) { idx ->
+                add(HistorySmartListRow(id = idx.toLong(), trackId = 1L, startedAt = 9_000L + idx, counted = false))
+            }
+            // Deleted track 888 -> excluded
+            repeat(10) { idx ->
+                add(HistorySmartListRow(id = 100L + idx, trackId = 888L, startedAt = 8_000L + idx, counted = true))
+            }
+            // Track 2 & 3 both have 3 counted plays; Track 3 is more recent -> 3 before 2
+            add(HistorySmartListRow(id = 200L, trackId = 2L, startedAt = 100L, counted = true))
+            add(HistorySmartListRow(id = 201L, trackId = 2L, startedAt = 200L, counted = true))
+            add(HistorySmartListRow(id = 202L, trackId = 2L, startedAt = 300L, counted = true))
+            add(HistorySmartListRow(id = 203L, trackId = 3L, startedAt = 150L, counted = true))
+            add(HistorySmartListRow(id = 204L, trackId = 3L, startedAt = 250L, counted = true))
+            add(HistorySmartListRow(id = 205L, trackId = 3L, startedAt = 400L, counted = true))
+            // Tracks 4..105 each have 1 counted play
+            for (id in 4L..105L) {
+                add(HistorySmartListRow(id = 300L + id, trackId = id, startedAt = id, counted = true))
+            }
+        }
+
+        val most = SmartPlaylistCalculator.buildMostPlayedFromHistory(tracks, rows)
+        assertEquals(HISTORY_SMART_LIST_LIMIT, most.size)
+        assertEquals(listOf(3L, 2L), most.take(2).map { it.mediaStoreId })
+        assertTrue(most.none { it.mediaStoreId == 1L || it.mediaStoreId == 888L })
+    }
+
+    @Test
+    fun neverPlayedFromHistory_excludesOnlyCountedPlays_ordersNewestAddedFirst_andIsUncapped() {
+        val tracks = (1L..150L).map { id ->
+            track(id = id, title = "Song $id", dateAddedSec = id * 10L)
+        }
+        val rows = listOf(
+            // Track 150 has only an uncounted play -> still in Never played
+            HistorySmartListRow(id = 1L, trackId = 150L, startedAt = 500L, counted = false),
+            // Track 149 has a counted play -> excluded
+            HistorySmartListRow(id = 2L, trackId = 149L, startedAt = 600L, counted = true),
+        )
+
+        val never = SmartPlaylistCalculator.buildNeverPlayedFromHistory(tracks, rows)
+        assertEquals(149, never.size)
+        assertEquals(150L, never.first().mediaStoreId)
+        assertTrue(never.none { it.mediaStoreId == 149L })
+    }
+
+    @Test
+    fun buildAllWithHistory_alwaysIncludesThreeHistoryListsEvenWhenEmpty() {
+        val result = SmartPlaylistCalculator.buildAllWithHistory(
+            tracks = emptyList(),
+            favoriteTracks = emptyList(),
+            historyRows = emptyList(),
+        )
+        assertEquals(
+            listOf(
+                SmartPlaylistType.RECENTLY_PLAYED,
+                SmartPlaylistType.MOST_PLAYED,
+                SmartPlaylistType.NEVER_PLAYED,
+            ),
+            result.map { it.type },
+        )
+        assertTrue(result.all { it.tracks.isEmpty() })
+    }
 }

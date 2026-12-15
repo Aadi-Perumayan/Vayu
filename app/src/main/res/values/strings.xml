@@ -99,6 +99,10 @@
     <string name="queue_count_many">%1$d tracks</string>
 
     <string name="settings_title">Settings</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_empty">No settings found</string>
+    <string name="settings_section_state_expanded">Expanded</string>
+    <string name="settings_section_state_collapsed">Collapsed</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_home_layout">Home layout</string>
     <string name="settings_home_layout_subtitle">Reorder or hide the sections on Home</string>
@@ -131,6 +135,8 @@
     <string name="settings_theme_mode_system">System</string>
     <string name="settings_theme_mode_light">Light</string>
     <string name="settings_theme_mode_dark">Dark</string>
+    <string name="settings_amoled_black_title">AMOLED black</string>
+    <string name="settings_amoled_black_desc">True black backgrounds on dark theme</string>
 
     <string name="settings_artwork_title">Artwork</string>
     <string name="settings_artwork_desc">Tint surfaces and controls from the current cover, or keep warm neutral colors</string>
@@ -499,4 +505,7 @@
     <string name="stats_monthly_movers_new">New at #%1$s</string>
     <string name="stats_monthly_movers_none">No big movers this month</string>
     <string name="jump_to_current_track">Jump to current track</string>
+    <string name="smart_list_empty_default">Nothing here yet. Play some music and it will appear.</string>
+    <string name="smart_list_empty_never_played">You\u2019ve played everything.</string>
+    <string name="smart_list_history_recording_off">Listening history is turned off in Settings.</string>
 </resources>

@@ -10,6 +10,12 @@ import android.os.Environment
 import android.provider.Settings
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,7 +36,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -49,15 +54,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -104,23 +109,27 @@ import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.DetailFloatingTopBar
 import com.example.vayu.ui.components.FolderPickerSheet
-import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
 import com.example.vayu.ui.components.HomeLayoutSettingsContent
 import com.example.vayu.ui.components.SettingsCard
+import com.example.vayu.ui.components.SettingsCollapsibleSectionHeader
 import com.example.vayu.ui.components.SettingsRow
 import com.example.vayu.ui.components.SettingsRowDivider
 import com.example.vayu.ui.components.SettingsRowTrailing
+import com.example.vayu.ui.components.SettingsSearchable
 import com.example.vayu.ui.components.SettingsSectionHeader
 import com.example.vayu.ui.components.SettingsSectionId
 import com.example.vayu.ui.components.SettingsSectionSpec
+import com.example.vayu.ui.components.SettingsSubBlockHeader
 import com.example.vayu.ui.components.VayuDialog
 import com.example.vayu.ui.components.VayuFilterChoiceChip
+import com.example.vayu.ui.components.VayuSearchPill
 import com.example.vayu.ui.components.VayuSegmentedSelector
 import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.components.VayuSwitch
-import com.example.vayu.ui.components.buildVisibleSettingsSections
+import com.example.vayu.ui.components.filterSettingsSections
 import com.example.vayu.ui.components.formatAppVersionDisplay
 import com.example.vayu.ui.components.normalizeGitHubRemoteUrl
+import com.example.vayu.ui.components.resolveEffectiveExpandedSections
 import com.example.vayu.ui.components.resolveRuntimeVersionName
 import com.example.vayu.ui.components.resolveSegmentedSelectedTextColor
 import kotlin.math.roundToInt
@@ -149,6 +158,7 @@ private enum class SettingsConfirmAction {
 
 private enum class SettingsEntryKey {
     APPEARANCE_THEME_MODE,
+    APPEARANCE_AMOLED_BLACK,
     APPEARANCE_ARTWORK,
     APPEARANCE_NOW_PLAYING_BACKGROUND,
     APPEARANCE_COVER_GRADIENT,
@@ -212,16 +222,24 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val amoledBlack by viewModel.amoledBlack.collectAsStateWithLifecycle()
     val recordListeningHistory by viewModel.recordListeningHistory.collectAsStateWithLifecycle()
     val recordedPlaysCount by viewModel.recordedPlaysCount.collectAsStateWithLifecycle()
     val monthlyStatsEnabled by viewModel.monthlyStatsEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val density = LocalDensity.current
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
 
     val listState = rememberLazyListState()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var userExpandedSectionNames by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val userExpandedSections = remember(userExpandedSectionNames) {
+        userExpandedSectionNames.mapNotNull { name ->
+            SettingsSectionId.entries.firstOrNull { it.name == name }
+        }.toSet()
+    }
     var isReorderingHomeLayout by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<SettingsSheetState?>(null) }
     var activeConfirm by remember { mutableStateOf<SettingsConfirmAction?>(null) }
@@ -248,123 +266,6 @@ fun SettingsScreen(
     }
     val runtimeVersionName = remember(context) {
         resolveRuntimeVersionName(context)
-    }
-
-    val visibleSections = remember(
-        uiState.replayGainEnabled,
-        uiState.sleepTimerFadeEnabled,
-        normalizedGitHubUrl,
-    ) {
-        buildVisibleSettingsSections(
-            listOf(
-                SettingsSectionSpec(
-                    id = SettingsSectionId.APPEARANCE,
-                    items = listOf(
-                        SettingsEntryKey.APPEARANCE_THEME_MODE,
-                        SettingsEntryKey.APPEARANCE_ARTWORK,
-                        SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
-                        SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
-                        SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH,
-                    ),
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.HOME_LAYOUT,
-                    items = listOf(SettingsEntryKey.HOME_LAYOUT_EDITOR),
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.LIBRARY,
-                    items = listOf(
-                        SettingsEntryKey.LIBRARY_FOLDERS,
-                        SettingsEntryKey.LIBRARY_SCOPE,
-                        SettingsEntryKey.LIBRARY_FILTER_BANNER,
-                        SettingsEntryKey.LIBRARY_EXCLUSIONS,
-                        SettingsEntryKey.LIBRARY_RESCAN,
-                        SettingsEntryKey.LIBRARY_AUDIO_PERMISSION,
-                    ),
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.PLAYBACK,
-                    items = buildList {
-                        add(SettingsEntryKey.PLAYBACK_RESUME)
-                        add(SettingsEntryKey.PLAYBACK_SHEET)
-                        add(SettingsEntryKey.PLAYBACK_EQUALIZER)
-                        add(SettingsEntryKey.PLAYBACK_REPLAYGAIN)
-                        if (uiState.replayGainEnabled) {
-                            add(SettingsEntryKey.PLAYBACK_REPLAYGAIN_MODE)
-                        }
-                        add(SettingsEntryKey.PLAYBACK_SLEEP_TIMER)
-                        add(SettingsEntryKey.PLAYBACK_DEFAULT_TIMER)
-                        add(SettingsEntryKey.PLAYBACK_FADE_OUT)
-                        if (uiState.sleepTimerFadeEnabled) {
-                            add(SettingsEntryKey.PLAYBACK_FADE_DURATION)
-                        }
-                        add(SettingsEntryKey.PLAYBACK_FOCUS_KEEP_SCREEN_ON)
-                        add(SettingsEntryKey.PLAYBACK_BEDSIDE_TIMER)
-                        add(SettingsEntryKey.PLAYBACK_BEDSIDE_BRIGHTNESS)
-                        add(SettingsEntryKey.PLAYBACK_BEDSIDE_CLOCK)
-                        add(SettingsEntryKey.PLAYBACK_SAVED_QUEUE)
-                        add(SettingsEntryKey.PLAYBACK_BATTERY_TIP)
-                        add(SettingsEntryKey.PLAYBACK_NOTIFICATIONS_PERMISSION)
-                    },
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.LYRICS,
-                    items = listOf(
-                        SettingsEntryKey.LYRICS_STYLE,
-                        SettingsEntryKey.LYRICS_ALL_FILES,
-                        SettingsEntryKey.LYRICS_SOURCES,
-                        SettingsEntryKey.LYRICS_NETWORK_PRIVACY,
-                    ),
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.OTHER,
-                    items = emptyList(),
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.ABOUT,
-                    items = buildList {
-                        add(SettingsEntryKey.ABOUT_VERSION)
-                        if (normalizedGitHubUrl != null) {
-                            add(SettingsEntryKey.ABOUT_GITHUB)
-                        }
-                        add(SettingsEntryKey.ABOUT_LICENSES)
-                    },
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.DANGER_ZONE,
-                    items = listOf(
-                        SettingsEntryKey.DANGER_REBUILD,
-                        SettingsEntryKey.DANGER_RESTORE,
-                        SettingsEntryKey.DANGER_CLEAR_QUEUE,
-                        SettingsEntryKey.DANGER_CLEAR_ARTWORK,
-                        SettingsEntryKey.DANGER_CLEAR_LYRICS,
-                    ),
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.LISTENING_HISTORY,
-                    items = listOf(
-                        SettingsEntryKey.LISTENING_HISTORY_RECORD,
-                        SettingsEntryKey.LISTENING_HISTORY_COUNT,
-                        SettingsEntryKey.LISTENING_HISTORY_CLEAR,
-                    ),
-                ),
-                SettingsSectionSpec(
-                    id = SettingsSectionId.EXPERIMENTAL,
-                    items = listOf(
-                        SettingsEntryKey.EXPERIMENTAL_MONTHLY_STATS,
-                    ),
-                ),
-            ),
-        )
-    }
-
-    LaunchedEffect(focusLibrary, visibleSections) {
-        if (focusLibrary) {
-            val librarySectionIdx = visibleSections.indexOfFirst { it.id == SettingsSectionId.LIBRARY }
-            if (librarySectionIdx >= 0) {
-                listState.animateScrollToItem(librarySectionIdx + 1)
-            }
-        }
     }
 
     val openAppSettings: () -> Unit = {
@@ -399,19 +300,67 @@ fun SettingsScreen(
         }
     }
 
-    val statusBarTopPx = WindowInsets.statusBars.getTop(density)
-    val compactBarThresholdPx = remember(density, statusBarTopPx) {
-        statusBarTopPx + with(density) { (HERO_COMPACT_BAR_HEIGHT_DP + 12).dp.roundToPx() }
+    val allSections = buildSettingsSectionSpecs(
+        uiState = uiState,
+        amoledBlack = amoledBlack,
+        recordListeningHistory = recordListeningHistory,
+        recordedPlaysCount = recordedPlaysCount,
+        monthlyStatsEnabled = monthlyStatsEnabled,
+        context = context,
+        runtimeVersionName = runtimeVersionName,
+        normalizedGitHubUrl = normalizedGitHubUrl,
+        hasAudioPermission = hasAudioPermission,
+        hasNotificationPermission = hasNotificationPermission,
+        hasAllFilesAccess = hasAllFilesAccess,
+        onSelectThemeMode = viewModel::setThemeMode,
+        onSetAmoledBlack = viewModel::setAmoledBlack,
+        onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
+        onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
+        onSetCoverGradientEnabled = viewModel::setCoverGradientEnabled,
+        onSelectCoverGradientStrength = viewModel::setCoverGradientStrength,
+        onSaveHomeSectionOrder = viewModel::setHomeSectionOrder,
+        onSetHomeSectionVisible = viewModel::setHomeSectionVisible,
+        onResetHomeLayout = viewModel::resetHomeLayout,
+        onHomeLayoutDragActiveChange = { isReorderingHomeLayout = it },
+        onSelectLyricsStyle = viewModel::setLyricsStyle,
+        onOpenSheet = { activeSheet = it },
+        onOpenConfirm = { activeConfirm = it },
+        onOpenFolderPicker = {
+            viewModel.loadDeviceFolders()
+            showFolderPicker = true
+        },
+        onOpenFolders = onOpenFolders,
+        onToggleFolderSubfolders = viewModel::toggleFolderIncludeSubfolders,
+        onRemoveFolderRule = viewModel::removeFolderRule,
+        onSetShowFilterBanner = viewModel::setShowFilterBanner,
+        onRescanLibrary = viewModel::rescanLibrary,
+        onSetResumePlayback = viewModel::setResumePlaybackEnabled,
+        onOpenPlaybackSettings = onOpenPlaybackSettings,
+        onOpenEqualizer = onOpenEqualizer,
+        onSetReplayGainEnabled = viewModel::setReplayGainEnabled,
+        onOpenSleepTimer = onOpenSleepTimer,
+        onSetSleepTimerFadeEnabled = viewModel::setSleepTimerFadeEnabled,
+        onSetFocusKeepScreenOn = viewModel::setFocusKeepScreenOn,
+        onOpenAppSettings = openAppSettings,
+        onOpenAllFilesSettings = openAllFilesSettings,
+        onOpenGitHub = openGitHubRepo,
+        onSetRecordListeningHistory = viewModel::setRecordListeningHistory,
+        onSetMonthlyStatsEnabled = viewModel::setMonthlyStatsEnabled,
+    )
+
+    val visibleSections = remember(allSections, searchQuery) {
+        filterSettingsSections(allSections, searchQuery)
     }
-    val showCompactBar by remember(listState, compactBarThresholdPx) {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) {
-                true
-            } else {
-                val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-                firstVisible != null &&
-                    firstVisible.index == 0 &&
-                    (firstVisible.offset + firstVisible.size) <= compactBarThresholdPx
+    val effectiveExpandedSections = remember(userExpandedSections, visibleSections, searchQuery) {
+        resolveEffectiveExpandedSections(userExpandedSections, visibleSections, searchQuery)
+    }
+    val isSearching = searchQuery.isNotBlank()
+
+    LaunchedEffect(focusLibrary, visibleSections) {
+        if (focusLibrary) {
+            val librarySectionIdx = visibleSections.indexOfFirst { it.id == SettingsSectionId.LIBRARY }
+            if (librarySectionIdx >= 0) {
+                listState.animateScrollToItem(librarySectionIdx)
             }
         }
     }
@@ -422,16 +371,9 @@ fun SettingsScreen(
         contentPadding.calculateBottomPadding() + 24.dp,
     )
 
-    val largeTitleStyle = remember(typography.screenTitle) {
-        typography.screenTitle.copy(
-            fontSize = 34.sp,
-            lineHeight = 42.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.04).em,
-        )
-    }
-
     val settingsTitle = stringResource(R.string.settings_title)
+    val searchHint = stringResource(R.string.settings_search_hint)
+    val searchEmptyText = stringResource(R.string.settings_search_empty)
     val coverAppearance = if (isDarkAppearance) CoverAppearance.DARK else CoverAppearance.LIGHT
     val gradientSource = remember(coverGradientSourceTrack) {
         resolveCoverGradientSource(
@@ -448,122 +390,141 @@ fun SettingsScreen(
         strength = uiState.coverGradientStrength,
     )
 
+    val sectionExpandEnter = remember(motion.reducedMotion) {
+        if (motion.reducedMotion) {
+            fadeIn(animationSpec = snap())
+        } else {
+            expandVertically(
+                animationSpec = motion.intSizeSpring(),
+                expandFrom = Alignment.Top,
+            ) + fadeIn(animationSpec = motion.shortTween())
+        }
+    }
+    val sectionExpandExit = remember(motion.reducedMotion) {
+        if (motion.reducedMotion) {
+            fadeOut(animationSpec = snap())
+        } else {
+            shrinkVertically(
+                animationSpec = motion.intSizeSpring(),
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(animationSpec = motion.shortTween())
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         CoverGradientBackground(targetStops = gradientStops)
 
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = !isReorderingHomeLayout,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = listBottomPadding),
-        ) {
-            item(key = "settings_title", contentType = "settings_header") {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = SETTINGS_MAX_CONTENT_WIDTH)
-                            .statusBarsPadding()
-                            .padding(start = 20.dp, end = 20.dp, top = 72.dp, bottom = 4.dp),
-                    ) {
-                        VayuColorText(
-                            text = settingsTitle,
-                            style = largeTitleStyle,
-                            color = { colors.primaryText },
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                }
+        Column(modifier = Modifier.fillMaxSize()) {
+            DetailFloatingTopBar(
+                title = settingsTitle,
+                showCompactBar = true,
+                showBackButton = true,
+                onBackClick = onNavigateBack,
+                moreContentDescription = "",
+                showMoreButton = false,
+                useThemeSurfaceButtons = true,
+            )
+
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                VayuSearchPill(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    onClear = { searchQuery = "" },
+                    placeholder = searchHint,
+                    contentDescription = searchHint,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = SETTINGS_MAX_CONTENT_WIDTH)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
-            items(
-                items = visibleSections,
-                key = { section -> "section_${section.id.name}" },
-                contentType = { "settings_section" },
-            ) { section ->
+            if (isSearching && visibleSections.isEmpty()) {
                 Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = listBottomPadding),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = SETTINGS_MAX_CONTENT_WIDTH),
-                    ) {
-                        SettingsSectionHeader(
-                            title = sectionTitle(section.id),
-                            subtitle = sectionSubtitle(section.id),
-                        )
-                        SettingsCard {
-                            section.items.forEachIndexed { index, entry ->
-                                if (index > 0) {
-                                    SettingsRowDivider()
+                    VayuColorText(
+                        text = searchEmptyText,
+                        style = typography.body,
+                        color = { colors.secondaryText },
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    userScrollEnabled = !isReorderingHomeLayout,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(
+                        items = visibleSections,
+                        key = { section -> "section_${section.id.name}" },
+                        contentType = { "settings_section" },
+                    ) { section ->
+                        val isAbout = section.id == SettingsSectionId.ABOUT
+                        val isExpanded = isAbout || effectiveExpandedSections.contains(section.id)
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = SETTINGS_MAX_CONTENT_WIDTH),
+                            ) {
+                                if (isAbout) {
+                                    SettingsSectionHeader(
+                                        title = sectionTitle(section.id),
+                                        contentPadding = PaddingValues(
+                                            start = 20.dp,
+                                            end = 20.dp,
+                                            top = 14.dp,
+                                            bottom = 8.dp,
+                                        ),
+                                    )
+                                    SettingsSectionCardContent(items = section.items)
+                                } else {
+                                    SettingsCollapsibleSectionHeader(
+                                        title = sectionTitle(section.id),
+                                        expanded = isExpanded,
+                                        onToggle = {
+                                            if (!isSearching) {
+                                                userExpandedSectionNames = if (section.id.name in userExpandedSectionNames) {
+                                                    userExpandedSectionNames - section.id.name
+                                                } else {
+                                                    userExpandedSectionNames + section.id.name
+                                                }
+                                            }
+                                        },
+                                    )
+                                    AnimatedVisibility(
+                                        visible = isExpanded,
+                                        enter = sectionExpandEnter,
+                                        exit = sectionExpandExit,
+                                    ) {
+                                        Column {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            SettingsSectionCardContent(items = section.items)
+                                        }
+                                    }
                                 }
-                                SettingsEntryRow(
-                                    entry = entry,
-                                    uiState = uiState,
-                                    recordListeningHistory = recordListeningHistory,
-                                    recordedPlaysCount = recordedPlaysCount,
-                                    monthlyStatsEnabled = monthlyStatsEnabled,
-                                    context = context,
-                                    runtimeVersionName = runtimeVersionName,
-                                    hasAudioPermission = hasAudioPermission,
-                                    hasNotificationPermission = hasNotificationPermission,
-                                    hasAllFilesAccess = hasAllFilesAccess,
-                                    onSelectThemeMode = viewModel::setThemeMode,
-                                    onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
-                                    onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
-                                    onSetCoverGradientEnabled = viewModel::setCoverGradientEnabled,
-                                    onSelectCoverGradientStrength = viewModel::setCoverGradientStrength,
-                                    onSaveHomeSectionOrder = viewModel::setHomeSectionOrder,
-                                    onSetHomeSectionVisible = viewModel::setHomeSectionVisible,
-                                    onResetHomeLayout = viewModel::resetHomeLayout,
-                                    onHomeLayoutDragActiveChange = { isReorderingHomeLayout = it },
-                                    onSelectLyricsStyle = viewModel::setLyricsStyle,
-                                    onOpenSheet = { activeSheet = it },
-                                    onOpenConfirm = { activeConfirm = it },
-                                    onOpenFolderPicker = {
-                                        viewModel.loadDeviceFolders()
-                                        showFolderPicker = true
-                                    },
-                                    onOpenFolders = onOpenFolders,
-                                    onToggleFolderSubfolders = viewModel::toggleFolderIncludeSubfolders,
-                                    onRemoveFolderRule = viewModel::removeFolderRule,
-                                    onSetShowFilterBanner = viewModel::setShowFilterBanner,
-                                    onRescanLibrary = viewModel::rescanLibrary,
-                                    onSetResumePlayback = viewModel::setResumePlaybackEnabled,
-                                    onOpenPlaybackSettings = onOpenPlaybackSettings,
-                                    onOpenEqualizer = onOpenEqualizer,
-                                    onSetReplayGainEnabled = viewModel::setReplayGainEnabled,
-                                    onOpenSleepTimer = onOpenSleepTimer,
-                                    onSetSleepTimerFadeEnabled = viewModel::setSleepTimerFadeEnabled,
-                                    onSetFocusKeepScreenOn = viewModel::setFocusKeepScreenOn,
-                                    onOpenAppSettings = openAppSettings,
-                                    onOpenAllFilesSettings = openAllFilesSettings,
-                                    onOpenGitHub = openGitHubRepo,
-                                    onSetRecordListeningHistory = viewModel::setRecordListeningHistory,
-                                    onSetMonthlyStatsEnabled = viewModel::setMonthlyStatsEnabled,
-                                )
                             }
                         }
                     }
                 }
             }
         }
-
-        DetailFloatingTopBar(
-            title = settingsTitle,
-            showCompactBar = showCompactBar,
-            showBackButton = true,
-            onBackClick = onNavigateBack,
-            moreContentDescription = "",
-            showMoreButton = false,
-            useThemeSurfaceButtons = true,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
     }
 
     when (activeSheet) {
@@ -771,38 +732,60 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsSectionCardContent(
+    items: List<SettingsRowEntry>,
+) {
+    SettingsCard {
+        items.forEachIndexed { index, rowEntry ->
+            key(rowEntry.id.name) {
+                if (index > 0) {
+                    SettingsRowDivider()
+                }
+                if (!rowEntry.subHeading.isNullOrBlank()) {
+                    SettingsSubBlockHeader(title = rowEntry.subHeading)
+                }
+                rowEntry.content(rowEntry.title, rowEntry.subtitle)
+            }
+        }
+    }
+}
+
+@Composable
 private fun sectionTitle(id: SettingsSectionId): String = when (id) {
     SettingsSectionId.APPEARANCE -> stringResource(R.string.settings_section_appearance)
-    SettingsSectionId.HOME_LAYOUT -> stringResource(R.string.settings_section_home_layout)
     SettingsSectionId.LIBRARY -> stringResource(R.string.settings_section_library)
     SettingsSectionId.PLAYBACK -> stringResource(R.string.settings_section_playback)
     SettingsSectionId.LYRICS -> stringResource(R.string.settings_section_lyrics)
     SettingsSectionId.OTHER -> ""
-    SettingsSectionId.ABOUT -> stringResource(R.string.settings_section_about)
-    SettingsSectionId.DANGER_ZONE -> stringResource(R.string.settings_section_danger_zone)
     SettingsSectionId.LISTENING_HISTORY -> stringResource(R.string.settings_section_listening_history)
-    SettingsSectionId.EXPERIMENTAL -> stringResource(R.string.settings_section_experimental)
+    SettingsSectionId.DANGER_ZONE -> stringResource(R.string.settings_section_danger_zone)
+    SettingsSectionId.ABOUT -> stringResource(R.string.settings_section_about)
 }
 
-@Composable
-private fun sectionSubtitle(id: SettingsSectionId): String? = when (id) {
-    SettingsSectionId.HOME_LAYOUT -> stringResource(R.string.settings_home_layout_subtitle)
-    else -> null
-}
+private data class SettingsRowEntry(
+    val id: SettingsEntryKey,
+    override val title: String,
+    override val subtitle: String? = null,
+    override val keywords: List<String> = emptyList(),
+    val subHeading: String? = null,
+    val content: @Composable (title: String, subtitle: String?) -> Unit,
+) : SettingsSearchable
 
 @Composable
-private fun SettingsEntryRow(
-    entry: SettingsEntryKey,
+private fun buildSettingsSectionSpecs(
     uiState: SettingsUiState,
+    amoledBlack: Boolean,
     recordListeningHistory: Boolean,
     recordedPlaysCount: Int,
     monthlyStatsEnabled: Boolean,
     context: Context,
     runtimeVersionName: String?,
+    normalizedGitHubUrl: String?,
     hasAudioPermission: Boolean,
     hasNotificationPermission: Boolean,
     hasAllFilesAccess: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onSetAmoledBlack: (Boolean) -> Unit,
     onSelectDynamicArtwork: (Boolean) -> Unit,
     onSelectNowPlayingBackground: (NowPlayingBackground) -> Unit,
     onSetCoverGradientEnabled: (Boolean) -> Unit,
@@ -832,9 +815,14 @@ private fun SettingsEntryRow(
     onOpenGitHub: () -> Unit,
     onSetRecordListeningHistory: (Boolean) -> Unit,
     onSetMonthlyStatsEnabled: (Boolean) -> Unit,
-) {
-    when (entry) {
-        SettingsEntryKey.APPEARANCE_THEME_MODE -> {
+): List<SettingsSectionSpec<SettingsRowEntry>> {
+    val appearanceItems = listOf(
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_THEME_MODE,
+            title = stringResource(R.string.settings_theme_mode_title),
+            subtitle = stringResource(R.string.settings_theme_mode_desc),
+            keywords = listOf("theme", "dark", "light", "system", "amoled", "black"),
+        ) { title, subtitle ->
             val options = listOf(
                 stringResource(R.string.settings_theme_mode_system),
                 stringResource(R.string.settings_theme_mode_light),
@@ -847,8 +835,8 @@ private fun SettingsEntryRow(
             }
             SettingsRow(
                 icon = VayuIcons.Contrast,
-                title = stringResource(R.string.settings_theme_mode_title),
-                description = stringResource(R.string.settings_theme_mode_desc),
+                title = title,
+                description = subtitle,
                 belowContent = {
                     VayuSegmentedSelector(
                         options = options,
@@ -864,9 +852,29 @@ private fun SettingsEntryRow(
                     )
                 },
             )
-        }
-
-        SettingsEntryKey.APPEARANCE_ARTWORK -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_AMOLED_BLACK,
+            title = stringResource(R.string.settings_amoled_black_title),
+            subtitle = stringResource(R.string.settings_amoled_black_desc),
+            keywords = listOf("amoled", "oled", "black", "true black", "dark", "theme"),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Moon,
+                title = title,
+                description = subtitle,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = amoledBlack,
+                    onCheckedChange = onSetAmoledBlack,
+                ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_ARTWORK,
+            title = stringResource(R.string.settings_artwork_title),
+            subtitle = stringResource(R.string.settings_artwork_desc),
+            keywords = listOf("dynamic", "artwork", "cover", "palette", "colors", "default"),
+        ) { title, subtitle ->
             val options = listOf(
                 stringResource(R.string.settings_artwork_default),
                 stringResource(R.string.settings_artwork_dynamic),
@@ -874,8 +882,8 @@ private fun SettingsEntryRow(
             val selectedIdx = if (uiState.dynamicArtworkEnabled) 1 else 0
             SettingsRow(
                 icon = VayuIcons.Palette,
-                title = stringResource(R.string.settings_artwork_title),
-                description = stringResource(R.string.settings_artwork_desc),
+                title = title,
+                description = subtitle,
                 belowContent = {
                     VayuSegmentedSelector(
                         options = options,
@@ -884,9 +892,13 @@ private fun SettingsEntryRow(
                     )
                 },
             )
-        }
-
-        SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
+            title = stringResource(R.string.settings_now_playing_background_title),
+            subtitle = stringResource(R.string.settings_now_playing_background_desc),
+            keywords = listOf("now playing", "background", "cover fill", "gradient", "mesh", "plain black", "amoled"),
+        ) { title, subtitle ->
             val options = listOf(
                 stringResource(R.string.settings_now_playing_background_cover_fill),
                 stringResource(R.string.settings_now_playing_background_gradient_mesh),
@@ -899,8 +911,8 @@ private fun SettingsEntryRow(
             }
             SettingsRow(
                 icon = VayuIcons.Image,
-                title = stringResource(R.string.settings_now_playing_background_title),
-                description = stringResource(R.string.settings_now_playing_background_desc),
+                title = title,
+                description = subtitle,
                 belowContent = {
                     VayuSegmentedSelector(
                         options = options,
@@ -916,21 +928,29 @@ private fun SettingsEntryRow(
                     )
                 },
             )
-        }
-
-        SettingsEntryKey.APPEARANCE_COVER_GRADIENT -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
+            title = stringResource(R.string.settings_cover_gradient_title),
+            subtitle = stringResource(R.string.settings_cover_gradient_desc),
+            keywords = listOf("gradient", "fade", "cover", "background"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Palette,
-                title = stringResource(R.string.settings_cover_gradient_title),
-                description = stringResource(R.string.settings_cover_gradient_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Switch(
                     checked = uiState.coverGradientEnabled,
                     onCheckedChange = onSetCoverGradientEnabled,
                 ),
             )
-        }
-
-        SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH,
+            title = stringResource(R.string.settings_cover_gradient_strength_title),
+            subtitle = stringResource(R.string.settings_cover_gradient_strength_desc),
+            keywords = listOf("gradient", "strength", "soft", "normal", "vivid"),
+        ) { title, subtitle ->
             val options = listOf(
                 stringResource(R.string.settings_cover_gradient_strength_soft),
                 stringResource(R.string.settings_cover_gradient_strength_normal),
@@ -943,8 +963,8 @@ private fun SettingsEntryRow(
             }
             SettingsRow(
                 icon = VayuIcons.Palette,
-                title = stringResource(R.string.settings_cover_gradient_strength_title),
-                description = stringResource(R.string.settings_cover_gradient_strength_desc),
+                title = title,
+                description = subtitle,
                 enabled = uiState.coverGradientEnabled,
                 dimBelowContent = false,
                 belowContent = {
@@ -963,9 +983,24 @@ private fun SettingsEntryRow(
                     )
                 },
             )
-        }
-
-        SettingsEntryKey.HOME_LAYOUT_EDITOR -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.HOME_LAYOUT_EDITOR,
+            title = stringResource(R.string.settings_section_home_layout),
+            subtitle = stringResource(R.string.settings_home_layout_subtitle),
+            keywords = listOf(
+                "home",
+                "layout",
+                "sections",
+                "reorder",
+                "recently added",
+                "recently played",
+                "on repeat",
+                "quick picks",
+                "reset",
+            ),
+            subHeading = stringResource(R.string.settings_section_home_layout),
+        ) { _, _ ->
             HomeLayoutSettingsContent(
                 homeLayout = uiState.homeLayout,
                 onSaveOrder = onSaveHomeSectionOrder,
@@ -973,19 +1008,30 @@ private fun SettingsEntryRow(
                 onResetToDefault = onResetHomeLayout,
                 onDragActiveChange = onHomeLayoutDragActiveChange,
             )
-        }
+        },
+    )
 
-        SettingsEntryKey.LIBRARY_FOLDERS -> {
+    val libraryItems = listOf(
+        SettingsRowEntry(
+            id = SettingsEntryKey.LIBRARY_FOLDERS,
+            title = stringResource(R.string.settings_library_folders_action_title),
+            subtitle = stringResource(R.string.settings_library_folders_action_desc),
+            keywords = listOf("folders", "browse", "directory", "directories"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Folders,
-                title = stringResource(R.string.settings_library_folders_action_title),
-                description = stringResource(R.string.settings_library_folders_action_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Chevron(),
                 onClick = onOpenFolders,
             )
-        }
-
-        SettingsEntryKey.LIBRARY_SCOPE -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LIBRARY_SCOPE,
+            title = stringResource(R.string.settings_library_scope_title),
+            subtitle = uiState.scopeConfig.activeFilterSummary(),
+            keywords = listOf("scope", "include", "exclude", "whitelist", "blacklist", "folders"),
+        ) { title, subtitle ->
             val scopeConfig = uiState.scopeConfig
             val activeMode = scopeConfig.mode
             val activeRules = scopeConfig.activeRules
@@ -1002,8 +1048,8 @@ private fun SettingsEntryRow(
             }
             SettingsRow(
                 icon = VayuIcons.Folders,
-                title = stringResource(R.string.settings_library_scope_title),
-                description = scopeConfig.activeFilterSummary(),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Value(
                     value = scopeValue,
                     highlightValue = scopeConfig.isFilterActive,
@@ -1023,37 +1069,45 @@ private fun SettingsEntryRow(
                     null
                 },
             )
-        }
-
-        SettingsEntryKey.LIBRARY_FILTER_BANNER -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LIBRARY_FILTER_BANNER,
+            title = stringResource(R.string.settings_show_filter_banner_title),
+            subtitle = stringResource(R.string.settings_show_filter_banner_desc),
+            keywords = listOf("banner", "filter", "scope"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Filters,
-                title = stringResource(R.string.settings_show_filter_banner_title),
-                description = stringResource(R.string.settings_show_filter_banner_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Switch(
                     checked = !uiState.hasSeenScopeExplanation,
                     onCheckedChange = onSetShowFilterBanner,
                 ),
             )
-        }
-
-        SettingsEntryKey.LIBRARY_EXCLUSIONS -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LIBRARY_EXCLUSIONS,
+            title = stringResource(R.string.settings_exclusions_title),
+            subtitle = stringResource(R.string.settings_exclusions_desc),
+            keywords = listOf("exclusions", "ringtones", "whatsapp", "voice", "recordings", "ignore"),
+        ) { title, subtitle ->
             val enabledCount = uiState.defaultExclusions.count { it.isEnabled }
             val totalExclusions = uiState.defaultExclusions.size
             SettingsRow(
                 icon = VayuIcons.Filters,
-                title = stringResource(R.string.settings_exclusions_title),
-                description = stringResource(R.string.settings_exclusions_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Value(
                     value = stringResource(R.string.settings_exclusions_value, enabledCount, totalExclusions),
                 ),
                 onClick = { onOpenSheet(SettingsSheetState.DefaultExclusions) },
             )
-        }
-
-        SettingsEntryKey.LIBRARY_RESCAN -> {
-            val isScanning = uiState.syncState.isScanning
-            val baseDesc = if (isScanning) {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LIBRARY_RESCAN,
+            title = stringResource(R.string.settings_rescan_title),
+            subtitle = if (uiState.syncState.isScanning) {
                 stringResource(R.string.settings_rescan_scanning)
             } else {
                 val base = if (uiState.totalTrackCount != uiState.trackCount) {
@@ -1073,22 +1127,29 @@ private fun SettingsEntryRow(
                 } else {
                     base
                 }
-            }
+            },
+            keywords = listOf("rescan", "scan", "sync", "mediastore", "refresh"),
+        ) { title, subtitle ->
+            val isScanning = uiState.syncState.isScanning
             SettingsRow(
                 icon = VayuIcons.Refresh,
-                title = stringResource(R.string.settings_rescan_title),
-                description = baseDesc,
+                title = title,
+                description = subtitle,
                 trailing = if (isScanning) SettingsRowTrailing.Loading else SettingsRowTrailing.Chevron(),
                 enabled = !isScanning,
                 onClick = onRescanLibrary,
             )
-        }
-
-        SettingsEntryKey.LIBRARY_AUDIO_PERMISSION -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LIBRARY_AUDIO_PERMISSION,
+            title = stringResource(R.string.settings_perm_audio_title),
+            subtitle = stringResource(R.string.settings_perm_audio_desc),
+            keywords = listOf("permission", "audio", "storage", "access"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Shield,
-                title = stringResource(R.string.settings_perm_audio_title),
-                description = stringResource(R.string.settings_perm_audio_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Value(
                     value = stringResource(
                         if (hasAudioPermission) R.string.settings_perm_granted else R.string.settings_perm_not_granted,
@@ -1097,236 +1158,343 @@ private fun SettingsEntryRow(
                 ),
                 onClick = onOpenAppSettings,
             )
-        }
+        },
+    )
 
-        SettingsEntryKey.PLAYBACK_RESUME -> {
-            SettingsRow(
-                icon = VayuIcons.PlayCircle,
+    val playbackItems = buildList {
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_RESUME,
                 title = stringResource(R.string.settings_resume_playback_title),
-                description = stringResource(R.string.settings_resume_playback_desc),
-                trailing = SettingsRowTrailing.Switch(
-                    checked = uiState.resumePlaybackEnabled,
-                    onCheckedChange = onSetResumePlayback,
-                ),
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_SHEET -> {
-            SettingsRow(
-                icon = VayuIcons.Settings,
+                subtitle = stringResource(R.string.settings_resume_playback_desc),
+                keywords = listOf("resume", "startup", "restore", "queue"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.PlayCircle,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = uiState.resumePlaybackEnabled,
+                        onCheckedChange = onSetResumePlayback,
+                    ),
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_SHEET,
                 title = stringResource(R.string.settings_playback_sheet_title),
-                description = stringResource(R.string.settings_playback_sheet_desc),
-                trailing = SettingsRowTrailing.Chevron(),
-                onClick = onOpenPlaybackSettings,
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_EQUALIZER -> {
-            SettingsRow(
-                icon = VayuIcons.Equalizer,
+                subtitle = stringResource(R.string.settings_playback_sheet_desc),
+                keywords = listOf("playback", "gapless", "settings"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Settings,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Chevron(),
+                    onClick = onOpenPlaybackSettings,
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_EQUALIZER,
                 title = stringResource(R.string.settings_equalizer_title),
-                description = buildEqualizerSummary(uiState),
-                trailing = SettingsRowTrailing.Chevron(),
-                onClick = onOpenEqualizer,
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_REPLAYGAIN -> {
-            SettingsRow(
-                icon = VayuIcons.Volume,
+                subtitle = buildEqualizerSummary(uiState),
+                keywords = listOf("equalizer", "eq", "bass", "treble", "presets", "audio"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Equalizer,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Chevron(),
+                    onClick = onOpenEqualizer,
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_REPLAYGAIN,
                 title = stringResource(R.string.settings_replaygain_title),
-                description = stringResource(R.string.settings_replaygain_desc),
-                trailing = SettingsRowTrailing.Switch(
-                    checked = uiState.replayGainEnabled,
-                    onCheckedChange = onSetReplayGainEnabled,
-                ),
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_REPLAYGAIN_MODE -> {
-            val modeLabel = stringResource(
-                if (uiState.replayGainMode == ReplayGainMode.TRACK) {
-                    R.string.settings_replaygain_track
-                } else {
-                    R.string.settings_replaygain_album
+                subtitle = stringResource(R.string.settings_replaygain_desc),
+                keywords = listOf("replaygain", "volume", "normalization", "gain"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Volume,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = uiState.replayGainEnabled,
+                        onCheckedChange = onSetReplayGainEnabled,
+                    ),
+                )
+            },
+        )
+        if (uiState.replayGainEnabled) {
+            add(
+                SettingsRowEntry(
+                    id = SettingsEntryKey.PLAYBACK_REPLAYGAIN_MODE,
+                    title = stringResource(R.string.settings_replaygain_mode_title),
+                    subtitle = stringResource(R.string.settings_replaygain_mode_desc),
+                    keywords = listOf("replaygain", "track", "album", "gain"),
+                ) { title, subtitle ->
+                    val modeLabel = stringResource(
+                        if (uiState.replayGainMode == ReplayGainMode.TRACK) {
+                            R.string.settings_replaygain_track
+                        } else {
+                            R.string.settings_replaygain_album
+                        },
+                    )
+                    SettingsRow(
+                        icon = VayuIcons.Volume,
+                        title = title,
+                        description = subtitle,
+                        trailing = SettingsRowTrailing.Value(value = modeLabel),
+                        onClick = { onOpenSheet(SettingsSheetState.ReplayGainModePicker) },
+                    )
                 },
             )
-            SettingsRow(
-                icon = VayuIcons.Volume,
-                title = stringResource(R.string.settings_replaygain_mode_title),
-                description = stringResource(R.string.settings_replaygain_mode_desc),
-                trailing = SettingsRowTrailing.Value(value = modeLabel),
-                onClick = { onOpenSheet(SettingsSheetState.ReplayGainModePicker) },
-            )
         }
-
-        SettingsEntryKey.PLAYBACK_SLEEP_TIMER -> {
-            val timerDescription = if (uiState.sleepTimerState.isActive) {
-                if (uiState.sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
-                    stringResource(R.string.settings_sleep_timer_active_eot)
-                } else {
-                    stringResource(R.string.settings_sleep_timer_active)
-                }
-            } else {
-                stringResource(R.string.settings_sleep_timer_idle)
-            }
-            SettingsRow(
-                icon = VayuIcons.Moon,
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_SLEEP_TIMER,
                 title = stringResource(R.string.settings_sleep_timer_title),
-                description = timerDescription,
-                trailing = SettingsRowTrailing.Chevron(),
-                onClick = onOpenSleepTimer,
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_DEFAULT_TIMER -> {
-            val valueLabel = if (uiState.sleepTimerDefaultEndOfTrack) {
-                stringResource(R.string.settings_timer_end_of_track)
-            } else {
-                stringResource(R.string.settings_timer_minutes, uiState.sleepTimerDefaultMinutes)
-            }
-            SettingsRow(
-                icon = VayuIcons.Moon,
+                subtitle = if (uiState.sleepTimerState.isActive) {
+                    if (uiState.sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
+                        stringResource(R.string.settings_sleep_timer_active_eot)
+                    } else {
+                        stringResource(R.string.settings_sleep_timer_active)
+                    }
+                } else {
+                    stringResource(R.string.settings_sleep_timer_idle)
+                },
+                keywords = listOf("sleep", "timer", "bedtime"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Moon,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Chevron(),
+                    onClick = onOpenSleepTimer,
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_DEFAULT_TIMER,
                 title = stringResource(R.string.settings_default_timer_title),
-                description = stringResource(R.string.settings_default_timer_desc),
-                trailing = SettingsRowTrailing.Value(value = valueLabel),
-                onClick = { onOpenSheet(SettingsSheetState.DefaultTimerLength) },
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_FADE_OUT -> {
-            SettingsRow(
-                icon = VayuIcons.Volume,
+                subtitle = stringResource(R.string.settings_default_timer_desc),
+                keywords = listOf("sleep", "timer", "default", "minutes"),
+            ) { title, subtitle ->
+                val valueLabel = if (uiState.sleepTimerDefaultEndOfTrack) {
+                    stringResource(R.string.settings_timer_end_of_track)
+                } else {
+                    stringResource(R.string.settings_timer_minutes, uiState.sleepTimerDefaultMinutes)
+                }
+                SettingsRow(
+                    icon = VayuIcons.Moon,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Value(value = valueLabel),
+                    onClick = { onOpenSheet(SettingsSheetState.DefaultTimerLength) },
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_FADE_OUT,
                 title = stringResource(R.string.settings_fade_out_title),
-                description = stringResource(
+                subtitle = stringResource(
                     if (uiState.sleepTimerFadeEnabled) {
                         R.string.settings_fade_out_desc_on
                     } else {
                         R.string.settings_fade_out_desc_off
                     },
                 ),
-                trailing = SettingsRowTrailing.Switch(
-                    checked = uiState.sleepTimerFadeEnabled,
-                    onCheckedChange = onSetSleepTimerFadeEnabled,
-                ),
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_FADE_DURATION -> {
-            SettingsRow(
-                icon = VayuIcons.Volume,
-                title = stringResource(R.string.settings_fade_duration_title),
-                description = stringResource(R.string.settings_fade_duration_desc),
-                trailing = SettingsRowTrailing.Value(
-                    value = stringResource(
-                        R.string.settings_fade_duration_value,
-                        uiState.sleepTimerFadeDurationSec,
+                keywords = listOf("fade", "sleep", "timer", "volume"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Volume,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = uiState.sleepTimerFadeEnabled,
+                        onCheckedChange = onSetSleepTimerFadeEnabled,
                     ),
-                ),
-                onClick = { onOpenSheet(SettingsSheetState.DefaultFadeDuration) },
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_FOCUS_KEEP_SCREEN_ON -> {
-            SettingsRow(
-                icon = VayuIcons.Focus,
-                title = stringResource(R.string.settings_focus_keep_screen_on_title),
-                description = stringResource(R.string.settings_focus_keep_screen_on_desc),
-                trailing = SettingsRowTrailing.Switch(
-                    checked = uiState.focusKeepScreenOn,
-                    onCheckedChange = onSetFocusKeepScreenOn,
-                ),
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_BEDSIDE_TIMER -> {
-            val valueLabel = when (uiState.bedsideTimerMinutes) {
-                BedsideDefaults.TIMER_OFF -> stringResource(R.string.settings_timer_off)
-                BedsideDefaults.TIMER_END_OF_TRACK -> stringResource(R.string.settings_timer_end_of_track)
-                else -> stringResource(R.string.settings_timer_minutes, uiState.bedsideTimerMinutes)
-            }
-            SettingsRow(
-                icon = VayuIcons.Bedside,
-                title = stringResource(R.string.settings_bedside_timer_title),
-                description = stringResource(R.string.settings_bedside_timer_desc),
-                trailing = SettingsRowTrailing.Value(value = valueLabel),
-                onClick = { onOpenSheet(SettingsSheetState.BedsideTimer) },
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_BEDSIDE_BRIGHTNESS -> {
-            SettingsRow(
-                icon = VayuIcons.Bedside,
-                title = stringResource(R.string.settings_bedside_brightness_title),
-                description = stringResource(R.string.settings_bedside_brightness_desc),
-                trailing = SettingsRowTrailing.Value(value = uiState.bedsideBrightness.label),
-                onClick = { onOpenSheet(SettingsSheetState.BedsideBrightnessPicker) },
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_BEDSIDE_CLOCK -> {
-            SettingsRow(
-                icon = VayuIcons.Bedside,
-                title = stringResource(R.string.settings_bedside_clock_title),
-                description = stringResource(R.string.settings_bedside_clock_desc),
-                trailing = SettingsRowTrailing.Value(value = uiState.bedsideClockFormat.label),
-                onClick = { onOpenSheet(SettingsSheetState.BedsideClock) },
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_SAVED_QUEUE -> {
-            val count = uiState.persistedQueueCount
-            val countText = when (count) {
-                0 -> stringResource(R.string.settings_saved_queue_empty)
-                1 -> stringResource(R.string.settings_saved_queue_one)
-                else -> stringResource(R.string.settings_saved_queue_many, count)
-            }
-            val restoreText = stringResource(
-                if (uiState.resumePlaybackEnabled) {
-                    R.string.settings_saved_queue_restore_on
-                } else {
-                    R.string.settings_saved_queue_restore_off
+                )
+            },
+        )
+        if (uiState.sleepTimerFadeEnabled) {
+            add(
+                SettingsRowEntry(
+                    id = SettingsEntryKey.PLAYBACK_FADE_DURATION,
+                    title = stringResource(R.string.settings_fade_duration_title),
+                    subtitle = stringResource(R.string.settings_fade_duration_desc),
+                    keywords = listOf("fade", "duration", "seconds"),
+                ) { title, subtitle ->
+                    SettingsRow(
+                        icon = VayuIcons.Volume,
+                        title = title,
+                        description = subtitle,
+                        trailing = SettingsRowTrailing.Value(
+                            value = stringResource(
+                                R.string.settings_fade_duration_value,
+                                uiState.sleepTimerFadeDurationSec,
+                            ),
+                        ),
+                        onClick = { onOpenSheet(SettingsSheetState.DefaultFadeDuration) },
+                    )
                 },
             )
-            SettingsRow(
-                icon = VayuIcons.Queue,
-                title = countText,
-                description = restoreText,
-            )
         }
-
-        SettingsEntryKey.PLAYBACK_BATTERY_TIP -> {
-            SettingsRow(
-                icon = VayuIcons.Battery,
-                title = stringResource(R.string.settings_battery_tip_title),
-                description = stringResource(R.string.settings_battery_tip_desc),
-                trailing = SettingsRowTrailing.Value(
-                    value = stringResource(R.string.settings_battery_tip_value),
-                ),
-                onClick = onOpenAppSettings,
-            )
-        }
-
-        SettingsEntryKey.PLAYBACK_NOTIFICATIONS_PERMISSION -> {
-            SettingsRow(
-                icon = VayuIcons.Bell,
-                title = stringResource(R.string.settings_perm_notifications_title),
-                description = stringResource(R.string.settings_perm_notifications_desc),
-                trailing = SettingsRowTrailing.Value(
-                    value = stringResource(
-                        if (hasNotificationPermission) {
-                            R.string.settings_perm_granted
-                        } else {
-                            R.string.settings_perm_optional_off
-                        },
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_FOCUS_KEEP_SCREEN_ON,
+                title = stringResource(R.string.settings_focus_keep_screen_on_title),
+                subtitle = stringResource(R.string.settings_focus_keep_screen_on_desc),
+                keywords = listOf("focus", "screen on", "keep awake"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Focus,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = uiState.focusKeepScreenOn,
+                        onCheckedChange = onSetFocusKeepScreenOn,
                     ),
-                    highlightValue = hasNotificationPermission,
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_BEDSIDE_TIMER,
+                title = stringResource(R.string.settings_bedside_timer_title),
+                subtitle = stringResource(R.string.settings_bedside_timer_desc),
+                keywords = listOf("bedside", "sleep", "timer", "oled"),
+            ) { title, subtitle ->
+                val valueLabel = when (uiState.bedsideTimerMinutes) {
+                    BedsideDefaults.TIMER_OFF -> stringResource(R.string.settings_timer_off)
+                    BedsideDefaults.TIMER_END_OF_TRACK -> stringResource(R.string.settings_timer_end_of_track)
+                    else -> stringResource(R.string.settings_timer_minutes, uiState.bedsideTimerMinutes)
+                }
+                SettingsRow(
+                    icon = VayuIcons.Bedside,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Value(value = valueLabel),
+                    onClick = { onOpenSheet(SettingsSheetState.BedsideTimer) },
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_BEDSIDE_BRIGHTNESS,
+                title = stringResource(R.string.settings_bedside_brightness_title),
+                subtitle = stringResource(R.string.settings_bedside_brightness_desc),
+                keywords = listOf("bedside", "brightness", "dim"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Bedside,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Value(value = uiState.bedsideBrightness.label),
+                    onClick = { onOpenSheet(SettingsSheetState.BedsideBrightnessPicker) },
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_BEDSIDE_CLOCK,
+                title = stringResource(R.string.settings_bedside_clock_title),
+                subtitle = stringResource(R.string.settings_bedside_clock_desc),
+                keywords = listOf("bedside", "clock", "12h", "24h"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Bedside,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Value(value = uiState.bedsideClockFormat.label),
+                    onClick = { onOpenSheet(SettingsSheetState.BedsideClock) },
+                )
+            },
+        )
+        val queueCount = uiState.persistedQueueCount
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_SAVED_QUEUE,
+                title = when (queueCount) {
+                    0 -> stringResource(R.string.settings_saved_queue_empty)
+                    1 -> stringResource(R.string.settings_saved_queue_one)
+                    else -> stringResource(R.string.settings_saved_queue_many, queueCount)
+                },
+                subtitle = stringResource(
+                    if (uiState.resumePlaybackEnabled) {
+                        R.string.settings_saved_queue_restore_on
+                    } else {
+                        R.string.settings_saved_queue_restore_off
+                    },
                 ),
-                onClick = onOpenAppSettings,
-            )
-        }
+                keywords = listOf("queue", "saved"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Queue,
+                    title = title,
+                    description = subtitle,
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_BATTERY_TIP,
+                title = stringResource(R.string.settings_battery_tip_title),
+                subtitle = stringResource(R.string.settings_battery_tip_desc),
+                keywords = listOf("battery", "unrestricted", "background", "samsung", "one ui"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Battery,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Value(
+                        value = stringResource(R.string.settings_battery_tip_value),
+                    ),
+                    onClick = onOpenAppSettings,
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_NOTIFICATIONS_PERMISSION,
+                title = stringResource(R.string.settings_perm_notifications_title),
+                subtitle = stringResource(R.string.settings_perm_notifications_desc),
+                keywords = listOf("notifications", "permission", "lock screen", "media"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Bell,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Value(
+                        value = stringResource(
+                            if (hasNotificationPermission) {
+                                R.string.settings_perm_granted
+                            } else {
+                                R.string.settings_perm_optional_off
+                            },
+                        ),
+                        highlightValue = hasNotificationPermission,
+                    ),
+                    onClick = onOpenAppSettings,
+                )
+            },
+        )
+    }
 
-        SettingsEntryKey.LYRICS_STYLE -> {
+    val lyricsItems = listOf(
+        SettingsRowEntry(
+            id = SettingsEntryKey.LYRICS_STYLE,
+            title = stringResource(R.string.settings_lyrics_style_title),
+            subtitle = stringResource(R.string.settings_lyrics_style_desc),
+            keywords = listOf("lyrics", "style", "fancy", "classic", "synced"),
+        ) { title, subtitle ->
             val options = listOf(
                 stringResource(R.string.settings_lyrics_style_fancy),
                 stringResource(R.string.settings_lyrics_style_classic),
@@ -1337,8 +1505,8 @@ private fun SettingsEntryRow(
             }
             SettingsRow(
                 icon = VayuIcons.Lyrics,
-                title = stringResource(R.string.settings_lyrics_style_title),
-                description = stringResource(R.string.settings_lyrics_style_desc),
+                title = title,
+                description = subtitle,
                 belowContent = {
                     VayuSegmentedSelector(
                         options = options,
@@ -1350,13 +1518,17 @@ private fun SettingsEntryRow(
                     )
                 },
             )
-        }
-
-        SettingsEntryKey.LYRICS_ALL_FILES -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LYRICS_ALL_FILES,
+            title = stringResource(R.string.settings_all_files_title),
+            subtitle = stringResource(R.string.settings_all_files_desc),
+            keywords = listOf("all files", "sidecar", "lrc", "folder.jpg", "cover.jpg", "permission"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Shield,
-                title = stringResource(R.string.settings_all_files_title),
-                description = stringResource(R.string.settings_all_files_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Value(
                     value = stringResource(
                         if (hasAllFilesAccess) {
@@ -1369,15 +1541,19 @@ private fun SettingsEntryRow(
                 ),
                 onClick = onOpenAllFilesSettings,
             )
-        }
-
-        SettingsEntryKey.LYRICS_SOURCES -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LYRICS_SOURCES,
+            title = stringResource(R.string.settings_lyrics_sources_title),
+            subtitle = stringResource(R.string.settings_lyrics_sources_desc),
+            keywords = listOf("lyrics", "sources", "lrclib", "musixmatch", "netease", "providers"),
+        ) { title, subtitle ->
             val enabledCount = uiState.lyricsProviders.count { it.isEnabled }
             val totalCount = uiState.lyricsProviders.size
             SettingsRow(
                 icon = VayuIcons.Lyrics,
-                title = stringResource(R.string.settings_lyrics_sources_title),
-                description = stringResource(R.string.settings_lyrics_sources_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Value(
                     value = stringResource(
                         R.string.settings_lyrics_sources_value,
@@ -1387,181 +1563,261 @@ private fun SettingsEntryRow(
                 ),
                 onClick = { onOpenSheet(SettingsSheetState.LyricsSources) },
             )
-        }
-
-        SettingsEntryKey.LYRICS_NETWORK_PRIVACY -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LYRICS_NETWORK_PRIVACY,
+            title = stringResource(R.string.settings_network_privacy_title),
+            subtitle = stringResource(R.string.settings_network_privacy_desc),
+            keywords = listOf("network", "privacy", "offline", "lyrics"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Shield,
-                title = stringResource(R.string.settings_network_privacy_title),
-                description = stringResource(R.string.settings_network_privacy_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Value(
                     value = stringResource(R.string.settings_network_privacy_value),
                     showChevron = false,
                     highlightValue = true,
                 ),
             )
-        }
+        },
+    )
 
-        SettingsEntryKey.ABOUT_VERSION -> {
-            val versionLabel = formatAppVersionDisplay(runtimeVersionName)
-            val codecsLabel = stringResource(R.string.settings_about_codecs_desc)
-            SettingsRow(
-                icon = VayuIcons.Info,
+    val aboutItems = buildList {
+        val versionLabel = formatAppVersionDisplay(runtimeVersionName)
+        val codecsLabel = stringResource(R.string.settings_about_codecs_desc)
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.ABOUT_VERSION,
                 title = stringResource(R.string.settings_about_app_title),
-                description = stringResource(
+                subtitle = stringResource(
                     R.string.settings_about_version_line,
                     versionLabel,
                     codecsLabel,
                 ),
+                keywords = listOf("version", "about", "codecs", "flac", "vayu"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Info,
+                    title = title,
+                    description = subtitle,
+                )
+            },
+        )
+        if (normalizedGitHubUrl != null) {
+            add(
+                SettingsRowEntry(
+                    id = SettingsEntryKey.ABOUT_GITHUB,
+                    title = stringResource(R.string.settings_about_github_title),
+                    subtitle = stringResource(R.string.settings_about_github_desc),
+                    keywords = listOf("github", "source", "repository", "code"),
+                ) { title, subtitle ->
+                    SettingsRow(
+                        icon = VayuIcons.Document,
+                        title = title,
+                        description = subtitle,
+                        trailing = SettingsRowTrailing.Chevron(icon = VayuIcons.ExternalLink),
+                        onClick = onOpenGitHub,
+                        actionContentDescription = stringResource(R.string.settings_about_github_cd),
+                    )
+                },
             )
         }
-
-        SettingsEntryKey.ABOUT_GITHUB -> {
-            SettingsRow(
-                icon = VayuIcons.Document,
-                title = stringResource(R.string.settings_about_github_title),
-                description = stringResource(R.string.settings_about_github_desc),
-                trailing = SettingsRowTrailing.Chevron(icon = VayuIcons.ExternalLink),
-                onClick = onOpenGitHub,
-                actionContentDescription = stringResource(R.string.settings_about_github_cd),
-            )
-        }
-
-        SettingsEntryKey.ABOUT_LICENSES -> {
-            SettingsRow(
-                icon = VayuIcons.Document,
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.ABOUT_LICENSES,
                 title = stringResource(R.string.settings_about_licenses_title),
-                description = stringResource(R.string.settings_about_licenses_desc),
-                trailing = SettingsRowTrailing.Chevron(),
-                onClick = { onOpenSheet(SettingsSheetState.Licenses) },
-            )
-        }
+                subtitle = stringResource(R.string.settings_about_licenses_desc),
+                keywords = listOf("licenses", "open source", "legal"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Document,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Chevron(),
+                    onClick = { onOpenSheet(SettingsSheetState.Licenses) },
+                )
+            },
+        )
+    }
 
-        SettingsEntryKey.DANGER_REBUILD -> {
+    val dangerItems = listOf(
+        SettingsRowEntry(
+            id = SettingsEntryKey.DANGER_REBUILD,
+            title = stringResource(R.string.settings_rebuild_title),
+            subtitle = stringResource(R.string.settings_rebuild_desc),
+            keywords = listOf("rebuild", "database", "rescan", "reset"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Rebuild,
-                title = stringResource(R.string.settings_rebuild_title),
-                description = stringResource(R.string.settings_rebuild_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Chevron(),
                 isDestructive = true,
                 enabled = !uiState.syncState.isScanning,
                 onClick = { onOpenConfirm(SettingsConfirmAction.REBUILD_LIBRARY) },
             )
-        }
-
-        SettingsEntryKey.DANGER_RESTORE -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.DANGER_RESTORE,
+            title = stringResource(R.string.settings_restore_title),
+            subtitle = stringResource(R.string.settings_restore_desc),
+            keywords = listOf("restore", "defaults", "reset", "library"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Restore,
-                title = stringResource(R.string.settings_restore_title),
-                description = stringResource(R.string.settings_restore_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Chevron(),
                 isDestructive = true,
                 enabled = !uiState.syncState.isScanning,
                 onClick = { onOpenConfirm(SettingsConfirmAction.RESTORE_DEFAULTS) },
             )
-        }
-
-        SettingsEntryKey.DANGER_CLEAR_QUEUE -> {
-            val hasQueue = uiState.persistedQueueCount > 0
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.DANGER_CLEAR_QUEUE,
+            title = stringResource(R.string.settings_clear_queue_title),
+            subtitle = stringResource(
+                if (uiState.persistedQueueCount > 0) {
+                    R.string.settings_clear_queue_desc
+                } else {
+                    R.string.settings_clear_queue_empty_desc
+                },
+            ),
+            keywords = listOf("clear", "queue"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Delete,
-                title = stringResource(R.string.settings_clear_queue_title),
-                description = stringResource(
-                    if (hasQueue) {
-                        R.string.settings_clear_queue_desc
-                    } else {
-                        R.string.settings_clear_queue_empty_desc
-                    },
-                ),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Chevron(),
                 isDestructive = true,
-                enabled = hasQueue,
+                enabled = uiState.persistedQueueCount > 0,
                 onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_QUEUE) },
             )
-        }
-
-        SettingsEntryKey.DANGER_CLEAR_ARTWORK -> {
-            val sizeLabel = Formatter.formatFileSize(context, uiState.artworkCacheBytes)
-            val description = uiState.artworkCacheStatusMessage
-                ?: stringResource(R.string.settings_clear_artwork_desc, sizeLabel)
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.DANGER_CLEAR_ARTWORK,
+            title = stringResource(R.string.settings_clear_artwork_title),
+            subtitle = uiState.artworkCacheStatusMessage
+                ?: stringResource(
+                    R.string.settings_clear_artwork_desc,
+                    Formatter.formatFileSize(context, uiState.artworkCacheBytes),
+                ),
+            keywords = listOf("clear", "artwork", "cache", "images"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Delete,
-                title = stringResource(R.string.settings_clear_artwork_title),
-                description = description,
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Chevron(),
                 isDestructive = true,
                 onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_ARTWORK_CACHE) },
             )
-        }
-
-        SettingsEntryKey.DANGER_CLEAR_LYRICS -> {
-            val lyricsSize = Formatter.formatFileSize(context, uiState.lyricsCacheBytes)
-            val description = uiState.lyricsCacheStatusMessage
-                ?: if (uiState.lyricsCacheEntryCount == 1) {
-                    stringResource(R.string.settings_clear_lyrics_desc_one, lyricsSize)
-                } else {
-                    stringResource(
-                        R.string.settings_clear_lyrics_desc_many,
-                        lyricsSize,
-                        uiState.lyricsCacheEntryCount,
-                    )
-                }
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.DANGER_CLEAR_LYRICS,
+            title = stringResource(R.string.settings_clear_lyrics_title),
+            subtitle = uiState.lyricsCacheStatusMessage
+                ?: Formatter.formatFileSize(context, uiState.lyricsCacheBytes).let { lyricsSize ->
+                    if (uiState.lyricsCacheEntryCount == 1) {
+                        stringResource(R.string.settings_clear_lyrics_desc_one, lyricsSize)
+                    } else {
+                        stringResource(
+                            R.string.settings_clear_lyrics_desc_many,
+                            lyricsSize,
+                            uiState.lyricsCacheEntryCount,
+                        )
+                    }
+                },
+            keywords = listOf("clear", "lyrics", "cache"),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Delete,
-                title = stringResource(R.string.settings_clear_lyrics_title),
-                description = description,
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Chevron(),
                 isDestructive = true,
                 onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_LYRICS_CACHE) },
             )
-        }
-
-        SettingsEntryKey.LISTENING_HISTORY_RECORD -> {
-            SettingsRow(
-                icon = VayuIcons.Restore,
-                title = stringResource(R.string.settings_record_listening_history_title),
-                description = stringResource(R.string.settings_record_listening_history_desc),
-                trailing = SettingsRowTrailing.Switch(
-                    checked = recordListeningHistory,
-                    onCheckedChange = onSetRecordListeningHistory,
-                ),
-            )
-        }
-
-        SettingsEntryKey.LISTENING_HISTORY_COUNT -> {
-            SettingsRow(
-                icon = VayuIcons.Info,
-                title = pluralStringResource(
-                    R.plurals.settings_listening_history_count,
-                    recordedPlaysCount,
-                    recordedPlaysCount,
-                ),
-                description = stringResource(R.string.settings_listening_history_count_desc),
-            )
-        }
-
-        SettingsEntryKey.LISTENING_HISTORY_CLEAR -> {
-            SettingsRow(
-                icon = VayuIcons.Delete,
-                title = stringResource(R.string.settings_clear_listening_history_title),
-                trailing = SettingsRowTrailing.Chevron(),
-                isDestructive = true,
-                onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_LISTENING_HISTORY) },
-            )
-        }
-
-        SettingsEntryKey.EXPERIMENTAL_MONTHLY_STATS -> {
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.EXPERIMENTAL_MONTHLY_STATS,
+            title = stringResource(R.string.settings_monthly_stats_title),
+            subtitle = stringResource(R.string.settings_monthly_stats_desc),
+            keywords = listOf("experimental", "monthly", "stats", "statistics", "wrapped"),
+            subHeading = stringResource(R.string.settings_section_experimental),
+        ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Stats,
-                title = stringResource(R.string.settings_monthly_stats_title),
-                description = stringResource(R.string.settings_monthly_stats_desc),
+                title = title,
+                description = subtitle,
                 trailing = SettingsRowTrailing.Switch(
                     checked = monthlyStatsEnabled,
                     onCheckedChange = onSetMonthlyStatsEnabled,
                 ),
             )
-        }
-    }
+        },
+    )
+
+    val listeningHistoryItems = listOf(
+        SettingsRowEntry(
+            id = SettingsEntryKey.LISTENING_HISTORY_RECORD,
+            title = stringResource(R.string.settings_record_listening_history_title),
+            subtitle = stringResource(R.string.settings_record_listening_history_desc),
+            keywords = listOf("history", "record", "stats", "statistics", "tracking"),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Restore,
+                title = title,
+                description = subtitle,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = recordListeningHistory,
+                    onCheckedChange = onSetRecordListeningHistory,
+                ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LISTENING_HISTORY_COUNT,
+            title = pluralStringResource(
+                R.plurals.settings_listening_history_count,
+                recordedPlaysCount,
+                recordedPlaysCount,
+            ),
+            subtitle = stringResource(R.string.settings_listening_history_count_desc),
+            keywords = listOf("history", "count", "plays", "stats"),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Info,
+                title = title,
+                description = subtitle,
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LISTENING_HISTORY_CLEAR,
+            title = stringResource(R.string.settings_clear_listening_history_title),
+            keywords = listOf("clear", "history", "delete", "stats"),
+        ) { title, _ ->
+            SettingsRow(
+                icon = VayuIcons.Delete,
+                title = title,
+                trailing = SettingsRowTrailing.Chevron(),
+                isDestructive = true,
+                onClick = { onOpenConfirm(SettingsConfirmAction.CLEAR_LISTENING_HISTORY) },
+            )
+        },
+    )
+
+    return listOf(
+        SettingsSectionSpec(id = SettingsSectionId.APPEARANCE, items = appearanceItems),
+        SettingsSectionSpec(id = SettingsSectionId.LIBRARY, items = libraryItems),
+        SettingsSectionSpec(id = SettingsSectionId.PLAYBACK, items = playbackItems),
+        SettingsSectionSpec(id = SettingsSectionId.LYRICS, items = lyricsItems),
+        SettingsSectionSpec(id = SettingsSectionId.OTHER, items = emptyList()),
+        SettingsSectionSpec(id = SettingsSectionId.LISTENING_HISTORY, items = listeningHistoryItems),
+        SettingsSectionSpec(id = SettingsSectionId.DANGER_ZONE, items = dangerItems),
+        SettingsSectionSpec(id = SettingsSectionId.ABOUT, items = aboutItems),
+    )
 }
 
 @Composable

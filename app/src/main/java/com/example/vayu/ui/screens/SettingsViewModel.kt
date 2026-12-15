@@ -177,6 +177,13 @@ class SettingsViewModel @Inject constructor(
             initialValue = 0,
         )
 
+    val amoledBlack: StateFlow<Boolean> =
+        preferencesRepository.amoledBlack.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = false,
+        )
+
     val monthlyStatsEnabled: StateFlow<Boolean> =
         preferencesRepository.monthlyStatsEnabled.stateIn(
             scope = viewModelScope,
@@ -393,6 +400,12 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             preferencesRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setAmoledBlack(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAmoledBlack(enabled)
         }
     }
 

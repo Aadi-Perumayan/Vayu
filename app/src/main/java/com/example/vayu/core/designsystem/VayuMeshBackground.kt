@@ -223,7 +223,11 @@ fun VayuMeshBackground(
                     }
                 }
 
-                val baseMix = computeMeshBaseFill(colors.meshTopRight, colors.meshBottomLeft)
+                val baseMix = if (colors.isAmoledBlack && !colors.isLight) {
+                    Color.Black
+                } else {
+                    computeMeshBaseFill(colors.meshTopRight, colors.meshBottomLeft)
+                }
                 val tlBrush = tlHolder.getOrCreate(colors.meshTopLeft, size.width, size.height)
                 val trBrush = trHolder.getOrCreate(colors.meshTopRight, size.width, size.height)
                 val blBrush = blHolder.getOrCreate(colors.meshBottomLeft, size.width, size.height)

@@ -2,9 +2,11 @@ package com.example.vayu.ui.components
 
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +37,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +55,7 @@ import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
 import kotlin.math.max
 
 /**
@@ -58,21 +63,66 @@ import kotlin.math.max
  */
 enum class SettingsSectionId {
     APPEARANCE,
-    HOME_LAYOUT,
     LIBRARY,
     PLAYBACK,
     LYRICS,
     OTHER,
-    ABOUT,
-    DANGER_ZONE,
     LISTENING_HISTORY,
-    EXPERIMENTAL,
+    DANGER_ZONE,
+    ABOUT,
 }
 
 data class SettingsSectionSpec<T>(
     val id: SettingsSectionId,
     val items: List<T>,
 )
+
+interface SettingsSearchable {
+    val title: String
+    val subtitle: String?
+    val keywords: List<String>
+}
+
+internal fun matchesSettingsQuery(
+    entry: SettingsSearchable,
+    query: String,
+): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    if (entry.title.contains(needle, ignoreCase = true)) return true
+    if (entry.subtitle?.contains(needle, ignoreCase = true) == true) return true
+    return entry.keywords.any { it.contains(needle, ignoreCase = true) }
+}
+
+/**
+ * Filters sections by [query] across row title, subtitle, and keywords while preserving
+ * the fixed [SettingsSectionId] order and hiding empty sections.
+ */
+internal fun <T : SettingsSearchable> filterSettingsSections(
+    sections: List<SettingsSectionSpec<T>>,
+    query: String,
+): List<SettingsSectionSpec<T>> {
+    val visible = buildVisibleSettingsSections(sections)
+    if (query.isBlank()) return visible
+    return visible.mapNotNull { section ->
+        val matched = section.items.filter { matchesSettingsQuery(it, query) }
+        if (matched.isEmpty()) null else section.copy(items = matched)
+    }
+}
+
+/**
+ * Resolves which sections should render open. While [query] is non-blank, all matching
+ * sections render open without mutating [userExpanded].
+ */
+internal fun resolveEffectiveExpandedSections(
+    userExpanded: Set<SettingsSectionId>,
+    visibleSections: List<SettingsSectionSpec<*>>,
+    query: String,
+): Set<SettingsSectionId> = if (query.isNotBlank()) {
+    visibleSections.mapTo(mutableSetOf()) { it.id }
+} else {
+    userExpanded
+}
 
 /**
  * Filters out empty sections and returns visible sections in the fixed [SettingsSectionId] order.
@@ -482,5 +532,127 @@ fun SettingsRow(
     }
 }
 
+@Composable
+fun SettingsSubBlockHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val headerStyle = remember(typography.supportingLabel) {
+        TextStyle(
+            fontFamily = typography.supportingLabel.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+
+    VayuColorText(
+        text = title,
+        style = headerStyle,
+        color = { colors.accentText },
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+            .semantics { heading() },
+    )
+}
+
+@Composable
+fun SettingsCollapsibleSectionHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val motion = VayuThemeTokens.motion
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val expandedStateLabel = stringResource(R.string.settings_section_state_expanded)
+    val collapsedStateLabel = stringResource(R.string.settings_section_state_collapsed)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.floatSpring(),
+        label = "settings_section_chevron",
+    )
+
+    val titleStyle = remember(typography.sectionHeading) {
+        TextStyle(
+            fontFamily = typography.sectionHeading.fontFamily,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .pressScale(interactionSource = interactionSource)
+            .heightIn(min = 56.dp)
+            .clip(SettingsSectionPillShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val cornerRadiusPx = size.height * 0.5f
+                val innerRadiusPx = (cornerRadiusPx - halfStroke).coerceAtLeast(0f)
+                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
+                val borderTopLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = colors.border,
+                        topLeft = borderTopLeft,
+                        size = borderSize,
+                        cornerRadius = borderCorner,
+                        style = stroke,
+                    )
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onToggle,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = title
+                stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+            }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        VayuColorText(
+            text = title,
+            style = titleStyle,
+            color = { colors.primaryText },
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+
+        VayuTintedIcon(
+            imageVector = VayuIcons.ChevronDown,
+            contentDescription = null,
+            tint = { colors.secondaryText },
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { rotationZ = chevronRotation },
+        )
+    }
+}
+
 private val SETTINGS_CARD_RADIUS = 24.dp
 private val SettingsCardShape = RoundedCornerShape(SETTINGS_CARD_RADIUS)
+private val SettingsSectionPillShape = RoundedCornerShape(percent = 50)

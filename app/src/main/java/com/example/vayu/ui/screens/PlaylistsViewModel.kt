@@ -103,18 +103,25 @@ class PlaylistsViewModel @Inject constructor(
     private val smartPlaylistsFlow: Flow<List<SmartPlaylist>> = combine(
         libraryRepository.tracks.distinctUntilChanged(),
         libraryRepository.observeFavoriteTracks().distinctUntilChanged(),
-        libraryRepository.observePlayStats().distinctUntilChanged(),
+        libraryRepository.observeHistorySmartListRows().distinctUntilChanged(),
         preferencesRepository.libraryScopeConfig.distinctUntilChanged(),
-    ) { tracks, favoriteTracks, playStats, scopeConfig ->
-        SmartPlaylistCalculator.buildAll(
+    ) { tracks, favoriteTracks, historyRows, scopeConfig ->
+        SmartPlaylistCalculator.buildAllWithHistory(
             tracks = tracks,
             favoriteTracks = favoriteTracks,
-            playStats = playStats,
+            historyRows = historyRows,
             scopeConfig = scopeConfig,
         )
     }
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
+
+    val recordListeningHistory: StateFlow<Boolean> =
+        preferencesRepository.recordListeningHistory.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
 
     val tabUiState: StateFlow<PlaylistsTabUiState> = combine(
         playlistRepository.observePlaylists().distinctUntilChanged(),

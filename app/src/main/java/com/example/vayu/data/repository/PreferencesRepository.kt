@@ -26,6 +26,7 @@ import javax.inject.Singleton
 
 interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
+    val amoledBlack: Flow<Boolean>
     val dynamicArtworkEnabled: Flow<Boolean>
     val nowPlayingBackground: Flow<NowPlayingBackground>
     val coverGradientEnabled: Flow<Boolean>
@@ -58,6 +59,7 @@ interface PreferencesRepository {
     suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec)
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setAmoledBlack(enabled: Boolean)
     suspend fun setDynamicArtworkEnabled(enabled: Boolean)
     suspend fun setNowPlayingBackground(background: NowPlayingBackground)
     suspend fun setCoverGradientEnabled(enabled: Boolean)
@@ -104,6 +106,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     private val dataStore: AppPreferencesDataStore,
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
+    override val amoledBlack: Flow<Boolean> = dataStore.amoledBlack
     override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
     override val nowPlayingBackground: Flow<NowPlayingBackground> = dataStore.nowPlayingBackground
     override val coverGradientEnabled: Flow<Boolean> = dataStore.coverGradientEnabled
@@ -154,6 +157,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.setThemeMode(mode)
+    }
+
+    override suspend fun setAmoledBlack(enabled: Boolean) {
+        dataStore.setAmoledBlack(enabled)
     }
 
     override suspend fun setDynamicArtworkEnabled(enabled: Boolean) {

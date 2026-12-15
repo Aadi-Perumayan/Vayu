@@ -1,6 +1,7 @@
 package com.example.vayu.core.designsystem
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -68,6 +70,7 @@ fun resolveCoverAppearance(themeMode: ThemeMode): CoverAppearance {
 @Composable
 fun VayuTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    amoledBlack: Boolean = false,
     dynamicPalette: CoverPalette? = null,
     dynamicArtworkEnabled: Boolean = true,
     content: @Composable () -> Unit,
@@ -78,11 +81,16 @@ fun VayuTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
-    val targetColors = remember(darkTheme, dynamicPalette, dynamicArtworkEnabled) {
-        when {
+    val targetColors = remember(darkTheme, amoledBlack, dynamicPalette, dynamicArtworkEnabled) {
+        val base = when {
             dynamicArtworkEnabled && dynamicPalette != null -> dynamicPalette.toVayuColors()
             darkTheme -> DarkVayuColors
             else -> LightVayuColors
+        }
+        if (amoledBlack && !base.isLight) {
+            base.withAmoledBlack()
+        } else {
+            base
         }
     }
 
@@ -94,6 +102,7 @@ fun VayuTheme(
         ThemeTransitionTracker(
             lastDarkTheme = darkTheme,
             lastDynamicArtworkEnabled = dynamicArtworkEnabled,
+            lastAmoledBlack = amoledBlack,
         )
     }
 
@@ -113,9 +122,11 @@ fun VayuTheme(
 
     LaunchedEffect(targetColors, motion.reducedMotion) {
         val modeChanged = transitionTracker.lastDarkTheme != darkTheme ||
-            transitionTracker.lastDynamicArtworkEnabled != dynamicArtworkEnabled
+            transitionTracker.lastDynamicArtworkEnabled != dynamicArtworkEnabled ||
+            transitionTracker.lastAmoledBlack != amoledBlack
         transitionTracker.lastDarkTheme = darkTheme
         transitionTracker.lastDynamicArtworkEnabled = dynamicArtworkEnabled
+        transitionTracker.lastAmoledBlack = amoledBlack
 
         if (colorState.matchesColors(targetColors)) {
             transitionProgress.snapTo(1f)
@@ -151,6 +162,7 @@ fun VayuTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
+                window.setBackgroundDrawable(ColorDrawable(targetColors.background.toArgb()))
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = effectiveIsLight
                 controller.isAppearanceLightNavigationBars = effectiveIsLight
@@ -236,16 +248,20 @@ fun VayuAlwaysDarkScope(
         }
     }
 
-    val targetDarkColors = remember(darkCoverPalette, dynamicArtworkEnabled) {
-        darkCoverPalette.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
+    val targetDarkColors = remember(darkCoverPalette, dynamicArtworkEnabled, appColors.isAmoledBlack) {
+        val base = darkCoverPalette.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
+        if (appColors.isAmoledBlack) base.withAmoledBlack() else base
     }
     val darkColorState = remember { targetDarkColors.copyOf() }
     val transitionProgress = remember { Animatable(1f) }
     var lastDynamicArtworkEnabled by remember { mutableStateOf(dynamicArtworkEnabled) }
+    var lastAmoledBlack by remember { mutableStateOf(appColors.isAmoledBlack) }
 
     LaunchedEffect(targetDarkColors, motion.reducedMotion) {
-        val modeChanged = lastDynamicArtworkEnabled != dynamicArtworkEnabled
+        val modeChanged = lastDynamicArtworkEnabled != dynamicArtworkEnabled ||
+            lastAmoledBlack != appColors.isAmoledBlack
         lastDynamicArtworkEnabled = dynamicArtworkEnabled
+        lastAmoledBlack = appColors.isAmoledBlack
 
         if (darkColorState.matchesColors(targetDarkColors)) {
             transitionProgress.snapTo(1f)
@@ -287,4 +303,5 @@ fun VayuAlwaysDarkScope(
 private class ThemeTransitionTracker(
     var lastDarkTheme: Boolean,
     var lastDynamicArtworkEnabled: Boolean,
+    var lastAmoledBlack: Boolean,
 )

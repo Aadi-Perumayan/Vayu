@@ -38,6 +38,23 @@ abstract class PlayHistoryDao {
     )
     abstract fun observeMostRecentExistingTrack(): Flow<TrackEntity?>
 
+    @Query(
+        """
+        SELECT id, trackId, startedAt, counted
+        FROM play_history
+        WHERE counted = 1 AND trackId IS NOT NULL
+        ORDER BY startedAt DESC, id DESC
+        """,
+    )
+    abstract fun observeCountedHistoryForSmartLists(): Flow<List<PlayHistorySmartListProjection>>
+
     @Query("DELETE FROM play_history")
     abstract suspend fun deleteAll()
 }
+
+data class PlayHistorySmartListProjection(
+    val id: Long,
+    val trackId: Long?,
+    val startedAt: Long,
+    val counted: Boolean,
+)

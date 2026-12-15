@@ -526,11 +526,18 @@ private fun LuminousZoneMeshBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
-    val spec = remember(colorSample, dynamicArtworkEnabled) {
+    val isAmoledBlack = VayuThemeTokens.colors.let { it.isAmoledBlack && !it.isLight }
+    val spec = remember(colorSample, dynamicArtworkEnabled, isAmoledBlack) {
         buildNowPlayingMeshGlowSpec(
             colorSample = colorSample,
             dynamicArtworkEnabled = dynamicArtworkEnabled,
-        )
+        ).let { built ->
+            if (isAmoledBlack) {
+                built.copy(baseFillArgb = android.graphics.Color.BLACK)
+            } else {
+                built
+            }
+        }
     }
 
     AnimatedContent(
@@ -674,6 +681,7 @@ internal fun BlurredCoverBackdrop(
     val isNeutralCover = dynamicArtworkEnabled && colorSample?.isNeutral == true
     val brightestCorner = colorSample?.brightestCorner ?: CoverCorner.TOP_LEFT
 
+    val isAmoledBlack = VayuThemeTokens.colors.let { it.isAmoledBlack && !it.isLight }
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = Triple(displayState, isNeutralCover, brightestCorner),
@@ -713,7 +721,13 @@ internal fun BlurredCoverBackdrop(
                                 null
                             }
                             onDrawBehind {
-                                drawRect(if (neutralCover) Color(0xFF242424) else NOW_PLAYING_FALLBACK_BG)
+                                drawRect(
+                                    when {
+                                        isAmoledBlack -> Color.Black
+                                        neutralCover -> Color(0xFF242424)
+                                        else -> NOW_PLAYING_FALLBACK_BG
+                                    },
+                                )
                                 if (hazeBrush != null) {
                                     drawRect(hazeBrush)
                                 }
