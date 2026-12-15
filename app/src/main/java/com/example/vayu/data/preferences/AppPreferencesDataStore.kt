@@ -91,8 +91,8 @@ class AppPreferencesDataStore internal constructor(
         LyricsStyle.fromStoredValue(prefs[KEY_LYRICS_STYLE])
     }
 
-    val focusKeepScreenOn: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_FOCUS_KEEP_SCREEN_ON] ?: false
+    val keepScreenOnEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_KEEP_SCREEN_ON_ENABLED] ?: true
     }
 
     val bedsideTimerMinutes: Flow<Int> = dataStore.data.map { prefs ->
@@ -311,9 +311,9 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
-    suspend fun setFocusKeepScreenOn(enabled: Boolean) {
+    suspend fun setKeepScreenOnEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
-            prefs[KEY_FOCUS_KEEP_SCREEN_ON] = enabled
+            prefs[KEY_KEEP_SCREEN_ON_ENABLED] = enabled
         }
     }
 
@@ -604,7 +604,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_COVER_GRADIENT_ENABLED = booleanPreferencesKey("cover_gradient_enabled")
         val KEY_COVER_GRADIENT_STRENGTH = stringPreferencesKey("cover_gradient_strength")
         val KEY_LYRICS_STYLE = stringPreferencesKey("lyrics_style")
-        val KEY_FOCUS_KEEP_SCREEN_ON = booleanPreferencesKey("focus_keep_screen_on")
+        val KEY_KEEP_SCREEN_ON_ENABLED = booleanPreferencesKey("keep_screen_on_enabled")
         val KEY_BEDSIDE_TIMER_MINUTES = intPreferencesKey("bedside_timer_minutes")
         val KEY_BEDSIDE_BRIGHTNESS = stringPreferencesKey("bedside_brightness")
         val KEY_BEDSIDE_CLOCK_FORMAT = stringPreferencesKey("bedside_clock_format")

@@ -179,7 +179,7 @@ private enum class SettingsEntryKey {
     PLAYBACK_DEFAULT_TIMER,
     PLAYBACK_FADE_OUT,
     PLAYBACK_FADE_DURATION,
-    PLAYBACK_FOCUS_KEEP_SCREEN_ON,
+    PLAYBACK_KEEP_SCREEN_ON,
     PLAYBACK_BEDSIDE_TIMER,
     PLAYBACK_BEDSIDE_BRIGHTNESS,
     PLAYBACK_BEDSIDE_CLOCK,
@@ -340,7 +340,7 @@ fun SettingsScreen(
         onSetReplayGainEnabled = viewModel::setReplayGainEnabled,
         onOpenSleepTimer = onOpenSleepTimer,
         onSetSleepTimerFadeEnabled = viewModel::setSleepTimerFadeEnabled,
-        onSetFocusKeepScreenOn = viewModel::setFocusKeepScreenOn,
+        onSetKeepScreenOnEnabled = viewModel::setKeepScreenOnEnabled,
         onOpenAppSettings = openAppSettings,
         onOpenAllFilesSettings = openAllFilesSettings,
         onOpenGitHub = openGitHubRepo,
@@ -809,7 +809,7 @@ private fun buildSettingsSectionSpecs(
     onSetReplayGainEnabled: (Boolean) -> Unit,
     onOpenSleepTimer: () -> Unit,
     onSetSleepTimerFadeEnabled: (Boolean) -> Unit,
-    onSetFocusKeepScreenOn: (Boolean) -> Unit,
+    onSetKeepScreenOnEnabled: (Boolean) -> Unit,
     onOpenAppSettings: () -> Unit,
     onOpenAllFilesSettings: () -> Unit,
     onOpenGitHub: () -> Unit,
@@ -1349,18 +1349,18 @@ private fun buildSettingsSectionSpecs(
         }
         add(
             SettingsRowEntry(
-                id = SettingsEntryKey.PLAYBACK_FOCUS_KEEP_SCREEN_ON,
-                title = stringResource(R.string.settings_focus_keep_screen_on_title),
-                subtitle = stringResource(R.string.settings_focus_keep_screen_on_desc),
-                keywords = listOf("focus", "screen on", "keep awake"),
+                id = SettingsEntryKey.PLAYBACK_KEEP_SCREEN_ON,
+                title = stringResource(R.string.settings_keep_screen_on_title),
+                subtitle = stringResource(R.string.settings_keep_screen_on_desc),
+                keywords = listOf("awake", "screen", "display", "timeout", "sleep"),
             ) { title, subtitle ->
                 SettingsRow(
                     icon = VayuIcons.Focus,
                     title = title,
                     description = subtitle,
                     trailing = SettingsRowTrailing.Switch(
-                        checked = uiState.focusKeepScreenOn,
-                        onCheckedChange = onSetFocusKeepScreenOn,
+                        checked = uiState.keepScreenOnEnabled,
+                        onCheckedChange = onSetKeepScreenOnEnabled,
                     ),
                 )
             },

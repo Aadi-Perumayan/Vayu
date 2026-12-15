@@ -286,6 +286,29 @@ object VayuIcons {
         }
     }
 
+    val Stopwatch: ImageVector by lazy {
+        vayuIcon(name = "Stopwatch") {
+            outlinePath {
+                // Top crown
+                moveTo(10f, 3f)
+                lineTo(14f, 3f)
+                moveTo(12f, 3f)
+                lineTo(12f, 6f)
+                // Side button
+                moveTo(17.8f, 7.2f)
+                lineTo(19.4f, 5.6f)
+                // Circular body centered at (12, 13.5), r = 7.5
+                moveTo(12f, 6f)
+                arcTo(7.5f, 7.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 21f)
+                arcTo(7.5f, 7.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 6f)
+                close()
+                // Dial hand
+                moveTo(12f, 13.5f)
+                lineTo(15.2f, 10.3f)
+            }
+        }
+    }
+
     val Search: ImageVector by lazy {
         vayuIcon(name = "Search") {
             outlinePath {

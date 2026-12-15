@@ -16,16 +16,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -176,6 +173,8 @@ fun BedsideScreen(
     onStartTimedSleepTimer: (Int) -> Unit,
     onStartEndOfTrackSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
+    keepScreenOnEnabled: Boolean = true,
+    onCancelSleepTimerOnExit: () -> Unit = {},
     positionMsFlow: StateFlow<Long> = remember { MutableStateFlow(0L) },
 ) {
     val track = playbackState.currentTrack
@@ -184,11 +183,23 @@ fun BedsideScreen(
         return
     }
 
+    val latestSleepTimerActive by rememberUpdatedState(sleepTimerState.isActive)
+    val latestOnCancelSleepTimerOnExit by rememberUpdatedState(onCancelSleepTimerOnExit)
+    val latestOnExit by rememberUpdatedState(onExit)
+    val onUserExit: () -> Unit = remember {
+        {
+            if (latestSleepTimerActive) {
+                latestOnCancelSleepTimerOnExit()
+            }
+            latestOnExit()
+        }
+    }
+
     val outerMotion = VayuThemeTokens.motion
     val backProgress = rememberPredictiveBackProgress(
         enabled = true,
         reducedMotion = outerMotion.reducedMotion,
-        onCommit = onExit,
+        onCommit = onUserExit,
     )
 
     val context = LocalContext.current
@@ -220,10 +231,15 @@ fun BedsideScreen(
         isForeground = false
     }
 
-    BedsideWindowBrightnessAndKeepAwakeEffect(
+    BedsideWindowBrightnessEffect(
         brightness = bedsideBrightness,
         isForeground = isForeground,
     )
+    KeepScreenOnEffect(
+        settingEnabled = keepScreenOnEnabled,
+        isPlaying = playbackState.isPlaying,
+    )
+    ImmersiveStatusBarEffect()
 
     var clockHour24 by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     var clockMinute by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MINUTE)) }
@@ -318,9 +334,7 @@ fun BedsideScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .displayCutoutPadding()
+                        .stableImmersiveBarsPadding()
                         .padding(BedsideMath.MAX_BURN_IN_OFFSET_DP.dp),
                 ) {
                     Column(
@@ -364,7 +378,7 @@ fun BedsideScreen(
                                         tintProvider = { BedsidePalette.GlyphAndOutline },
                                         backgroundColorProvider = { BedsidePalette.CornerButtonFill },
                                         enabled = controlsVisible,
-                                        onClick = onExit,
+                                        onClick = onUserExit,
                                     )
 
                                     PlayerTopBarCircleButton(
@@ -923,7 +937,7 @@ private fun bedsideTimerLabel(
 }
 
 @Composable
-private fun BedsideWindowBrightnessAndKeepAwakeEffect(
+private fun BedsideWindowBrightnessEffect(
     brightness: BedsideBrightness,
     isForeground: Boolean,
 ) {
@@ -939,11 +953,9 @@ private fun BedsideWindowBrightnessAndKeepAwakeEffect(
             if (isForeground) {
                 attrs.screenBrightness = brightness.windowBrightness
                 window.attributes = attrs
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 attrs.screenBrightness = originalBrightness
                 window.attributes = attrs
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
         onDispose {
@@ -951,7 +963,6 @@ private fun BedsideWindowBrightnessAndKeepAwakeEffect(
                 val attrs = window.attributes
                 attrs.screenBrightness = originalBrightness
                 window.attributes = attrs
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
     }

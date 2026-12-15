@@ -158,11 +158,11 @@ class MainViewModel @Inject constructor(
             initialValue = LyricsStyle.FANCY,
         )
 
-    val focusKeepScreenOn: StateFlow<Boolean> = preferencesRepository.focusKeepScreenOn
+    val keepScreenOnEnabled: StateFlow<Boolean> = preferencesRepository.keepScreenOnEnabled
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = false,
+            initialValue = true,
         )
 
     val bedsideTimerMinutes: StateFlow<Int> = preferencesRepository.bedsideTimerMinutes

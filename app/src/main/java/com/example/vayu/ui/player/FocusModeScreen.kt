@@ -1,10 +1,7 @@
 package com.example.vayu.ui.player
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.view.Window
-import android.view.WindowManager
+import android.os.SystemClock
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -22,16 +19,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -76,6 +71,9 @@ import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.BedsideClockDisplay
+import com.example.vayu.core.model.BedsideClockFormat
+import com.example.vayu.core.model.BedsideMath
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverPalette
@@ -91,8 +89,8 @@ import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import com.example.vayu.ui.navigation.selectTransitionKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-
-internal const val FOCUS_PAUSE_GRACE_MS = 10_000L
+import kotlinx.coroutines.isActive
+import java.util.Calendar
 
 internal enum class FocusLayoutMode {
     PORTRAIT,
@@ -126,12 +124,6 @@ internal fun computeFocusPortraitCoverSizeDp(
     return minOf(widthBound, maxCoverDp, heightBound)
 }
 
-internal fun shouldKeepScreenOnInFocus(
-    settingEnabled: Boolean,
-    isForeground: Boolean,
-    withinPlayOrGraceWindow: Boolean,
-): Boolean = settingEnabled && isForeground && withinPlayOrGraceWindow
-
 @Composable
 fun FocusModeScreen(
     playbackState: PlaybackUiState,
@@ -154,6 +146,79 @@ fun FocusModeScreen(
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var isStopwatchVisible by rememberSaveable { mutableStateOf(false) }
+    var stopwatchIsRunning by rememberSaveable { mutableStateOf(false) }
+    var stopwatchAccumulatedMs by rememberSaveable { mutableLongStateOf(0L) }
+    var stopwatchStartElapsedMs by rememberSaveable { mutableStateOf<Long?>(null) }
+    val stopwatchState = FocusStopwatchState(
+        isRunning = stopwatchIsRunning,
+        accumulatedMs = stopwatchAccumulatedMs,
+        startElapsedMs = stopwatchStartElapsedMs,
+    )
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isForeground by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        isForeground = true
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        isForeground = false
+    }
+
+    var clockHour24 by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    var clockMinute by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MINUTE)) }
+    var stopwatchTickElapsedMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val now = Calendar.getInstance()
+        clockHour24 = now.get(Calendar.HOUR_OF_DAY)
+        clockMinute = now.get(Calendar.MINUTE)
+        stopwatchTickElapsedMs = SystemClock.elapsedRealtime()
+    }
+
+    val isClockActive = isForeground && !showLyrics
+    LaunchedEffect(isClockActive) {
+        if (!isClockActive) return@LaunchedEffect
+        while (isActive) {
+            val now = Calendar.getInstance()
+            clockHour24 = now.get(Calendar.HOUR_OF_DAY)
+            clockMinute = now.get(Calendar.MINUTE)
+            val delayMs = BedsideMath.msUntilNextMinute(
+                second = now.get(Calendar.SECOND),
+                millisecond = now.get(Calendar.MILLISECOND),
+            )
+            delay(delayMs)
+        }
+    }
+
+    val shouldTickStopwatch = stopwatchIsRunning && isStopwatchVisible && isForeground && !showLyrics
+    LaunchedEffect(shouldTickStopwatch, isStopwatchVisible, stopwatchIsRunning) {
+        stopwatchTickElapsedMs = SystemClock.elapsedRealtime()
+        if (!shouldTickStopwatch) return@LaunchedEffect
+        while (isActive) {
+            val now = SystemClock.elapsedRealtime()
+            stopwatchTickElapsedMs = now
+            val elapsed = FocusStopwatchMath.elapsedMs(stopwatchState, now)
+            val msToNextSecond = (1000L - (elapsed % 1000L)).coerceIn(50L, 1000L)
+            delay(msToNextSecond)
+        }
+    }
+
+    val systemIs24Hour = DateFormat.is24HourFormat(context)
+    val clockDisplay = remember(clockHour24, clockMinute, systemIs24Hour) {
+        BedsideMath.formatClock(
+            hour24 = clockHour24,
+            minute = clockMinute,
+            format = BedsideClockFormat.SYSTEM,
+            systemIs24Hour = systemIs24Hour,
+        )
+    }
+    val displayedStopwatchMs = remember(stopwatchState, stopwatchTickElapsedMs) {
+        FocusStopwatchMath.elapsedMs(stopwatchState, stopwatchTickElapsedMs)
+    }
 
     val latestOnLyricsVisibilityChanged by rememberUpdatedState(onLyricsVisibilityChanged)
     DisposableEffect(showLyrics) {
@@ -172,10 +237,12 @@ fun FocusModeScreen(
         return
     }
 
-    FocusKeepScreenOnEffect(
-        enabled = keepScreenOnEnabled,
+    KeepScreenOnEffect(
+        settingEnabled = keepScreenOnEnabled,
         isPlaying = playbackState.isPlaying,
+        isScreenActive = !showLyrics,
     )
+    ImmersiveStatusBarEffect(active = !showLyrics)
 
     val motion = VayuThemeTokens.motion
     val backProgress = rememberPredictiveBackProgress(
@@ -220,6 +287,29 @@ fun FocusModeScreen(
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 hasDarkPalette = darkCoverPalette != null,
                 isControlsVisible = !showLyrics,
+                clockDisplay = clockDisplay,
+                isStopwatchVisible = isStopwatchVisible,
+                stopwatchElapsedMs = displayedStopwatchMs,
+                isStopwatchRunning = stopwatchIsRunning,
+                onToggleStopwatchVisible = {
+                    stopwatchTickElapsedMs = SystemClock.elapsedRealtime()
+                    isStopwatchVisible = !isStopwatchVisible
+                },
+                onToggleStopwatchRunning = {
+                    val now = SystemClock.elapsedRealtime()
+                    val next = FocusStopwatchMath.toggle(stopwatchState, now)
+                    stopwatchIsRunning = next.isRunning
+                    stopwatchAccumulatedMs = next.accumulatedMs
+                    stopwatchStartElapsedMs = next.startElapsedMs
+                    stopwatchTickElapsedMs = now
+                },
+                onResetStopwatch = {
+                    val next = FocusStopwatchMath.reset()
+                    stopwatchIsRunning = next.isRunning
+                    stopwatchAccumulatedMs = next.accumulatedMs
+                    stopwatchStartElapsedMs = next.startElapsedMs
+                    stopwatchTickElapsedMs = SystemClock.elapsedRealtime()
+                },
                 onExit = onExit,
                 onOpenLyrics = { showLyrics = true },
                 onTogglePlayPause = onTogglePlayPause,
@@ -243,6 +333,7 @@ fun FocusModeScreen(
                     nowPlayingBackground = nowPlayingBackground,
                     darkCoverPalette = darkCoverPalette,
                     isVisible = showLyrics,
+                    keepScreenOnEnabled = keepScreenOnEnabled,
                     appColorsOverride = appColors,
                     onCollapse = { showLyrics = false },
                     onTogglePlayPause = onTogglePlayPause,
@@ -267,6 +358,13 @@ private fun FocusModeContent(
     dynamicArtworkEnabled: Boolean,
     hasDarkPalette: Boolean,
     isControlsVisible: Boolean,
+    clockDisplay: BedsideClockDisplay,
+    isStopwatchVisible: Boolean,
+    stopwatchElapsedMs: Long,
+    isStopwatchRunning: Boolean,
+    onToggleStopwatchVisible: () -> Unit,
+    onToggleStopwatchRunning: () -> Unit,
+    onResetStopwatch: () -> Unit,
     onExit: () -> Unit,
     onOpenLyrics: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -290,6 +388,8 @@ private fun FocusModeContent(
         }
     }
     val exitCd = stringResource(R.string.focus_exit)
+    val stopwatchCd = stringResource(R.string.focus_stopwatch)
+    val motion = VayuThemeTokens.motion
 
     Box(modifier = modifier.fillMaxSize()) {
         VayuMeshBackground(
@@ -303,9 +403,7 @@ private fun FocusModeContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .displayCutoutPadding(),
+                    .stableImmersiveBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -322,6 +420,39 @@ private fun FocusModeContent(
                         contentDescription = exitCd,
                         tintProvider = { colors.primaryText },
                         onClick = onExit,
+                    )
+
+                    FocusClockLabel(
+                        clockDisplay = clockDisplay,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                    )
+
+                    PlayerTopBarCircleButton(
+                        icon = VayuIcons.Stopwatch,
+                        contentDescription = stopwatchCd,
+                        tintProvider = {
+                            if (isStopwatchVisible) colors.accentText else colors.primaryText
+                        },
+                        backgroundColorProvider = {
+                            if (isStopwatchVisible) colors.selectedFill else colors.glassSurface
+                        },
+                        onClick = onToggleStopwatchVisible,
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = isStopwatchVisible,
+                    enter = fadeIn(motion.shortTween(180)),
+                    exit = fadeOut(motion.shortTween(150)),
+                ) {
+                    FocusStopwatchBar(
+                        elapsedMs = stopwatchElapsedMs,
+                        isRunning = isStopwatchRunning,
+                        onToggleRunning = onToggleStopwatchRunning,
+                        onReset = onResetStopwatch,
+                        modifier = Modifier.padding(horizontal = TOP_BAR_EDGE_PADDING_DP),
                     )
                 }
 
@@ -404,9 +535,7 @@ private fun FocusModeContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .displayCutoutPadding(),
+                    .stableImmersiveBarsPadding(),
             ) {
                 Row(
                     modifier = Modifier
@@ -465,6 +594,20 @@ private fun FocusModeContent(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
+                                    AnimatedVisibility(
+                                        visible = isStopwatchVisible,
+                                        enter = fadeIn(motion.shortTween(180)),
+                                        exit = fadeOut(motion.shortTween(150)),
+                                    ) {
+                                        FocusStopwatchBar(
+                                            elapsedMs = stopwatchElapsedMs,
+                                            isRunning = isStopwatchRunning,
+                                            onToggleRunning = onToggleStopwatchRunning,
+                                            onReset = onResetStopwatch,
+                                            modifier = Modifier.padding(bottom = if (isExpanded) 16.dp else 10.dp),
+                                        )
+                                    }
+
                                     FocusTrackMetadata(track = track)
 
                                     Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
@@ -498,18 +641,43 @@ private fun FocusModeContent(
                     }
                 }
 
-                PlayerTopBarCircleButton(
-                    icon = VayuIcons.Close,
-                    contentDescription = exitCd,
-                    tintProvider = { colors.primaryText },
-                    onClick = onExit,
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        .fillMaxWidth()
                         .padding(
                             horizontal = TOP_BAR_EDGE_PADDING_DP,
                             vertical = TOP_BAR_VERTICAL_PADDING_DP,
                         ),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    PlayerTopBarCircleButton(
+                        icon = VayuIcons.Close,
+                        contentDescription = exitCd,
+                        tintProvider = { colors.primaryText },
+                        onClick = onExit,
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FocusClockLabel(clockDisplay = clockDisplay)
+
+                        PlayerTopBarCircleButton(
+                            icon = VayuIcons.Stopwatch,
+                            contentDescription = stopwatchCd,
+                            tintProvider = {
+                                if (isStopwatchVisible) colors.accentText else colors.primaryText
+                            },
+                            backgroundColorProvider = {
+                                if (isStopwatchVisible) colors.selectedFill else colors.glassSurface
+                            },
+                            onClick = onToggleStopwatchVisible,
+                        )
+                    }
+                }
             }
         }
     }
@@ -698,57 +866,40 @@ private fun FocusLyricsPill(
 }
 
 @Composable
-private fun FocusKeepScreenOnEffect(
-    enabled: Boolean,
-    isPlaying: Boolean,
+private fun FocusClockLabel(
+    clockDisplay: BedsideClockDisplay,
+    modifier: Modifier = Modifier,
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var isForeground by remember(lifecycleOwner) {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        isForeground = true
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        isForeground = false
-    }
-
-    var withinGrace by remember { mutableStateOf(isPlaying) }
-    LaunchedEffect(enabled, isForeground, isPlaying) {
-        if (!enabled || !isForeground) {
-            withinGrace = false
-        } else if (isPlaying) {
-            withinGrace = true
-        } else if (withinGrace) {
-            delay(FOCUS_PAUSE_GRACE_MS)
-            withinGrace = false
+    val colors = VayuThemeTokens.colors
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VayuColorText(
+            text = clockDisplay.timeText,
+            color = { colors.primaryText },
+            style = TextStyle(
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum",
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (clockDisplay.amPmLabel != null) {
+            Spacer(modifier = Modifier.width(4.dp))
+            VayuColorText(
+                text = clockDisplay.amPmLabel,
+                color = { colors.secondaryText },
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
         }
     }
-
-    val shouldKeepOn = shouldKeepScreenOnInFocus(
-        settingEnabled = enabled,
-        isForeground = isForeground,
-        withinPlayOrGraceWindow = withinGrace,
-    )
-    val view = LocalView.current
-    val window = remember(view) { view.context.findActivityWindow() }
-
-    DisposableEffect(window, shouldKeepOn) {
-        if (shouldKeepOn) {
-            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
-}
-
-internal tailrec fun Context.findActivityWindow(): Window? = when (this) {
-    is Activity -> window
-    is ContextWrapper -> baseContext.findActivityWindow()
-    else -> null
 }
 
 private val TOP_BAR_EDGE_PADDING_DP = 12.dp

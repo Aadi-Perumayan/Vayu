@@ -66,7 +66,7 @@ data class SettingsUiState(
     val sleepTimerDefaultEndOfTrack: Boolean = false,
     val sleepTimerFadeEnabled: Boolean = true,
     val sleepTimerFadeDurationSec: Int = SleepTimerState.DEFAULT_FADE_DURATION_SEC,
-    val focusKeepScreenOn: Boolean = false,
+    val keepScreenOnEnabled: Boolean = true,
     val bedsideTimerMinutes: Int = BedsideDefaults.DEFAULT_TIMER_MINUTES,
     val bedsideBrightness: BedsideBrightness = BedsideBrightness.LOW,
     val bedsideClockFormat: BedsideClockFormat = BedsideClockFormat.SYSTEM,
@@ -110,7 +110,7 @@ private data class ScopeSettingsSnapshot(
 )
 
 private data class FocusAndBedsideTuple(
-    val focusKeepScreenOn: Boolean,
+    val keepScreenOnEnabled: Boolean,
     val bedsideTimerMinutes: Int,
     val bedsideBrightness: BedsideBrightness,
     val bedsideClockFormat: BedsideClockFormat,
@@ -124,7 +124,7 @@ private data class AudioToolsAndFocusSnapshot(
     val sleepTimerDefaultEndOfTrack: Boolean,
     val sleepTimerFadeEnabled: Boolean,
     val sleepTimerFadeDurationSec: Int,
-    val focusKeepScreenOn: Boolean,
+    val keepScreenOnEnabled: Boolean,
     val bedsideTimerMinutes: Int,
     val bedsideBrightness: BedsideBrightness,
     val bedsideClockFormat: BedsideClockFormat,
@@ -245,13 +245,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     private val focusAndBedsideFlow = combine(
-        preferencesRepository.focusKeepScreenOn,
+        preferencesRepository.keepScreenOnEnabled,
         preferencesRepository.bedsideTimerMinutes,
         preferencesRepository.bedsideBrightness,
         preferencesRepository.bedsideClockFormat,
-    ) { focusKeepScreenOn, bedsideTimerMinutes, bedsideBrightness, bedsideClockFormat ->
+    ) { keepScreenOnEnabled, bedsideTimerMinutes, bedsideBrightness, bedsideClockFormat ->
         FocusAndBedsideTuple(
-            focusKeepScreenOn = focusKeepScreenOn,
+            keepScreenOnEnabled = keepScreenOnEnabled,
             bedsideTimerMinutes = bedsideTimerMinutes,
             bedsideBrightness = bedsideBrightness,
             bedsideClockFormat = bedsideClockFormat,
@@ -273,7 +273,7 @@ class SettingsViewModel @Inject constructor(
             sleepTimerDefaultEndOfTrack = timerCfg.defaultEndOfTrack,
             sleepTimerFadeEnabled = timerCfg.fadeEnabled,
             sleepTimerFadeDurationSec = timerCfg.fadeDurationSec,
-            focusKeepScreenOn = focusBedside.focusKeepScreenOn,
+            keepScreenOnEnabled = focusBedside.keepScreenOnEnabled,
             bedsideTimerMinutes = focusBedside.bedsideTimerMinutes,
             bedsideBrightness = focusBedside.bedsideBrightness,
             bedsideClockFormat = focusBedside.bedsideClockFormat,
@@ -359,7 +359,7 @@ class SettingsViewModel @Inject constructor(
             sleepTimerDefaultEndOfTrack = audioTools.sleepTimerDefaultEndOfTrack,
             sleepTimerFadeEnabled = audioTools.sleepTimerFadeEnabled,
             sleepTimerFadeDurationSec = audioTools.sleepTimerFadeDurationSec,
-            focusKeepScreenOn = audioTools.focusKeepScreenOn,
+            keepScreenOnEnabled = audioTools.keepScreenOnEnabled,
             bedsideTimerMinutes = audioTools.bedsideTimerMinutes,
             bedsideBrightness = audioTools.bedsideBrightness,
             bedsideClockFormat = audioTools.bedsideClockFormat,
@@ -514,9 +514,9 @@ class SettingsViewModel @Inject constructor(
         playbackController.setSleepTimerFadeDurationSec(seconds)
     }
 
-    fun setFocusKeepScreenOn(enabled: Boolean) {
+    fun setKeepScreenOnEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            preferencesRepository.setFocusKeepScreenOn(enabled)
+            preferencesRepository.setKeepScreenOnEnabled(enabled)
         }
     }
 

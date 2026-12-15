@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             val newestAlbumTrack by mainViewModel.newestAlbumTrack.collectAsStateWithLifecycle()
             val hasLibraryTracks by mainViewModel.hasLibraryTracks.collectAsStateWithLifecycle()
             val lyricsStyle by mainViewModel.lyricsStyle.collectAsStateWithLifecycle()
-            val focusKeepScreenOn by mainViewModel.focusKeepScreenOn.collectAsStateWithLifecycle()
+            val keepScreenOnEnabled by mainViewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
             val bedsideTimerMinutes by mainViewModel.bedsideTimerMinutes.collectAsStateWithLifecycle()
             val bedsideBrightness by mainViewModel.bedsideBrightness.collectAsStateWithLifecycle()
             val bedsideClockFormat by mainViewModel.bedsideClockFormat.collectAsStateWithLifecycle()
@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity() {
                             lastPlayedTrack = lastPlayedTrack,
                             newestAlbumTrack = newestAlbumTrack,
                             hasLibraryTracks = hasLibraryTracks,
-                            focusKeepScreenOn = focusKeepScreenOn,
+                            keepScreenOnEnabled = keepScreenOnEnabled,
                             bedsideTimerMinutes = bedsideTimerMinutes,
                             bedsideBrightness = bedsideBrightness,
                             bedsideClockFormat = bedsideClockFormat,

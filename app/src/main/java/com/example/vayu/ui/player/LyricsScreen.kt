@@ -452,11 +452,18 @@ fun LyricsScreen(
     onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
     isVisible: Boolean = true,
+    keepScreenOnEnabled: Boolean = true,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     coverColorSample: CoverColorSample? = null,
     appColorsOverride: VayuColors? = null,
 ) {
+    KeepScreenOnEffect(
+        settingEnabled = keepScreenOnEnabled,
+        isPlaying = playbackState.isPlaying,
+        isScreenActive = isVisible,
+    )
+
     VayuAlwaysDarkScope(
         darkCoverPalette = darkCoverPalette,
         dynamicArtworkEnabled = dynamicArtworkEnabled,

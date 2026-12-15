@@ -32,7 +32,7 @@ interface PreferencesRepository {
     val coverGradientEnabled: Flow<Boolean>
     val coverGradientStrength: Flow<CoverGradientStrength>
     val lyricsStyle: Flow<LyricsStyle>
-    val focusKeepScreenOn: Flow<Boolean>
+    val keepScreenOnEnabled: Flow<Boolean>
     val bedsideTimerMinutes: Flow<Int>
     val bedsideBrightness: Flow<BedsideBrightness>
     val bedsideClockFormat: Flow<BedsideClockFormat>
@@ -65,7 +65,7 @@ interface PreferencesRepository {
     suspend fun setCoverGradientEnabled(enabled: Boolean)
     suspend fun setCoverGradientStrength(strength: CoverGradientStrength)
     suspend fun setLyricsStyle(style: LyricsStyle)
-    suspend fun setFocusKeepScreenOn(enabled: Boolean)
+    suspend fun setKeepScreenOnEnabled(enabled: Boolean)
     suspend fun setBedsideTimerMinutes(minutes: Int)
     suspend fun setBedsideBrightness(brightness: BedsideBrightness)
     suspend fun setBedsideClockFormat(format: BedsideClockFormat)
@@ -112,7 +112,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val coverGradientEnabled: Flow<Boolean> = dataStore.coverGradientEnabled
     override val coverGradientStrength: Flow<CoverGradientStrength> = dataStore.coverGradientStrength
     override val lyricsStyle: Flow<LyricsStyle> = dataStore.lyricsStyle
-    override val focusKeepScreenOn: Flow<Boolean> = dataStore.focusKeepScreenOn
+    override val keepScreenOnEnabled: Flow<Boolean> = dataStore.keepScreenOnEnabled
     override val bedsideTimerMinutes: Flow<Int> = dataStore.bedsideTimerMinutes
     override val bedsideBrightness: Flow<BedsideBrightness> = dataStore.bedsideBrightness
     override val bedsideClockFormat: Flow<BedsideClockFormat> = dataStore.bedsideClockFormat
@@ -183,8 +183,8 @@ class PreferencesRepositoryImpl @Inject constructor(
         dataStore.setLyricsStyle(style)
     }
 
-    override suspend fun setFocusKeepScreenOn(enabled: Boolean) {
-        dataStore.setFocusKeepScreenOn(enabled)
+    override suspend fun setKeepScreenOnEnabled(enabled: Boolean) {
+        dataStore.setKeepScreenOnEnabled(enabled)
     }
 
     override suspend fun setBedsideTimerMinutes(minutes: Int) {

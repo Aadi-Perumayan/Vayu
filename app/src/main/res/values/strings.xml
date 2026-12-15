@@ -60,6 +60,10 @@
     <string name="lyrics_action_import_lrc">Import .lrc</string>
     <string name="lyrics_action_paste">Paste</string>
     <string name="focus_exit">Exit Focus mode</string>
+    <string name="focus_stopwatch">Stopwatch</string>
+    <string name="focus_stopwatch_start">Start stopwatch</string>
+    <string name="focus_stopwatch_pause">Pause stopwatch</string>
+    <string name="focus_stopwatch_reset">Reset stopwatch</string>
     <string name="bedside_exit">Exit Bedside mode</string>
     <string name="bedside_sleep_timer">Sleep timer settings</string>
     <string name="switch_state_on">On</string>
@@ -239,8 +243,8 @@
     <string name="settings_fade_duration_desc">Length of the volume fade before sleep timer stops</string>
     <string name="settings_fade_duration_value">%1$ds</string>
 
-    <string name="settings_focus_keep_screen_on_title">Keep screen on in Focus</string>
-    <string name="settings_focus_keep_screen_on_desc">Stay awake while playing in Focus mode; releases on exit, pause, or background</string>
+    <string name="settings_keep_screen_on_title">Keep screen on</string>
+    <string name="settings_keep_screen_on_desc">While music plays on Lyrics, Bedside and Focus</string>
 
     <string name="settings_bedside_timer_title">Bedside auto sleep timer</string>
     <string name="settings_bedside_timer_desc">Starts automatically when opening Bedside if no timer is active</string>

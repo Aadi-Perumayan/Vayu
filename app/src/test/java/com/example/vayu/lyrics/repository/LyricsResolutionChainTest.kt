@@ -441,7 +441,7 @@ class LyricsResolutionChainTest {
         override val coverGradientEnabled: Flow<Boolean> = MutableStateFlow(true)
         override val coverGradientStrength: Flow<CoverGradientStrength> = MutableStateFlow(CoverGradientStrength.NORMAL)
         override val lyricsStyle: Flow<LyricsStyle> = MutableStateFlow(LyricsStyle.FANCY)
-        override val focusKeepScreenOn: Flow<Boolean> = MutableStateFlow(false)
+        override val keepScreenOnEnabled: Flow<Boolean> = MutableStateFlow(true)
         override val bedsideTimerMinutes: Flow<Int> = MutableStateFlow(BedsideDefaults.DEFAULT_TIMER_MINUTES)
         override val bedsideBrightness: Flow<BedsideBrightness> = MutableStateFlow(BedsideBrightness.LOW)
         override val bedsideClockFormat: Flow<BedsideClockFormat> = MutableStateFlow(BedsideClockFormat.SYSTEM)
@@ -481,7 +481,7 @@ class LyricsResolutionChainTest {
         override suspend fun setCoverGradientEnabled(enabled: Boolean) = Unit
         override suspend fun setCoverGradientStrength(strength: CoverGradientStrength) = Unit
         override suspend fun setLyricsStyle(style: LyricsStyle) = Unit
-        override suspend fun setFocusKeepScreenOn(enabled: Boolean) = Unit
+        override suspend fun setKeepScreenOnEnabled(enabled: Boolean) = Unit
         override suspend fun setBedsideTimerMinutes(minutes: Int) = Unit
         override suspend fun setBedsideBrightness(brightness: BedsideBrightness) = Unit
         override suspend fun setBedsideClockFormat(format: BedsideClockFormat) = Unit

@@ -20,35 +20,79 @@ import java.util.Locale
 class FocusAndBedsideHelpersTest {
 
     @Test
-    fun shouldKeepScreenOnInFocus_requiresSettingForegroundAndGraceWindow() {
+    fun shouldKeepScreenOn_requiresSettingScreenActiveForegroundAndPlaying() {
         assertTrue(
-            shouldKeepScreenOnInFocus(
+            shouldKeepScreenOn(
                 settingEnabled = true,
+                isScreenActive = true,
                 isForeground = true,
-                withinPlayOrGraceWindow = true,
+                isPlaying = true,
             ),
         )
         assertFalse(
-            shouldKeepScreenOnInFocus(
+            shouldKeepScreenOn(
                 settingEnabled = false,
+                isScreenActive = true,
                 isForeground = true,
-                withinPlayOrGraceWindow = true,
+                isPlaying = true,
             ),
         )
         assertFalse(
-            shouldKeepScreenOnInFocus(
+            shouldKeepScreenOn(
                 settingEnabled = true,
+                isScreenActive = false,
+                isForeground = true,
+                isPlaying = true,
+            ),
+        )
+        assertFalse(
+            shouldKeepScreenOn(
+                settingEnabled = true,
+                isScreenActive = true,
                 isForeground = false,
-                withinPlayOrGraceWindow = true,
+                isPlaying = true,
             ),
         )
         assertFalse(
-            shouldKeepScreenOnInFocus(
+            shouldKeepScreenOn(
                 settingEnabled = true,
+                isScreenActive = true,
                 isForeground = true,
-                withinPlayOrGraceWindow = false,
+                isPlaying = false,
             ),
         )
+    }
+
+    @Test
+    fun focusStopwatchMath_startPauseResumeResetAndFormatWithInjectableClock() {
+        var now = 1_000L
+        var state = FocusStopwatchState()
+        assertEquals(0L, FocusStopwatchMath.elapsedMs(state, now))
+        assertEquals("00:00", FocusStopwatchMath.formatElapsed(0L))
+
+        // Start at 1_000ms and advance to 13_500ms -> 12_500ms
+        state = FocusStopwatchMath.start(state, now)
+        now = 13_500L
+        assertEquals(12_500L, FocusStopwatchMath.elapsedMs(state, now))
+        assertEquals("00:12", FocusStopwatchMath.formatElapsed(FocusStopwatchMath.elapsedMs(state, now)))
+
+        // Pause at 13_500ms; advancing clock while paused must not increase elapsed time
+        state = FocusStopwatchMath.pause(state, now)
+        now = 50_000L
+        assertEquals(12_500L, FocusStopwatchMath.elapsedMs(state, now))
+
+        // Resume at 50_000ms and advance 1 hour (3_600_000ms) -> 3_612_500ms (1:00:12)
+        state = FocusStopwatchMath.toggle(state, now)
+        now += 3_600_000L
+        val totalMs = FocusStopwatchMath.elapsedMs(state, now)
+        assertEquals(3_612_500L, totalMs)
+        assertEquals("1:00:12", FocusStopwatchMath.formatElapsed(totalMs))
+        assertEquals("1 hour, 0 minutes, 12 seconds", FocusStopwatchMath.formatElapsedInWords(totalMs))
+
+        // Reset clears running state and accumulated time
+        state = FocusStopwatchMath.reset()
+        assertFalse(state.isRunning)
+        assertEquals(0L, FocusStopwatchMath.elapsedMs(state, now + 10_000L))
     }
 
     @Test
