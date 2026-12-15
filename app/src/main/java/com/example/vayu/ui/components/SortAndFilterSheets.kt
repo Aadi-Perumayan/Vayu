@@ -1,5 +1,6 @@
 package com.example.vayu.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -37,6 +38,7 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -476,8 +478,29 @@ internal fun VayuFilterChoiceChip(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
 
     val interactionSource = remember { MutableInteractionSource() }
+    val unselectedContainer = if (colors.isLight) {
+        colors.primaryText.copy(alpha = 0.04f)
+    } else {
+        Color.White.copy(alpha = 0.06f)
+    }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.selectedFill else unselectedContainer,
+        animationSpec = motion.shortFade(),
+        label = "filterChipContainerColor",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colors.accentText else colors.primaryText,
+        animationSpec = motion.shortFade(),
+        label = "filterChipContentColor",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.accent.copy(alpha = 0.45f) else colors.border,
+        animationSpec = motion.shortFade(),
+        label = "filterChipBorderColor",
+    )
 
     FilterChip(
         selected = selected,
@@ -505,19 +528,15 @@ internal fun VayuFilterChoiceChip(
         },
         shape = shapes.pill,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = if (colors.isLight) {
-                colors.primaryText.copy(alpha = 0.04f)
-            } else {
-                Color.White.copy(alpha = 0.06f)
-            },
-            labelColor = colors.primaryText,
-            selectedContainerColor = colors.selectedFill,
-            selectedLabelColor = colors.accentText,
-            selectedLeadingIconColor = colors.accentText,
+            containerColor = containerColor,
+            labelColor = contentColor,
+            selectedContainerColor = containerColor,
+            selectedLabelColor = contentColor,
+            selectedLeadingIconColor = contentColor,
         ),
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) colors.accent.copy(alpha = 0.45f) else colors.border,
+            color = borderColor,
         ),
         modifier = Modifier
             .heightIn(min = 48.dp)

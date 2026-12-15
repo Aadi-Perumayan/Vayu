@@ -1,9 +1,6 @@
 package com.example.vayu
 
 import android.Manifest
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -12,17 +9,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
-import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
-import android.view.animation.PathInterpolator
-import android.window.SplashScreenView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -51,47 +46,56 @@ import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.toVayuAdaptiveLayoutInfo
 import com.example.vayu.ui.components.DeleteTracksConfirmationDialog
 import com.example.vayu.ui.components.MultiDuplicateDialog
+import com.example.vayu.ui.components.OpeningLogoTransitionOverlay
 import com.example.vayu.ui.components.SingleDuplicateDialog
-import com.example.vayu.ui.components.SplashExitPlan
 import com.example.vayu.ui.components.SplashLogoHandoverCoordinator
 import com.example.vayu.ui.components.SplashRectPx
-import com.example.vayu.ui.components.computeSplashExitPlan
+import com.example.vayu.ui.components.isLauncherIntent
+import com.example.vayu.ui.components.shouldPlayOpeningLogoTransition
 import com.example.vayu.ui.navigation.VayuAppScaffold
 import com.example.vayu.ui.onboarding.PermissionViewModel
 import com.example.vayu.ui.onboarding.WelcomePermissionScreen
 import com.example.vayu.ui.theme.rememberActiveCoverPalette
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private var activeSplashAnimator: ValueAnimator? = null
-
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val isColdStart = savedInstanceState == null
-        if (isColdStart) {
+        val shouldPlayOpeningOverlay = shouldPlayOpeningLogoTransition(
+            hasPlayedInProcess = SplashLogoHandoverCoordinator.hasPlayedOpeningTransitionInProcess,
+            hasSavedInstanceState = savedInstanceState != null,
+            isLauncherIntent = isLauncherIntent(
+                action = intent?.action,
+                hasLauncherCategory = intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true,
+            ),
+            reducedMotion = isReducedMotionEnabled(this),
+        )
+        if (shouldPlayOpeningOverlay) {
             SplashLogoHandoverCoordinator.beginColdStart()
             splashScreen.setOnExitAnimationListener { splashScreenView ->
-                handleSplashExit(splashScreenView)
+                val iconView = splashScreenView.iconView
+                if (iconView != null && iconView.width > 0 && iconView.height > 0) {
+                    val loc = IntArray(2)
+                    iconView.getLocationInWindow(loc)
+                    SplashLogoHandoverCoordinator.splashIconWindowBoundsPx = SplashRectPx(
+                        left = loc[0].toFloat(),
+                        top = loc[1].toFloat(),
+                        right = loc[0].toFloat() + iconView.width,
+                        bottom = loc[1].toFloat() + iconView.height,
+                    )
+                }
+                splashScreenView.remove()
             }
         } else {
             SplashLogoHandoverCoordinator.markHandoverComplete()
         }
 
         setContent {
-            LaunchedEffect(isColdStart) {
-                if (isColdStart) {
-                    delay(SPLASH_SAFETY_UNHIDE_MS)
-                    if (!SplashLogoHandoverCoordinator.hasColdStartSplashExited) {
-                        SplashLogoHandoverCoordinator.markHandoverComplete()
-                    }
-                }
-            }
+            var showOpeningOverlay by remember { mutableStateOf(shouldPlayOpeningOverlay) }
             val windowSizeClass = calculateWindowSizeClass(this)
             val adaptiveLayout = remember(windowSizeClass) {
                 windowSizeClass.toVayuAdaptiveLayoutInfo()
@@ -225,6 +229,7 @@ class MainActivity : ComponentActivity() {
                     dynamicPalette = activeCoverPalette,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
                 ) {
+                Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     hasAudioPermission -> {
                         var activeDarkSurfaceContext by remember { mutableStateOf(DarkSurfaceContext()) }
@@ -314,137 +319,17 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-            }
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        activeSplashAnimator?.cancel()
-        activeSplashAnimator = null
-        super.onDestroy()
-    }
-
-    private fun handleSplashExit(splashScreenView: SplashScreenView) {
-        val iconView = splashScreenView.iconView
-        val iconBounds = if (iconView != null && iconView.width > 0 && iconView.height > 0) {
-            val loc = IntArray(2)
-            iconView.getLocationInWindow(loc)
-            SplashRectPx(
-                left = loc[0].toFloat(),
-                top = loc[1].toFloat(),
-                right = loc[0].toFloat() + iconView.width,
-                bottom = loc[1].toFloat() + iconView.height,
-            )
-        } else {
-            null
-        }
-        val plan = computeSplashExitPlan(
-            logoBounds = SplashLogoHandoverCoordinator.heroLogoWindowBoundsPx,
-            iconViewBounds = iconBounds,
-            reducedMotion = isReducedMotionEnabled(this),
-            isActivityFinishing = isFinishing || isDestroyed,
-        )
-
-        SplashLogoHandoverCoordinator.hasColdStartSplashExited = true
-
-        when (plan) {
-            SplashExitPlan.None -> {
-                SplashLogoHandoverCoordinator.markHandoverComplete()
-                splashScreenView.remove()
-            }
-
-            is SplashExitPlan.Fade -> {
-                SplashLogoHandoverCoordinator.markHandoverComplete()
-                var removed = false
-                fun finishFade() {
-                    if (!removed) {
-                        removed = true
-                        splashScreenView.remove()
-                        activeSplashAnimator = null
-                    }
-                }
-                val fadeAnimator = ValueAnimator.ofFloat(1f, 0f).apply {
-                    duration = plan.durationMs
-                    interpolator = DecelerateInterpolator()
-                    addUpdateListener { anim ->
-                        splashScreenView.alpha = anim.animatedValue as Float
-                    }
-                    addListener(
-                        object : AnimatorListenerAdapter() {
-                            override fun onAnimationEnd(animation: Animator) = finishFade()
-                            override fun onAnimationCancel(animation: Animator) = finishFade()
-                        },
+                if (showOpeningOverlay) {
+                    OpeningLogoTransitionOverlay(
+                        onFinished = { showOpeningOverlay = false },
                     )
                 }
-                activeSplashAnimator = fadeAnimator
-                fadeAnimator.start()
+                }
             }
-
-            is SplashExitPlan.Fly -> {
-                if (iconView == null) {
-                    SplashLogoHandoverCoordinator.markHandoverComplete()
-                    splashScreenView.remove()
-                    return
-                }
-                splashScreenView.clipChildren = false
-                (iconView.parent as? ViewGroup)?.clipChildren = false
-                val bgDrawable = splashScreenView.background?.mutate()
-                val decelerate = PathInterpolator(0.22f, 1f, 0.36f, 1f)
-                val initialTx = iconView.translationX
-                val initialTy = iconView.translationY
-                var removed = false
-                fun finishFly() {
-                    if (!removed) {
-                        removed = true
-                        SplashLogoHandoverCoordinator.markHandoverComplete()
-                        splashScreenView.remove()
-                        activeSplashAnimator = null
-                    }
-                }
-                val flyAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = plan.flyDurationMs
-                    interpolator = LinearInterpolator()
-                    addUpdateListener { anim ->
-                        val fraction = (anim.animatedValue as Float).coerceIn(0f, 1f)
-                        val flyT = decelerate.getInterpolation(fraction)
-                        iconView.translationX = initialTx + plan.translationX * flyT
-                        iconView.translationY = initialTy + plan.translationY * flyT
-                        val scale = 1f + (plan.targetScale - 1f) * flyT
-                        iconView.scaleX = scale
-                        iconView.scaleY = scale
-
-                        if (bgDrawable != null) {
-                            val elapsedMs = fraction * plan.flyDurationMs
-                            val bgT = (elapsedMs / plan.backgroundFadeDurationMs.toFloat()).coerceIn(0f, 1f)
-                            val bgAlpha = 1f - decelerate.getInterpolation(bgT)
-                            bgDrawable.alpha = (bgAlpha * 255f).roundToInt().coerceIn(0, 255)
-                        }
-
-                        if (fraction >= plan.crossfadeStartFraction) {
-                            val crossfadeSpan = (1f - plan.crossfadeStartFraction).coerceAtLeast(0.01f)
-                            val crossfadeT = ((fraction - plan.crossfadeStartFraction) / crossfadeSpan).coerceIn(0f, 1f)
-                            SplashLogoHandoverCoordinator.updateCrossfadeProgress(crossfadeT)
-                            iconView.alpha = 1f - crossfadeT
-                        }
-                    }
-                    addListener(
-                        object : AnimatorListenerAdapter() {
-                            override fun onAnimationEnd(animation: Animator) = finishFly()
-                            override fun onAnimationCancel(animation: Animator) = finishFly()
-                        },
-                    )
-                }
-                activeSplashAnimator = flyAnimator
-                flyAnimator.start()
             }
         }
     }
 
     private fun hasPermission(context: Context, permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-    private companion object {
-        private const val SPLASH_SAFETY_UNHIDE_MS = 600L
-    }
 }

@@ -94,7 +94,7 @@ fun VayuSwitch(
 
     val progressState = animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = motion.floatSpring(),
+        animationSpec = motion.quickPressSpring(),
         label = "vayuSwitchProgress",
     )
 

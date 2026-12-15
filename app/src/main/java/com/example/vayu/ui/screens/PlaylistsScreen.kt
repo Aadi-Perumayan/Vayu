@@ -205,6 +205,7 @@ fun PlaylistsScreen(
     val enableSharedCover = enableSharedElement && !adaptive.useTwoPaneMasterDetail
     val compactListState = rememberLazyListState()
     val wideGridState = rememberLazyGridState()
+    val motion = VayuThemeTokens.motion
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
@@ -304,6 +305,14 @@ fun PlaylistsScreen(
                         key = { "playlist:${it.id}" },
                         contentType = { "playlist" },
                     ) { playlist ->
+                        val animateItems = !motion.reducedMotion && !compactListState.isScrollInProgress
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = if (animateItems) motion.shortFade() else null,
+                                placementSpec = if (animateItems) motion.intOffsetSpring() else null,
+                                fadeOutSpec = if (animateItems) motion.shortFade() else null,
+                            ),
+                        ) {
                         PlaylistRowCard(
                             playlist = playlist,
                             isSelected = selectedPlaylistId != null && playlist.id == selectedPlaylistId,
@@ -317,6 +326,7 @@ fun PlaylistsScreen(
                             onEdit = { playlistToEdit = playlist },
                             onDelete = { playlistToDelete = playlist },
                         )
+                        }
                     }
                 }
             }
@@ -394,6 +404,14 @@ fun PlaylistsScreen(
                             key = { "playlist:${it.id}" },
                             contentType = { "playlist" },
                         ) { playlist ->
+                            val animateItems = !motion.reducedMotion && !wideGridState.isScrollInProgress
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (animateItems) motion.shortFade() else null,
+                                    placementSpec = if (animateItems) motion.intOffsetSpring() else null,
+                                    fadeOutSpec = if (animateItems) motion.shortFade() else null,
+                                ),
+                            ) {
                             PlaylistRowCard(
                                 playlist = playlist,
                                 isSelected = selectedPlaylistId != null && playlist.id == selectedPlaylistId,
@@ -407,6 +425,7 @@ fun PlaylistsScreen(
                                 onEdit = { playlistToEdit = playlist },
                                 onDelete = { playlistToDelete = playlist },
                             )
+                            }
                         }
                     }
                 }
@@ -1674,6 +1693,7 @@ fun PlaylistDetailScreen(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
     val listState = rememberLazyListState()
+    val motion = VayuThemeTokens.motion
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val statusBarTopPx = WindowInsets.statusBars.getTop(density)
     val compactBarTitleThresholdPx = remember(density, statusBarTopPx) {
@@ -1918,11 +1938,19 @@ fun PlaylistDetailScreen(
                             contentType = { _, _ -> "playlist_track" },
                         ) { index, entry ->
                             val isRowDragging = draggingEntryId == entry.entryId
+                            val animateItems = !motion.reducedMotion && !listState.isScrollInProgress
                             val isAvailable = LibraryScopeFilter.isTrackVisible(
                                 relativePath = entry.track.relativePath,
                                 displayName = entry.track.displayName,
                                 config = uiState.scopeConfig,
                             )
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (animateItems) motion.shortFade() else null,
+                                    placementSpec = if (animateItems && !isRowDragging) motion.intOffsetSpring() else null,
+                                    fadeOutSpec = if (animateItems) motion.shortFade() else null,
+                                ),
+                            ) {
                             PlaylistTrackRow(
                                 entry = entry,
                                 isCurrent = entry.track.mediaStoreId == uiState.activeTrackId,
@@ -1992,6 +2020,7 @@ fun PlaylistDetailScreen(
                                     }
                                 },
                             )
+                            }
                         }
                     }
                 }

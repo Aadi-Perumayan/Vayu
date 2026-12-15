@@ -1179,12 +1179,12 @@ fun VayuAppScaffold(
                             enter = if (motion.reducedMotion) {
                                 EnterTransition.None
                             } else {
-                                fadeIn(motion.shortTween(180)) + slideInVertically(motion.gentleSpring()) { it / 2 }
+                                fadeIn(motion.shortFade()) + slideInVertically(motion.defaultSpring()) { it / 3 }
                             },
                             exit = if (motion.reducedMotion) {
                                 ExitTransition.None
                             } else {
-                                fadeOut(motion.shortTween(150)) + slideOutVertically(motion.shortTween(150)) { it / 2 }
+                                fadeOut(motion.shortFade()) + slideOutVertically(motion.shortFade()) { it / 3 }
                             },
                         ) {
                             CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@AnimatedVisibility) {
@@ -1234,18 +1234,18 @@ fun VayuAppScaffold(
                                 enter = if (motion.reducedMotion) {
                                     EnterTransition.None
                                 } else {
-                                    fadeIn(motion.shortTween(180)) +
+                                    fadeIn(motion.shortFade()) +
                                         expandVertically(
-                                            animationSpec = motion.gentleSpring(),
+                                            animationSpec = motion.defaultSpring(),
                                             expandFrom = Alignment.Bottom,
                                         )
                                 },
                                 exit = if (motion.reducedMotion) {
                                     ExitTransition.None
                                 } else {
-                                    fadeOut(motion.shortTween(150)) +
+                                    fadeOut(motion.shortFade()) +
                                         shrinkVertically(
-                                            animationSpec = motion.shortTween(150),
+                                            animationSpec = motion.shortFade(),
                                             shrinkTowards = Alignment.Bottom,
                                         )
                                 },

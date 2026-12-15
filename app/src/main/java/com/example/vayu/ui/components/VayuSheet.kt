@@ -268,7 +268,7 @@ fun VayuTopSheet(
             } else {
                 revealProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = motion.floatSpring(),
+                    animationSpec = motion.mediumFade(),
                 )
             }
         } else {
@@ -277,7 +277,7 @@ fun VayuTopSheet(
             } else {
                 revealProgress.animateTo(
                     targetValue = 0f,
-                    animationSpec = motion.floatSpring(),
+                    animationSpec = motion.sheetExitFade(),
                 )
             }
             dragOffsetPx.snapTo(0f)

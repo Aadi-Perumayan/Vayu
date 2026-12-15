@@ -83,6 +83,7 @@ import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuGlassContrast
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.toComposeColor
 import com.example.vayu.core.designsystem.toOklab
@@ -2198,6 +2199,7 @@ private fun MonthPickerArrowButton(
     Box(
         modifier = Modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .pressScale(interactionSource, enabled = enabled)
             .clip(CircleShape)
             .alpha(if (enabled) 1f else 0.38f)
             .clickable(

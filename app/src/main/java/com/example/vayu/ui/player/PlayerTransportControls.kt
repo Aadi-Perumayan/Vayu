@@ -249,13 +249,17 @@ internal fun PlayerPlayPauseButton(
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
-                    (fadeIn(motion.shortTween(140)) + scaleIn(
-                        initialScale = 0.85f,
-                        animationSpec = motion.floatSpring(),
-                    )) togetherWith (fadeOut(motion.shortTween(120)) + scaleOut(
-                        targetScale = 0.85f,
-                        animationSpec = motion.floatSpring(),
-                    ))
+                    if (motion.reducedMotion) {
+                        fadeIn(motion.shortFade()) togetherWith fadeOut(motion.shortFade())
+                    } else {
+                        (fadeIn(motion.shortFade()) + scaleIn(
+                            initialScale = 0.85f,
+                            animationSpec = motion.quickPressSpring(),
+                        )) togetherWith (fadeOut(motion.shortFade()) + scaleOut(
+                            targetScale = 0.85f,
+                            animationSpec = motion.shortFade(),
+                        ))
+                    }
                 },
                 label = "playPauseIcon",
             ) { playing ->

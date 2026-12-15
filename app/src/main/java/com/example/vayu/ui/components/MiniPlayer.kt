@@ -131,7 +131,7 @@ fun MiniPlayer(
         previousIsPlaying = playbackState.isPlaying
         if (prev != null && prev != playbackState.isPlaying && !motion.reducedMotion) {
             playPulseScale.snapTo(1.10f)
-            playPulseScale.animateTo(1f, animationSpec = motion.overshootSpring())
+            playPulseScale.animateTo(1f, animationSpec = motion.quickPressSpring())
         }
     }
 
@@ -285,12 +285,30 @@ fun MiniPlayer(
                             stateDescription = playStateAnnouncement
                         },
                 ) {
-                    VayuTintedIcon(
-                        imageVector = if (playbackState.isPlaying) VayuIcons.Pause else VayuIcons.Play,
-                        contentDescription = null,
-                        tint = { colors.primaryText },
-                        modifier = Modifier.size(20.dp),
-                    )
+                    AnimatedContent(
+                        targetState = playbackState.isPlaying,
+                        transitionSpec = {
+                            if (motion.reducedMotion) {
+                                fadeIn(motion.shortFade()) togetherWith fadeOut(motion.shortFade())
+                            } else {
+                                (fadeIn(motion.shortFade()) + scaleIn(
+                                    initialScale = 0.85f,
+                                    animationSpec = motion.quickPressSpring(),
+                                )) togetherWith (fadeOut(motion.shortFade()) + scaleOut(
+                                    targetScale = 0.85f,
+                                    animationSpec = motion.shortFade(),
+                                ))
+                            }
+                        },
+                        label = "miniPlayerPlayPauseIcon",
+                    ) { playing ->
+                        VayuTintedIcon(
+                            imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
+                            contentDescription = null,
+                            tint = { colors.primaryText },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
 
                 IconButton(

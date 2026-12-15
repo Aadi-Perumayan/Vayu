@@ -1,5 +1,8 @@
 package com.example.vayu.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,10 +29,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -147,11 +152,26 @@ fun VayuDialog(
             MaterialTheme(colorScheme = resolvedScheme) {
                 val scrimInteraction = remember { MutableInteractionSource() }
                 val cardInteraction = remember { MutableInteractionSource() }
+                val enterProgress = remember { Animatable(0f) }
+                LaunchedEffect(motion.reducedMotion) {
+                    val spec = if (motion.reducedMotion) {
+                        tween<Float>(durationMillis = com.example.vayu.core.designsystem.VayuMotion.SHORT_FADE_MS, easing = EaseOut)
+                    } else {
+                        motion.mediumFade()
+                    }
+                    enterProgress.animateTo(1f, animationSpec = spec)
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(VayuGlassSpec.OverlayScrimColor)
+                        .drawBehind {
+                            drawRect(
+                                VayuGlassSpec.OverlayScrimColor.copy(
+                                    alpha = VayuGlassSpec.OverlayScrimColor.alpha * enterProgress.value,
+                                ),
+                            )
+                        }
                         .clickable(
                             interactionSource = scrimInteraction,
                             indication = null,
@@ -172,14 +192,21 @@ fun VayuDialog(
                             .fillMaxWidth()
                             .widthIn(max = 400.dp)
                             .graphicsLayer {
-                                val p = backProgress.value
-                                if (p > 0f && !motion.reducedMotion) {
-                                    val s = 1f - 0.06f * p
-                                    scaleX = s
-                                    scaleY = s
-                                    translationY = with(density) { 16.dp.toPx() * p }
-                                    alpha = 1f - 0.35f * p
+                                val enter = enterProgress.value
+                                val enterScale = if (motion.reducedMotion) {
+                                    1f
+                                } else {
+                                    com.example.vayu.core.designsystem.VayuMotion.SHEET_ENTER_SCALE +
+                                        (1f - com.example.vayu.core.designsystem.VayuMotion.SHEET_ENTER_SCALE) * enter
                                 }
+                                val p = backProgress.value
+                                val backScale = if (p > 0f && !motion.reducedMotion) 1f - 0.06f * p else 1f
+                                scaleX = enterScale * backScale
+                                scaleY = enterScale * backScale
+                                if (p > 0f && !motion.reducedMotion) {
+                                    translationY = with(density) { 16.dp.toPx() * p }
+                                }
+                                alpha = enter * (if (p > 0f && !motion.reducedMotion) 1f - 0.35f * p else 1f)
                             }
                             .clickable(
                                 interactionSource = cardInteraction,

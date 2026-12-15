@@ -8,6 +8,9 @@ import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.hypot
@@ -173,6 +176,78 @@ class VayuLogoMarkTest {
             isActivityFinishing = true,
         )
         assertEquals(SplashExitPlan.None, finishingPlan)
+    }
+
+    @Test
+    fun shouldPlayOpeningLogoTransition_playsOnlyOnColdLauncherStartWithoutReducedMotion() {
+        assertTrue(
+            shouldPlayOpeningLogoTransition(
+                hasPlayedInProcess = false,
+                hasSavedInstanceState = false,
+                isLauncherIntent = true,
+                reducedMotion = false,
+            ),
+        )
+        assertFalse(
+            shouldPlayOpeningLogoTransition(
+                hasPlayedInProcess = true,
+                hasSavedInstanceState = false,
+                isLauncherIntent = true,
+                reducedMotion = false,
+            ),
+        )
+        assertFalse(
+            shouldPlayOpeningLogoTransition(
+                hasPlayedInProcess = false,
+                hasSavedInstanceState = true,
+                isLauncherIntent = true,
+                reducedMotion = false,
+            ),
+        )
+        assertFalse(
+            shouldPlayOpeningLogoTransition(
+                hasPlayedInProcess = false,
+                hasSavedInstanceState = false,
+                isLauncherIntent = false,
+                reducedMotion = false,
+            ),
+        )
+        assertFalse(
+            shouldPlayOpeningLogoTransition(
+                hasPlayedInProcess = false,
+                hasSavedInstanceState = false,
+                isLauncherIntent = true,
+                reducedMotion = true,
+            ),
+        )
+    }
+
+    @Test
+    fun computeOpeningOverlayFlyPlan_requiresMeasuredTargetAndComputesFlyToHeader() {
+        val overlay = SplashRectPx(left = 0f, top = 0f, right = 1080f, bottom = 2400f)
+        val target = SplashRectPx(left = 60f, top = 120f, right = 192f, bottom = 252f)
+
+        assertNull(
+            computeOpeningOverlayFlyPlan(
+                overlayBounds = overlay,
+                targetLogoBounds = SplashRectPx(0f, 0f, 0f, 0f),
+                splashIconBounds = null,
+                defaultSplashIconSizePx = 864f,
+            ),
+        )
+
+        val plan = computeOpeningOverlayFlyPlan(
+            overlayBounds = overlay,
+            targetLogoBounds = target,
+            splashIconBounds = SplashRectPx(left = 108f, top = 768f, right = 972f, bottom = 1632f),
+            defaultSplashIconSizePx = 864f,
+        )
+        assertNotNull(plan)
+        plan!!
+        assertTrue(plan.startScale > 1f)
+        assertEquals(1f, plan.endScale, 0.0001f)
+        assertTrue(plan.endTranslationX < 0f)
+        assertTrue(plan.endTranslationY < 0f)
     }
 
     private fun solidPixels(width: Int, height: Int, argb: Int): CoverPixels =

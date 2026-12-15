@@ -5,6 +5,8 @@ import android.content.Context
 import android.provider.Settings
 import android.util.Log
 import com.example.vayu.BuildConfig
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -15,6 +17,10 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -63,10 +69,72 @@ data class VayuMotion(
         if (reducedMotion) snap() else PressInTween
 
     fun <T> shortTween(
-        durationMs: Int = 180,
+        durationMs: Int = SHORT_FADE_MS,
         easing: Easing = FastOutSlowInEasing,
     ): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else tween(durationMillis = durationMs, easing = easing)
+
+    /** Snappy spring for quick tactile controls (switches, checkboxes, quick press). */
+    fun <T> quickPressSpring(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        if (reducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = QUICK_PRESS_DAMPING_RATIO,
+                stiffness = QUICK_PRESS_STIFFNESS,
+                visibilityThreshold = visibilityThreshold,
+            )
+        }
+
+    /** Short fade (150 ms) for color/icon/state crossfades; collapses to snap on reduced motion. */
+    fun <T> shortFade(): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = SHORT_FADE_MS, easing = FastOutSlowInEasing)
+
+    /** Medium fade (250 ms) for sheet/dialog enter and content transitions; collapses to snap on reduced motion. */
+    fun <T> mediumFade(): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = MEDIUM_FADE_MS, easing = FastOutSlowInEasing)
+
+    /** Faster fade (160 ms) for sheet/dialog exit; collapses to snap on reduced motion. */
+    fun <T> sheetExitFade(): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else tween(durationMillis = SHEET_EXIT_MS, easing = EaseOut)
+
+    /** Enter transition for sheets, dialogs, and popups (plain short fade when reduced motion is on). */
+    fun sheetEnterTransition(): EnterTransition =
+        if (reducedMotion) {
+            fadeIn(animationSpec = tween(durationMillis = SHORT_FADE_MS, easing = EaseOut))
+        } else {
+            fadeIn(animationSpec = mediumFade()) + scaleIn(
+                initialScale = SHEET_ENTER_SCALE,
+                animationSpec = mediumFade(),
+            )
+        }
+
+    /** Exit transition for sheets, dialogs, and popups (faster than enter; plain short fade on reduced motion). */
+    fun sheetExitTransition(): ExitTransition =
+        if (reducedMotion) {
+            fadeOut(animationSpec = tween(durationMillis = SHORT_FADE_MS, easing = EaseOut))
+        } else {
+            fadeOut(animationSpec = sheetExitFade()) + scaleOut(
+                targetScale = SHEET_ENTER_SCALE,
+                animationSpec = sheetExitFade(),
+            )
+        }
+
+    /** Scrim enter transition paired with [sheetEnterTransition]. */
+    fun scrimEnterTransition(): EnterTransition =
+        if (reducedMotion) {
+            fadeIn(animationSpec = tween(durationMillis = SHORT_FADE_MS, easing = EaseOut))
+        } else {
+            fadeIn(animationSpec = mediumFade())
+        }
+
+    /** Scrim exit transition paired with [sheetExitTransition]. */
+    fun scrimExitTransition(): ExitTransition =
+        if (reducedMotion) {
+            fadeOut(animationSpec = tween(durationMillis = SHORT_FADE_MS, easing = EaseOut))
+        } else {
+            fadeOut(animationSpec = sheetExitFade())
+        }
 
     fun <T> gentleSpring(): SpringSpec<T> =
         if (reducedMotion) {
@@ -113,6 +181,22 @@ data class VayuMotion(
 
         /** Tactile press scale target (UI_SPEC Sections 10 & 15). */
         const val PRESS_SCALE: Float = 0.96f
+
+        /** Quick press spring stiffness and damping ratio (snappy, no bounce). */
+        const val QUICK_PRESS_STIFFNESS: Float = 900f
+        const val QUICK_PRESS_DAMPING_RATIO: Float = 0.88f
+
+        /** Short fade duration (120-180 ms). */
+        const val SHORT_FADE_MS: Int = 150
+
+        /** Medium fade duration (220-280 ms). */
+        const val MEDIUM_FADE_MS: Int = 250
+
+        /** Faster exit duration for sheets, dialogs, and popups. */
+        const val SHEET_EXIT_MS: Int = 160
+
+        /** Initial/target scale for sheet/dialog/popup enter & exit. */
+        const val SHEET_ENTER_SCALE: Float = 0.96f
 
         /** Fixed press-in tween duration (~105 ms); release uses [SpringFloat]. */
         const val PRESS_IN_DURATION_MS: Int = 105

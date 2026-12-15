@@ -223,6 +223,7 @@ internal fun QueuePanelContent(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
 
     val density = LocalDensity.current
     val rowHeightPx = with(density) { QueueRowMinHeight.toPx() }
@@ -426,11 +427,19 @@ internal fun QueuePanelContent(
                             key = { _, entry -> "prev_${entry.queueUid}" },
                             contentType = { _, _ -> "queue_row" },
                         ) { index, entry ->
+                            val animateItems = !motion.reducedMotion && !listState.isScrollInProgress
                             val isAvailable = LibraryScopeFilter.isTrackVisible(
                                 relativePath = entry.track.relativePath,
                                 displayName = entry.track.displayName,
                                 config = scopeConfig,
                             )
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (animateItems) motion.shortFade() else null,
+                                    placementSpec = if (animateItems) motion.intOffsetSpring() else null,
+                                    fadeOutSpec = if (animateItems) motion.shortFade() else null,
+                                ),
+                            ) {
                             QueueRow(
                                 entry = entry,
                                 isCurrent = false,
@@ -455,6 +464,7 @@ internal fun QueuePanelContent(
                                 onDragDelta = {},
                                 onDragEnd = {},
                             )
+                            }
                         }
                         item(
                             key = "divider_previously_played",
@@ -527,11 +537,19 @@ internal fun QueuePanelContent(
                     ) { offset, entry ->
                         val actualIndex = currentIdx + 1 + offset
                         val isDragging = draggingUid == entry.queueUid
+                        val animateItems = !motion.reducedMotion && !listState.isScrollInProgress
                         val isAvailable = LibraryScopeFilter.isTrackVisible(
                             relativePath = entry.track.relativePath,
                             displayName = entry.track.displayName,
                             config = scopeConfig,
                         )
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = if (animateItems) motion.shortFade() else null,
+                                placementSpec = if (animateItems && !isDragging) motion.intOffsetSpring() else null,
+                                fadeOutSpec = if (animateItems) motion.shortFade() else null,
+                            ),
+                        ) {
                         QueueRow(
                             entry = entry,
                             isCurrent = false,
@@ -577,6 +595,7 @@ internal fun QueuePanelContent(
                                 dragOffsetY = 0f
                             },
                         )
+                        }
                     }
                 }
             }
@@ -651,6 +670,7 @@ private fun QueueSectionHeader(title: String) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
 
     Text(
         text = title,
@@ -687,6 +707,7 @@ private fun QueueRow(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
     val shapes = VayuThemeTokens.shapes
     val track = entry.track
 

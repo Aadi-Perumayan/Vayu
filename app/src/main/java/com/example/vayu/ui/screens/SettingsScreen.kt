@@ -84,6 +84,7 @@ import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
@@ -2485,6 +2486,7 @@ private fun LyricsProviderSheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
+            .pressScale(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
                 indication = indication,

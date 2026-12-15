@@ -1,5 +1,6 @@
 package com.example.vayu.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -339,6 +340,12 @@ private fun SegmentedOptionItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val motion = VayuThemeTokens.motion
+    val animatedTextColor by animateColorAsState(
+        targetValue = if (selected) selectedTextColor else unselectedTextColor,
+        animationSpec = motion.shortFade(),
+        label = "segmentedOptionTextColor",
+    )
 
     Box(
         modifier = modifier
@@ -361,7 +368,7 @@ private fun SegmentedOptionItem(
             text = label,
             style = labelStyle,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) selectedTextColor else unselectedTextColor,
+            color = animatedTextColor,
             textAlign = TextAlign.Center,
             maxLines = 2,
         )

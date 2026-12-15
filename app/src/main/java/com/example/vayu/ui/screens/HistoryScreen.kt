@@ -2,6 +2,7 @@ package com.example.vayu.ui.screens
 
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.FolderHierarchyBuilder
@@ -483,11 +485,20 @@ private fun RecentAlbumRow(
         ).toString()
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = spacing.screenHorizontal, vertical = spacing.compact),
         verticalAlignment = Alignment.CenterVertically,
