@@ -13,6 +13,16 @@ interface PlaylistDao {
     fun observePlaylistsWithTracks(): Flow<List<PlaylistWithTracks>>
 
     @Transaction
+    @Query("SELECT * FROM playlists ORDER BY createdAtMs ASC, id ASC")
+    suspend fun getAllPlaylistsWithTracksSync(): List<PlaylistWithTracks>
+
+    @Query("DELETE FROM playlists")
+    suspend fun deleteAllPlaylists()
+
+    @Query("DELETE FROM playlist_tracks")
+    suspend fun deleteAllPlaylistTracks()
+
+    @Transaction
     @Query("SELECT * FROM playlists WHERE id = :playlistId")
     fun observePlaylistWithTracks(playlistId: Long): Flow<PlaylistWithTracks?>
 

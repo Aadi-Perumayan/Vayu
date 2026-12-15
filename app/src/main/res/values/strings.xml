@@ -512,4 +512,58 @@
     <string name="smart_list_empty_default">Nothing here yet. Play some music and it will appear.</string>
     <string name="smart_list_empty_never_played">You\u2019ve played everything.</string>
     <string name="smart_list_history_recording_off">Listening history is turned off in Settings.</string>
+
+    <string name="settings_backup_restore_title">Backup and restore</string>
+    <string name="settings_backup_restore_desc">Save or load your playlists, history and settings</string>
+    <string name="backup_sheet_note">Songs are matched by file path, then by title, artist and duration. Audio files are never included.</string>
+    <string name="backup_export_button">Export backup</string>
+    <string name="backup_restore_button">Restore from backup</string>
+    <string name="backup_export_saved">Backup saved</string>
+    <string name="backup_error_newer_version">This backup was made by a newer version of Vayu. Update the app first.</string>
+    <string name="backup_error_invalid_file">This is not a Vayu backup file.</string>
+    <string name="backup_error_empty_library">Scan your library first, then restore so songs can be matched.</string>
+    <string name="backup_mode_dialog_title">Choose restore mode</string>
+    <string name="backup_mode_merge">Merge: add what is missing and keep what you already have</string>
+    <string name="backup_mode_replace">Replace: delete current playlists, favourites, history and settings, then use the backup</string>
+    <string name="backup_replace_confirm_title">Replace current data?</string>
+    <string name="backup_replace_confirm_body">This will permanently delete your current playlists, favourites, listening history, and settings before restoring from the backup.</string>
+    <string name="backup_replace_confirm_action">Replace</string>
+    <string name="backup_restore_summary">Restored %1$d playlists, %2$d favourites, and %3$d plays. %4$d songs skipped because they were not found.</string>
+
+    <string name="stats_card_added_this_month">Added this month</string>
+    <plurals name="stats_added_this_month_count">
+        <item quantity="one">%1$d song added</item>
+        <item quantity="other">%1$d songs added</item>
+    </plurals>
+    <string name="stats_card_heatmap_title">Listening activity</string>
+
+    <string name="stats_recap_button">Recap</string>
+    <string name="recap_monthly_title">Your %1$s recap</string>
+    <string name="recap_yearly_title">Your %1$d in music</string>
+    <string name="recap_banner_monthly">Your %1$s recap is ready</string>
+    <string name="recap_banner_yearly">Your %1$d recap is ready</string>
+    <string name="recap_close">Close recap</string>
+    <string name="recap_summary_title">Summary</string>
+    <string name="recap_counted_plays_label">Counted plays</string>
+    <string name="recap_total_time_label">Total listening</string>
+    <string name="recap_songs_added_label">Songs added</string>
+    <string name="recap_top_tracks_title">Top tracks</string>
+    <string name="recap_top_artists_title">Top artists</string>
+    <string name="recap_yearly_highlights_title">Year highlights</string>
+    <string name="recap_most_active_month_label">Most active month</string>
+    <string name="recap_best_streak_label">Best streak</string>
+    <plurals name="recap_streak_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="settings_preview_monthly_recap_title">Preview monthly recap</string>
+    <string name="settings_preview_monthly_recap_desc">Open recap for the current month so far</string>
+    <string name="settings_preview_yearly_recap_title">Preview yearly recap</string>
+    <string name="settings_preview_yearly_recap_desc">Open recap for the current year so far</string>
+    <string name="recap_preview_no_data">No listening data yet for this period.</string>
+
+    <string name="settings_recap_notification_title">Monthly recap notification</string>
+    <string name="settings_recap_notification_desc">A notification on the 1st when your recap is ready</string>
+    <string name="settings_recap_notification_permission_denied">Notification permission is needed for recap reminders</string>
+    <string name="recap_notification_channel_name">Monthly recap</string>
 </resources>

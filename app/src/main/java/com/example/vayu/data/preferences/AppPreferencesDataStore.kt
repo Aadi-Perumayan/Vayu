@@ -4,11 +4,16 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.example.vayu.core.backup.BackupPreferenceEntry
+import com.example.vayu.core.backup.BackupPreferenceType
+import com.example.vayu.core.backup.EXCLUDED_BACKUP_PREFERENCE_KEYS
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.vayu.core.model.AlbumSortOption
 import com.example.vayu.core.model.AlbumSortSpec
@@ -121,6 +126,14 @@ class AppPreferencesDataStore internal constructor(
 
     val monthlyStatsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_MONTHLY_STATS_ENABLED] ?: false
+    }
+
+    val recapLastShownPeriod: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[KEY_RECAP_LAST_SHOWN_PERIOD]
+    }
+
+    val recapNotificationEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_RECAP_NOTIFICATION_ENABLED] ?: false
     }
 
     val sleepTimerDefaultMinutes: Flow<Int> = dataStore.data.map { prefs ->
@@ -595,6 +608,119 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    suspend fun getRecapLastShownPeriod(): String? =
+        dataStore.data.first()[KEY_RECAP_LAST_SHOWN_PERIOD]
+
+    suspend fun setRecapLastShownPeriod(periodKey: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_RECAP_LAST_SHOWN_PERIOD] = periodKey
+        }
+    }
+
+    suspend fun setRecapNotificationEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_RECAP_NOTIFICATION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun exportAllPreferences(
+        excludedKeys: Set<String> = EXCLUDED_BACKUP_PREFERENCE_KEYS,
+    ): List<BackupPreferenceEntry> {
+        val prefs = dataStore.data.first()
+        val result = ArrayList<BackupPreferenceEntry>()
+        for ((key, rawValue) in prefs.asMap()) {
+            if (key.name in excludedKeys) continue
+            val entry = toBackupPreferenceEntry(key.name, rawValue) ?: continue
+            result += entry
+        }
+        return result.sortedBy { it.key }
+    }
+
+    suspend fun applyBackupPreferences(
+        entries: List<BackupPreferenceEntry>,
+        replace: Boolean,
+        excludedKeys: Set<String> = EXCLUDED_BACKUP_PREFERENCE_KEYS,
+    ) {
+        dataStore.edit { prefs ->
+            if (replace) {
+                val keysToRemove = prefs.asMap().keys.filter { it.name !in excludedKeys }
+                for (key in keysToRemove) {
+                    prefs.remove(key)
+                }
+            }
+            for (entry in entries) {
+                if (entry.key in excludedKeys) continue
+                when (entry.type) {
+                    BackupPreferenceType.BOOLEAN -> {
+                        val k = booleanPreferencesKey(entry.key)
+                        if (replace || !prefs.contains(k)) {
+                            (entry.value as? Boolean)?.let { prefs[k] = it }
+                        }
+                    }
+                    BackupPreferenceType.INT -> {
+                        val k = intPreferencesKey(entry.key)
+                        if (replace || !prefs.contains(k)) {
+                            (entry.value as? Number)?.toInt()?.let { prefs[k] = it }
+                        }
+                    }
+                    BackupPreferenceType.LONG -> {
+                        val k = longPreferencesKey(entry.key)
+                        if (replace || !prefs.contains(k)) {
+                            (entry.value as? Number)?.toLong()?.let { prefs[k] = it }
+                        }
+                    }
+                    BackupPreferenceType.FLOAT -> {
+                        val k = floatPreferencesKey(entry.key)
+                        if (replace || !prefs.contains(k)) {
+                            (entry.value as? Number)?.toFloat()?.let { prefs[k] = it }
+                        }
+                    }
+                    BackupPreferenceType.DOUBLE -> {
+                        val k = doublePreferencesKey(entry.key)
+                        if (replace || !prefs.contains(k)) {
+                            (entry.value as? Number)?.toDouble()?.let { prefs[k] = it }
+                        }
+                    }
+                    BackupPreferenceType.STRING -> {
+                        val k = stringPreferencesKey(entry.key)
+                        if (replace || !prefs.contains(k)) {
+                            (entry.value as? String)?.let { prefs[k] = it }
+                        }
+                    }
+                    BackupPreferenceType.STRING_SET -> {
+                        val k = stringSetPreferencesKey(entry.key)
+                        if (replace || !prefs.contains(k)) {
+                            @Suppress("UNCHECKED_CAST")
+                            (entry.value as? Set<String>)?.let { prefs[k] = it.toSet() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun toBackupPreferenceEntry(key: String, value: Any): BackupPreferenceEntry? {
+        val type = when (value) {
+            is Boolean -> BackupPreferenceType.BOOLEAN
+            is Int -> BackupPreferenceType.INT
+            is Long -> BackupPreferenceType.LONG
+            is Float -> BackupPreferenceType.FLOAT
+            is Double -> BackupPreferenceType.DOUBLE
+            is String -> BackupPreferenceType.STRING
+            is Set<*> -> {
+                if (value.all { it is String }) BackupPreferenceType.STRING_SET else return null
+            }
+            else -> return null
+        }
+        val normalizedValue: Any = if (type == BackupPreferenceType.STRING_SET) {
+            @Suppress("UNCHECKED_CAST")
+            (value as Set<String>).toSet()
+        } else {
+            value
+        }
+        return BackupPreferenceEntry(key = key, type = type, value = normalizedValue)
+    }
+
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
@@ -611,6 +737,8 @@ class AppPreferencesDataStore internal constructor(
         val KEY_RESUME_PLAYBACK_ENABLED = booleanPreferencesKey("resume_playback_enabled")
         val KEY_RECORD_LISTENING_HISTORY = booleanPreferencesKey("record_listening_history")
         val KEY_MONTHLY_STATS_ENABLED = booleanPreferencesKey("monthly_stats_enabled")
+        val KEY_RECAP_LAST_SHOWN_PERIOD = stringPreferencesKey("recap_last_shown_period")
+        val KEY_RECAP_NOTIFICATION_ENABLED = booleanPreferencesKey("recap_notification_enabled")
         val KEY_SLEEP_TIMER_DEFAULT_MINUTES = intPreferencesKey("sleep_timer_default_minutes")
         val KEY_SLEEP_TIMER_DEFAULT_END_OF_TRACK = booleanPreferencesKey("sleep_timer_default_end_of_track")
         val KEY_SLEEP_TIMER_FADE_ENABLED = booleanPreferencesKey("sleep_timer_fade_enabled")

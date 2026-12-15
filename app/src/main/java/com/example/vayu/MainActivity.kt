@@ -42,6 +42,7 @@ import com.example.vayu.core.designsystem.isReducedMotionEnabled
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.recap.RecapNotificationScheduler
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.toVayuAdaptiveLayoutInfo
 import com.example.vayu.ui.components.DeleteTracksConfirmationDialog
@@ -60,10 +61,23 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private var openRecapFromNotification by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(RecapNotificationScheduler.EXTRA_OPEN_RECAP, false)) {
+            openRecapFromNotification = true
+        }
+    }
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent?.getBooleanExtra(RecapNotificationScheduler.EXTRA_OPEN_RECAP, false) == true) {
+            openRecapFromNotification = true
+        }
 
         val shouldPlayOpeningOverlay = shouldPlayOpeningLogoTransition(
             hasPlayedInProcess = SplashLogoHandoverCoordinator.hasPlayedOpeningTransitionInProcess,
@@ -262,6 +276,8 @@ class MainActivity : ComponentActivity() {
                             onCreatePlaylistWithTracks = mainViewModel::createPlaylistWithTracks,
                             onRequestDeleteTracks = mainViewModel::requestDeleteTracks,
                             onDarkSurfaceContextChanged = { activeDarkSurfaceContext = it },
+                            openRecapFromNotification = openRecapFromNotification,
+                            onConsumedRecapNotification = { openRecapFromNotification = false },
                         )
 
                         CompositionLocalProvider(LocalDarkSurfaceContext provides activeDarkSurfaceContext) {

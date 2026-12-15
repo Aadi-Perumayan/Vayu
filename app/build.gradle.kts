@@ -85,6 +85,7 @@ dependencies {
     implementation(libs.androidx.palette.ktx)
     implementation(libs.okhttp)
     implementation(libs.androidx.profileinstaller)
+    implementation(libs.androidx.work.runtime.ktx)
     baselineProfile(project(":baselineprofile"))
 
     testImplementation(libs.junit)

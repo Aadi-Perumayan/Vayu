@@ -1,5 +1,6 @@
 package com.example.vayu.data.repository
 
+import com.example.vayu.core.backup.BackupPreferenceEntry
 import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
@@ -39,6 +40,7 @@ interface PreferencesRepository {
     val resumePlaybackEnabled: Flow<Boolean>
     val recordListeningHistory: Flow<Boolean>
     val monthlyStatsEnabled: Flow<Boolean>
+    val recapNotificationEnabled: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     val sleepTimerDefaultMinutes: Flow<Int>
     val sleepTimerDefaultEndOfTrack: Flow<Boolean>
     val sleepTimerFadeEnabled: Flow<Boolean>
@@ -99,6 +101,11 @@ interface PreferencesRepository {
     suspend fun setHomeSectionOrder(order: List<String>)
     suspend fun setHomeSectionHidden(sectionId: String, hidden: Boolean)
     suspend fun resetHomeLayout()
+    suspend fun exportAllPreferences(): List<BackupPreferenceEntry> = emptyList()
+    suspend fun applyBackupPreferences(entries: List<BackupPreferenceEntry>, replace: Boolean) = Unit
+    suspend fun getRecapLastShownPeriod(): String? = null
+    suspend fun setRecapLastShownPeriod(periodKey: String) = Unit
+    suspend fun setRecapNotificationEnabled(enabled: Boolean) = Unit
 }
 
 @Singleton
@@ -119,6 +126,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val resumePlaybackEnabled: Flow<Boolean> = dataStore.resumePlaybackEnabled
     override val recordListeningHistory: Flow<Boolean> = dataStore.recordListeningHistory
     override val monthlyStatsEnabled: Flow<Boolean> = dataStore.monthlyStatsEnabled
+    override val recapNotificationEnabled: Flow<Boolean> = dataStore.recapNotificationEnabled
     override val sleepTimerDefaultMinutes: Flow<Int> = dataStore.sleepTimerDefaultMinutes
     override val sleepTimerDefaultEndOfTrack: Flow<Boolean> = dataStore.sleepTimerDefaultEndOfTrack
     override val sleepTimerFadeEnabled: Flow<Boolean> = dataStore.sleepTimerFadeEnabled
@@ -318,5 +326,23 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun resetHomeLayout() {
         dataStore.resetHomeLayout()
+    }
+
+    override suspend fun exportAllPreferences(): List<BackupPreferenceEntry> =
+        dataStore.exportAllPreferences()
+
+    override suspend fun applyBackupPreferences(entries: List<BackupPreferenceEntry>, replace: Boolean) {
+        dataStore.applyBackupPreferences(entries, replace)
+    }
+
+    override suspend fun getRecapLastShownPeriod(): String? =
+        dataStore.getRecapLastShownPeriod()
+
+    override suspend fun setRecapLastShownPeriod(periodKey: String) {
+        dataStore.setRecapLastShownPeriod(periodKey)
+    }
+
+    override suspend fun setRecapNotificationEnabled(enabled: Boolean) {
+        dataStore.setRecapNotificationEnabled(enabled)
     }
 }

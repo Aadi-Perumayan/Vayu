@@ -60,10 +60,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -112,7 +115,9 @@ import com.example.vayu.ui.components.JumpToCurrentTrackHost
 import com.example.vayu.ui.components.LocalJumpToCurrentTrackHost
 import com.example.vayu.ui.components.MiniPlayer
 import com.example.vayu.ui.components.PlaybackSettingsSheet
+import com.example.vayu.ui.components.RecapOverlayHost
 import com.example.vayu.ui.components.SleepTimerSheet
+import com.example.vayu.ui.components.SplashLogoHandoverCoordinator
 import com.example.vayu.ui.components.TrackOptionsSheet
 import com.example.vayu.ui.components.VayuNavigationDock
 import com.example.vayu.ui.components.VayuNavigationRail
@@ -132,6 +137,7 @@ import com.example.vayu.ui.screens.HistoryScreen
 import com.example.vayu.ui.screens.HomeScreen
 import com.example.vayu.ui.screens.PlaylistDetailScreen
 import com.example.vayu.ui.screens.PlaylistsScreen
+import com.example.vayu.ui.screens.RecapViewModel
 import com.example.vayu.ui.screens.SettingsScreen
 import com.example.vayu.ui.screens.StatisticsScreen
 import com.example.vayu.ui.screens.TracksScreen
@@ -179,6 +185,9 @@ fun VayuAppScaffold(
     newestAlbumTrack: Track? = null,
     hasLibraryTracks: Boolean = false,
     onDarkSurfaceContextChanged: (DarkSurfaceContext) -> Unit = {},
+    openRecapFromNotification: Boolean = false,
+    onConsumedRecapNotification: () -> Unit = {},
+    recapViewModel: RecapViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -243,6 +252,53 @@ fun VayuAppScaffold(
     var isFocusLyricsVisible by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val recapState by recapViewModel.uiState.collectAsStateWithLifecycle()
+    val isFocusShowing = isNowPlayingOpen && isFocusModeOpen && !isBedsideModeOpen && playbackState.isLoaded
+    val isBedsideShowingNow = isNowPlayingOpen && isBedsideModeOpen && playbackState.isLoaded
+    val isBlockedByImmersiveMode = isFocusShowing || isBedsideShowingNow
+
+    var isColdStartWaitDone by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!isColdStartWaitDone) {
+            delay(1_200L)
+            isColdStartWaitDone = true
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (isColdStartWaitDone) {
+            recapViewModel.checkPendingRecapOnStart(isBlockedByImmersiveMode)
+        }
+    }
+
+    LaunchedEffect(isColdStartWaitDone) {
+        if (isColdStartWaitDone) {
+            recapViewModel.checkPendingRecapOnStart(isBlockedByImmersiveMode)
+        }
+    }
+
+    LaunchedEffect(isBlockedByImmersiveMode) {
+        if (!isBlockedByImmersiveMode) {
+            recapViewModel.onImmersiveModeExited()
+        }
+    }
+
+    LaunchedEffect(openRecapFromNotification) {
+        if (openRecapFromNotification) {
+            recapViewModel.openLatestRecap(markShown = true)
+            onConsumedRecapNotification()
+        }
+    }
+
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val waitMs = recapViewModel.currentMillisUntilNextMonthStart()
+                delay(waitMs)
+                recapViewModel.onMonthRolloverInForeground(isBlockedByImmersiveMode)
+            }
+        }
+    }
     val anyLyricsUiVisible = isNowPlayingOpen && playbackState.isLoaded &&
         (isNowPlayingLyricsVisible || (isFocusModeOpen && isFocusLyricsVisible))
     LaunchedEffect(lifecycleOwner, anyLyricsUiVisible) {
@@ -733,6 +789,20 @@ fun VayuAppScaffold(
                         onOpenSleepTimer = { showSleepTimerSheet = true },
                         onOpenPlaybackSettings = { showPlaybackSettingsSheet = true },
                         onOpenFolders = { navController.navigate(ROUTE_FOLDERS) },
+                        onPreviewMonthlyRecap = {
+                            recapViewModel.openPreviewRecap(isYearly = false) {
+                                playbackController.showMessage(
+                                    context.getString(com.example.vayu.R.string.recap_preview_no_data),
+                                )
+                            }
+                        },
+                        onPreviewYearlyRecap = {
+                            recapViewModel.openPreviewRecap(isYearly = true) {
+                                playbackController.showMessage(
+                                    context.getString(com.example.vayu.R.string.recap_preview_no_data),
+                                )
+                            }
+                        },
                     )
                 }
             }
@@ -900,6 +970,8 @@ fun VayuAppScaffold(
                     StatisticsScreen(
                         contentPadding = tabDockClearancePadding,
                         isTabVisible = currentRoute == VayuDestination.STATS.route,
+                        isRecapAvailable = recapState.isLatestRecapAvailable,
+                        onOpenRecap = { recapViewModel.openLatestRecap(markShown = false) },
                     )
                 }
             }
@@ -1441,6 +1513,15 @@ fun VayuAppScaffold(
                 onStartEndOfTrackSleepTimer = playbackController::startEndOfTrackSleepTimer,
             )
         }
+
+        RecapOverlayHost(
+            activeRecap = recapState.activeRecap,
+            bannerPeriod = recapState.bannerPeriod,
+            isBlockedByImmersiveMode = isBlockedByImmersiveMode,
+            onTapBanner = recapViewModel::openBannerRecap,
+            onDismissBanner = recapViewModel::dismissBanner,
+            onCloseRecap = recapViewModel::closeRecap,
+        )
 
         AnimatedVisibility(
             visible = playbackState.quietMessage != null,

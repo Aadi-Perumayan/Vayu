@@ -34,9 +34,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -99,6 +102,7 @@ import com.example.vayu.core.model.LibraryStatistics
 import com.example.vayu.core.model.ListeningHabitBlock
 import com.example.vayu.core.model.ListeningStreaksStats
 import com.example.vayu.core.model.MonthlyFreshAndDiscoveryStats
+import com.example.vayu.core.model.MonthlyHeatmapData
 import com.example.vayu.core.model.MonthlyListeningStats
 import com.example.vayu.core.model.MonthlyMoverItem
 import com.example.vayu.core.model.MonthlyMoverKind
@@ -109,19 +113,23 @@ import com.example.vayu.core.model.MusicalErasStats
 import com.example.vayu.core.model.PeakListeningHoursStats
 import com.example.vayu.core.model.SkipRateItem
 import com.example.vayu.core.model.SkipRateStats
+import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StorageHeavyweightsStats
 import com.example.vayu.core.model.TopRotationMetric
 import com.example.vayu.core.model.TopRotationRange
 import com.example.vayu.core.model.TopRotationRow
 import com.example.vayu.core.model.TopRotationStats
 import com.example.vayu.core.model.WeekendWeekdayVerdict
+import com.example.vayu.core.model.computeMonthlyHeatmap
 import com.example.vayu.core.model.formatHourLabel
 import com.example.vayu.core.model.formatMonthPickerLabel
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.ui.components.SettingsCard
 import com.example.vayu.ui.components.VayuSegmentedSelector
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -142,6 +150,8 @@ fun StatisticsScreen(
     contentPadding: PaddingValues,
     isTabVisible: Boolean,
     modifier: Modifier = Modifier,
+    isRecapAvailable: Boolean = false,
+    onOpenRecap: () -> Unit = {},
     viewModel: StatisticsViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(isTabVisible) {
@@ -158,31 +168,24 @@ fun StatisticsScreen(
     val motion = VayuThemeTokens.motion
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
 
-    var selectedSubTab by rememberSaveable { mutableStateOf(StatsSubTab.LIBRARY) }
-    val effectiveSubTab = if (!uiState.monthlyStatsEnabled && selectedSubTab == StatsSubTab.MONTHLY) {
-        StatsSubTab.LIBRARY
-    } else {
-        selectedSubTab
-    }
-    LaunchedEffect(uiState.monthlyStatsEnabled) {
-        if (!uiState.monthlyStatsEnabled && selectedSubTab == StatsSubTab.MONTHLY) {
-            selectedSubTab = StatsSubTab.LIBRARY
-        }
-    }
+    var selectedSubTabName by rememberSaveable { mutableStateOf(StatsSubTab.LIBRARY.name) }
+    val effectiveSubTab = StatsSubTab.entries.firstOrNull { it.name == selectedSubTabName }
+        ?: StatsSubTab.LIBRARY
     LaunchedEffect(effectiveSubTab) {
+        if (selectedSubTabName != effectiveSubTab.name) {
+            selectedSubTabName = effectiveSubTab.name
+        }
         viewModel.setSelectedSubTab(effectiveSubTab)
     }
 
     val hasLibraryStats = uiState.libraryStatistics != null
     val hasListeningStats = uiState.listeningStatistics != null
-    val hasMonthlyStats = uiState.monthlyStatsEnabled && uiState.monthlyStatistics != null
     val hasPeakHoursData = uiState.listeningStatistics?.peakHours?.hasEnoughData == true
 
     val libraryAlpha = remember { Animatable(if (motion.reducedMotion || hasLibraryStats) 1f else 0f) }
     val streaksAlpha = remember { Animatable(if (motion.reducedMotion || hasListeningStats) 1f else 0f) }
     val peakHoursAlpha = remember { Animatable(if (motion.reducedMotion || hasListeningStats) 1f else 0f) }
     val peakBarsGrowth = remember { Animatable(if (motion.reducedMotion || hasPeakHoursData) 1f else 0f) }
-    val monthlyAlpha = remember { Animatable(if (motion.reducedMotion || hasMonthlyStats) 1f else 0f) }
 
     LaunchedEffect(motion.reducedMotion, hasLibraryStats) {
         if (motion.reducedMotion) {
@@ -226,17 +229,6 @@ fun StatisticsScreen(
         }
     }
 
-    LaunchedEffect(motion.reducedMotion, hasMonthlyStats) {
-        if (motion.reducedMotion) {
-            monthlyAlpha.snapTo(1f)
-        } else if (hasMonthlyStats && monthlyAlpha.value < 1f) {
-            monthlyAlpha.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = CONTENT_FADE_DURATION_MS, easing = EaseOut),
-            )
-        }
-    }
-
     val titleStyle = remember(typography.screenTitle) {
         typography.screenTitle.copy(
             fontSize = 32.sp,
@@ -251,7 +243,7 @@ fun StatisticsScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 76.dp)
@@ -261,7 +253,8 @@ fun StatisticsScreen(
                     top = spacing.component,
                     bottom = spacing.compact,
                 ),
-            contentAlignment = Alignment.CenterStart,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             VayuColorText(
                 text = stringResource(R.string.stats_title),
@@ -269,26 +262,47 @@ fun StatisticsScreen(
                 color = { colors.primaryText },
                 modifier = Modifier.semantics { heading() },
             )
+            if (isRecapAvailable) {
+                val recapInteraction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .background(colors.selectedFill)
+                        .border(1.dp, colors.border, CircleShape)
+                        .pressScale(interactionSource = recapInteraction)
+                        .clickable(
+                            interactionSource = recapInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onOpenRecap,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    VayuTintedIcon(
+                        imageVector = VayuIcons.Stats,
+                        contentDescription = null,
+                        tint = { colors.accentText },
+                        modifier = Modifier.size(18.dp),
+                    )
+                    VayuColorText(
+                        text = stringResource(R.string.stats_recap_button),
+                        style = typography.trackTitle,
+                        color = { colors.accentText },
+                    )
+                }
+            }
         }
 
-        val subTabs = remember(uiState.monthlyStatsEnabled) {
-            if (uiState.monthlyStatsEnabled) {
-                listOf(StatsSubTab.LIBRARY, StatsSubTab.LISTENING, StatsSubTab.MONTHLY)
-            } else {
-                listOf(StatsSubTab.LIBRARY, StatsSubTab.LISTENING)
-            }
+        val subTabs = remember {
+            listOf(StatsSubTab.LIBRARY, StatsSubTab.LISTENING)
         }
         val libraryLabel = stringResource(R.string.stats_section_library)
         val listeningLabel = stringResource(R.string.stats_section_listening)
-        val monthlyLabel = stringResource(R.string.stats_section_monthly)
-        val subTabLabels = remember(subTabs, libraryLabel, listeningLabel, monthlyLabel) {
-            subTabs.map { tab ->
-                when (tab) {
-                    StatsSubTab.LIBRARY -> libraryLabel
-                    StatsSubTab.LISTENING -> listeningLabel
-                    StatsSubTab.MONTHLY -> monthlyLabel
-                }
-            }
+        val subTabLabels = remember(libraryLabel, listeningLabel) {
+            listOf(libraryLabel, listeningLabel)
         }
         val selectedSubTabIndex = subTabs.indexOf(effectiveSubTab).coerceAtLeast(0)
 
@@ -296,7 +310,7 @@ fun StatisticsScreen(
             options = subTabLabels,
             selectedIndex = selectedSubTabIndex,
             onSelect = { idx ->
-                subTabs.getOrNull(idx)?.let { picked -> selectedSubTab = picked }
+                subTabs.getOrNull(idx)?.let { picked -> selectedSubTabName = picked.name }
             },
             optionRole = Role.Tab,
             modifier = Modifier
@@ -370,6 +384,13 @@ fun StatisticsScreen(
                                         modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
                                     )
                                 }
+                                item(key = "stats_added_this_month", contentType = "stats_added_this_month") {
+                                    AddedThisMonthCard(
+                                        addedCount = uiState.addedThisMonthCount,
+                                        month = uiState.currentMonth,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    )
+                                }
                             }
                         }
                     }
@@ -416,6 +437,14 @@ fun StatisticsScreen(
                                     modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
                                 )
                             }
+                            item(key = "stats_listening_heatmap", contentType = "stats_listening_heatmap") {
+                                MonthlyHeatmapCard(
+                                    month = uiState.currentMonth,
+                                    sessions = uiState.listeningSessions,
+                                    todayDate = uiState.todayDate,
+                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                )
+                            }
                             item(key = "stats_peak_listening_hours", contentType = "stats_peak_listening_hours") {
                                 PeakListeningHoursCard(
                                     stats = listeningStats.peakHours,
@@ -454,78 +483,12 @@ fun StatisticsScreen(
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
-
-            StatsSubTab.MONTHLY -> {
-                val monthlyStats = uiState.monthlyStatistics
-                if (uiState.monthlyStatsEnabled && monthlyStats != null) {
-                    key(StatsSubTab.MONTHLY) {
-                        val subListState = rememberLazyListState()
-                        LazyColumn(
-                            state = subListState,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalEdgeFade(
-                                    listState = subListState,
-                                    bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
-                                ),
-                            contentPadding = PaddingValues(
-                                top = spacing.compact,
-                                bottom = contentPadding.calculateBottomPadding() + spacing.component,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(spacing.component),
-                        ) {
-                            item(key = "stats_monthly_picker", contentType = "stats_month_picker") {
-                                MonthPickerCard(
-                                    monthlyStats = monthlyStats,
-                                    onPreviousMonth = viewModel::selectPreviousMonth,
-                                    onNextMonth = viewModel::selectNextMonth,
-                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
-                                )
-                            }
-                            item(key = "stats_monthly_listening", contentType = "stats_monthly_listening") {
-                                MonthlyListeningCard(
-                                    selectedMonth = monthlyStats.selectedMonth,
-                                    stats = monthlyStats.listening,
-                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
-                                )
-                            }
-                            item(key = "stats_monthly_obsession", contentType = "stats_monthly_obsession") {
-                                MonthlyObsessionCard(
-                                    selectedMonth = monthlyStats.selectedMonth,
-                                    isCurrentMonth = monthlyStats.isCurrentMonth,
-                                    stats = monthlyStats.obsession,
-                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
-                                )
-                            }
-                            item(key = "stats_monthly_fresh_discovery", contentType = "stats_monthly_fresh_discovery") {
-                                MonthlyFreshAndDiscoveryCard(
-                                    selectedMonth = monthlyStats.selectedMonth,
-                                    isCurrentMonth = monthlyStats.isCurrentMonth,
-                                    stats = monthlyStats.freshAndDiscovery,
-                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
-                                )
-                            }
-                            item(key = "stats_monthly_weekend_movers", contentType = "stats_monthly_weekend_movers") {
-                                MonthlyWeekendAndMoversCard(
-                                    selectedMonth = monthlyStats.selectedMonth,
-                                    isCurrentMonth = monthlyStats.isCurrentMonth,
-                                    stats = monthlyStats.weekendAndMovers,
-                                    modifier = Modifier.graphicsLayer { alpha = monthlyAlpha.value },
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun StatsCardContainer(
+internal fun StatsCardContainer(
     title: String,
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
@@ -2222,7 +2185,7 @@ private fun MonthPickerArrowButton(
 }
 
 @Composable
-private fun MonthlyListeningCard(
+internal fun MonthlyListeningCard(
     selectedMonth: YearMonth,
     stats: MonthlyListeningStats,
     modifier: Modifier = Modifier,
@@ -2399,7 +2362,7 @@ private fun MonthlyListeningCard(
 }
 
 @Composable
-private fun MonthlyObsessionCard(
+internal fun MonthlyObsessionCard(
     selectedMonth: YearMonth,
     isCurrentMonth: Boolean,
     stats: MonthlyObsessionStats,
@@ -2612,7 +2575,7 @@ private fun MonthlyObsessionRow(
 }
 
 @Composable
-private fun MonthlyFreshAndDiscoveryCard(
+internal fun MonthlyFreshAndDiscoveryCard(
     selectedMonth: YearMonth,
     isCurrentMonth: Boolean,
     stats: MonthlyFreshAndDiscoveryStats,
@@ -2955,7 +2918,7 @@ private fun DiscoveryComfortBarCanvas(
 }
 
 @Composable
-private fun MonthlyWeekendAndMoversCard(
+internal fun MonthlyWeekendAndMoversCard(
     selectedMonth: YearMonth,
     isCurrentMonth: Boolean,
     stats: MonthlyWeekendAndMoversStats,
@@ -3369,4 +3332,150 @@ private fun enforceContrastInOklab(
         attempts++
     }
     return candidate
+}
+
+@Composable
+internal fun AddedThisMonthCard(
+    addedCount: Int,
+    month: YearMonth,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val monthName = remember(month) {
+        month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+    }
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_added_this_month),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VayuColorText(
+                text = pluralStringResource(R.plurals.stats_added_this_month_count, addedCount, addedCount),
+                style = typography.sectionHeading,
+                color = { colors.primaryText },
+            )
+            VayuColorText(
+                text = monthName,
+                style = typography.artistMetadata,
+                color = { colors.secondaryText },
+            )
+        }
+        Spacer(modifier = Modifier.height(spacing.compact))
+    }
+}
+
+@Composable
+internal fun MonthlyHeatmapCard(
+    month: YearMonth,
+    sessions: List<StatsPlayHistoryRow>,
+    todayDate: LocalDate,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val locale = Locale.getDefault()
+
+    val heatmap by remember(month, sessions, todayDate, locale) {
+        derivedStateOf {
+            computeMonthlyHeatmap(
+                sessions = sessions,
+                month = month,
+                todayDate = todayDate,
+                locale = locale,
+            )
+        }
+    }
+
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_heatmap_title),
+        modifier = modifier,
+    ) {
+        VayuColorText(
+            text = heatmap.monthLabel,
+            style = typography.artistMetadata,
+            color = { colors.secondaryText },
+        )
+        Spacer(modifier = Modifier.height(spacing.compact))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = heatmap.summaryDescription },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                heatmap.weekdayHeaders.forEach { header ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        VayuColorText(
+                            text = header,
+                            style = typography.artistMetadata,
+                            color = { colors.secondaryText },
+                        )
+                    }
+                }
+            }
+
+            val rows = heatmap.cells.chunked(7)
+            rows.forEach { week ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    week.forEach { cell ->
+                        if (cell.date == null) {
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(28.dp),
+                            )
+                        } else {
+                            val cellDesc = cell.contentDescription.orEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .drawBehind {
+                                        if (!cell.isFuture) {
+                                            val fillColor = if (cell.intensity > 0f) {
+                                                colors.accent.copy(alpha = cell.intensity)
+                                            } else {
+                                                colors.secondarySurface.copy(alpha = 0.45f)
+                                            }
+                                            drawRoundRect(
+                                                color = fillColor,
+                                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                                            )
+                                        }
+                                        if (cell.isToday) {
+                                            drawRoundRect(
+                                                color = colors.primaryText,
+                                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                                                style = Stroke(width = 1.5.dp.toPx()),
+                                            )
+                                        }
+                                    }
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = cellDesc
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

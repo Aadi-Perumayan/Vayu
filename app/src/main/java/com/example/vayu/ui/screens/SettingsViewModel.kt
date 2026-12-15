@@ -1,9 +1,13 @@
 package com.example.vayu.ui.screens
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
+import com.example.vayu.R
+import com.example.vayu.core.backup.BackupRestoreMode
+import com.example.vayu.core.backup.BackupRestoreSummary
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
@@ -24,14 +28,17 @@ import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.mediastore.NonMusicAudioFilter
+import com.example.vayu.data.repository.BackupRestoreRepository
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
+import com.example.vayu.data.repository.RestoreValidationResult
 import com.example.vayu.lyrics.model.LyricsProviderInfo
 import com.example.vayu.lyrics.repository.LyricsRepository
 import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.ListeningHistoryRecorder
 import com.example.vayu.playback.PlaybackAudioToolsBridge
 import com.example.vayu.playback.PlaybackController
+import com.example.vayu.recap.RecapNotificationScheduler
 import com.example.vayu.ui.player.BlurredCoverBitmapCache
 import com.example.vayu.ui.theme.ArtworkPaletteCache
 import com.example.vayu.ui.theme.ThemePaletteCache
@@ -85,6 +92,16 @@ data class SettingsUiState(
     val lyricsCacheEntryCount: Int = 0,
     val artworkCacheStatusMessage: String? = null,
     val lyricsCacheStatusMessage: String? = null,
+)
+
+data class BackupUiState(
+    val isBusy: Boolean = false,
+    val statusMessage: String? = null,
+    val isError: Boolean = false,
+    val pendingRestoreUri: Uri? = null,
+    val showModeDialog: Boolean = false,
+    val selectedMode: BackupRestoreMode = BackupRestoreMode.MERGE,
+    val showReplaceConfirmDialog: Boolean = false,
 )
 
 private data class BaseSettingsSnapshot(
@@ -149,7 +166,12 @@ class SettingsViewModel @Inject constructor(
     private val playbackController: PlaybackController,
     private val audioToolsBridge: PlaybackAudioToolsBridge,
     private val listeningHistoryRecorder: ListeningHistoryRecorder,
+    private val backupRestoreRepository: BackupRestoreRepository,
+    private val recapNotificationScheduler: RecapNotificationScheduler,
 ) : ViewModel() {
+
+    private val _backupState = MutableStateFlow(BackupUiState())
+    val backupState: StateFlow<BackupUiState> = _backupState
 
     private val folderStats = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val isLoadingFolders = MutableStateFlow(false)
@@ -184,12 +206,23 @@ class SettingsViewModel @Inject constructor(
             initialValue = false,
         )
 
-    val monthlyStatsEnabled: StateFlow<Boolean> =
-        preferencesRepository.monthlyStatsEnabled.stateIn(
+    val recapNotificationEnabled: StateFlow<Boolean> =
+        preferencesRepository.recapNotificationEnabled.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(),
             initialValue = false,
         )
+
+    fun setRecapNotificationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setRecapNotificationEnabled(enabled)
+            if (enabled) {
+                recapNotificationScheduler.scheduleNext()
+            } else {
+                recapNotificationScheduler.cancel()
+            }
+        }
+    }
 
     private val baseFlow = combine(
         preferencesRepository.themeMode,
@@ -475,12 +508,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setMonthlyStatsEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setMonthlyStatsEnabled(enabled)
-        }
-    }
-
     fun setReplayGainEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setReplayGainEnabled(enabled)
@@ -726,6 +753,138 @@ class SettingsViewModel @Inject constructor(
         if (!dir.exists() || !dir.isDirectory) return
         dir.listFiles()?.forEach { child ->
             runCatching { child.deleteRecursively() }
+        }
+    }
+
+    fun exportBackup(uri: Uri) {
+        if (_backupState.value.isBusy) return
+        viewModelScope.launch {
+            _backupState.value = BackupUiState(isBusy = true)
+            val result = backupRestoreRepository.exportToUri(uri)
+            _backupState.value = result.fold(
+                onSuccess = {
+                    BackupUiState(
+                        isBusy = false,
+                        statusMessage = context.getString(R.string.backup_export_saved),
+                        isError = false,
+                    )
+                },
+                onFailure = { err ->
+                    BackupUiState(
+                        isBusy = false,
+                        statusMessage = err.message ?: context.getString(R.string.backup_error_invalid_file),
+                        isError = true,
+                    )
+                },
+            )
+        }
+    }
+
+    fun onRestoreFilePicked(uri: Uri) {
+        if (_backupState.value.isBusy) return
+        viewModelScope.launch {
+            _backupState.value = BackupUiState(isBusy = true)
+            when (val validation = backupRestoreRepository.validateBackupUri(uri)) {
+                RestoreValidationResult.Valid -> {
+                    _backupState.value = BackupUiState(
+                        isBusy = false,
+                        pendingRestoreUri = uri,
+                        showModeDialog = true,
+                        selectedMode = BackupRestoreMode.MERGE,
+                    )
+                }
+                RestoreValidationResult.LibraryEmpty -> {
+                    _backupState.value = BackupUiState(
+                        isBusy = false,
+                        statusMessage = context.getString(R.string.backup_error_empty_library),
+                        isError = true,
+                    )
+                }
+                RestoreValidationResult.NewerVersion -> {
+                    _backupState.value = BackupUiState(
+                        isBusy = false,
+                        statusMessage = context.getString(R.string.backup_error_newer_version),
+                        isError = true,
+                    )
+                }
+                RestoreValidationResult.InvalidFile -> {
+                    _backupState.value = BackupUiState(
+                        isBusy = false,
+                        statusMessage = context.getString(R.string.backup_error_invalid_file),
+                        isError = true,
+                    )
+                }
+                is RestoreValidationResult.Error -> {
+                    _backupState.value = BackupUiState(
+                        isBusy = false,
+                        statusMessage = validation.message,
+                        isError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectRestoreMode(mode: BackupRestoreMode) {
+        _backupState.value = _backupState.value.copy(selectedMode = mode)
+    }
+
+    fun proceedWithSelectedRestoreMode() {
+        val current = _backupState.value
+        val uri = current.pendingRestoreUri ?: return
+        if (current.selectedMode == BackupRestoreMode.REPLACE) {
+            _backupState.value = current.copy(
+                showModeDialog = false,
+                showReplaceConfirmDialog = true,
+            )
+        } else {
+            executeRestore(uri, BackupRestoreMode.MERGE)
+        }
+    }
+
+    fun confirmReplaceRestore() {
+        val uri = _backupState.value.pendingRestoreUri ?: return
+        executeRestore(uri, BackupRestoreMode.REPLACE)
+    }
+
+    fun dismissRestoreDialogs() {
+        _backupState.value = _backupState.value.copy(
+            pendingRestoreUri = null,
+            showModeDialog = false,
+            showReplaceConfirmDialog = false,
+        )
+    }
+
+    fun clearBackupStatus() {
+        _backupState.value = _backupState.value.copy(statusMessage = null, isError = false)
+    }
+
+    private fun executeRestore(uri: Uri, mode: BackupRestoreMode) {
+        viewModelScope.launch {
+            _backupState.value = BackupUiState(isBusy = true)
+            val result = backupRestoreRepository.restoreFromUri(uri, mode)
+            _backupState.value = result.fold(
+                onSuccess = { summary: BackupRestoreSummary ->
+                    BackupUiState(
+                        isBusy = false,
+                        statusMessage = context.getString(
+                            R.string.backup_restore_summary,
+                            summary.playlistsRestored,
+                            summary.favouritesRestored,
+                            summary.playsRestored,
+                            summary.skippedTracks,
+                        ),
+                        isError = false,
+                    )
+                },
+                onFailure = { err ->
+                    BackupUiState(
+                        isBusy = false,
+                        statusMessage = err.message ?: context.getString(R.string.backup_error_invalid_file),
+                        isError = true,
+                    )
+                },
+            )
         }
     }
 

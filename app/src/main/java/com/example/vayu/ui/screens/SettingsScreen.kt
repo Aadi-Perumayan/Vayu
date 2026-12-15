@@ -10,6 +10,8 @@ import android.os.Environment
 import android.provider.Settings
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
@@ -47,7 +49,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -80,6 +84,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.backup.BackupRestoreMode
 import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
@@ -146,6 +151,7 @@ private sealed interface SettingsSheetState {
     data object BedsideClock : SettingsSheetState
     data object LyricsSources : SettingsSheetState
     data object Licenses : SettingsSheetState
+    data object BackupAndRestore : SettingsSheetState
 }
 
 private enum class SettingsConfirmAction {
@@ -171,6 +177,7 @@ private enum class SettingsEntryKey {
     LIBRARY_EXCLUSIONS,
     LIBRARY_RESCAN,
     LIBRARY_AUDIO_PERMISSION,
+    LIBRARY_BACKUP_RESTORE,
     PLAYBACK_RESUME,
     PLAYBACK_SHEET,
     PLAYBACK_EQUALIZER,
@@ -187,6 +194,7 @@ private enum class SettingsEntryKey {
     PLAYBACK_SAVED_QUEUE,
     PLAYBACK_BATTERY_TIP,
     PLAYBACK_NOTIFICATIONS_PERMISSION,
+    PLAYBACK_RECAP_NOTIFICATION,
     LYRICS_STYLE,
     LYRICS_ALL_FILES,
     LYRICS_SOURCES,
@@ -202,7 +210,8 @@ private enum class SettingsEntryKey {
     LISTENING_HISTORY_RECORD,
     LISTENING_HISTORY_COUNT,
     LISTENING_HISTORY_CLEAR,
-    EXPERIMENTAL_MONTHLY_STATS,
+    EXPERIMENTAL_PREVIEW_MONTHLY_RECAP,
+    EXPERIMENTAL_PREVIEW_YEARLY_RECAP,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -220,14 +229,32 @@ fun SettingsScreen(
     onOpenSleepTimer: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
     onOpenFolders: () -> Unit = {},
+    onPreviewMonthlyRecap: () -> Unit = {},
+    onPreviewYearlyRecap: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val amoledBlack by viewModel.amoledBlack.collectAsStateWithLifecycle()
     val recordListeningHistory by viewModel.recordListeningHistory.collectAsStateWithLifecycle()
     val recordedPlaysCount by viewModel.recordedPlaysCount.collectAsStateWithLifecycle()
-    val monthlyStatsEnabled by viewModel.monthlyStatsEnabled.collectAsStateWithLifecycle()
+    val recapNotificationEnabled by viewModel.recapNotificationEnabled.collectAsStateWithLifecycle()
+    val backupState by viewModel.backupState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackup(uri)
+        }
+    }
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onRestoreFilePicked(uri)
+        }
+    }
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
@@ -251,6 +278,19 @@ fun SettingsScreen(
     }
     var hasNotificationPermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.POST_NOTIFICATIONS))
+    }
+    val deniedNotificationMsg = stringResource(R.string.settings_recap_notification_permission_denied)
+    val recapNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            hasNotificationPermission = true
+            viewModel.setRecapNotificationEnabled(true)
+        } else {
+            hasNotificationPermission = false
+            viewModel.setRecapNotificationEnabled(false)
+            Toast.makeText(context, deniedNotificationMsg, Toast.LENGTH_SHORT).show()
+        }
     }
     var hasAllFilesAccess by remember { mutableStateOf(Environment.isExternalStorageManager()) }
 
@@ -306,7 +346,7 @@ fun SettingsScreen(
         amoledBlack = amoledBlack,
         recordListeningHistory = recordListeningHistory,
         recordedPlaysCount = recordedPlaysCount,
-        monthlyStatsEnabled = monthlyStatsEnabled,
+        recapNotificationEnabled = recapNotificationEnabled,
         context = context,
         runtimeVersionName = runtimeVersionName,
         normalizedGitHubUrl = normalizedGitHubUrl,
@@ -346,7 +386,17 @@ fun SettingsScreen(
         onOpenAllFilesSettings = openAllFilesSettings,
         onOpenGitHub = openGitHubRepo,
         onSetRecordListeningHistory = viewModel::setRecordListeningHistory,
-        onSetMonthlyStatsEnabled = viewModel::setMonthlyStatsEnabled,
+        onToggleRecapNotification = { enabled ->
+            if (!enabled) {
+                viewModel.setRecapNotificationEnabled(false)
+            } else if (hasNotificationPermission) {
+                viewModel.setRecapNotificationEnabled(true)
+            } else {
+                recapNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        onPreviewMonthlyRecap = onPreviewMonthlyRecap,
+        onPreviewYearlyRecap = onPreviewYearlyRecap,
     )
 
     val visibleSections = remember(allSections, searchQuery) {
@@ -619,7 +669,89 @@ fun SettingsScreen(
         SettingsSheetState.Licenses -> {
             OpenSourceLicensesSheet(onDismiss = { activeSheet = null })
         }
+        SettingsSheetState.BackupAndRestore -> {
+            BackupAndRestoreSheet(
+                state = backupState,
+                onExportClick = {
+                    val dateStr = java.time.LocalDate.now().toString()
+                    exportBackupLauncher.launch("vayu-backup-$dateStr.json")
+                },
+                onRestoreClick = {
+                    restoreBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                },
+                onDismiss = {
+                    viewModel.clearBackupStatus()
+                    activeSheet = null
+                },
+            )
+        }
         null -> Unit
+    }
+
+    if (backupState.showModeDialog) {
+        VayuDialog(
+            title = stringResource(R.string.backup_mode_dialog_title),
+            onDismissRequest = viewModel::dismissRestoreDialogs,
+            confirmLabel = stringResource(R.string.backup_restore_button),
+            onConfirm = viewModel::proceedWithSelectedRestoreMode,
+            dismissLabel = "Cancel",
+            onDismissAction = viewModel::dismissRestoreDialogs,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val mergeSelected = backupState.selectedMode == BackupRestoreMode.MERGE
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { viewModel.selectRestoreMode(BackupRestoreMode.MERGE) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = mergeSelected,
+                        onClick = { viewModel.selectRestoreMode(BackupRestoreMode.MERGE) },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    VayuColorText(
+                        text = stringResource(R.string.backup_mode_merge),
+                        style = typography.artistMetadata,
+                        color = { colors.primaryText },
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { viewModel.selectRestoreMode(BackupRestoreMode.REPLACE) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = !mergeSelected,
+                        onClick = { viewModel.selectRestoreMode(BackupRestoreMode.REPLACE) },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    VayuColorText(
+                        text = stringResource(R.string.backup_mode_replace),
+                        style = typography.artistMetadata,
+                        color = { colors.primaryText },
+                    )
+                }
+            }
+        }
+    }
+
+    if (backupState.showReplaceConfirmDialog) {
+        VayuDialog(
+            title = stringResource(R.string.backup_replace_confirm_title),
+            body = stringResource(R.string.backup_replace_confirm_body),
+            onDismissRequest = viewModel::dismissRestoreDialogs,
+            confirmLabel = stringResource(R.string.backup_replace_confirm_action),
+            onConfirm = viewModel::confirmReplaceRestore,
+            isDestructive = true,
+            dismissLabel = "Cancel",
+            onDismissAction = viewModel::dismissRestoreDialogs,
+        )
     }
 
     if (showFolderPicker && uiState.scopeConfig.mode != LibraryScopeMode.ALL) {
@@ -778,7 +910,7 @@ private fun buildSettingsSectionSpecs(
     amoledBlack: Boolean,
     recordListeningHistory: Boolean,
     recordedPlaysCount: Int,
-    monthlyStatsEnabled: Boolean,
+    recapNotificationEnabled: Boolean,
     context: Context,
     runtimeVersionName: String?,
     normalizedGitHubUrl: String?,
@@ -815,7 +947,9 @@ private fun buildSettingsSectionSpecs(
     onOpenAllFilesSettings: () -> Unit,
     onOpenGitHub: () -> Unit,
     onSetRecordListeningHistory: (Boolean) -> Unit,
-    onSetMonthlyStatsEnabled: (Boolean) -> Unit,
+    onToggleRecapNotification: (Boolean) -> Unit,
+    onPreviewMonthlyRecap: () -> Unit,
+    onPreviewYearlyRecap: () -> Unit,
 ): List<SettingsSectionSpec<SettingsRowEntry>> {
     val appearanceItems = listOf(
         SettingsRowEntry(
@@ -1160,6 +1294,20 @@ private fun buildSettingsSectionSpecs(
                 onClick = onOpenAppSettings,
             )
         },
+        SettingsRowEntry(
+            id = SettingsEntryKey.LIBRARY_BACKUP_RESTORE,
+            title = stringResource(R.string.settings_backup_restore_title),
+            subtitle = stringResource(R.string.settings_backup_restore_desc),
+            keywords = listOf("backup", "restore", "export", "import", "save", "history"),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Restore,
+                title = title,
+                description = subtitle,
+                trailing = SettingsRowTrailing.Chevron(),
+                onClick = { onOpenSheet(SettingsSheetState.BackupAndRestore) },
+            )
+        },
     )
 
     val playbackItems = buildList {
@@ -1487,6 +1635,24 @@ private fun buildSettingsSectionSpecs(
                 )
             },
         )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_RECAP_NOTIFICATION,
+                title = stringResource(R.string.settings_recap_notification_title),
+                subtitle = stringResource(R.string.settings_recap_notification_desc),
+                keywords = listOf("recap", "notification", "monthly", "remind"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Bell,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = recapNotificationEnabled && hasNotificationPermission,
+                        onCheckedChange = onToggleRecapNotification,
+                    ),
+                )
+            },
+        )
     }
 
     val lyricsItems = listOf(
@@ -1743,20 +1909,32 @@ private fun buildSettingsSectionSpecs(
             )
         },
         SettingsRowEntry(
-            id = SettingsEntryKey.EXPERIMENTAL_MONTHLY_STATS,
-            title = stringResource(R.string.settings_monthly_stats_title),
-            subtitle = stringResource(R.string.settings_monthly_stats_desc),
-            keywords = listOf("experimental", "monthly", "stats", "statistics", "wrapped"),
+            id = SettingsEntryKey.EXPERIMENTAL_PREVIEW_MONTHLY_RECAP,
+            title = stringResource(R.string.settings_preview_monthly_recap_title),
+            subtitle = stringResource(R.string.settings_preview_monthly_recap_desc),
+            keywords = listOf("experimental", "recap", "monthly", "preview", "stats"),
             subHeading = stringResource(R.string.settings_section_experimental),
         ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Stats,
                 title = title,
                 description = subtitle,
-                trailing = SettingsRowTrailing.Switch(
-                    checked = monthlyStatsEnabled,
-                    onCheckedChange = onSetMonthlyStatsEnabled,
-                ),
+                trailing = SettingsRowTrailing.Chevron(),
+                onClick = onPreviewMonthlyRecap,
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.EXPERIMENTAL_PREVIEW_YEARLY_RECAP,
+            title = stringResource(R.string.settings_preview_yearly_recap_title),
+            subtitle = stringResource(R.string.settings_preview_yearly_recap_desc),
+            keywords = listOf("experimental", "recap", "yearly", "preview", "stats"),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Stats,
+                title = title,
+                description = subtitle,
+                trailing = SettingsRowTrailing.Chevron(),
+                onClick = onPreviewYearlyRecap,
             )
         },
     )
@@ -2627,6 +2805,112 @@ private fun OpenSourceLicensesSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BackupAndRestoreSheet(
+    state: BackupUiState,
+    onExportClick: () -> Unit,
+    onRestoreClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val exportInteraction = remember { MutableInteractionSource() }
+    val restoreInteraction = remember { MutableInteractionSource() }
+
+    VayuSheet(
+        onDismissRequest = { if (!state.isBusy) onDismiss() },
+        paneTitle = stringResource(R.string.settings_backup_restore_title),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.screenHorizontal, vertical = spacing.component),
+            verticalArrangement = Arrangement.spacedBy(spacing.standard),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VayuColorText(
+                    text = stringResource(R.string.settings_backup_restore_title),
+                    style = typography.sectionHeading,
+                    color = { colors.primaryText },
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    enabled = !state.isBusy,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    VayuTintedIcon(
+                        imageVector = VayuIcons.Close,
+                        contentDescription = "Close",
+                        tint = { colors.primaryText },
+                    )
+                }
+            }
+
+            VayuColorText(
+                text = stringResource(R.string.backup_sheet_note),
+                style = typography.artistMetadata,
+                color = { colors.secondaryText },
+            )
+
+            if (state.isBusy) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.accent,
+                    trackColor = colors.secondarySurface,
+                )
+            }
+
+            state.statusMessage?.let { message ->
+                VayuColorText(
+                    text = message,
+                    style = typography.artistMetadata,
+                    color = { if (state.isError) colors.error else colors.accentText },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+            ) {
+                Button(
+                    onClick = onExportClick,
+                    enabled = !state.isBusy,
+                    interactionSource = exportInteraction,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .pressScale(interactionSource = exportInteraction, enabled = !state.isBusy),
+                ) {
+                    Text(stringResource(R.string.backup_export_button))
+                }
+
+                OutlinedButton(
+                    onClick = onRestoreClick,
+                    enabled = !state.isBusy,
+                    interactionSource = restoreInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .pressScale(interactionSource = restoreInteraction, enabled = !state.isBusy),
+                ) {
+                    Text(stringResource(R.string.backup_restore_button))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(spacing.compact))
         }
     }
 }

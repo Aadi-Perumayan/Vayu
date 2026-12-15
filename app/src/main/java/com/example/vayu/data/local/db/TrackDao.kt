@@ -34,6 +34,12 @@ interface TrackDao {
     @Query("SELECT COUNT(*) FROM tracks")
     fun observeTotalTrackCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM tracks")
+    suspend fun getTrackCountSync(): Int
+
+    @Query("SELECT * FROM tracks ORDER BY mediaStoreId ASC")
+    suspend fun getAllTracksSync(): List<TrackEntity>
+
     @Query("SELECT mediaStoreId, dateModifiedSec, sizeBytes, isTagFallbackChecked, verifiedCodec, bitrateBps FROM tracks")
     suspend fun getSyncSnapshots(): List<TrackSyncSnapshot>
 

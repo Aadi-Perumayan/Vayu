@@ -63,6 +63,9 @@ interface FavoriteDao {
     @Query("DELETE FROM favorites WHERE mediaStoreId IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
+    @Query("DELETE FROM favorites")
+    suspend fun deleteAll()
+
     @Transaction
     suspend fun reconcileIds(
         toDeleteOldIds: List<Long>,

@@ -1,6 +1,7 @@
 package com.example.vayu.data.local.db
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,12 @@ abstract class PlayHistoryDao {
         """,
     )
     abstract fun observeCountedHistoryForSmartLists(): Flow<List<PlayHistorySmartListProjection>>
+
+    @Query("SELECT * FROM play_history ORDER BY startedAt ASC, id ASC")
+    abstract suspend fun getAllHistorySync(): List<PlayHistoryEntity>
+
+    @Insert
+    abstract suspend fun insertAll(entries: List<PlayHistoryEntity>)
 
     @Query("DELETE FROM play_history")
     abstract suspend fun deleteAll()
