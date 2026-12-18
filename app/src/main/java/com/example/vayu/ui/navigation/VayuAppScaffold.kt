@@ -202,6 +202,8 @@ fun VayuAppScaffold(
     onDarkSurfaceContextChanged: (DarkSurfaceContext) -> Unit = {},
     openRecapFromNotification: Boolean = false,
     onConsumedRecapNotification: () -> Unit = {},
+    openNowPlayingFromWidget: Boolean = false,
+    onConsumedOpenNowPlaying: () -> Unit = {},
     recapViewModel: RecapViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
@@ -330,6 +332,13 @@ fun VayuAppScaffold(
         if (openRecapFromNotification) {
             recapViewModel.openLatestRecap(markShown = true)
             onConsumedRecapNotification()
+        }
+    }
+
+    LaunchedEffect(openNowPlayingFromWidget, playbackState.isLoaded) {
+        if (openNowPlayingFromWidget && playbackState.isLoaded) {
+            isNowPlayingOpen = true
+            onConsumedOpenNowPlaying()
         }
     }
 

@@ -59,17 +59,22 @@ import com.example.vayu.ui.navigation.VayuAppScaffold
 import com.example.vayu.ui.onboarding.PermissionViewModel
 import com.example.vayu.ui.onboarding.WelcomePermissionScreen
 import com.example.vayu.ui.theme.rememberActiveCoverPalette
+import com.example.vayu.widget.WidgetNavigation
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private var openRecapFromNotification by mutableStateOf(false)
+    private var openNowPlayingFromWidget by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(RecapNotificationScheduler.EXTRA_OPEN_RECAP, false)) {
             openRecapFromNotification = true
+        }
+        if (intent.getBooleanExtra(WidgetNavigation.EXTRA_OPEN_NOW_PLAYING, false)) {
+            openNowPlayingFromWidget = true
         }
     }
 
@@ -79,6 +84,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (intent?.getBooleanExtra(RecapNotificationScheduler.EXTRA_OPEN_RECAP, false) == true) {
             openRecapFromNotification = true
+        }
+        if (intent?.getBooleanExtra(WidgetNavigation.EXTRA_OPEN_NOW_PLAYING, false) == true) {
+            openNowPlayingFromWidget = true
         }
 
         val shouldPlayOpeningOverlay = shouldPlayOpeningLogoTransition(
@@ -307,6 +315,8 @@ class MainActivity : ComponentActivity() {
                             onDarkSurfaceContextChanged = { activeDarkSurfaceContext = it },
                             openRecapFromNotification = openRecapFromNotification,
                             onConsumedRecapNotification = { openRecapFromNotification = false },
+                            openNowPlayingFromWidget = openNowPlayingFromWidget,
+                            onConsumedOpenNowPlaying = { openNowPlayingFromWidget = false },
                         )
 
                         CompositionLocalProvider(LocalDarkSurfaceContext provides activeDarkSurfaceContext) {

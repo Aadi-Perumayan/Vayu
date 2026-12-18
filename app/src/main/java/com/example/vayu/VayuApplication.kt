@@ -17,6 +17,7 @@ import com.example.vayu.playback.SidecarCoverLoader
 import com.example.vayu.playback.TrackArtworkFetcher
 import com.example.vayu.playback.TrackArtworkKeyer
 import com.example.vayu.recap.RecapNotificationScheduler
+import com.example.vayu.widget.VayuWidgetUpdater
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,9 @@ class VayuApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject
     lateinit var libraryRepository: dagger.Lazy<LibraryRepository>
+
+    @Inject
+    lateinit var widgetUpdater: VayuWidgetUpdater
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var startedActivityCount = 0
@@ -75,6 +79,7 @@ class VayuApplication : Application(), SingletonImageLoader.Factory {
                 recapNotificationScheduler.scheduleNext()
             }
         }
+        widgetUpdater.startObservingAppearance()
     }
 
     override fun newImageLoader(context: Context): ImageLoader =

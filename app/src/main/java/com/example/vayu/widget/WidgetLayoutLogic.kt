@@ -1,0 +1,37 @@
+package com.example.vayu.widget
+
+enum class WidgetLayoutMode {
+    FULL,
+    STRIP,
+}
+
+data class WidgetLayoutConfig(
+    val mode: WidgetLayoutMode,
+    val showArtist: Boolean,
+    val showPrevious: Boolean,
+)
+
+object WidgetLayoutLogic {
+    const val FULL_MIN_HEIGHT_DP: Float = 90f
+    const val DROP_ARTIST_WIDTH_DP: Float = 250f
+    const val DROP_PREVIOUS_FULL_WIDTH_DP: Float = 210f
+
+    fun resolve(widthDp: Float, heightDp: Float): WidgetLayoutConfig {
+        val mode = if (heightDp >= FULL_MIN_HEIGHT_DP) {
+            WidgetLayoutMode.FULL
+        } else {
+            WidgetLayoutMode.STRIP
+        }
+        val showArtist = mode == WidgetLayoutMode.FULL && widthDp >= DROP_ARTIST_WIDTH_DP
+        val showPrevious = if (mode == WidgetLayoutMode.STRIP) {
+            widthDp >= DROP_ARTIST_WIDTH_DP
+        } else {
+            widthDp >= DROP_PREVIOUS_FULL_WIDTH_DP
+        }
+        return WidgetLayoutConfig(
+            mode = mode,
+            showArtist = showArtist,
+            showPrevious = showPrevious,
+        )
+    }
+}

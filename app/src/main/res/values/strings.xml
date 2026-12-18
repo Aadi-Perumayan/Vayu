@@ -626,4 +626,14 @@
     <string name="settings_recap_notification_desc">A notification on the 1st when your recap is ready</string>
     <string name="settings_recap_notification_permission_denied">Notification permission is needed for recap reminders</string>
     <string name="recap_notification_channel_name">Monthly recap</string>
+
+    <string name="widget_vayu_name">Vayu</string>
+    <string name="widget_vayu_description">Now playing controls and album art</string>
+    <string name="widget_cover_name">Vayu cover</string>
+    <string name="widget_cover_description">Compact album art with playback controls</string>
+    <string name="widget_nothing_playing">Nothing playing</string>
+    <string name="widget_cd_previous">Previous</string>
+    <string name="widget_cd_play">Play</string>
+    <string name="widget_cd_pause">Pause</string>
+    <string name="widget_cd_next">Next</string>
 </resources>

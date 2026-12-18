@@ -45,6 +45,30 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".widget.VayuWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_vayu_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/vayu_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.VayuCoverWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_cover_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/vayu_cover_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

@@ -44,6 +44,7 @@ import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.data.repository.PreferencesRepository
+import com.example.vayu.widget.VayuWidgetUpdater
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import androidx.media3.session.SessionCommand
@@ -82,6 +83,9 @@ class VayuPlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var listeningHistoryRecorder: ListeningHistoryRecorder
+
+    @Inject
+    lateinit var widgetUpdater: VayuWidgetUpdater
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
@@ -197,6 +201,7 @@ class VayuPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        widgetUpdater.onServiceStopped()
         listeningHistoryRecorder.tracker.onStoppedOrDestroyed()
         playThresholdJob?.cancel()
         replayGainJob?.cancel()
@@ -262,6 +267,10 @@ class VayuPlaybackService : MediaSessionService() {
                 }
             } finally {
                 isRestoringState = false
+                widgetUpdater.onPlaybackStateChanged(
+                    track = player.currentMediaItem?.let(MediaItemMapper::toTrack),
+                    isPlaying = player.isPlaying,
+                )
             }
         }
     }
@@ -763,6 +772,10 @@ class VayuPlaybackService : MediaSessionService() {
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val player = mediaSession?.player ?: return
+            widgetUpdater.onPlaybackStateChanged(
+                track = player.currentMediaItem?.let(MediaItemMapper::toTrack),
+                isPlaying = isPlaying,
+            )
             listeningHistoryRecorder.tracker.onIsPlayingChanged(
                 isPlaying = isPlaying,
                 currentTrack = player.currentMediaItem?.toListeningTrackSnapshot(player),
@@ -907,6 +920,10 @@ class VayuPlaybackService : MediaSessionService() {
             updateReplayGainForCurrentItem(player)
             playThresholdJob?.cancel()
             val track = mediaItem?.let(MediaItemMapper::toTrack)
+            widgetUpdater.onPlaybackStateChanged(
+                track = track,
+                isPlaying = player.isPlaying,
+            )
             val durationMs = resolvePlayerDurationMs(player, track)
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && track != null) {
                 playSessionTracker.onRepeatRestart(

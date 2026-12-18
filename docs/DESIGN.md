@@ -283,6 +283,14 @@ Stage 15e-2: Playback engine
     Gapless: always on; single `ExoPlayer` and `DefaultAudioSink` instance with preloading and extractor encoder delay/padding (MP3, M4A, FLAC, OGG, OPUS, WAV) preserved across track boundaries.
     Crossfade: dropped cleanly (Media3 has no built-in crossfade, and a dual-player facade would risk breaking single-session EQ, shuffle order, and single-record play history).
 
+Stage 15f: Home screen widgets
+
+    Two Jetpack Glance widgets (`androidx.glance:glance-appwidget`):
+    - **Vayu** (`VayuWidget`, default 4×2, resizable down to 3×1): responsive `FULL` (>= 110dp height) and `STRIP` (< 110dp) layouts, dropping artist then Previous under ~250dp width; displays cached cover (256px max, following `CoverShape`) or Vayu logo, track title/artist (or `"Nothing playing"`), and Previous/Play-Pause/Next controls.
+    - **Vayu cover** (`VayuCoverWidget`, fixed 2×2, non-resizable): pre-rendered masked cover (circle when `CoverShape.CIRCLE`, superellipse squircle otherwise) with a dark bottom scrim and Previous/Play-Pause/Next icon buttons, no text.
+    - **Colours**: flat fill from `resolveBaseColorScheme` (`WALLPAPER` / `CLASSIC` / `ACCENT_*`) + `amoledBlack`, blended with the sampled cover colour (or plain theme colour when `IS_NEUTRAL`, faint tint on AMOLED) and contrast-selected text (>= 4.5:1).
+    - **Actions & updates**: Glance `ActionCallback`s connect a `MediaController` to `VayuPlaybackService`, send the command, and release; tapping Play with an empty queue shuffles all library tracks via the same path as "Shuffle all" (or opens the app if the library is empty); tapping the cover/title opens Now Playing via `EXTRA_OPEN_NOW_PLAYING`. Updates run only on track/play-state/service-stop/appearance changes (debounced), skip when the update signature is unchanged, and do nothing when no widget is placed.
+
 6. Bottom sheets
 
 Modal bottom sheets for small actions instead of new screens: track options, add to playlist, sort and filter, audio info, sleep timer, equalizer, folder settings, playback settings. Style: 28-32dp top corners, drag handle, spring entrance, dimmed background, swipe-down dismiss, scrollable content, consistent typography and buttons.
