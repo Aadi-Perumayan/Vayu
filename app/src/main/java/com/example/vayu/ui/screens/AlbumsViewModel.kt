@@ -15,6 +15,7 @@ import com.example.vayu.core.model.TrackAndAlbumSorter
 import com.example.vayu.core.model.TrackPlayStats
 import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.core.model.albumGroupingKey
+import com.example.vayu.core.model.artistGroupingKey
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
@@ -97,10 +98,12 @@ class AlbumsViewModel @Inject constructor(
         return TrackAndAlbumSorter.sortTracks(filtered, state.detailSortSpec, state.playStats)
     }
 
-    fun tracksForArtist(artistName: String): List<Track> =
-        uiState.value.allTracks
+    fun tracksForArtist(artistName: String): List<Track> {
+        val targetKey = artistGroupingKey(artistName, null)
+        return uiState.value.allTracks
             .filter {
-                it.artist.equals(artistName, ignoreCase = true) ||
+                artistGroupingKey(it.artist, it.albumArtist) == targetKey ||
+                    it.artist.equals(artistName, ignoreCase = true) ||
                     (it.albumArtist?.equals(artistName, ignoreCase = true) == true)
             }
             .sortedWith(
@@ -115,6 +118,10 @@ class AlbumsViewModel @Inject constructor(
                     a.mediaStoreId.compareTo(b.mediaStoreId)
                 },
             )
+    }
+
+    fun albumsForArtist(artistTracks: List<Track>): List<AlbumSummary> =
+        FolderHierarchyBuilder.buildAlbums(artistTracks)
 
     fun setAlbumSortSpec(spec: AlbumSortSpec) {
         viewModelScope.launch {

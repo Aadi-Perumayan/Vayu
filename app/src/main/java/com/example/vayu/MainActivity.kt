@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
             val permissionViewModel: PermissionViewModel = hiltViewModel()
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
             val amoledBlack by mainViewModel.amoledBlack.collectAsStateWithLifecycle()
+            val tabVisibilityConfig by mainViewModel.tabVisibilityConfig.collectAsStateWithLifecycle()
             val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
             val nowPlayingBackground by mainViewModel.nowPlayingBackground.collectAsStateWithLifecycle()
             val coverGradientEnabled by mainViewModel.coverGradientEnabled.collectAsStateWithLifecycle()
@@ -258,6 +259,7 @@ class MainActivity : ComponentActivity() {
                             coverGradientStrength = coverGradientStrength,
                             nowPlayingBackground = nowPlayingBackground,
                             lyricsStyle = lyricsStyle,
+                            tabVisibilityConfig = tabVisibilityConfig,
                             hasDynamicPalette = activeCoverPalette != null,
                             isDarkAppearance = coverAppearance == CoverAppearance.DARK,
                             lastPlayedTrack = lastPlayedTrack,

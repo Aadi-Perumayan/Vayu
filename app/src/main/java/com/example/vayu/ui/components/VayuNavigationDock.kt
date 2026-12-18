@@ -71,7 +71,9 @@ import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
+import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.ui.navigation.VayuDestination
+import com.example.vayu.ui.navigation.visibleVayuDestinations
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -82,11 +84,16 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private val DEFAULT_VISIBLE_DESTINATIONS: List<VayuDestination> =
+    visibleVayuDestinations(TabVisibilityConfig())
+
 /**
- * Pure target position in tab order (`0f..4f`) for the dock indicator.
+ * Pure target position in tab order (`0f..(N-1)f`) for the dock indicator.
  */
-internal fun resolveDockIndicatorTarget(destination: VayuDestination): Float =
-    VayuDestination.entries.indexOf(destination).coerceAtLeast(0).toFloat()
+internal fun resolveDockIndicatorTarget(
+    destination: VayuDestination,
+    visibleDestinations: List<VayuDestination> = DEFAULT_VISIBLE_DESTINATIONS,
+): Float = visibleDestinations.indexOf(destination).coerceAtLeast(0).toFloat()
 
 internal sealed interface DockScrubReleaseDecision {
     data class CommitTab(val targetIndex: Int) : DockScrubReleaseDecision
@@ -102,7 +109,7 @@ internal fun dockFingerXToHighlightPosition(
     fingerX: Float,
     dockLeft: Float,
     dockWidth: Float,
-    tabCount: Int = VayuDestination.entries.size,
+    tabCount: Int = DEFAULT_VISIBLE_DESTINATIONS.size,
     tabCentersX: FloatArray? = null,
 ): Float {
     if (tabCount <= 1 || !fingerX.isFinite()) return 0f
@@ -143,7 +150,7 @@ private fun hasMonotonicCenters(centersX: FloatArray): Boolean {
  */
 internal fun highlightPositionToNearestTab(
     highlightPosition: Float,
-    tabCount: Int = VayuDestination.entries.size,
+    tabCount: Int = DEFAULT_VISIBLE_DESTINATIONS.size,
 ): Int {
     if (tabCount <= 1 || !highlightPosition.isFinite()) return 0
     return highlightPosition.roundToInt().coerceIn(0, tabCount - 1)
@@ -171,7 +178,7 @@ internal fun resolveDockScrubRelease(
     verticalDistanceOutsideDockPx: Float,
     cancelVerticalThresholdPx: Float,
     isSystemCancelled: Boolean,
-    tabCount: Int = VayuDestination.entries.size,
+    tabCount: Int = DEFAULT_VISIBLE_DESTINATIONS.size,
 ): DockScrubReleaseDecision {
     if (isSystemCancelled || verticalDistanceOutsideDockPx > cancelVerticalThresholdPx) {
         return DockScrubReleaseDecision.Cancel
@@ -195,6 +202,7 @@ fun VayuNavigationDock(
     currentDestination: VayuDestination,
     onSelectDestination: (VayuDestination) -> Unit,
     modifier: Modifier = Modifier,
+    visibleDestinations: List<VayuDestination> = DEFAULT_VISIBLE_DESTINATIONS,
     onBarHeightChanged: ((Int) -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
@@ -212,8 +220,8 @@ fun VayuNavigationDock(
         )
     }
 
-    val destinations = VayuDestination.entries
-    val targetIndicatorPosition = resolveDockIndicatorTarget(currentDestination)
+    val destinations = visibleDestinations
+    val targetIndicatorPosition = resolveDockIndicatorTarget(currentDestination, destinations)
     val selectedIndex = targetIndicatorPosition.toInt().coerceIn(0, destinations.lastIndex)
     var scrubNearestIndex by remember { mutableStateOf<Int?>(null) }
     val visualSelectedIndex = scrubNearestIndex ?: selectedIndex
@@ -281,7 +289,7 @@ fun VayuNavigationDock(
                 .fillMaxWidth()
                 .padding(spacing.iconGap)
                 .onPlaced { coordinates -> anchors.rowCoordinates = coordinates }
-                .pointerInput(Unit) {
+                .pointerInput(destinations) {
                     awaitEachGesture {
                         val down = awaitFirstDown(
                             requireUnconsumed = false,
@@ -698,7 +706,7 @@ private fun VayuNavBarItem(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Clip,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -709,6 +709,8 @@ object VayuIcons {
         }
     }
 
+    val Artists: ImageVector get() = Person
+
     val Info: ImageVector by lazy {
         vayuIcon(name = "Info") {
             outlinePath {

@@ -87,7 +87,7 @@ fun VayuTheme(
             darkTheme -> DarkVayuColors
             else -> LightVayuColors
         }
-        if (amoledBlack && !base.isLight) {
+        if (amoledBlack && !base.isLight && dynamicArtworkEnabled) {
             base.withAmoledBlack()
         } else {
             base
@@ -176,6 +176,7 @@ fun VayuTheme(
 
     CompositionLocalProvider(
         LocalVayuColors provides colorState,
+        LocalIsAmoledActive provides targetColors.isAmoledBlack,
         LocalVayuTypography provides typography,
         LocalVayuSpacing provides spacing,
         LocalVayuShapes provides shapes,
@@ -195,6 +196,8 @@ fun VayuTheme(
  * 420ms OKLab track transitions and light status/navigation bar icons restored on leave.
  * Reused by Now Playing and Lyrics screens without duplicating state or system-bar handling.
  */
+val LocalIsAmoledActive = staticCompositionLocalOf { false }
+
 @Immutable
 data class DarkSurfaceContext(
     val isDarkContext: Boolean = false,

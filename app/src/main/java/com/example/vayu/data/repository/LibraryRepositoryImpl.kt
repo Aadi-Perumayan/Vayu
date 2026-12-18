@@ -5,7 +5,11 @@ import android.net.Uri
 import android.provider.MediaStore
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.FolderHierarchyBuilder
+import com.example.vayu.core.model.AlphabeticalSort
+import com.example.vayu.core.model.ArtistSummary
 import com.example.vayu.core.model.FolderScopeRule
+import com.example.vayu.core.model.artistGroupingKey
+import com.example.vayu.core.model.artistGroupingName
 import com.example.vayu.core.model.HistorySmartListRow
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
@@ -121,6 +125,11 @@ class LibraryRepositoryImpl @Inject constructor(
     override fun observeStatsTracks(): Flow<List<StatsTrackRow>> =
         trackDao.observeStatsTracks()
             .map { projections -> projections.map { it.toStatsRow() } }
+            .flowOn(Dispatchers.Default)
+
+    override fun observeArtistSummaries(): Flow<List<ArtistSummary>> =
+        trackDao.observeArtistTrackProjections()
+            .map { projections -> buildArtistSummaries(projections) }
             .flowOn(Dispatchers.Default)
 
     override fun observeStatsPlayHistory(): Flow<List<StatsPlayHistoryRow>> =
@@ -651,6 +660,56 @@ class LibraryRepositoryImpl @Inject constructor(
                 current.equals(MediaStoreAudioSource.UNKNOWN_ALBUM, ignoreCase = true)
         }
         return if (isPlaceholder) candidate else current
+    }
+
+    private fun buildArtistSummaries(
+        projections: List<TrackDao.ArtistTrackProjection>,
+    ): List<ArtistSummary> {
+        if (projections.isEmpty()) return emptyList()
+        val grouped = LinkedHashMap<String, MutableList<TrackDao.ArtistTrackProjection>>()
+        for (row in projections) {
+            val key = artistGroupingKey(row.artist, row.albumArtist)
+            if (key.isEmpty()) continue
+            grouped.getOrPut(key) { mutableListOf() }.add(row)
+        }
+        return grouped.entries.map { (key, rows) ->
+            val rep = rows.firstOrNull { it.albumId > 0L } ?: rows.first()
+            val displayName = artistGroupingName(rep.artist, rep.albumArtist)
+            val albumCount = rows.map { it.album.trim().lowercase(java.util.Locale.ROOT) }.distinct().size
+            ArtistSummary(
+                artistKey = key,
+                name = displayName,
+                albumCount = albumCount,
+                songCount = rows.size,
+                representativeTrack = Track(
+                    mediaStoreId = rep.mediaStoreId,
+                    contentUri = rep.contentUri,
+                    title = "",
+                    artist = rep.artist,
+                    artistId = 0L,
+                    album = rep.album,
+                    albumId = rep.albumId,
+                    albumArtist = rep.albumArtist,
+                    genre = null,
+                    trackNumber = 0,
+                    year = 0,
+                    durationMs = 0L,
+                    sizeBytes = 0L,
+                    mimeType = "",
+                    format = com.example.vayu.core.model.AudioFormat.MP3,
+                    displayName = "",
+                    relativePath = rep.relativePath,
+                    dateAddedSec = 0L,
+                    dateModifiedSec = 0L,
+                    isTagFallbackChecked = true,
+                ),
+            )
+        }.sortedWith(
+            Comparator { a, b ->
+                val cmp = AlphabeticalSort.compareText(a.name, b.name)
+                if (cmp != 0) cmp else a.artistKey.compareTo(b.artistKey)
+            },
+        )
     }
 
     private companion object {

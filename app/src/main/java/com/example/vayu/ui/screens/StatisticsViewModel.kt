@@ -45,8 +45,8 @@ import java.util.Locale
 import javax.inject.Inject
 
 enum class StatsSubTab {
-    LIBRARY,
     LISTENING,
+    LIBRARY,
 }
 
 data class StatisticsUiState(
@@ -69,7 +69,7 @@ class StatisticsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val isTabVisible = MutableStateFlow(false)
-    private val activeSubTab = MutableStateFlow(StatsSubTab.LIBRARY)
+    private val activeSubTab = MutableStateFlow(StatsSubTab.LISTENING)
     private val _uiState = MutableStateFlow(
         statsClock.nowEpochMs().let { now ->
             val offset = statsClock.currentUtcOffsetMinutes(now)

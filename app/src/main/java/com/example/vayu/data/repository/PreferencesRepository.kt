@@ -20,6 +20,8 @@ import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.data.preferences.AppPreferencesDataStore
+import com.example.vayu.ui.navigation.TabId
+import com.example.vayu.ui.navigation.TabVisibilityConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
@@ -28,6 +30,8 @@ import javax.inject.Singleton
 interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val amoledBlack: Flow<Boolean>
+    val tabVisibilityConfig: Flow<TabVisibilityConfig>
+        get() = kotlinx.coroutines.flow.flowOf(TabVisibilityConfig())
     val dynamicArtworkEnabled: Flow<Boolean>
     val nowPlayingBackground: Flow<NowPlayingBackground>
     val coverGradientEnabled: Flow<Boolean>
@@ -62,6 +66,7 @@ interface PreferencesRepository {
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setAmoledBlack(enabled: Boolean)
+    suspend fun setTabVisible(tabId: TabId, visible: Boolean) {}
     suspend fun setDynamicArtworkEnabled(enabled: Boolean)
     suspend fun setNowPlayingBackground(background: NowPlayingBackground)
     suspend fun setCoverGradientEnabled(enabled: Boolean)
@@ -114,6 +119,7 @@ class PreferencesRepositoryImpl @Inject constructor(
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val amoledBlack: Flow<Boolean> = dataStore.amoledBlack
+    override val tabVisibilityConfig: Flow<TabVisibilityConfig> = dataStore.tabVisibilityConfig
     override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
     override val nowPlayingBackground: Flow<NowPlayingBackground> = dataStore.nowPlayingBackground
     override val coverGradientEnabled: Flow<Boolean> = dataStore.coverGradientEnabled
@@ -169,6 +175,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setAmoledBlack(enabled: Boolean) {
         dataStore.setAmoledBlack(enabled)
+    }
+
+    override suspend fun setTabVisible(tabId: TabId, visible: Boolean) {
+        dataStore.setTabVisible(tabId, visible)
     }
 
     override suspend fun setDynamicArtworkEnabled(enabled: Boolean) {

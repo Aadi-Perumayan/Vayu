@@ -116,6 +116,8 @@ import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.DetailFloatingTopBar
 import com.example.vayu.ui.components.FolderPickerSheet
 import com.example.vayu.ui.components.HomeLayoutSettingsContent
+import com.example.vayu.ui.navigation.TabId
+import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.ui.components.SettingsCard
 import com.example.vayu.ui.components.SettingsCollapsibleSectionHeader
 import com.example.vayu.ui.components.SettingsRow
@@ -171,6 +173,12 @@ private enum class SettingsEntryKey {
     APPEARANCE_COVER_GRADIENT,
     APPEARANCE_COVER_GRADIENT_STRENGTH,
     HOME_LAYOUT_EDITOR,
+    APPEARANCE_TAB_HOME,
+    APPEARANCE_TAB_TRACKS,
+    APPEARANCE_TAB_ALBUMS,
+    APPEARANCE_TAB_ARTISTS,
+    APPEARANCE_TAB_STATS,
+    APPEARANCE_TAB_PLAYLISTS,
     LIBRARY_FOLDERS,
     LIBRARY_SCOPE,
     LIBRARY_FILTER_BANNER,
@@ -235,6 +243,7 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val amoledBlack by viewModel.amoledBlack.collectAsStateWithLifecycle()
+    val tabVisibilityConfig by viewModel.tabVisibilityConfig.collectAsStateWithLifecycle()
     val recordListeningHistory by viewModel.recordListeningHistory.collectAsStateWithLifecycle()
     val recordedPlaysCount by viewModel.recordedPlaysCount.collectAsStateWithLifecycle()
     val recapNotificationEnabled by viewModel.recapNotificationEnabled.collectAsStateWithLifecycle()
@@ -344,6 +353,7 @@ fun SettingsScreen(
     val allSections = buildSettingsSectionSpecs(
         uiState = uiState,
         amoledBlack = amoledBlack,
+        tabVisibilityConfig = tabVisibilityConfig,
         recordListeningHistory = recordListeningHistory,
         recordedPlaysCount = recordedPlaysCount,
         recapNotificationEnabled = recapNotificationEnabled,
@@ -363,6 +373,7 @@ fun SettingsScreen(
         onSetHomeSectionVisible = viewModel::setHomeSectionVisible,
         onResetHomeLayout = viewModel::resetHomeLayout,
         onHomeLayoutDragActiveChange = { isReorderingHomeLayout = it },
+        onSetTabVisible = viewModel::setTabVisible,
         onSelectLyricsStyle = viewModel::setLyricsStyle,
         onOpenSheet = { activeSheet = it },
         onOpenConfirm = { activeConfirm = it },
@@ -908,6 +919,7 @@ private data class SettingsRowEntry(
 private fun buildSettingsSectionSpecs(
     uiState: SettingsUiState,
     amoledBlack: Boolean,
+    tabVisibilityConfig: TabVisibilityConfig,
     recordListeningHistory: Boolean,
     recordedPlaysCount: Int,
     recapNotificationEnabled: Boolean,
@@ -927,6 +939,7 @@ private fun buildSettingsSectionSpecs(
     onSetHomeSectionVisible: (String, Boolean) -> Unit,
     onResetHomeLayout: () -> Unit,
     onHomeLayoutDragActiveChange: (Boolean) -> Unit,
+    onSetTabVisible: (TabId, Boolean) -> Unit,
     onSelectLyricsStyle: (LyricsStyle) -> Unit,
     onOpenSheet: (SettingsSheetState) -> Unit,
     onOpenConfirm: (SettingsConfirmAction) -> Unit,
@@ -992,7 +1005,7 @@ private fun buildSettingsSectionSpecs(
             id = SettingsEntryKey.APPEARANCE_AMOLED_BLACK,
             title = stringResource(R.string.settings_amoled_black_title),
             subtitle = stringResource(R.string.settings_amoled_black_desc),
-            keywords = listOf("amoled", "oled", "black", "true black", "dark", "theme"),
+            keywords = listOf("amoled", "oled", "black", "true black", "dark", "theme", "gradient"),
         ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Moon,
@@ -1142,6 +1155,101 @@ private fun buildSettingsSectionSpecs(
                 onToggleSectionVisible = onSetHomeSectionVisible,
                 onResetToDefault = onResetHomeLayout,
                 onDragActiveChange = onHomeLayoutDragActiveChange,
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_TAB_HOME,
+            title = stringResource(R.string.settings_tab_home),
+            subtitle = stringResource(R.string.settings_tab_always_shown),
+            keywords = listOf("tabs", "hide", "show", "navigation", "dock", "home"),
+            subHeading = stringResource(R.string.settings_section_tabs),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Home,
+                title = title,
+                description = subtitle,
+                enabled = false,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = true,
+                    onCheckedChange = {},
+                ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_TAB_TRACKS,
+            title = stringResource(R.string.settings_tab_tracks),
+            subtitle = stringResource(R.string.settings_tab_always_shown),
+            keywords = listOf("tabs", "hide", "show", "navigation", "dock", "tracks"),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Tracks,
+                title = title,
+                description = subtitle,
+                enabled = false,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = true,
+                    onCheckedChange = {},
+                ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_TAB_ALBUMS,
+            title = stringResource(R.string.settings_tab_albums),
+            subtitle = "",
+            keywords = listOf("tabs", "hide", "show", "navigation", "dock", "albums"),
+        ) { title, _ ->
+            SettingsRow(
+                icon = VayuIcons.Albums,
+                title = title,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = tabVisibilityConfig.albumsVisible,
+                    onCheckedChange = { onSetTabVisible(TabId.ALBUMS, it) },
+                ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_TAB_ARTISTS,
+            title = stringResource(R.string.settings_tab_artists),
+            subtitle = "",
+            keywords = listOf("tabs", "hide", "show", "navigation", "dock", "artists"),
+        ) { title, _ ->
+            SettingsRow(
+                icon = VayuIcons.Artists,
+                title = title,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = tabVisibilityConfig.artistsVisible,
+                    onCheckedChange = { onSetTabVisible(TabId.ARTISTS, it) },
+                ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_TAB_STATS,
+            title = stringResource(R.string.settings_tab_stats),
+            subtitle = "",
+            keywords = listOf("tabs", "hide", "show", "navigation", "dock", "stats", "statistics"),
+        ) { title, _ ->
+            SettingsRow(
+                icon = VayuIcons.Stats,
+                title = title,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = tabVisibilityConfig.statsVisible,
+                    onCheckedChange = { onSetTabVisible(TabId.STATS, it) },
+                ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_TAB_PLAYLISTS,
+            title = stringResource(R.string.settings_tab_playlists),
+            subtitle = "",
+            keywords = listOf("tabs", "hide", "show", "navigation", "dock", "playlists"),
+        ) { title, _ ->
+            SettingsRow(
+                icon = VayuIcons.Playlists,
+                title = title,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = tabVisibilityConfig.playlistsVisible,
+                    onCheckedChange = { onSetTabVisible(TabId.PLAYLISTS, it) },
+                ),
             )
         },
     )

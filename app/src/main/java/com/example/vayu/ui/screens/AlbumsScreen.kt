@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -763,128 +764,226 @@ fun ArtistDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAlbum: (String) -> Unit = {},
+    isFrontScreen: Boolean = true,
+    coverGradientEnabled: Boolean = true,
+    coverGradientStrength: CoverGradientStrength = CoverGradientStrength.NORMAL,
+    dynamicArtworkEnabled: Boolean = true,
+    isDarkAppearance: Boolean = false,
+    embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
     viewModel: AlbumsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val artistTracks = remember(uiState.allTracks, artistName) {
         viewModel.tracksForArtist(artistName)
     }
+    val artistAlbums = remember(artistTracks) {
+        viewModel.albumsForArtist(artistTracks)
+    }
 
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val shapes = VayuThemeTokens.shapes
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val listState = rememberLazyListState()
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.compact, vertical = spacing.compact),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val backInteractionSource = remember { MutableInteractionSource() }
-            IconButton(
-                onClick = onNavigateBack,
-                interactionSource = backInteractionSource,
-                modifier = Modifier
-                    .size(spacing.minTouchTarget)
-                    .pressScale(backInteractionSource),
-            ) {
-                Icon(
-                    imageVector = VayuIcons.Back,
-                    contentDescription = "Back",
-                    tint = colors.primaryText,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+    val density = LocalDensity.current
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+    val heroCollapseThresholdPx = with(density) { 180.dp.toPx() }
+    val showCompactBar by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > heroCollapseThresholdPx
         }
+    }
+
+    val artistCoverTrack = artistTracks.firstOrNull { it.albumId > 0L } ?: artistTracks.firstOrNull()
+    val coverAppearance = if (isDarkAppearance) CoverAppearance.DARK else CoverAppearance.LIGHT
+    val gradientSource = remember(artistCoverTrack) {
+        resolveCoverGradientSource(
+            route = CoverGradientRoute.ALBUM_DETAIL,
+            albumCoverTrack = artistCoverTrack,
+        )
+    }
+    val gradientStops = rememberCoverGradientStops(
+        source = gradientSource,
+        enabled = coverGradientEnabled,
+        dynamicArtworkEnabled = dynamicArtworkEnabled,
+        appearance = coverAppearance,
+        embeddedArtworkLoader = embeddedArtworkLoader,
+        strength = coverGradientStrength,
+    )
+
+    val headerItemCount = if (artistAlbums.isNotEmpty()) 5 else 3
+    val currentTrackLazyIndex = remember(artistTracks, uiState.activeTrackId, headerItemCount) {
+        uiState.activeTrackId?.let { id ->
+            val idx = artistTracks.indexOfFirst { it.mediaStoreId == id }
+            if (idx >= 0) headerItemCount + idx else null
+        }
+    }
+    RegisterJumpToCurrentTrackTarget(
+        listState = listState,
+        targetIndex = currentTrackLazyIndex,
+        enabled = isFrontScreen && artistTracks.isNotEmpty(),
+        priority = JUMP_PRIORITY_DETAIL,
+        bottomOverlayInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false) },
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        CoverGradientBackground(targetStops = gradientStops)
 
         if (artistTracks.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = contentPadding.calculateBottomPadding()),
-                contentAlignment = Alignment.Center,
+                    .statusBarsPadding(),
             ) {
-                Text(
-                    text = "No tracks found for $artistName",
-                    style = typography.sectionHeading,
-                    color = colors.secondaryText,
+                DetailFloatingTopBar(
+                    title = artistName,
+                    showCompactBar = false,
+                    showBackButton = true,
+                    onBackClick = onNavigateBack,
+                    moreContentDescription = "",
+                    showMoreButton = false,
+                    onOpenMenu = {},
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = contentPadding.calculateBottomPadding()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "No tracks found for $artistName",
+                        style = typography.sectionHeading,
+                        color = colors.secondaryText,
+                    )
+                }
             }
         } else {
+            val totalDurationMs = remember(artistTracks) { artistTracks.sumOf { it.durationMs } }
+            val albumCountLabel = if (artistAlbums.size == 1) "1 album" else "${artistAlbums.size} albums"
+            val trackCountLabel = if (artistTracks.size == 1) "1 song" else "${artistTracks.size} songs"
+            val subtitle = "$albumCountLabel · $trackCountLabel · ${formatTime(totalDurationMs)}"
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalEdgeFade(
                         listState = listState,
+                        topEdgeInsetPx = { statusBarTopPx.toFloat() },
                         bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false) },
                     ),
                 contentPadding = PaddingValues(
                     bottom = contentPadding.calculateBottomPadding() + spacing.component,
                 ),
             ) {
-                item(key = "artist_header", contentType = "artist_header") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = spacing.screenHorizontal),
-                    ) {
+                item(key = "artist_hero", contentType = "detail_hero") {
+                    DetailHero(
+                        badgeLabel = "ARTIST",
+                        title = artistName,
+                        subtitle = subtitle,
+                        imageSource = DetailHeroImageSource.Album(artistTracks),
+                    )
+                }
+
+                item(key = "artist_actions", contentType = "detail_actions") {
+                    DetailPlayShuffleRow(
+                        onPlayAll = { viewModel.playTracks(artistTracks, 0) },
+                        onShuffle = { viewModel.shuffleTracks(artistTracks) },
+                        enabled = artistTracks.isNotEmpty(),
+                        modifier = Modifier.padding(
+                            top = spacing.component,
+                            bottom = spacing.component,
+                        ),
+                    )
+                }
+
+                if (artistAlbums.isNotEmpty()) {
+                    item(key = "artist_albums_header", contentType = "section_header") {
                         Text(
-                            text = artistName,
-                            style = typography.screenTitle,
+                            text = "Albums",
+                            style = typography.sectionHeading,
                             color = colors.primaryText,
-                            modifier = Modifier.semantics { heading() },
+                            modifier = Modifier
+                                .padding(
+                                    start = spacing.screenHorizontal,
+                                    end = spacing.screenHorizontal,
+                                    top = spacing.compact,
+                                    bottom = spacing.compact,
+                                )
+                                .semantics { heading() },
                         )
-                        Spacer(modifier = Modifier.height(spacing.iconGap))
-                        val totalDurationMs = artistTracks.sumOf { it.durationMs }
-                        val trackLabel = if (artistTracks.size == 1) "1 track" else "${artistTracks.size} tracks"
-                        Text(
-                            text = "$trackLabel · ${formatTime(totalDurationMs)}",
-                            style = typography.artistMetadata,
-                            color = colors.secondaryText,
-                        )
-                        Spacer(modifier = Modifier.height(spacing.section))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                    }
+                    item(key = "artist_albums_row", contentType = "albums_shelf") {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
                             horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+                            modifier = Modifier.padding(bottom = spacing.component),
                         ) {
-                            Button(
-                                onClick = { viewModel.playTracks(artistTracks, 0) },
-                                shape = shapes.smallButton,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.accent,
-                                    contentColor = colors.onAccent,
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = spacing.minTouchTarget),
-                            ) {
-                                Icon(VayuIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(spacing.compact))
-                                Text("Play all", style = typography.trackTitle)
-                            }
-                            OutlinedButton(
-                                onClick = { viewModel.shuffleTracks(artistTracks) },
-                                shape = shapes.smallButton,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = spacing.minTouchTarget),
-                            ) {
-                                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(spacing.compact))
-                                Text("Shuffle", style = typography.trackTitle, color = colors.primaryText)
+                            items(
+                                items = artistAlbums,
+                                key = { it.albumKey },
+                                contentType = { "artist_album_card" },
+                            ) { album ->
+                                val albumClick = remember(album.albumKey, onOpenAlbum) {
+                                    { onOpenAlbum(album.albumKey) }
+                                }
+                                val interactionSource = remember { MutableInteractionSource() }
+                                Column(
+                                    modifier = Modifier
+                                        .width(120.dp)
+                                        .pressScale(interactionSource)
+                                        .clip(RoundedCornerShape(21.dp))
+                                        .clickable(
+                                            interactionSource = interactionSource,
+                                            indication = LocalIndication.current,
+                                            role = Role.Button,
+                                            onClick = albumClick,
+                                        )
+                                        .padding(bottom = 4.dp),
+                                ) {
+                                    AlbumArtworkBox(
+                                        album = album,
+                                        shape = RoundedCornerShape(21.dp),
+                                        maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
+                                        modifier = Modifier.size(120.dp),
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = album.title,
+                                        style = typography.artistMetadata.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.primaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (album.year > 0) {
+                                        Text(
+                                            text = album.year.toString(),
+                                            style = typography.supportingLabel,
+                                            color = colors.secondaryText,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(spacing.section))
                     }
+                }
+
+                item(key = "artist_tracks_header", contentType = "section_header") {
+                    Text(
+                        text = "Tracks",
+                        style = typography.sectionHeading,
+                        color = colors.primaryText,
+                        modifier = Modifier
+                            .padding(
+                                start = spacing.screenHorizontal,
+                                end = spacing.screenHorizontal,
+                                top = spacing.compact,
+                                bottom = spacing.compact,
+                            )
+                            .semantics { heading() },
+                    )
                 }
 
                 itemsIndexed(
@@ -900,6 +999,17 @@ fun ArtistDetailScreen(
                     )
                 }
             }
+
+            DetailFloatingTopBar(
+                title = artistName,
+                showCompactBar = showCompactBar,
+                showBackButton = true,
+                onBackClick = onNavigateBack,
+                moreContentDescription = "",
+                showMoreButton = false,
+                onOpenMenu = {},
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
     }
 }

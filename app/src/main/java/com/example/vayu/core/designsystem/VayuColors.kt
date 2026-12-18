@@ -398,11 +398,17 @@ val DarkVayuColors = VayuColors(
     isDynamicPalette = false,
 )
 
-private val AmoledPrimarySurface = Color(0xFF0E0E0E)
-private val AmoledSecondarySurface = Color(0xFF141414)
-private val AmoledVeil = Color(0xFF101010).copy(alpha = 0.88f)
-private val AmoledBorder = Color(0xFF242424)
-private val AmoledDivider = Color(0xFF222222)
+/**
+ * Central neutral dark-grey surface tokens for AMOLED black mode (`#0A0A0A`–`#181818` range)
+ * so cards, sheets, dialogs, menus, dock, and mini-player stay distinguishable from `#000000`.
+ */
+object AmoledSurfaceColors {
+    val PrimarySurface = Color(0xFF0E0E0E)
+    val SecondarySurface = Color(0xFF141414)
+    val Veil = Color(0xFF101010).copy(alpha = 0.88f)
+    val Border = Color(0xFF242424)
+    val Divider = Color(0xFF222222)
+}
 
 /**
  * Applies true-black `#000000` backgrounds and neutral dark-grey elevated surfaces (`#0E0E0E`–`#141414`)
@@ -412,26 +418,26 @@ fun VayuColors.withAmoledBlack(): VayuColors {
     if (isLight) return this
     return VayuColors(
         background = Color.Black,
-        primarySurface = AmoledPrimarySurface,
-        secondarySurface = AmoledSecondarySurface,
+        primarySurface = AmoledSurfaceColors.PrimarySurface,
+        secondarySurface = AmoledSurfaceColors.SecondarySurface,
         primaryText = primaryText,
         secondaryText = secondaryText,
         accent = accent,
         accentContainer = accentContainer,
         onAccent = onAccent,
         onAccentContainer = onAccentContainer,
-        divider = AmoledDivider,
+        divider = AmoledSurfaceColors.Divider,
         error = error,
         onError = onError,
         destructive = destructive,
         onDestructive = onDestructive,
         isLight = false,
-        glassSurface = AmoledPrimarySurface,
+        glassSurface = AmoledSurfaceColors.PrimarySurface,
         selectedFill = selectedFill,
-        border = AmoledBorder,
+        border = AmoledSurfaceColors.Border,
         rim = rim,
-        rimSubtle = AmoledBorder,
-        veil = AmoledVeil,
+        rimSubtle = AmoledSurfaceColors.Border,
+        veil = AmoledSurfaceColors.Veil,
         glow = glow,
         accentText = accentText,
         rail = rail,

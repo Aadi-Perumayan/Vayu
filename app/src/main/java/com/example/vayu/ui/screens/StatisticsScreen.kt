@@ -168,9 +168,9 @@ fun StatisticsScreen(
     val motion = VayuThemeTokens.motion
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
 
-    var selectedSubTabName by rememberSaveable { mutableStateOf(StatsSubTab.LIBRARY.name) }
+    var selectedSubTabName by rememberSaveable { mutableStateOf(StatsSubTab.LISTENING.name) }
     val effectiveSubTab = StatsSubTab.entries.firstOrNull { it.name == selectedSubTabName }
-        ?: StatsSubTab.LIBRARY
+        ?: StatsSubTab.LISTENING
     LaunchedEffect(effectiveSubTab) {
         if (selectedSubTabName != effectiveSubTab.name) {
             selectedSubTabName = effectiveSubTab.name
@@ -297,12 +297,12 @@ fun StatisticsScreen(
         }
 
         val subTabs = remember {
-            listOf(StatsSubTab.LIBRARY, StatsSubTab.LISTENING)
+            listOf(StatsSubTab.LISTENING, StatsSubTab.LIBRARY)
         }
-        val libraryLabel = stringResource(R.string.stats_section_library)
         val listeningLabel = stringResource(R.string.stats_section_listening)
-        val subTabLabels = remember(libraryLabel, listeningLabel) {
-            listOf(libraryLabel, listeningLabel)
+        val libraryLabel = stringResource(R.string.stats_section_library)
+        val subTabLabels = remember(listeningLabel, libraryLabel) {
+            listOf(listeningLabel, libraryLabel)
         }
         val selectedSubTabIndex = subTabs.indexOf(effectiveSubTab).coerceAtLeast(0)
 

@@ -34,6 +34,8 @@ Dark theme: Background #171513; Text #F5F1EA; Muted #CFC1B5; Accent #C69A7D; Acc
 
 OLED (Bedside only): Background #000000; text #E0D7CF; muted #B8AAA0; surface #171513; line #36302C. No artwork tint.
 
+AMOLED black mode (`amoled_black` ON in Dark + Dynamic theme): pure `#000000` window/screen backgrounds and status/nav bar areas with no cover gradients or mesh on all screens except Now Playing and Lyrics (which keep `now_playing_background`). Cards, sheets, dialogs, menus, dock, and mini-player use central neutral dark greys (`#0E0E0E`–`#141414`). No effect in Light or Default theme.
+
 
 
 Hero/overlay: hero base #211710, cream text #FFF8EC, "Play now" button #F9EDDF with text #39271C.
@@ -84,7 +86,7 @@ Dynamic OFF: neutral Default theme, no mesh. Bedside: pure black.
 
 \## 9. Screens
 
-Navigation: 5 bottom tabs (Home, Tracks, Albums, Stats, Playlists). Settings from the Home header. Now Playing from mini player or hero "Play now".
+Navigation: up to 6 bottom tabs in fixed order (Home, Tracks, Albums, Artists, Stats, Playlists). Home and Tracks are always shown; Albums, Artists (default OFF), Stats, and Playlists can be toggled in Settings -> Appearance -> Tabs. Settings from the Home header. Now Playing from mini player or hero "Play now".
 
 
 
@@ -93,6 +95,8 @@ Navigation: 5 bottom tabs (Home, Tracks, Albums, Stats, Playlists). Settings fro
 9.2 Tracks: header 110dp bottom-aligned, title "All songs", subtitle "On device - N tracks", More button. Tool row: "Play"/"Pause" pill (selected fill, bold), circular Sort and Filters buttons (Filters highlighted when a filter is on). Search pill (surface fill, 1px border, magnifier, placeholder "Find a song by title or artist", X when text). Active filters banner pill e.g. "Lossless - Favorites \[Clear]". Track row (60dp min, 14dp radius): 44dp cover (12dp radius), title bold 16sp ellipsis, artist 14sp muted, optional FLAC badge (pill, 12sp bold, tracked 0.05em, selected fill, accent text), duration (tabular numbers, muted), trailing 48dp button (More; pause/play on current; check in selection mode). Active/selected row: selected fill with glass tint; playing title uses accent text. Selection mode: header shows Close + "N selected" + Queue action. Empty search: music-note icon, "No matching tracks", "Try another search or clear your filters."
 
 9.3 Albums: single-column list of pill rows (glass-tinted, 64dp min): 52dp circular cover, title bold 16sp, artist muted. Tap opens Album detail.
+
+9.3b Artists (optional tab, default OFF): single-column list of pill rows (64dp min, 52dp circular cover, artist name, "N albums · N songs", alphabet scroll strip), sorted alphabetically via `AlphabeticalSort`. Tapping opens Artist detail (hero cover, Play/Shuffle, Albums shelf, Tracks list with Jump to current).
 
 9.4 Folders: full-width pill rows (surface fill, 1px line border, title + muted subtitle, chevron).
 
@@ -110,7 +114,7 @@ Navigation: 5 bottom tabs (Home, Tracks, Albums, Stats, Playlists). Settings fro
 
 9.11 Bedside: true black #000, no atmosphere. Header: Close, eyebrow "BEDSIDE", Moon button (sleep timer). Center: huge clock (56sp regular, tap toggles controls), "Sleep - 30 min" muted, title bold, artist, transport (max 260dp wide).
 
-9.12 Settings: Back + "Settings". Titled blocks (20sp bold block title, pill rows with 1px border, surface fill). Theme: radio rows "Default - Consistent warm neutral surfaces" and "Dynamic artwork - Tint backgrounds and glass controls from the current cover". Playback, Audio, Library, Queue, Lyrics, Timer sections as in the app. Tinted banner for the battery tip. Switch: 48x28 pill; off = transparent fill, muted border, 20dp muted knob left; on = accent fill, accent border, dark #29201B knob right.
+9.12 Settings: Back + "Settings". Titled blocks (20sp bold block title, pill rows with 1px border, surface fill). Theme: radio rows "Default - Consistent warm neutral surfaces" and "Dynamic artwork - Tint backgrounds and glass controls from the current cover", plus AMOLED black switch and Tabs sub-block (Home/Tracks disabled "Always shown"; toggles for Albums, Artists, Stats, Playlists). Playback, Audio, Library, Queue, Lyrics, Timer sections as in the app. Tinted banner for the battery tip. Switch: 48x28 pill; off = transparent fill, muted border, 20dp muted knob left; on = accent fill, accent border, dark #29201B knob right.
 
 9.13 Sheets and dialogs: slide up over scrim #100B08A0; 32dp top corners; glass material; 36x4 drag handle; header row (24sp semibold title + circular Close); max height 87%. Chips/pills: 48dp min height, full-round, bg = background, selected = selected fill. Center dialog: 28dp radius, 20dp margin, no handle. Modes sheet: three pill options (Bedside, Focus, Sleep timer) with 40dp circular icon chip, title, description, chevron. Sleep timer: presets 15/30/45/60, End of current track, custom minutes (1-720) + Start, Gradual fade-out switch, fade duration slider. Equalizer: switch, preset chips, vertical band sliders (138dp tall) with Hz labels and live values, bass boost and virtualizer sliders, Samsung note banner. Playback settings: Resume playback, ReplayGain switches, Track/Album mode radio. Filters and Sort sheets as in the app.
 

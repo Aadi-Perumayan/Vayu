@@ -33,6 +33,8 @@ import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.mergeHomeLayout
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.LyricsStyle
+import com.example.vayu.ui.navigation.TabId
+import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
@@ -74,6 +76,15 @@ class AppPreferencesDataStore internal constructor(
 
     val amoledBlack: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_AMOLED_BLACK] ?: false
+    }
+
+    val tabVisibilityConfig: Flow<TabVisibilityConfig> = dataStore.data.map { prefs ->
+        TabVisibilityConfig(
+            albumsVisible = prefs[KEY_TAB_ALBUMS_VISIBLE] ?: true,
+            artistsVisible = prefs[KEY_TAB_ARTISTS_VISIBLE] ?: false,
+            statsVisible = prefs[KEY_TAB_STATS_VISIBLE] ?: true,
+            playlistsVisible = prefs[KEY_TAB_PLAYLISTS_VISIBLE] ?: true,
+        )
     }
 
     val dynamicArtworkEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -291,6 +302,19 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setAmoledBlack(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_AMOLED_BLACK] = enabled
+        }
+    }
+
+    suspend fun setTabVisible(tabId: TabId, visible: Boolean) {
+        val key = when (tabId) {
+            TabId.HOME, TabId.TRACKS -> return
+            TabId.ALBUMS -> KEY_TAB_ALBUMS_VISIBLE
+            TabId.ARTISTS -> KEY_TAB_ARTISTS_VISIBLE
+            TabId.STATS -> KEY_TAB_STATS_VISIBLE
+            TabId.PLAYLISTS -> KEY_TAB_PLAYLISTS_VISIBLE
+        }
+        dataStore.edit { prefs ->
+            prefs[key] = visible
         }
     }
 
@@ -724,6 +748,10 @@ class AppPreferencesDataStore internal constructor(
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
+        val KEY_TAB_ALBUMS_VISIBLE = booleanPreferencesKey("tab_albums_visible")
+        val KEY_TAB_ARTISTS_VISIBLE = booleanPreferencesKey("tab_artists_visible")
+        val KEY_TAB_STATS_VISIBLE = booleanPreferencesKey("tab_stats_visible")
+        val KEY_TAB_PLAYLISTS_VISIBLE = booleanPreferencesKey("tab_playlists_visible")
         val KEY_DYNAMIC_ARTWORK_ENABLED = booleanPreferencesKey("dynamic_artwork_enabled")
         val KEY_THEME_ENGINE_DYNAMIC_ARTWORK = booleanPreferencesKey("theme_engine_dynamic_artwork")
         val KEY_NOW_PLAYING_BACKGROUND = stringPreferencesKey("now_playing_background")

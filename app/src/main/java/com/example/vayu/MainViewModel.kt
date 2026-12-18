@@ -11,6 +11,7 @@ import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.repository.DeviceDeleteResult
 import com.example.vayu.data.repository.LibraryRepository
@@ -81,6 +82,13 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = false,
+        )
+
+    val tabVisibilityConfig: StateFlow<TabVisibilityConfig> = preferencesRepository.tabVisibilityConfig
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = TabVisibilityConfig(),
         )
 
     val dynamicArtworkEnabled: StateFlow<Boolean> = preferencesRepository.dynamicArtworkEnabled

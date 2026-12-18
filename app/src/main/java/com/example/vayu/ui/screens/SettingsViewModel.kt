@@ -26,6 +26,8 @@ import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.ui.navigation.TabId
+import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.mediastore.NonMusicAudioFilter
 import com.example.vayu.data.repository.BackupRestoreRepository
@@ -204,6 +206,13 @@ class SettingsViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(),
             initialValue = false,
+        )
+
+    val tabVisibilityConfig: StateFlow<TabVisibilityConfig> =
+        preferencesRepository.tabVisibilityConfig.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = TabVisibilityConfig(),
         )
 
     val recapNotificationEnabled: StateFlow<Boolean> =
@@ -439,6 +448,12 @@ class SettingsViewModel @Inject constructor(
     fun setAmoledBlack(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setAmoledBlack(enabled)
+        }
+    }
+
+    fun setTabVisible(tabId: TabId, visible: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setTabVisible(tabId, visible)
         }
     }
 

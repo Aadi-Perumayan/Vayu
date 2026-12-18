@@ -1,5 +1,6 @@
 package com.example.vayu.data.repository
 
+import com.example.vayu.core.model.ArtistSummary
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.HistorySmartListRow
 import com.example.vayu.core.model.LibraryScopeMode
@@ -34,6 +35,7 @@ interface LibraryRepository {
     ): Flow<List<Track>>
 
     fun observeStatsTracks(): Flow<List<StatsTrackRow>>
+    fun observeArtistSummaries(): Flow<List<ArtistSummary>> = kotlinx.coroutines.flow.flowOf(emptyList())
     fun observeStatsPlayHistory(): Flow<List<StatsPlayHistoryRow>>
     fun observeHistorySmartListRows(): Flow<List<HistorySmartListRow>>
 

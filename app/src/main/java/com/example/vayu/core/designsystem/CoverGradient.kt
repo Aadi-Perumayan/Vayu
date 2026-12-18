@@ -449,14 +449,17 @@ fun CoverGradientBackground(
     isVisible: Boolean = true,
 ) {
     val motion = VayuThemeTokens.motion
-    val stopsState = remember { mutableStateOf(targetStops ?: CoverGradientStops.Transparent) }
+    val colors = VayuThemeTokens.colors
+    val isAmoledActive = LocalIsAmoledActive.current || (colors.isAmoledBlack && !colors.isLight)
+    val effectiveTargetStops = if (isAmoledActive) null else targetStops
+    val stopsState = remember { mutableStateOf(effectiveTargetStops ?: CoverGradientStops.Transparent) }
     val colorProgress = remember { Animatable(1f) }
     val visibilityAlpha = remember { Animatable(if (isVisible) 1f else 0f) }
     val brushCache = remember { GradientBrushCache() }
 
-    LaunchedEffect(targetStops, motion.reducedMotion) {
+    LaunchedEffect(effectiveTargetStops, motion.reducedMotion) {
         val current = stopsState.value
-        val resolvedTarget = targetStops
+        val resolvedTarget = effectiveTargetStops
         val currentInvisible = current.primary.alpha <= 0.0001f &&
             current.secondary.alpha <= 0.0001f &&
             current.accent.alpha <= 0.0001f
@@ -531,7 +534,7 @@ fun CoverGradientBackground(
             .fillMaxSize()
             .graphicsLayer()
             .drawBehind {
-                if (size.width <= 0f || size.height <= 0f) return@drawBehind
+                if (size.width <= 0f || size.height <= 0f || isAmoledActive) return@drawBehind
                 val drawStops = stopsState.value
                 val vis = visibilityAlpha.value.coerceIn(0f, 1f)
                 val maxAlpha = maxOf(

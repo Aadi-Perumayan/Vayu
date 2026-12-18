@@ -31,7 +31,7 @@
     <string name="now_playing_forward_10">Forward 10 seconds</string>
     <string name="now_playing_action_lyrics">Lyrics</string>
     <string name="now_playing_action_queue">Queue</string>
-    <string name="now_playing_action_modes">Modes</string>
+    <string name="now_playing_action_modes">Options</string>
     <string name="now_playing_previous">Previous track</string>
     <string name="now_playing_next">Next track</string>
     <string name="now_playing_play">Play</string>
@@ -88,7 +88,7 @@
     <string name="dialog_paste_lyrics_title">Paste lyrics</string>
     <string name="dialog_paste_lyrics_placeholder">Paste plain lyrics or [mm:ss.xx] synced LRC lines…</string>
     <string name="dialog_paste_lyrics_save">Save lyrics</string>
-    <string name="modes_panel_title">Playback modes</string>
+    <string name="modes_panel_title">Options</string>
     <string name="lyrics_panel_title">Lyrics</string>
     <string name="lyrics_panel_expand_cd">Open full screen lyrics</string>
     <string name="lyrics_panel_loading_cd">Loading lyrics</string>
@@ -109,6 +109,14 @@
     <string name="settings_section_state_collapsed">Collapsed</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_home_layout">Home layout</string>
+    <string name="settings_section_tabs">Tabs</string>
+    <string name="settings_tab_always_shown">Always shown</string>
+    <string name="settings_tab_home">Home</string>
+    <string name="settings_tab_tracks">Tracks</string>
+    <string name="settings_tab_albums">Albums</string>
+    <string name="settings_tab_artists">Artists</string>
+    <string name="settings_tab_stats">Stats</string>
+    <string name="settings_tab_playlists">Playlists</string>
     <string name="settings_home_layout_subtitle">Reorder or hide the sections on Home</string>
     <string name="settings_home_layout_section_hero">Hero</string>
     <string name="settings_home_layout_section_quick_actions">Quick actions</string>
@@ -140,7 +148,7 @@
     <string name="settings_theme_mode_light">Light</string>
     <string name="settings_theme_mode_dark">Dark</string>
     <string name="settings_amoled_black_title">AMOLED black</string>
-    <string name="settings_amoled_black_desc">True black backgrounds on dark theme</string>
+    <string name="settings_amoled_black_desc">True black backgrounds with no colour gradients on dark theme. Now Playing and Lyrics keep their own background.</string>
 
     <string name="settings_artwork_title">Artwork</string>
     <string name="settings_artwork_desc">Tint surfaces and controls from the current cover, or keep warm neutral colors</string>

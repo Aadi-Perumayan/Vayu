@@ -171,7 +171,9 @@ fun VayuMeshBackground(
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
-    val meshWeight = remember { Animatable(if (isDynamicMeshActive) 1f else 0f) }
+    val isAmoledActive = LocalIsAmoledActive.current || (colors.isAmoledBlack && !colors.isLight)
+    val effectiveDynamicMeshActive = isDynamicMeshActive && !isAmoledActive
+    val meshWeight = remember { Animatable(if (effectiveDynamicMeshActive) 1f else 0f) }
     val transitionTracker = remember {
         MeshTransitionTracker(
             lastDarkAppearance = isDarkAppearance,
@@ -179,8 +181,8 @@ fun VayuMeshBackground(
         )
     }
 
-    LaunchedEffect(isDynamicMeshActive, isDarkAppearance, dynamicArtworkEnabled, motion.reducedMotion) {
-        val target = if (isDynamicMeshActive) 1f else 0f
+    LaunchedEffect(effectiveDynamicMeshActive, isDarkAppearance, dynamicArtworkEnabled, motion.reducedMotion) {
+        val target = if (effectiveDynamicMeshActive) 1f else 0f
         val modeChanged = transitionTracker.lastDarkAppearance != isDarkAppearance ||
             transitionTracker.lastDynamicArtworkEnabled != dynamicArtworkEnabled
         transitionTracker.lastDarkAppearance = isDarkAppearance

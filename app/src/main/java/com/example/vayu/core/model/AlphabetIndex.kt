@@ -75,6 +75,23 @@ object AlphabetIndexBuilder {
         )
     }
 
+    fun buildIndexForNames(names: List<String>): TracksAlphabetIndex {
+        if (names.isEmpty()) return TracksAlphabetIndex()
+        val letters = ASCENDING_LETTERS
+        val map = LinkedHashMap<String, Int>(letters.size)
+        names.forEachIndexed { index, name ->
+            val letter = AlphabeticalSort.groupLetter(name)
+            if (!map.containsKey(letter)) {
+                map[letter] = index
+            }
+        }
+        return TracksAlphabetIndex(
+            letters = letters,
+            letterToTrackIndex = map,
+            availableLetters = letters.filter { it in map },
+        )
+    }
+
     fun resolveDisplayedSlots(
         fullLetters: List<String>,
         availableHeightPx: Float,

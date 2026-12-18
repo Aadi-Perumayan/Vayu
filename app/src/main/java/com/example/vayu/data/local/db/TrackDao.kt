@@ -55,6 +55,16 @@ interface TrackDao {
 
     @Query(
         """
+        SELECT mediaStoreId, artist, albumArtist, album, albumId, contentUri, relativePath
+        FROM tracks
+        WHERE isVisible = 1
+        ORDER BY mediaStoreId ASC
+        """,
+    )
+    fun observeArtistTrackProjections(): Flow<List<ArtistTrackProjection>>
+
+    @Query(
+        """
         UPDATE tracks
         SET year = :year,
             sizeBytes = :sizeBytes,
@@ -200,6 +210,16 @@ interface TrackDao {
             }
         }
     }
+
+    data class ArtistTrackProjection(
+        val mediaStoreId: Long,
+        val artist: String,
+        val albumArtist: String?,
+        val album: String,
+        val albumId: Long,
+        val contentUri: String,
+        val relativePath: String,
+    )
 
     data class TrackStatsBackfill(
         val mediaStoreId: Long,

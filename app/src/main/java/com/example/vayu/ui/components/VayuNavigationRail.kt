@@ -48,6 +48,7 @@ fun VayuNavigationRail(
     currentDestination: VayuDestination,
     onSelectDestination: (VayuDestination) -> Unit,
     modifier: Modifier = Modifier,
+    visibleDestinations: List<VayuDestination> = VayuDestination.entries,
 ) {
     val colors = VayuThemeTokens.colors
     val shapes = VayuThemeTokens.shapes
@@ -76,7 +77,7 @@ fun VayuNavigationRail(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
-                VayuDestination.entries.forEach { destination ->
+                visibleDestinations.forEach { destination ->
                     val isSelected = destination == currentDestination
                     val selectionFraction by animateFloatAsState(
                         targetValue = if (isSelected) 1f else 0f,

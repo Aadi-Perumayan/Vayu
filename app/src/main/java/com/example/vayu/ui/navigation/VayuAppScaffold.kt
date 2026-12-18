@@ -130,6 +130,7 @@ import com.example.vayu.ui.player.defaultQueuePlaylistName
 import com.example.vayu.ui.screens.AlbumDetailScreen
 import com.example.vayu.ui.screens.AlbumsScreen
 import com.example.vayu.ui.screens.ArtistDetailScreen
+import com.example.vayu.ui.screens.ArtistsScreen
 import com.example.vayu.ui.screens.FavoritesScreen
 import com.example.vayu.ui.screens.FolderDetailScreen
 import com.example.vayu.ui.screens.FoldersScreen
@@ -166,6 +167,7 @@ fun VayuAppScaffold(
     coverGradientStrength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
+    tabVisibilityConfig: TabVisibilityConfig = TabVisibilityConfig(),
     keepScreenOnEnabled: Boolean,
     bedsideTimerMinutes: Int,
     bedsideBrightness: BedsideBrightness,
@@ -208,6 +210,24 @@ fun VayuAppScaffold(
         }
     }
 
+    val visibleDestinations = remember(tabVisibilityConfig) {
+        visibleVayuDestinations(tabVisibilityConfig)
+    }
+    val visibleTabIds = remember(tabVisibilityConfig) {
+        resolveVisibleTabs(tabVisibilityConfig).toSet()
+    }
+
+    LaunchedEffect(currentRoute, visibleDestinations) {
+        if (isMainTabRoute(currentRoute) && visibleDestinations.none { it.route == currentRoute }) {
+            navController.navigate(VayuDestination.HOME.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    inclusive = false
+                }
+                launchSingleTop = true
+            }
+        }
+    }
+
     val currentDestination = when {
         currentRoute == VayuDestination.HOME.route ||
             currentRoute == ROUTE_FAVORITES ||
@@ -217,8 +237,13 @@ fun VayuAppScaffold(
             currentRoute?.startsWith("settings") == true -> VayuDestination.HOME
         currentRoute == VayuDestination.TRACKS.route -> VayuDestination.TRACKS
         currentRoute == VayuDestination.ALBUMS.route ||
-            currentRoute?.startsWith("album/") == true ||
-            currentRoute?.startsWith("artist/") == true -> VayuDestination.ALBUMS
+            currentRoute?.startsWith("album/") == true -> VayuDestination.ALBUMS
+        currentRoute == VayuDestination.ARTISTS.route -> VayuDestination.ARTISTS
+        currentRoute?.startsWith("artist/") == true -> when {
+            TabId.ARTISTS in visibleTabIds -> VayuDestination.ARTISTS
+            TabId.ALBUMS in visibleTabIds -> VayuDestination.ALBUMS
+            else -> VayuDestination.HOME
+        }
         currentRoute == VayuDestination.STATS.route -> VayuDestination.STATS
         currentRoute == VayuDestination.PLAYLISTS.route ||
             currentRoute?.startsWith("playlist/") == true ||
@@ -592,6 +617,7 @@ fun VayuAppScaffold(
                         VayuNavigationRail(
                             currentDestination = currentDestination,
                             onSelectDestination = onSelectTab,
+                            visibleDestinations = visibleDestinations,
                         )
                     }
                 }
@@ -610,8 +636,8 @@ fun VayuAppScaffold(
                             if (isMainTabRoute(fromRoute) && isMainTabRoute(toRoute)) {
                                 transitionTable.getValue(
                                     selectTabTransitionKind(
-                                        fromIndex = tabIndexForRoute(fromRoute),
-                                        toIndex = tabIndexForRoute(toRoute),
+                                        fromIndex = tabIndexForRoute(fromRoute, visibleDestinations),
+                                        toIndex = tabIndexForRoute(toRoute, visibleDestinations),
                                         reducedMotion = motion.reducedMotion,
                                     ),
                                 ).enter
@@ -625,8 +651,8 @@ fun VayuAppScaffold(
                             if (isMainTabRoute(fromRoute) && isMainTabRoute(toRoute)) {
                                 transitionTable.getValue(
                                     selectTabTransitionKind(
-                                        fromIndex = tabIndexForRoute(fromRoute),
-                                        toIndex = tabIndexForRoute(toRoute),
+                                        fromIndex = tabIndexForRoute(fromRoute, visibleDestinations),
+                                        toIndex = tabIndexForRoute(toRoute, visibleDestinations),
                                         reducedMotion = motion.reducedMotion,
                                     ),
                                 ).exit
@@ -822,7 +848,8 @@ fun VayuAppScaffold(
                 }
             }
             composable(VayuDestination.ALBUMS.route) {
-                val tabTransition = this@composable.transition
+                if (TabId.ALBUMS in visibleTabIds) {
+                    val tabTransition = this@composable.transition
                 val enableAlbumsSharedElement = shouldEnableTabSharedElement(
                     tab = VayuDestination.ALBUMS,
                     selectedTabRoute = currentRoute,
@@ -887,6 +914,21 @@ fun VayuAppScaffold(
                                 onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                             )
                         }
+                    }
+                }
+                }
+            }
+            composable(VayuDestination.ARTISTS.route) {
+                if (TabId.ARTISTS in visibleTabIds) {
+                    CenteredMaxWidthContainer(maxWidth = 1120.dp) {
+                        ArtistsScreen(
+                            contentPadding = tabDockClearancePadding,
+                            isTabVisible = currentRoute == VayuDestination.ARTISTS.route,
+                            onOpenArtist = { artistName ->
+                                navController.navigate("artist/${Uri.encode(artistName)}")
+                            },
+                            onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
+                        )
                     }
                 }
             }
@@ -962,17 +1004,28 @@ fun VayuAppScaffold(
                         contentPadding = detailDockClearancePadding,
                         onNavigateBack = { navController.popBackStack() },
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                        onOpenAlbum = { albumKey ->
+                            navController.navigate("album/${Uri.encode(albumKey)}")
+                        },
+                        isFrontScreen = !isNowPlayingOpen && currentRoute == ROUTE_ARTIST_DETAIL,
+                        coverGradientEnabled = coverGradientEnabled,
+                        coverGradientStrength = coverGradientStrength,
+                        dynamicArtworkEnabled = dynamicArtworkEnabled,
+                        isDarkAppearance = isDarkAppearance,
+                        embeddedArtworkLoader = embeddedArtworkLoader,
                     )
                 }
             }
             composable(VayuDestination.STATS.route) {
-                CenteredMaxWidthContainer {
-                    StatisticsScreen(
-                        contentPadding = tabDockClearancePadding,
-                        isTabVisible = currentRoute == VayuDestination.STATS.route,
-                        isRecapAvailable = recapState.isLatestRecapAvailable,
-                        onOpenRecap = { recapViewModel.openLatestRecap(markShown = false) },
-                    )
+                if (TabId.STATS in visibleTabIds) {
+                    CenteredMaxWidthContainer {
+                        StatisticsScreen(
+                            contentPadding = tabDockClearancePadding,
+                            isTabVisible = currentRoute == VayuDestination.STATS.route,
+                            isRecapAvailable = recapState.isLatestRecapAvailable,
+                            onOpenRecap = { recapViewModel.openLatestRecap(markShown = false) },
+                        )
+                    }
                 }
             }
             composable(
@@ -1025,7 +1078,8 @@ fun VayuAppScaffold(
                 }
             }
             composable(VayuDestination.PLAYLISTS.route) {
-                val tabTransition = this@composable.transition
+                if (TabId.PLAYLISTS in visibleTabIds) {
+                    val tabTransition = this@composable.transition
                 val enablePlaylistsSharedElement = shouldEnableTabSharedElement(
                     tab = VayuDestination.PLAYLISTS,
                     selectedTabRoute = currentRoute,
@@ -1113,6 +1167,7 @@ fun VayuAppScaffold(
                             )
                         }
                     }
+                }
                 }
             }
             composable(
@@ -1329,6 +1384,7 @@ fun VayuAppScaffold(
                                     VayuNavigationDock(
                                         currentDestination = currentDestination,
                                         onSelectDestination = onSelectTab,
+                                        visibleDestinations = visibleDestinations,
                                         onBarHeightChanged = { heightPx ->
                                             if (heightPx != measuredNavBarHeightPx) {
                                                 measuredNavBarHeightPx = heightPx
@@ -1747,6 +1803,7 @@ internal fun isMainTabRoute(route: String?): Boolean =
     route == VayuDestination.HOME.route ||
         route == VayuDestination.TRACKS.route ||
         route == VayuDestination.ALBUMS.route ||
+        route == VayuDestination.ARTISTS.route ||
         route == VayuDestination.STATS.route ||
         route == VayuDestination.PLAYLISTS.route
 

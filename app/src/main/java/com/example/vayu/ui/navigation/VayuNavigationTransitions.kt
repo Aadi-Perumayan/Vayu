@@ -86,8 +86,10 @@ internal enum class TabSwitchDirection {
     RIGHT,
 }
 
-internal fun tabIndexForRoute(route: String?): Int =
-    VayuDestination.entries.indexOfFirst { it.route == route }
+internal fun tabIndexForRoute(
+    route: String?,
+    visibleDestinations: List<VayuDestination> = visibleVayuDestinations(TabVisibilityConfig()),
+): Int = visibleDestinations.indexOfFirst { it.route == route }
 
 /**
  * Pure tab-switch direction decision:
