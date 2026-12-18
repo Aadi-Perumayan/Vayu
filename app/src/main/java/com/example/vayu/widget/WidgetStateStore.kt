@@ -26,6 +26,7 @@ data class WidgetDisplayState(
     val trackId: Long? = null,
     val title: String? = null,
     val artist: String? = null,
+    val album: String? = null,
     val isPlaying: Boolean = false,
     val rawCoverPath: String? = null,
     val maskedCoverPath: String? = null,
@@ -38,6 +39,9 @@ data class WidgetDisplayState(
     val isDark: Boolean = false,
     val hasCover: Boolean = false,
     val progressPercent: Int? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val lastPlayedTrackId: Long? = null,
 ) {
     fun toSignature(): WidgetUpdateSignature = WidgetUpdateSignature(
         trackId = trackId,
@@ -49,12 +53,18 @@ data class WidgetDisplayState(
         isDark = isDark,
         hasCover = hasCover,
         progressPercent = progressPercent,
+        elapsedSeconds = WidgetProgressLogic.elapsedSecondBucket(
+            positionMs = positionMs,
+            durationMs = durationMs,
+            hasTrack = trackId != null,
+        ),
     )
 
     fun writeToPreferences(prefs: MutablePreferences) {
         if (trackId != null) prefs[Keys.TRACK_ID] = trackId else prefs.remove(Keys.TRACK_ID)
         if (title != null) prefs[Keys.TITLE] = title else prefs.remove(Keys.TITLE)
         if (artist != null) prefs[Keys.ARTIST] = artist else prefs.remove(Keys.ARTIST)
+        if (album != null) prefs[Keys.ALBUM] = album else prefs.remove(Keys.ALBUM)
         prefs[Keys.IS_PLAYING] = isPlaying
         if (rawCoverPath != null) prefs[Keys.RAW_COVER_PATH] = rawCoverPath else prefs.remove(Keys.RAW_COVER_PATH)
         if (maskedCoverPath != null) prefs[Keys.MASKED_COVER_PATH] = maskedCoverPath else prefs.remove(Keys.MASKED_COVER_PATH)
@@ -67,12 +77,16 @@ data class WidgetDisplayState(
         prefs[Keys.IS_DARK] = isDark
         prefs[Keys.HAS_COVER] = hasCover
         if (progressPercent != null) prefs[Keys.PROGRESS_PERCENT] = progressPercent else prefs.remove(Keys.PROGRESS_PERCENT)
+        prefs[Keys.POSITION_MS] = positionMs
+        prefs[Keys.DURATION_MS] = durationMs
+        if (lastPlayedTrackId != null) prefs[Keys.LAST_PLAYED_TRACK_ID] = lastPlayedTrackId else prefs.remove(Keys.LAST_PLAYED_TRACK_ID)
     }
 
     private object Keys {
         val TRACK_ID = longPreferencesKey("track_id")
         val TITLE = stringPreferencesKey("title")
         val ARTIST = stringPreferencesKey("artist")
+        val ALBUM = stringPreferencesKey("album")
         val IS_PLAYING = booleanPreferencesKey("is_playing")
         val RAW_COVER_PATH = stringPreferencesKey("raw_cover_path")
         val MASKED_COVER_PATH = stringPreferencesKey("masked_cover_path")
@@ -85,6 +99,9 @@ data class WidgetDisplayState(
         val IS_DARK = booleanPreferencesKey("is_dark")
         val HAS_COVER = booleanPreferencesKey("has_cover")
         val PROGRESS_PERCENT = intPreferencesKey("progress_percent")
+        val POSITION_MS = longPreferencesKey("position_ms")
+        val DURATION_MS = longPreferencesKey("duration_ms")
+        val LAST_PLAYED_TRACK_ID = longPreferencesKey("last_played_track_id")
     }
 
     companion object {
@@ -92,6 +109,7 @@ data class WidgetDisplayState(
             trackId = prefs[Keys.TRACK_ID],
             title = prefs[Keys.TITLE],
             artist = prefs[Keys.ARTIST],
+            album = prefs[Keys.ALBUM],
             isPlaying = prefs[Keys.IS_PLAYING] ?: false,
             rawCoverPath = prefs[Keys.RAW_COVER_PATH],
             maskedCoverPath = prefs[Keys.MASKED_COVER_PATH],
@@ -104,6 +122,9 @@ data class WidgetDisplayState(
             isDark = prefs[Keys.IS_DARK] ?: false,
             hasCover = prefs[Keys.HAS_COVER] ?: false,
             progressPercent = prefs[Keys.PROGRESS_PERCENT],
+            positionMs = prefs[Keys.POSITION_MS] ?: 0L,
+            durationMs = prefs[Keys.DURATION_MS] ?: 0L,
+            lastPlayedTrackId = prefs[Keys.LAST_PLAYED_TRACK_ID],
         )
     }
 }

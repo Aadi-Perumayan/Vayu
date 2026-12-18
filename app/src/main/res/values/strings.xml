@@ -648,6 +648,8 @@
     <string name="widget_cover_name">Vayu cover</string>
     <string name="widget_cover_description">Compact album art with playback controls</string>
     <string name="widget_nothing_playing">Nothing playing</string>
+    <string name="widget_tap_to_play">Tap to play</string>
+    <string name="widget_resume_last">Resume last</string>
     <string name="widget_cd_previous">Previous</string>
     <string name="widget_cd_play">Play</string>
     <string name="widget_cd_pause">Pause</string>

@@ -197,26 +197,100 @@ class WidgetPlayPauseAction : BaseWidgetPlaybackAction() {
             controller.play()
             return
         }
-        // Queue is empty: shuffle all library songs via the same path as Home/Tracks "Shuffle all".
+        // Queue is empty: resume last played queue/track at 0:00 (non-shuffled), or shuffle all, or open app.
         val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
             WidgetEntryPoint::class.java,
         )
-        val tracks = withContext(Dispatchers.IO) {
-            entryPoint.libraryRepository().tracks.first()
+        val (savedQueue, persistedState, widgetState, libraryTracks) = withContext(Dispatchers.IO) {
+            val queue = entryPoint.playbackPersistenceManager().loadQueue()
+            val pState = entryPoint.playbackPersistenceManager().loadPlaybackState()
+            val wState = entryPoint.widgetStateStore().read()
+            val tracks = entryPoint.libraryRepository().tracks.first()
+            Quad(queue, pState, wState, tracks)
         }
-        if (tracks.isEmpty()) {
-            context.startActivity(WidgetNavigation.openAppIntent(context))
-            return
+        val plan = WidgetResumeLogic.decide(
+            savedQueueTrackIds = savedQueue.map { it.mediaStoreId },
+            savedQueueIndex = persistedState.currentIndex,
+            rememberedTrackId = widgetState.lastPlayedTrackId,
+            libraryTrackIds = libraryTracks.map { it.mediaStoreId },
+        )
+        when (plan.strategy) {
+            WidgetResumeStrategy.RESTORE_SAVED_QUEUE -> {
+                val mediaItems = savedQueue.map { MediaItemMapper.toMediaItem(it) }
+                controller.shuffleModeEnabled = false
+                controller.setMediaItems(mediaItems, plan.startIndex, 0L)
+                controller.prepare()
+                controller.play()
+            }
+            WidgetResumeStrategy.PLAY_REMEMBERED_TRACK -> {
+                val track = libraryTracks[plan.startIndex]
+                val mediaItem = MediaItemMapper.toMediaItem(track)
+                controller.shuffleModeEnabled = false
+                controller.setMediaItems(listOf(mediaItem), 0, 0L)
+                controller.prepare()
+                controller.play()
+                withContext(Dispatchers.IO) {
+                    entryPoint.playbackPersistenceManager().saveQueue(listOf(track))
+                }
+            }
+            WidgetResumeStrategy.SHUFFLE_LIBRARY -> {
+                val mediaItems = libraryTracks.map { MediaItemMapper.toMediaItem(it) }
+                val randomStart = libraryTracks.indices.random()
+                controller.shuffleModeEnabled = true
+                controller.setMediaItems(mediaItems, randomStart, 0L)
+                controller.prepare()
+                controller.play()
+                withContext(Dispatchers.IO) {
+                    entryPoint.playbackPersistenceManager().saveQueue(libraryTracks)
+                }
+            }
+            WidgetResumeStrategy.OPEN_APP -> {
+                context.startActivity(WidgetNavigation.openAppIntent(context))
+            }
         }
-        val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
-        val randomStart = tracks.indices.random()
-        controller.shuffleModeEnabled = true
-        controller.setMediaItems(mediaItems, randomStart, 0L)
-        controller.prepare()
-        controller.play()
-        withContext(Dispatchers.IO) {
-            entryPoint.playbackPersistenceManager().saveQueue(tracks)
+    }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+}
+
+enum class WidgetResumeStrategy {
+    RESTORE_SAVED_QUEUE,
+    PLAY_REMEMBERED_TRACK,
+    SHUFFLE_LIBRARY,
+    OPEN_APP,
+}
+
+data class WidgetResumePlan(
+    val strategy: WidgetResumeStrategy,
+    val startIndex: Int = 0,
+)
+
+object WidgetResumeLogic {
+    fun decide(
+        savedQueueTrackIds: List<Long>,
+        savedQueueIndex: Int,
+        rememberedTrackId: Long?,
+        libraryTrackIds: List<Long>,
+    ): WidgetResumePlan {
+        if (savedQueueTrackIds.isNotEmpty() && rememberedTrackId != null) {
+            val idx = savedQueueTrackIds.indexOf(rememberedTrackId)
+            if (idx >= 0) {
+                return WidgetResumePlan(WidgetResumeStrategy.RESTORE_SAVED_QUEUE, idx)
+            }
         }
+        if (savedQueueTrackIds.isNotEmpty() && savedQueueIndex in savedQueueTrackIds.indices) {
+            return WidgetResumePlan(WidgetResumeStrategy.RESTORE_SAVED_QUEUE, savedQueueIndex)
+        }
+        if (rememberedTrackId != null && rememberedTrackId in libraryTrackIds) {
+            return WidgetResumePlan(
+                strategy = WidgetResumeStrategy.PLAY_REMEMBERED_TRACK,
+                startIndex = libraryTrackIds.indexOf(rememberedTrackId),
+            )
+        }
+        if (libraryTrackIds.isNotEmpty()) {
+            return WidgetResumePlan(WidgetResumeStrategy.SHUFFLE_LIBRARY)
+        }
+        return WidgetResumePlan(WidgetResumeStrategy.OPEN_APP)
     }
 }

@@ -93,18 +93,24 @@ class VayuWidgetUpdater @Inject constructor(
         scope.launch {
             val manager = GlanceAppWidgetManager(context)
             val vayuIds = runCatching { manager.getGlanceIds(VayuWidget::class.java) }.getOrDefault(emptyList())
-            if (vayuIds.isEmpty()) return@launch
+            val coverIds = runCatching { manager.getGlanceIds(VayuCoverWidget::class.java) }.getOrDefault(emptyList())
+            if (vayuIds.isEmpty() && coverIds.isEmpty()) return@launch
 
             mutex.withLock {
                 val prev = stateStore.read()
+                val safeDur = durationMs.takeIf { it > 0L } ?: prev.durationMs
                 val nextPercent = WidgetProgressLogic.progressBucketPercent(
                     WidgetProgressLogic.computeProgressFraction(
                         positionMs = positionMs,
-                        durationMs = durationMs,
+                        durationMs = safeDur,
                         hasTrack = prev.trackId != null,
                     ),
                 )
-                val next = prev.copy(progressPercent = nextPercent)
+                val next = prev.copy(
+                    progressPercent = nextPercent,
+                    positionMs = positionMs.coerceAtLeast(0L),
+                    durationMs = safeDur,
+                )
                 if (!WidgetUpdateLogic.shouldUpdate(prev.toSignature(), next.toSignature())) {
                     return@withLock
                 }
@@ -116,6 +122,16 @@ class VayuWidgetUpdater @Inject constructor(
                             next.writeToPreferences(prefs)
                         }
                         vayuWidget.update(context, id)
+                    }.isSuccess
+                    if (ok) updatedAny = true
+                }
+                val coverWidget = VayuCoverWidget()
+                for (id in coverIds) {
+                    val ok = runCatching {
+                        updateAppWidgetState(context, id) { prefs ->
+                            next.writeToPreferences(prefs)
+                        }
+                        coverWidget.update(context, id)
                     }.isSuccess
                     if (ok) updatedAny = true
                 }
@@ -181,7 +197,9 @@ class VayuWidgetUpdater @Inject constructor(
             val targetTrackId = if (hasTrackOverride) trackOverride?.mediaStoreId else prev.trackId
             val targetTitle = if (hasTrackOverride) trackOverride?.title else prev.title
             val targetArtist = if (hasTrackOverride) trackOverride?.artist else prev.artist
+            val targetAlbum = if (hasTrackOverride) trackOverride?.album else prev.album
             val targetIsPlaying = isPlayingOverride ?: prev.isPlaying
+            val targetLastPlayedTrackId = targetTrackId ?: prev.lastPlayedTrackId
 
             val preparedCover = if (hasTrackOverride && trackOverride != null) {
                 coverCache.prepareCover(
@@ -229,11 +247,21 @@ class VayuWidgetUpdater @Inject constructor(
                 )
             }
 
+            val targetDurationMs = if (hasTrackOverride) {
+                durationMs.takeIf { it > 0L } ?: (trackOverride?.durationMs ?: 0L)
+            } else {
+                prev.durationMs
+            }
+            val targetPositionMs = if (hasTrackOverride) {
+                positionMs.coerceAtLeast(0L)
+            } else {
+                prev.positionMs
+            }
             val targetProgressPercent = if (hasTrackOverride) {
                 WidgetProgressLogic.progressBucketPercent(
                     WidgetProgressLogic.computeProgressFraction(
-                        positionMs = positionMs,
-                        durationMs = durationMs,
+                        positionMs = targetPositionMs,
+                        durationMs = targetDurationMs,
                         hasTrack = targetTrackId != null,
                     ),
                 )
@@ -245,6 +273,7 @@ class VayuWidgetUpdater @Inject constructor(
                 trackId = targetTrackId,
                 title = targetTitle,
                 artist = targetArtist,
+                album = targetAlbum,
                 isPlaying = targetIsPlaying,
                 rawCoverPath = preparedCover.rawCoverPath,
                 maskedCoverPath = preparedCover.maskedCoverPath,
@@ -257,6 +286,9 @@ class VayuWidgetUpdater @Inject constructor(
                 isDark = isDark,
                 hasCover = preparedCover.hasCover,
                 progressPercent = targetProgressPercent,
+                positionMs = targetPositionMs,
+                durationMs = targetDurationMs,
+                lastPlayedTrackId = targetLastPlayedTrackId,
             )
 
             if (!WidgetUpdateLogic.shouldUpdate(prev.toSignature(), next.toSignature())) {

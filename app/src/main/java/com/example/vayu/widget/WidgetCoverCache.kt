@@ -48,6 +48,42 @@ class WidgetCoverCache @Inject constructor(
         }
 
     private val progressBarCache = LruCache<ProgressBarCacheKey, Bitmap>(PROGRESS_BAR_CACHE_SIZE)
+    private val progressRingCache = LruCache<ProgressRingCacheKey, Bitmap>(PROGRESS_RING_CACHE_SIZE)
+
+    fun getOrCreateProgressRingBitmap(
+        sizePx: Int,
+        insetPx: Float,
+        strokeWidthPx: Float,
+        isCircle: Boolean,
+        progressPercent: Int,
+        trackArgb: Int,
+        fillArgb: Int,
+    ): Bitmap {
+        val safeSize = sizePx.coerceIn(32, MAX_RING_PX)
+        val safePercent = progressPercent.coerceIn(0, 100)
+        val key = ProgressRingCacheKey(
+            sizePx = safeSize,
+            insetTenths = (insetPx * 10f).roundToInt(),
+            strokeTenths = (strokeWidthPx * 10f).roundToInt(),
+            isCircle = isCircle,
+            progressPercent = safePercent,
+            trackArgb = trackArgb,
+            fillArgb = fillArgb,
+        )
+        progressRingCache.get(key)?.let { return it }
+
+        val bitmap = WidgetShapeMasker.createProgressRingBitmap(
+            sizePx = safeSize,
+            insetPx = insetPx,
+            strokeWidthPx = strokeWidthPx,
+            isCircle = isCircle,
+            fraction = safePercent / 100f,
+            trackArgb = trackArgb,
+            fillArgb = fillArgb,
+        )
+        progressRingCache.put(key, bitmap)
+        return bitmap
+    }
 
     fun getOrCreateProgressBarBitmap(
         widthPx: Int,
@@ -126,7 +162,7 @@ class WidgetCoverCache @Inject constructor(
         }
 
         val rawFile = File(cacheDir, "cover_$trackId.jpg")
-        val maskedFile = File(cacheDir, "masked_${trackId}_$shapeTag.png")
+        val maskedFile = File(cacheDir, "masked_v2_${trackId}_$shapeTag.png")
         val trackChanged = cachedTrackId != trackId
 
         var rawBitmap: Bitmap? = null
@@ -197,6 +233,32 @@ class WidgetCoverCache @Inject constructor(
         return runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
     }
 
+    suspend fun getOrCreateStripCircleCover(
+        trackId: Long?,
+        rawCoverPath: String?,
+        targetSizePx: Int,
+        borderWidthPx: Float,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        if (trackId == null || rawCoverPath.isNullOrBlank()) return@withContext null
+        val rawFile = File(rawCoverPath)
+        if (!rawFile.exists()) return@withContext null
+        val safeSize = targetSizePx.coerceIn(32, MAX_COVER_PX)
+        val outFile = File(cacheDir, "strip_circle_${trackId}_${safeSize}.png")
+        if (outFile.exists()) {
+            decodeFileBounded(outFile)?.let { return@withContext it }
+        }
+        val source = decodeFileBounded(rawFile) ?: return@withContext null
+        val rendered = WidgetShapeMasker.createZoomedCircleCoverBitmap(
+            source = source,
+            targetSizePx = safeSize,
+            zoom = 1.3f,
+            borderWidthPx = borderWidthPx.coerceAtLeast(1f),
+        )
+        source.recycle()
+        writePng(rendered, outFile)
+        rendered
+    }
+
     suspend fun getOrCreateBlurredBackground(
         trackId: Long?,
         rawCoverPath: String?,
@@ -205,6 +267,8 @@ class WidgetCoverCache @Inject constructor(
         cornerRadiusPx: Float,
         amoledBlack: Boolean,
         shapeTag: String,
+        forceDarkOverlay: Boolean = false,
+        borderWidthPx: Float = 2f,
     ): Bitmap? = withContext(Dispatchers.IO) {
         if (trackId == null || rawCoverPath.isNullOrBlank()) return@withContext null
         val rawFile = File(rawCoverPath)
@@ -220,10 +284,11 @@ class WidgetCoverCache @Inject constructor(
         val outW = (safeW * scale).roundToInt().coerceIn(64, MAX_BG_WIDTH_PX)
         val outH = (safeH * scale).roundToInt().coerceIn(48, MAX_BG_HEIGHT_PX)
         val scaledRadius = (cornerRadiusPx * scale).coerceAtLeast(0f)
-        val amoledTag = if (amoledBlack) "amoled" else "std"
+        val scaledBorder = (borderWidthPx * scale).coerceAtLeast(1f)
+        val amoledTag = if (amoledBlack && !forceDarkOverlay) "amoled" else "std"
         val bgFile = File(
             cacheDir,
-            "bg_${trackId}_${outW}x${outH}_${shapeTag}_${amoledTag}_${scaledRadius.roundToInt()}.png",
+            "bg_v2_${trackId}_${outW}x${outH}_${shapeTag}_${amoledTag}_${scaledRadius.roundToInt()}.png",
         )
 
         if (bgFile.exists()) {
@@ -236,7 +301,8 @@ class WidgetCoverCache @Inject constructor(
             outW = outW,
             outH = outH,
             cornerRadiusPx = scaledRadius,
-            amoledBlack = amoledBlack,
+            amoledBlack = amoledBlack && !forceDarkOverlay,
+            borderWidthPx = scaledBorder,
         )
         source.recycle()
         writePng(rendered, bgFile)
@@ -249,6 +315,7 @@ class WidgetCoverCache @Inject constructor(
         outH: Int,
         cornerRadiusPx: Float,
         amoledBlack: Boolean,
+        borderWidthPx: Float,
     ): Bitmap {
         // Blur a small downscaled copy (~56 px) off the main thread, then upscale bilinearly.
         val tinySize = BLUR_SAMPLE_PX
@@ -295,6 +362,23 @@ class WidgetCoverCache @Inject constructor(
             color = if (amoledBlack) AMOLED_OVERLAY_ARGB else STANDARD_OVERLAY_ARGB
         }
         canvas.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), overlayPaint)
+
+        val halfBorder = borderWidthPx / 2f
+        val borderPath = Path().apply {
+            addRoundRect(
+                RectF(halfBorder, halfBorder, outW - halfBorder, outH - halfBorder),
+                (cornerRadiusPx - halfBorder).coerceAtLeast(0f),
+                (cornerRadiusPx - halfBorder).coerceAtLeast(0f),
+                Path.Direction.CW,
+            )
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = borderWidthPx
+            color = BG_BORDER_ARGB
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+        canvas.drawPath(borderPath, borderPaint)
 
         return output
     }
@@ -419,13 +503,15 @@ class WidgetCoverCache @Inject constructor(
 
     private fun pruneOldFiles(keepTrackId: Long) {
         val prefixRaw = "cover_$keepTrackId."
-        val prefixMasked = "masked_${keepTrackId}_"
-        val prefixBg = "bg_${keepTrackId}_"
+        val prefixMasked = "masked_v2_${keepTrackId}_"
+        val prefixBg = "bg_v2_${keepTrackId}_"
+        val prefixStrip = "strip_circle_${keepTrackId}_"
         cacheDir.listFiles()?.forEach { file ->
             val name = file.name
             val keep = name.startsWith(prefixRaw) ||
                 name.startsWith(prefixMasked) ||
                 name.startsWith(prefixBg) ||
+                name.startsWith(prefixStrip) ||
                 name.startsWith("masked_logo_")
             if (!keep) {
                 file.delete()
@@ -443,17 +529,30 @@ class WidgetCoverCache @Inject constructor(
 
     companion object {
         const val MAX_COVER_PX: Int = 256
+        const val MAX_RING_PX: Int = 300
         const val MAX_BG_WIDTH_PX: Int = 640
         const val MAX_BG_HEIGHT_PX: Int = 400
         private const val BLUR_SAMPLE_PX: Int = 56
         private const val STANDARD_OVERLAY_ARGB: Int = 0x9E000000.toInt()
         private const val AMOLED_OVERLAY_ARGB: Int = 0xE3000000.toInt()
+        private const val BG_BORDER_ARGB: Int = 0x21FFFFFF
         private const val PROGRESS_BAR_CACHE_SIZE: Int = 64
+        private const val PROGRESS_RING_CACHE_SIZE: Int = 32
     }
 
     private data class ProgressBarCacheKey(
         val widthPx: Int,
         val heightPx: Int,
+        val progressPercent: Int,
+        val trackArgb: Int,
+        val fillArgb: Int,
+    )
+
+    private data class ProgressRingCacheKey(
+        val sizePx: Int,
+        val insetTenths: Int,
+        val strokeTenths: Int,
+        val isCircle: Boolean,
         val progressPercent: Int,
         val trackArgb: Int,
         val fillArgb: Int,

@@ -44,12 +44,12 @@ class WidgetLogicTest {
     fun `layout chooses strip below 90dp height and drops previous under 250dp`() {
         val wideStrip = WidgetLayoutLogic.resolve(widthDp = 280f, heightDp = 70f)
         assertEquals(WidgetLayoutMode.STRIP, wideStrip.mode)
-        assertFalse(wideStrip.showArtist)
+        assertTrue(wideStrip.showArtist)
         assertTrue(wideStrip.showPrevious)
 
         val borderlineStrip = WidgetLayoutLogic.resolve(widthDp = 260f, heightDp = 88f)
         assertEquals(WidgetLayoutMode.STRIP, borderlineStrip.mode)
-        assertFalse(borderlineStrip.showArtist)
+        assertTrue(borderlineStrip.showArtist)
         assertTrue(borderlineStrip.showPrevious)
 
         val narrowStrip = WidgetLayoutLogic.resolve(widthDp = 210f, heightDp = 70f)
@@ -194,5 +194,68 @@ class WidgetLogicTest {
         assertTrue(WidgetColorLogic.contrastRatio(onLight, 0xFFF5E6D3.toInt()) >= 4.5f)
         val onDark = WidgetColorLogic.pickContrastInk(0xFF1F3A52.toInt())
         assertTrue(WidgetColorLogic.contrastRatio(onDark, 0xFF1F3A52.toInt()) >= 4.5f)
+    }
+
+    @Test
+    fun `ring sweep angle maps fraction and clamps out of range`() {
+        assertEquals(0f, WidgetProgressLogic.ringSweepAngleDeg(0f), 0.001f)
+        assertEquals(151.2f, WidgetProgressLogic.ringSweepAngleDeg(0.42f), 0.001f)
+        assertEquals(360f, WidgetProgressLogic.ringSweepAngleDeg(1f), 0.001f)
+        assertEquals(0f, WidgetProgressLogic.ringSweepAngleDeg(-0.25f), 0.001f)
+        assertEquals(360f, WidgetProgressLogic.ringSweepAngleDeg(1.5f), 0.001f)
+    }
+
+    @Test
+    fun `time formatting handles m_ss, h_mm_ss, and unknown duration`() {
+        assertEquals("0:00", WidgetProgressLogic.formatTime(0L))
+        assertEquals("3:07", WidgetProgressLogic.formatTime(187_000L))
+        assertEquals("1:02:05", WidgetProgressLogic.formatTime(3_725_000L))
+        assertEquals(null, WidgetProgressLogic.formatTimePair(10_000L, 0L))
+        assertEquals(null, WidgetProgressLogic.formatTimePair(10_000L, -1L))
+        assertEquals("1:15" to "4:00", WidgetProgressLogic.formatTimePair(75_000L, 240_000L))
+    }
+
+    @Test
+    fun `pill corner radius equals half of height`() {
+        assertEquals(28f, WidgetLayoutLogic.pillCornerRadiusDp(56f), 0.001f)
+        assertEquals(37f, WidgetLayoutLogic.pillCornerRadiusDp(74f), 0.001f)
+        assertEquals(0f, WidgetLayoutLogic.pillCornerRadiusDp(-10f), 0.001f)
+    }
+
+    @Test
+    fun `resume decision restores saved queue or remembered track or falls back to shuffle or app`() {
+        val fromQueue = WidgetResumeLogic.decide(
+            savedQueueTrackIds = listOf(10L, 20L, 30L),
+            savedQueueIndex = 0,
+            rememberedTrackId = 20L,
+            libraryTrackIds = listOf(10L, 20L, 30L),
+        )
+        assertEquals(WidgetResumeStrategy.RESTORE_SAVED_QUEUE, fromQueue.strategy)
+        assertEquals(1, fromQueue.startIndex)
+
+        val rememberedOnly = WidgetResumeLogic.decide(
+            savedQueueTrackIds = emptyList(),
+            savedQueueIndex = 0,
+            rememberedTrackId = 30L,
+            libraryTrackIds = listOf(10L, 20L, 30L),
+        )
+        assertEquals(WidgetResumeStrategy.PLAY_REMEMBERED_TRACK, rememberedOnly.strategy)
+        assertEquals(2, rememberedOnly.startIndex)
+
+        val noRememberedWithLib = WidgetResumeLogic.decide(
+            savedQueueTrackIds = emptyList(),
+            savedQueueIndex = 0,
+            rememberedTrackId = null,
+            libraryTrackIds = listOf(10L, 20L),
+        )
+        assertEquals(WidgetResumeStrategy.SHUFFLE_LIBRARY, noRememberedWithLib.strategy)
+
+        val emptyLib = WidgetResumeLogic.decide(
+            savedQueueTrackIds = emptyList(),
+            savedQueueIndex = 0,
+            rememberedTrackId = null,
+            libraryTrackIds = emptyList(),
+        )
+        assertEquals(WidgetResumeStrategy.OPEN_APP, emptyLib.strategy)
     }
 }

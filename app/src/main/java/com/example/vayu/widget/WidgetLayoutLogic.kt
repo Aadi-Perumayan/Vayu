@@ -22,7 +22,7 @@ object WidgetLayoutLogic {
         } else {
             WidgetLayoutMode.STRIP
         }
-        val showArtist = mode == WidgetLayoutMode.FULL && widthDp >= DROP_ARTIST_WIDTH_DP
+        val showArtist = widthDp >= DROP_ARTIST_WIDTH_DP
         val showPrevious = if (mode == WidgetLayoutMode.STRIP) {
             widthDp >= DROP_ARTIST_WIDTH_DP
         } else {
@@ -34,4 +34,6 @@ object WidgetLayoutLogic {
             showPrevious = showPrevious,
         )
     }
+
+    fun pillCornerRadiusDp(heightDp: Float): Float = (heightDp / 2f).coerceAtLeast(0f)
 }
