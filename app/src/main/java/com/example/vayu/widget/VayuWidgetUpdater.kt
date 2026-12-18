@@ -57,22 +57,81 @@ class VayuWidgetUpdater @Inject constructor(
         }
     }
 
-    fun onPlaybackStateChanged(track: Track?, isPlaying: Boolean) {
+    fun onPlaybackStateChanged(
+        track: Track?,
+        isPlaying: Boolean,
+        positionMs: Long = 0L,
+        durationMs: Long = 0L,
+    ) {
         scope.launch {
             updateInternal(
                 trackOverride = track,
                 hasTrackOverride = true,
                 isPlayingOverride = isPlaying,
+                positionMs = positionMs,
+                durationMs = durationMs,
             )
         }
     }
 
-    suspend fun refreshFromPlayback(track: Track?, isPlaying: Boolean) {
+    suspend fun refreshFromPlayback(
+        track: Track?,
+        isPlaying: Boolean,
+        positionMs: Long = 0L,
+        durationMs: Long = 0L,
+    ) {
         updateInternal(
             trackOverride = track,
             hasTrackOverride = true,
             isPlayingOverride = isPlaying,
+            positionMs = positionMs,
+            durationMs = durationMs,
         )
+    }
+
+    fun onProgressTick(positionMs: Long, durationMs: Long) {
+        scope.launch {
+            val manager = GlanceAppWidgetManager(context)
+            val vayuIds = runCatching { manager.getGlanceIds(VayuWidget::class.java) }.getOrDefault(emptyList())
+            if (vayuIds.isEmpty()) return@launch
+
+            mutex.withLock {
+                val prev = stateStore.read()
+                val nextPercent = WidgetProgressLogic.progressBucketPercent(
+                    WidgetProgressLogic.computeProgressFraction(
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        hasTrack = prev.trackId != null,
+                    ),
+                )
+                val next = prev.copy(progressPercent = nextPercent)
+                if (!WidgetUpdateLogic.shouldUpdate(prev.toSignature(), next.toSignature())) {
+                    return@withLock
+                }
+                var updatedAny = false
+                val vayuWidget = VayuWidget()
+                for (id in vayuIds) {
+                    val ok = runCatching {
+                        updateAppWidgetState(context, id) { prefs ->
+                            next.writeToPreferences(prefs)
+                        }
+                        vayuWidget.update(context, id)
+                    }.isSuccess
+                    if (ok) updatedAny = true
+                }
+                if (updatedAny) {
+                    stateStore.write(next)
+                }
+            }
+        }
+    }
+
+    suspend fun hasAnyWidgetInstances(): Boolean {
+        val manager = GlanceAppWidgetManager(context)
+        val vayuIds = runCatching { manager.getGlanceIds(VayuWidget::class.java) }.getOrDefault(emptyList())
+        if (vayuIds.isNotEmpty()) return true
+        val coverIds = runCatching { manager.getGlanceIds(VayuCoverWidget::class.java) }.getOrDefault(emptyList())
+        return coverIds.isNotEmpty()
     }
 
     fun onServiceStopped() {
@@ -97,6 +156,8 @@ class VayuWidgetUpdater @Inject constructor(
         trackOverride: Track?,
         hasTrackOverride: Boolean,
         isPlayingOverride: Boolean?,
+        positionMs: Long = 0L,
+        durationMs: Long = 0L,
     ) {
         val manager = GlanceAppWidgetManager(context)
         val vayuIds = runCatching { manager.getGlanceIds(VayuWidget::class.java) }.getOrDefault(emptyList())
@@ -168,6 +229,18 @@ class VayuWidgetUpdater @Inject constructor(
                 )
             }
 
+            val targetProgressPercent = if (hasTrackOverride) {
+                WidgetProgressLogic.progressBucketPercent(
+                    WidgetProgressLogic.computeProgressFraction(
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        hasTrack = targetTrackId != null,
+                    ),
+                )
+            } else {
+                prev.progressPercent
+            }
+
             val next = WidgetDisplayState(
                 trackId = targetTrackId,
                 title = targetTitle,
@@ -183,6 +256,7 @@ class VayuWidgetUpdater @Inject constructor(
                 amoledBlack = amoledBlack,
                 isDark = isDark,
                 hasCover = preparedCover.hasCover,
+                progressPercent = targetProgressPercent,
             )
 
             if (!WidgetUpdateLogic.shouldUpdate(prev.toSignature(), next.toSignature())) {

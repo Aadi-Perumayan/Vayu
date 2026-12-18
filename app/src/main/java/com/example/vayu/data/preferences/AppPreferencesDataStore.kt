@@ -198,6 +198,10 @@ class AppPreferencesDataStore internal constructor(
         prefs[KEY_SKIP_SILENCE_ENABLED] ?: false
     }
 
+    val visualizerEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_VISUALIZER_ENABLED] ?: false
+    }
+
     val recordListeningHistory: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_RECORD_LISTENING_HISTORY] ?: true
     }
@@ -618,6 +622,12 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    suspend fun setVisualizerEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VISUALIZER_ENABLED] = enabled
+        }
+    }
+
     suspend fun setEqualizerState(state: EqualizerSettingsState) {
         dataStore.edit { prefs ->
             prefs[KEY_EQ_ENABLED] = state.enabled
@@ -959,6 +969,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         val KEY_PLAYBACK_PITCH_SEMITONES = floatPreferencesKey("playback_pitch_semitones")
         val KEY_SKIP_SILENCE_ENABLED = booleanPreferencesKey("skip_silence_enabled")
+        val KEY_VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
         val KEY_LIBRARY_SCOPE_MODE = stringPreferencesKey("library_scope_mode")
         val KEY_WHITELIST_FOLDERS = stringPreferencesKey("library_whitelist_folders")
         val KEY_BLACKLIST_FOLDERS = stringPreferencesKey("library_blacklist_folders")

@@ -134,6 +134,13 @@ class PlaybackController @Inject constructor(
             initialValue = false,
         )
 
+    val visualizerEnabled: StateFlow<Boolean> =
+        preferencesRepository.visualizerEnabled.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = false,
+        )
+
     val replayGainMode: StateFlow<ReplayGainMode> =
         preferencesRepository.replayGainMode.stateIn(
             scope = scope,
@@ -876,6 +883,28 @@ class PlaybackController @Inject constructor(
         scope.launch {
             preferencesRepository.setReplayGainEnabled(enabled)
         }
+    }
+
+    fun setVisualizerEnabled(enabled: Boolean) {
+        scope.launch {
+            preferencesRepository.setVisualizerEnabled(enabled)
+        }
+    }
+
+    fun setVisualizerSurfaceActive(active: Boolean) {
+        audioToolsBridge.setVisualizerSurfaceActive(active)
+    }
+
+    fun sampleVisualizerFrame(
+        outBands: FloatArray,
+        outWaveform: FloatArray,
+        isPlaying: Boolean,
+    ) {
+        audioToolsBridge.sampleVisualizerFrame(
+            outBands = outBands,
+            outWaveform = outWaveform,
+            isPlaying = isPlaying,
+        )
     }
 
     fun setReplayGainMode(mode: ReplayGainMode) {

@@ -123,16 +123,37 @@ internal object BlurredCoverBitmapCache {
     }
 }
 
+internal enum class BlurredCoverStrength(
+    val maxDimPx: Int,
+    val radiusPx: Int,
+    val passes: Int,
+) {
+    BACKDROP(
+        maxDimPx = BLUR_SOURCE_MAX_DIM_PX,
+        radiusPx = BLUR_RADIUS_PX,
+        passes = BLUR_BOX_PASSES,
+    ),
+    MEDIUM(
+        maxDimPx = 192,
+        radiusPx = 4,
+        passes = 2,
+    ),
+}
+
 internal fun buildBlurredCoverCacheKey(
     track: Track,
     allFilesGranted: Boolean = false,
-): String = TrackArtworkKeyer.buildKey(
-    mediaStoreId = track.mediaStoreId,
-    dateModifiedSec = track.dateModifiedSec,
-    albumArtUri = track.albumArtUri,
-    maxDimensionPx = BLUR_SOURCE_MAX_DIM_PX,
-    allFilesGranted = allFilesGranted,
-)
+    strength: BlurredCoverStrength = BlurredCoverStrength.BACKDROP,
+): String {
+    val base = TrackArtworkKeyer.buildKey(
+        mediaStoreId = track.mediaStoreId,
+        dateModifiedSec = track.dateModifiedSec,
+        albumArtUri = track.albumArtUri,
+        maxDimensionPx = strength.maxDimPx,
+        allFilesGranted = allFilesGranted,
+    )
+    return if (strength == BlurredCoverStrength.BACKDROP) base else "$base|${strength.name}"
+}
 
 /**
  * Pure-Kotlin multi-pass sliding-window box blur on ARGB pixels with edge clamping.
@@ -609,6 +630,7 @@ private fun LuminousZoneMeshBackdrop(
 @Composable
 internal fun rememberBlurredCoverState(
     track: Track?,
+    strength: BlurredCoverStrength = BlurredCoverStrength.BACKDROP,
 ): BlurredBackdropState {
     val context = LocalContext.current
     val allFilesGranted = remember(track?.mediaStoreId) { Environment.isExternalStorageManager() }
@@ -618,8 +640,9 @@ internal fun rememberBlurredCoverState(
         track?.albumArtUri,
         track?.contentUri,
         allFilesGranted,
+        strength,
     ) {
-        track?.let { buildBlurredCoverCacheKey(it, allFilesGranted = allFilesGranted) }
+        track?.let { buildBlurredCoverCacheKey(it, allFilesGranted = allFilesGranted, strength = strength) }
     }
 
     val cachedEntry = remember(coverKey) {
@@ -652,10 +675,10 @@ internal fun rememberBlurredCoverState(
                     format = track.format,
                     relativePath = track.relativePath,
                     displayName = track.displayName,
-                    maxDimensionPx = BLUR_SOURCE_MAX_DIM_PX,
+                    maxDimensionPx = strength.maxDimPx,
                 ),
             )
-            .size(BLUR_SOURCE_MAX_DIM_PX)
+            .size(strength.maxDimPx)
             .allowHardware(false)
             .build()
 
@@ -667,7 +690,12 @@ internal fun rememberBlurredCoverState(
         }
 
         val entry = withContext(Dispatchers.Default) {
-            blurCoverBitmapWithLuminance(sourceBitmap)
+            blurCoverBitmapWithLuminance(
+                source = sourceBitmap,
+                maxLongEdgePx = strength.maxDimPx,
+                radius = strength.radiusPx,
+                passes = strength.passes,
+            )
         }
         BlurredCoverBitmapCache.put(coverKey, entry)
         loadedState = BlurredBackdropState(coverKey = coverKey, entry = entry)

@@ -94,6 +94,7 @@ import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveCoverShape
 import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.model.BedsideClockDisplay
 import com.example.vayu.core.model.BedsideClockFormat
@@ -102,6 +103,7 @@ import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
 import com.example.vayu.lyrics.model.LyricsLine
@@ -143,6 +145,7 @@ internal fun parseBatteryIntent(intent: Intent?): FocusBatteryState? {
 internal enum class FocusOverlay {
     NONE,
     LYRICS,
+    VISUALIZER,
 }
 
 internal fun toggleFocusOverlay(
@@ -198,11 +201,14 @@ fun FocusModeScreen(
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     darkCoverPalette: CoverPalette? = null,
+    coverColorSample: CoverColorSample? = null,
     onRetryLyrics: () -> Unit = {},
     onChooseLyricsResult: () -> Unit = {},
     onImportLrcFile: () -> Unit = {},
     onPasteLyrics: () -> Unit = {},
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
+    onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
 ) {
     var activeOverlay by rememberSaveable { mutableStateOf(FocusOverlay.NONE) }
     var isStopwatchVisible by rememberSaveable { mutableStateOf(false) }
@@ -315,6 +321,14 @@ fun FocusModeScreen(
             latestOnLyricsVisibilityChanged(false)
         }
     }
+    val isVisualizerOverlayVisible = activeOverlay == FocusOverlay.VISUALIZER
+    val latestOnVisualizerVisibilityChanged by rememberUpdatedState(onVisualizerVisibilityChanged)
+    DisposableEffect(isVisualizerOverlayVisible) {
+        latestOnVisualizerVisibilityChanged(isVisualizerOverlayVisible)
+        onDispose {
+            latestOnVisualizerVisibilityChanged(false)
+        }
+    }
 
     val track = playbackState.currentTrack
     if (track == null) {
@@ -364,6 +378,7 @@ fun FocusModeScreen(
                 positionMsFlow = positionMsFlow,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 hasDarkPalette = darkCoverPalette != null,
+                coverColorSample = coverColorSample,
                 isControlsVisible = isForeground,
                 isForeground = isForeground,
                 activeOverlay = activeOverlay,
@@ -395,6 +410,10 @@ fun FocusModeScreen(
                 onToggleLyricsOverlay = {
                     activeOverlay = toggleFocusOverlay(activeOverlay, FocusOverlay.LYRICS)
                 },
+                onToggleVisualizerOverlay = {
+                    activeOverlay = toggleFocusOverlay(activeOverlay, FocusOverlay.VISUALIZER)
+                },
+                onSampleVisualizerFrame = onSampleVisualizerFrame,
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipNext = onSkipNext,
                 onSkipPrevious = onSkipPrevious,
@@ -414,6 +433,7 @@ private fun FocusModeContent(
     positionMsFlow: StateFlow<Long>,
     dynamicArtworkEnabled: Boolean,
     hasDarkPalette: Boolean,
+    coverColorSample: CoverColorSample?,
     isControlsVisible: Boolean,
     isForeground: Boolean,
     activeOverlay: FocusOverlay,
@@ -427,6 +447,8 @@ private fun FocusModeContent(
     onResetStopwatch: () -> Unit,
     onExit: () -> Unit,
     onToggleLyricsOverlay: () -> Unit,
+    onToggleVisualizerOverlay: () -> Unit,
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -569,6 +591,9 @@ private fun FocusModeContent(
                                 lyricsStyle = lyricsStyle,
                                 positionMsFlow = positionMsFlow,
                                 isForeground = isForeground,
+                                isPlaying = playbackState.isPlaying,
+                                coverColorSample = coverColorSample,
+                                onSampleVisualizerFrame = onSampleVisualizerFrame,
                                 modifier = Modifier.size(coverSize),
                             )
 
@@ -604,9 +629,10 @@ private fun FocusModeContent(
 
                             Spacer(modifier = Modifier.height(sectionGap))
 
-                            FocusLyricsPill(
-                                isSelected = activeOverlay == FocusOverlay.LYRICS,
-                                onClick = onToggleLyricsOverlay,
+                            FocusOverlayBottomRow(
+                                activeOverlay = activeOverlay,
+                                onToggleLyricsOverlay = onToggleLyricsOverlay,
+                                onToggleVisualizerOverlay = onToggleVisualizerOverlay,
                             )
                         }
                     }
@@ -654,6 +680,9 @@ private fun FocusModeContent(
                             lyricsStyle = lyricsStyle,
                             positionMsFlow = positionMsFlow,
                             isForeground = isForeground,
+                            isPlaying = playbackState.isPlaying,
+                            coverColorSample = coverColorSample,
+                            onSampleVisualizerFrame = onSampleVisualizerFrame,
                             modifier = Modifier.size(artSize),
                         )
                     }
@@ -725,9 +754,10 @@ private fun FocusModeContent(
 
                                     Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
 
-                                    FocusLyricsPill(
-                                        isSelected = activeOverlay == FocusOverlay.LYRICS,
-                                        onClick = onToggleLyricsOverlay,
+                                    FocusOverlayBottomRow(
+                                        activeOverlay = activeOverlay,
+                                        onToggleLyricsOverlay = onToggleLyricsOverlay,
+                                        onToggleVisualizerOverlay = onToggleVisualizerOverlay,
                                     )
                                 }
                             }
@@ -789,9 +819,13 @@ private fun FocusArtworkCard(
     lyricsStyle: LyricsStyle,
     positionMsFlow: StateFlow<Long>,
     isForeground: Boolean,
+    isPlaying: Boolean,
+    coverColorSample: CoverColorSample?,
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
+    val activeCoverShape = resolveCoverShape(VayuThemeTokens.coverShape, roundedDefault = FocusCoverShape)
     val density = LocalDensity.current
     val coverMaxPx = remember(density, coverSizeDp) {
         with(density) {
@@ -799,9 +833,10 @@ private fun FocusArtworkCard(
         }
     }
     val showLyricsOverlay = activeOverlay == FocusOverlay.LYRICS
+    val showVisualizerOverlay = activeOverlay == FocusOverlay.VISUALIZER
 
     Box(
-        modifier = modifier.clip(FocusCoverShape),
+        modifier = modifier.clip(activeCoverShape),
     ) {
         AnimatedContent(
             targetState = track,
@@ -814,7 +849,7 @@ private fun FocusArtworkCard(
             TrackArtworkBox(
                 track = targetTrack,
                 fallbackSeed = targetTrack.album + targetTrack.artist,
-                shape = FocusCoverShape,
+                shape = activeCoverShape,
                 largePlaceholder = true,
                 badgeLabel = null,
                 contentDescription = "${targetTrack.album} artwork",
@@ -831,22 +866,37 @@ private fun FocusArtworkCard(
         ) {
             FocusCoverLyricsOverlay(
                 track = track,
+                coverShape = activeCoverShape,
                 lyricsState = lyricsState,
                 lyricsStyle = lyricsStyle,
                 positionMsFlow = positionMsFlow,
                 isVisible = showLyricsOverlay && isForeground,
             )
         }
+
+        AnimatedVisibility(
+            visible = showVisualizerOverlay,
+            enter = fadeIn(motion.mediumFade()),
+            exit = fadeOut(motion.mediumFade()),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            FocusCoverVisualizerOverlay(
+                track = track,
+                coverShape = activeCoverShape,
+                isVisible = showVisualizerOverlay && isForeground,
+                isPlaying = isPlaying,
+                coverColorSample = coverColorSample,
+                onSampleFrame = onSampleVisualizerFrame,
+            )
+        }
     }
 }
 
 @Composable
-private fun FocusCoverLyricsOverlay(
+private fun FocusDimmedBlurredCoverBox(
     track: Track,
-    lyricsState: LyricsUiState,
-    lyricsStyle: LyricsStyle,
-    positionMsFlow: StateFlow<Long>,
-    isVisible: Boolean,
+    coverShape: androidx.compose.ui.graphics.Shape,
+    content: @Composable () -> Unit,
 ) {
     val blurredState = rememberBlurredCoverState(track = track)
     val entry = blurredState.entry
@@ -861,7 +911,7 @@ private fun FocusCoverLyricsOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(FocusCoverShape),
+            .clip(coverShape),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (entry != null) {
@@ -876,13 +926,47 @@ private fun FocusCoverLyricsOverlay(
             }
             drawRect(color = NOW_PLAYING_FALLBACK_BG.copy(alpha = scrimAlpha))
         }
+        content()
+    }
+}
 
+@Composable
+private fun FocusCoverLyricsOverlay(
+    track: Track,
+    coverShape: androidx.compose.ui.graphics.Shape,
+    lyricsState: LyricsUiState,
+    lyricsStyle: LyricsStyle,
+    positionMsFlow: StateFlow<Long>,
+    isVisible: Boolean,
+) {
+    FocusDimmedBlurredCoverBox(track = track, coverShape = coverShape) {
         FocusCoverLyricsBody(
             trackId = track.mediaStoreId,
             lyricsState = lyricsState,
             lyricsStyle = lyricsStyle,
             positionMsFlow = positionMsFlow,
             isVisible = isVisible,
+        )
+    }
+}
+
+@Composable
+private fun FocusCoverVisualizerOverlay(
+    track: Track,
+    coverShape: androidx.compose.ui.graphics.Shape,
+    isVisible: Boolean,
+    isPlaying: Boolean,
+    coverColorSample: CoverColorSample?,
+    onSampleFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+) {
+    FocusDimmedBlurredCoverBox(track = track, coverShape = coverShape) {
+        CoverVisualizerOverlay(
+            isVisible = isVisible,
+            isPlaying = isPlaying,
+            coverShape = coverShape,
+            coverColorSample = coverColorSample,
+            onSampleFrame = onSampleFrame,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -1306,7 +1390,51 @@ private fun FocusTrackMetadata(track: Track) {
 }
 
 @Composable
-private fun FocusLyricsPill(
+private fun FocusOverlayBottomRow(
+    activeOverlay: FocusOverlay,
+    onToggleLyricsOverlay: () -> Unit,
+    onToggleVisualizerOverlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FocusOverlayPill(
+            icon = VayuIcons.Lyrics,
+            label = stringResource(R.string.now_playing_action_lyrics),
+            contentDescription = stringResource(
+                if (activeOverlay == FocusOverlay.LYRICS) {
+                    R.string.focus_hide_lyrics
+                } else {
+                    R.string.focus_show_lyrics_on_cover
+                },
+            ),
+            isSelected = activeOverlay == FocusOverlay.LYRICS,
+            onClick = onToggleLyricsOverlay,
+        )
+        FocusOverlayPill(
+            icon = VayuIcons.Visualizer,
+            label = stringResource(R.string.visualizer_label),
+            contentDescription = stringResource(
+                if (activeOverlay == FocusOverlay.VISUALIZER) {
+                    R.string.focus_hide_visualizer
+                } else {
+                    R.string.focus_show_visualizer_on_cover
+                },
+            ),
+            isSelected = activeOverlay == FocusOverlay.VISUALIZER,
+            onClick = onToggleVisualizerOverlay,
+        )
+    }
+}
+
+@Composable
+private fun FocusOverlayPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1316,10 +1444,6 @@ private fun FocusLyricsPill(
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
-    val label = stringResource(R.string.now_playing_action_lyrics)
-    val lyricsCd = stringResource(
-        if (isSelected) R.string.focus_hide_lyrics else R.string.focus_show_lyrics_on_cover,
-    )
     val surfaceStyle = LocalSurfaceStyle.current
 
     val labelStyle = remember {
@@ -1352,7 +1476,7 @@ private fun FocusLyricsPill(
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) {
-                contentDescription = lyricsCd
+                this.contentDescription = contentDescription
                 selected = isSelected
             }
             .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -1360,7 +1484,7 @@ private fun FocusLyricsPill(
         horizontalArrangement = Arrangement.Center,
     ) {
         VayuTintedIcon(
-            imageVector = VayuIcons.Lyrics,
+            imageVector = icon,
             contentDescription = null,
             tint = { if (isSelected) colors.accentText else colors.primaryText },
             modifier = Modifier.size(18.dp),

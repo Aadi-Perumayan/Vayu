@@ -102,16 +102,23 @@ abstract class BaseWidgetPlaybackAction : ActionCallback {
                 withTimeoutOrNull(STATE_CHANGE_WAIT_MS) {
                     stateChanged.await()
                 }
-                val (track, isPlaying) = withContext(Dispatchers.Main) {
+                val playbackSnapshot = withContext(Dispatchers.Main) {
                     controller.removeListener(listener)
                     val currentTrack = controller.currentMediaItem?.let { MediaItemMapper.toTrack(it) }
-                    currentTrack to controller.isPlaying
+                    val pos = controller.currentPosition.coerceAtLeast(0L)
+                    val dur = controller.duration.takeIf { it > 0L } ?: (currentTrack?.durationMs ?: 0L)
+                    Triple(currentTrack, controller.isPlaying, pos to dur)
                 }
                 val entryPoint = EntryPointAccessors.fromApplication(
                     appContext,
                     WidgetEntryPoint::class.java,
                 )
-                entryPoint.widgetUpdater().refreshFromPlayback(track, isPlaying)
+                entryPoint.widgetUpdater().refreshFromPlayback(
+                    track = playbackSnapshot.first,
+                    isPlaying = playbackSnapshot.second,
+                    positionMs = playbackSnapshot.third.first,
+                    durationMs = playbackSnapshot.third.second,
+                )
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {

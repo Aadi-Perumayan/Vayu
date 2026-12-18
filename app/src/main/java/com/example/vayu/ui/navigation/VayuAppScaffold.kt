@@ -291,6 +291,7 @@ fun VayuAppScaffold(
     var showPlaybackSettingsSheet by remember { mutableStateOf(false) }
     var isNowPlayingLyricsVisible by remember { mutableStateOf(false) }
     var isFocusLyricsVisible by remember { mutableStateOf(false) }
+    var isFocusVisualizerVisible by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val recapState by recapViewModel.uiState.collectAsStateWithLifecycle()
@@ -383,6 +384,26 @@ fun VayuAppScaffold(
     val resumePlaybackEnabled by playbackController.resumePlaybackEnabled.collectAsStateWithLifecycle()
     val playbackSpeed by playbackController.playbackSpeed.collectAsStateWithLifecycle()
     val playbackPitchSemitones by playbackController.playbackPitchSemitones.collectAsStateWithLifecycle()
+    val visualizerEnabled by playbackController.visualizerEnabled.collectAsStateWithLifecycle()
+
+    val isNowPlayingVisualizerActive =
+        isNowPlayingOpen && playbackState.isLoaded && !isFocusModeOpen && !isBedsideModeOpen && visualizerEnabled
+    val isFocusVisualizerActive = isFocusShowing && isFocusVisualizerVisible
+    val anyVisualizerUiVisible = isNowPlayingVisualizerActive || isFocusVisualizerActive
+    LaunchedEffect(lifecycleOwner, anyVisualizerUiVisible) {
+        if (!anyVisualizerUiVisible) {
+            playbackController.setVisualizerSurfaceActive(false)
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            playbackController.setVisualizerSurfaceActive(true)
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                playbackController.setVisualizerSurfaceActive(false)
+            }
+        }
+    }
 
     val lrcFilePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -1491,6 +1512,10 @@ fun VayuAppScaffold(
                     keepScreenOnEnabled = keepScreenOnEnabled,
                     darkCoverPalette = nowPlayingDarkPalette,
                     coverColorSample = nowPlayingColorSample,
+                    visualizerEnabled = visualizerEnabled,
+                    isVisualizerLoopActive = isNowPlayingVisualizerActive,
+                    onToggleVisualizer = playbackController::setVisualizerEnabled,
+                    onSampleVisualizerFrame = playbackController::sampleVisualizerFrame,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@AnimatedVisibility,
                     queuePulseTick = queuePulseTick,
@@ -1594,6 +1619,7 @@ fun VayuAppScaffold(
                 nowPlayingBackground = nowPlayingBackground,
                 lyricsStyle = lyricsStyle,
                 darkCoverPalette = nowPlayingDarkPalette,
+                coverColorSample = nowPlayingColorSample,
                 keepScreenOnEnabled = keepScreenOnEnabled,
                 onExit = { isFocusModeOpen = false },
                 onTogglePlayPause = playbackController::togglePlayPause,
@@ -1610,6 +1636,8 @@ fun VayuAppScaffold(
                 },
                 onPasteLyrics = { showPasteLyrics = true },
                 onLyricsVisibilityChanged = { isFocusLyricsVisible = it },
+                onVisualizerVisibilityChanged = { isFocusVisualizerVisible = it },
+                onSampleVisualizerFrame = playbackController::sampleVisualizerFrame,
             )
         }
 

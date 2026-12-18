@@ -51,10 +51,14 @@ object WidgetColorLogic {
         return lerpArgb(base, coverColorArgb or (0xFF shl 24), fraction)
     }
 
-    fun pickTextColors(backgroundArgb: Int): Pair<Int, Int> {
+    fun pickContrastInk(backgroundArgb: Int): Int {
         val lightContrast = contrastRatio(LIGHT_INK_ARGB, backgroundArgb)
         val darkContrast = contrastRatio(DARK_INK_ARGB, backgroundArgb)
-        val primary = if (lightContrast >= darkContrast) LIGHT_INK_ARGB else DARK_INK_ARGB
+        return if (lightContrast >= darkContrast) LIGHT_INK_ARGB else DARK_INK_ARGB
+    }
+
+    fun pickTextColors(backgroundArgb: Int): Pair<Int, Int> {
+        val primary = pickContrastInk(backgroundArgb)
         var secondary = lerpArgb(backgroundArgb, primary, SECONDARY_TEXT_BLEND)
         if (contrastRatio(secondary, backgroundArgb) < 4.5f) {
             secondary = lerpArgb(backgroundArgb, primary, 0.85f)

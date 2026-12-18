@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -82,11 +83,16 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -139,6 +145,7 @@ import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveCoverShape
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LyricsStyle
@@ -294,6 +301,10 @@ fun NowPlayingScreen(
     keepScreenOnEnabled: Boolean = true,
     darkCoverPalette: CoverPalette? = null,
     coverColorSample: CoverColorSample? = null,
+    visualizerEnabled: Boolean = false,
+    isVisualizerLoopActive: Boolean = false,
+    onToggleVisualizer: (Boolean) -> Unit = {},
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
     backEnabled: Boolean = true,
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
 ) {
@@ -451,6 +462,10 @@ fun NowPlayingScreen(
                 onShowAudioInfo = onShowAudioInfo,
                 onDeleteTrack = onDeleteTrack,
                 onDeleteTracks = onDeleteTracks,
+                visualizerEnabled = visualizerEnabled,
+                isVisualizerLoopActive = isVisualizerLoopActive,
+                onToggleVisualizer = onToggleVisualizer,
+                onSampleVisualizerFrame = onSampleVisualizerFrame,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -559,6 +574,10 @@ private fun NowPlayingScreenContent(
     onShowAudioInfo: (Track) -> Unit,
     onDeleteTrack: (Track) -> Unit,
     onDeleteTracks: (List<Track>) -> Unit,
+    visualizerEnabled: Boolean = false,
+    isVisualizerLoopActive: Boolean = false,
+    onToggleVisualizer: (Boolean) -> Unit = {},
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -812,6 +831,10 @@ private fun NowPlayingScreenContent(
                     onSelectDockPanel = onSelectDockPanel,
                     onDockBoundsChanged = updateDockBounds,
                     onControlsBottomChanged = updateControlsBottom,
+                    visualizerEnabled = visualizerEnabled,
+                    isVisualizerLoopActive = isVisualizerLoopActive,
+                    coverColorSample = coverColorSample,
+                    onSampleVisualizerFrame = onSampleVisualizerFrame,
                 )
             }
 
@@ -866,6 +889,10 @@ private fun NowPlayingScreenContent(
                     onSelectDockPanel = onSelectDockPanel,
                     onDockBoundsChanged = updateDockBounds,
                     onControlsBottomChanged = updateControlsBottom,
+                    visualizerEnabled = visualizerEnabled,
+                    isVisualizerLoopActive = isVisualizerLoopActive,
+                    coverColorSample = coverColorSample,
+                    onSampleVisualizerFrame = onSampleVisualizerFrame,
                 )
             }
 
@@ -946,6 +973,11 @@ private fun NowPlayingScreenContent(
                                         coverSizeDp = coverSize,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = animatedVisibilityScope,
+                                        visualizerEnabled = visualizerEnabled,
+                                        isVisualizerLoopActive = isVisualizerLoopActive,
+                                        isPlaying = playbackState.isPlaying,
+                                        coverColorSample = coverColorSample,
+                                        onSampleVisualizerFrame = onSampleVisualizerFrame,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -1079,6 +1111,11 @@ private fun NowPlayingScreenContent(
                                     coverSizeDp = artSize,
                                     sharedTransitionScope = sharedTransitionScope,
                                     animatedVisibilityScope = animatedVisibilityScope,
+                                    visualizerEnabled = visualizerEnabled,
+                                    isVisualizerLoopActive = isVisualizerLoopActive,
+                                    isPlaying = playbackState.isPlaying,
+                                    coverColorSample = coverColorSample,
+                                    onSampleVisualizerFrame = onSampleVisualizerFrame,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -1258,10 +1295,12 @@ private fun NowPlayingScreenContent(
             sleepTimerState = sleepTimerState,
             playbackSpeed = playbackSpeed,
             playbackPitchSemitones = playbackPitchSemitones,
+            visualizerEnabled = visualizerEnabled,
             returnFocusRequester = moreButtonFocusRequester,
             onDismiss = { onShowMoreOptionsChange(false) },
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
+            onToggleVisualizer = onToggleVisualizer,
             onPlaybackSpeedChange = onPlaybackSpeedChange,
             onPlaybackPitchChange = onPlaybackPitchChange,
             onResetSpeedPitch = onResetSpeedPitch,
@@ -1331,6 +1370,10 @@ private fun CoverFillPortraitLayout(
     onSelectDockPanel: (DockPanel) -> Unit,
     onDockBoundsChanged: (Offset, Int, Int) -> Unit,
     onControlsBottomChanged: (Offset, Int) -> Unit,
+    visualizerEnabled: Boolean = false,
+    isVisualizerLoopActive: Boolean = false,
+    coverColorSample: CoverColorSample? = null,
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
 ) {
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
@@ -1375,6 +1418,11 @@ private fun CoverFillPortraitLayout(
                         fadeDirection = CoverFadeDirection.BOTTOM,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        visualizerEnabled = visualizerEnabled,
+                        isVisualizerLoopActive = isVisualizerLoopActive,
+                        isPlaying = playbackState.isPlaying,
+                        coverColorSample = coverColorSample,
+                        onSampleVisualizerFrame = onSampleVisualizerFrame,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -1547,6 +1595,10 @@ private fun CoverFillTwoPaneLayout(
     onSelectDockPanel: (DockPanel) -> Unit,
     onDockBoundsChanged: (Offset, Int, Int) -> Unit,
     onControlsBottomChanged: (Offset, Int) -> Unit,
+    visualizerEnabled: Boolean = false,
+    isVisualizerLoopActive: Boolean = false,
+    coverColorSample: CoverColorSample? = null,
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
 ) {
     val spacing = VayuThemeTokens.spacing
     val layoutDirection = LocalLayoutDirection.current
@@ -1577,6 +1629,11 @@ private fun CoverFillTwoPaneLayout(
                     fadeDirection = CoverFadeDirection.INNER_HORIZONTAL,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
+                    visualizerEnabled = visualizerEnabled,
+                    isVisualizerLoopActive = isVisualizerLoopActive,
+                    isPlaying = playbackState.isPlaying,
+                    coverColorSample = coverColorSample,
+                    onSampleVisualizerFrame = onSampleVisualizerFrame,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1792,6 +1849,11 @@ private fun CoverFillSharpCover(
     fadeDirection: CoverFadeDirection,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    visualizerEnabled: Boolean = false,
+    isVisualizerLoopActive: Boolean = false,
+    isPlaying: Boolean = false,
+    coverColorSample: CoverColorSample? = null,
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1942,6 +2004,22 @@ private fun CoverFillSharpCover(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = visualizerEnabled,
+            enter = if (motion.reducedMotion) fadeIn(snap()) else fadeIn(motion.shortTween(300)),
+            exit = if (motion.reducedMotion) fadeOut(snap()) else fadeOut(motion.shortTween(300)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            NowPlayingVisualizerCoverLayer(
+                track = track,
+                coverShape = RectangleShape,
+                isVisible = isVisualizerLoopActive,
+                isPlaying = isPlaying,
+                coverColorSample = coverColorSample,
+                onSampleVisualizerFrame = onSampleVisualizerFrame,
+            )
         }
     }
 }
@@ -2481,9 +2559,15 @@ private fun NowPlayingSharedArtwork(
     coverSizeDp: Dp,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    visualizerEnabled: Boolean = false,
+    isVisualizerLoopActive: Boolean = false,
+    isPlaying: Boolean = false,
+    coverColorSample: CoverColorSample? = null,
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
+    val activeCoverShape = resolveCoverShape(VayuThemeTokens.coverShape, roundedDefault = NowPlayingCoverShape)
     val density = LocalDensity.current
     val coverMaxPx = remember(density, coverSizeDp) {
         with(density) {
@@ -2497,7 +2581,7 @@ private fun NowPlayingSharedArtwork(
             .aspectRatio(1f)
             .sharedCoverBounds(
                 sharedKey = nowPlayingCoverKey,
-                shape = NowPlayingCoverShape,
+                shape = activeCoverShape,
                 zIndexInOverlay = 2f,
                 sharedTransitionScopeOverride = sharedTransitionScope,
                 animatedVisibilityScopeOverride = animatedVisibilityScope,
@@ -2518,7 +2602,7 @@ private fun NowPlayingSharedArtwork(
             TrackArtworkBox(
                 track = targetTrack,
                 fallbackSeed = targetTrack.album + targetTrack.artist,
-                shape = NowPlayingCoverShape,
+                shape = activeCoverShape,
                 largePlaceholder = true,
                 badgeLabel = targetTrack.format.label,
                 contentDescription = "${targetTrack.album} artwork",
@@ -2527,6 +2611,62 @@ private fun NowPlayingSharedArtwork(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+
+        AnimatedVisibility(
+            visible = visualizerEnabled,
+            enter = if (motion.reducedMotion) fadeIn(snap()) else fadeIn(motion.shortTween(300)),
+            exit = if (motion.reducedMotion) fadeOut(snap()) else fadeOut(motion.shortTween(300)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            NowPlayingVisualizerCoverLayer(
+                track = track,
+                coverShape = activeCoverShape,
+                isVisible = isVisualizerLoopActive,
+                isPlaying = isPlaying,
+                coverColorSample = coverColorSample,
+                onSampleVisualizerFrame = onSampleVisualizerFrame,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingVisualizerCoverLayer(
+    track: Track,
+    coverShape: Shape,
+    isVisible: Boolean,
+    isPlaying: Boolean,
+    coverColorSample: CoverColorSample?,
+    onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+) {
+    val blurredState = rememberBlurredCoverState(track = track, strength = BlurredCoverStrength.MEDIUM)
+    val entry = blurredState.entry
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(coverShape),
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            if (entry != null) {
+                drawImage(
+                    image = entry.bitmap.asImageBitmap(),
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = FilterQuality.Medium,
+                )
+            } else {
+                drawRect(color = NowPlayingCoverFallbackBlack)
+            }
+            drawRect(color = Color.Black.copy(alpha = 0.25f))
+        }
+        CoverVisualizerOverlay(
+            isVisible = isVisible,
+            isPlaying = isPlaying,
+            coverShape = coverShape,
+            coverColorSample = coverColorSample,
+            onSampleFrame = onSampleVisualizerFrame,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

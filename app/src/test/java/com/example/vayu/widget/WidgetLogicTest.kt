@@ -144,4 +144,55 @@ class WidgetLogicTest {
         assertTrue(fiveByTwo.showArtist)
         assertTrue(fiveByTwo.showPrevious)
     }
+
+    @Test
+    fun `progress fraction computes and clamps and hides on unknown duration or no track`() {
+        assertEquals(null, WidgetProgressLogic.computeProgressFraction(1000L, 10_000L, hasTrack = false))
+        assertEquals(null, WidgetProgressLogic.computeProgressFraction(1000L, 0L, hasTrack = true))
+        assertEquals(null, WidgetProgressLogic.computeProgressFraction(1000L, -5L, hasTrack = true))
+
+        assertEquals(0f, WidgetProgressLogic.computeProgressFraction(-500L, 10_000L, hasTrack = true)!!, 0.0001f)
+        assertEquals(0.4f, WidgetProgressLogic.computeProgressFraction(4000L, 10_000L, hasTrack = true)!!, 0.0001f)
+        assertEquals(1f, WidgetProgressLogic.computeProgressFraction(15_000L, 10_000L, hasTrack = true)!!, 0.0001f)
+
+        assertEquals(null, WidgetProgressLogic.progressBucketPercent(null))
+        assertEquals(0, WidgetProgressLogic.progressBucketPercent(-0.2f))
+        assertEquals(40, WidgetProgressLogic.progressBucketPercent(0.404f))
+        assertEquals(100, WidgetProgressLogic.progressBucketPercent(1.5f))
+    }
+
+    @Test
+    fun `tick allowed only when playing and screen on and widget instance exists`() {
+        assertTrue(WidgetProgressLogic.shouldTickProgress(isPlaying = true, isScreenOn = true, hasWidgetInstances = true))
+        assertFalse(WidgetProgressLogic.shouldTickProgress(isPlaying = false, isScreenOn = true, hasWidgetInstances = true))
+        assertFalse(WidgetProgressLogic.shouldTickProgress(isPlaying = true, isScreenOn = false, hasWidgetInstances = true))
+        assertFalse(WidgetProgressLogic.shouldTickProgress(isPlaying = true, isScreenOn = true, hasWidgetInstances = false))
+        assertFalse(WidgetProgressLogic.shouldTickProgress(isPlaying = false, isScreenOn = false, hasWidgetInstances = false))
+    }
+
+    @Test
+    fun `update signature includes progress percent bucket`() {
+        val base = WidgetUpdateSignature(
+            trackId = 42L,
+            isPlaying = true,
+            colorTheme = "WALLPAPER",
+            coverShape = "ROUNDED",
+            themeMode = "SYSTEM",
+            amoledBlack = false,
+            isDark = true,
+            hasCover = true,
+            progressPercent = 40,
+        )
+        assertFalse(WidgetUpdateLogic.shouldUpdate(base, base.copy(progressPercent = 40)))
+        assertTrue(WidgetUpdateLogic.shouldUpdate(base, base.copy(progressPercent = 41)))
+        assertTrue(WidgetUpdateLogic.shouldUpdate(base, base.copy(progressPercent = null)))
+    }
+
+    @Test
+    fun `contrast ink chooses readable foreground for light and dark fills`() {
+        val onLight = WidgetColorLogic.pickContrastInk(0xFFF5E6D3.toInt())
+        assertTrue(WidgetColorLogic.contrastRatio(onLight, 0xFFF5E6D3.toInt()) >= 4.5f)
+        val onDark = WidgetColorLogic.pickContrastInk(0xFF1F3A52.toInt())
+        assertTrue(WidgetColorLogic.contrastRatio(onDark, 0xFF1F3A52.toInt()) >= 4.5f)
+    }
 }

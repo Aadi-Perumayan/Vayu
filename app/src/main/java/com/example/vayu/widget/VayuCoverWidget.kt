@@ -22,7 +22,9 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -61,10 +63,12 @@ class VayuCoverWidget : GlanceAppWidget() {
                     entryPoint.widgetCoverCache().decodeCachedBitmap(state.maskedCoverPath)
                 }
             }
+            val colors = remember(state) { resolveWidgetColorsForState(context, state) }
             VayuCoverWidgetContent(
                 context = context,
                 state = state,
                 maskedBitmap = maskedBitmap,
+                colors = colors,
             )
         }
     }
@@ -79,6 +83,7 @@ private fun VayuCoverWidgetContent(
     context: Context,
     state: WidgetDisplayState,
     maskedBitmap: Bitmap?,
+    colors: WidgetColors,
 ) {
     val hasTrack = state.trackId != null && !state.title.isNullOrBlank()
     val coverCd = if (hasTrack) {
@@ -100,6 +105,8 @@ private fun VayuCoverWidgetContent(
 
     val activeTint = ColorProvider(Color(0xFFF7F4EF))
     val disabledTint = ColorProvider(Color(0x66F7F4EF))
+    val playFillColor = ColorProvider(Color(colors.accentArgb))
+    val playIconColor = ColorProvider(Color(WidgetColorLogic.pickContrastInk(colors.accentArgb)))
 
     Box(
         modifier = GlanceModifier.fillMaxSize(),
@@ -138,13 +145,13 @@ private fun VayuCoverWidgetContent(
                     onClick = actionRunCallback<WidgetPreviousAction>(),
                 )
                 Spacer(modifier = GlanceModifier.size(2.dp))
-                CoverWidgetIconButton(
+                CoverWidgetPlayCircleButton(
                     resId = if (state.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
                     contentDescription = context.getString(
                         if (state.isPlaying) R.string.widget_cd_pause else R.string.widget_cd_play,
                     ),
-                    tint = activeTint,
-                    enabled = true,
+                    fillColor = playFillColor,
+                    iconTint = playIconColor,
                     onClick = actionRunCallback<WidgetPlayPauseAction>(),
                 )
                 Spacer(modifier = GlanceModifier.size(2.dp))
@@ -157,6 +164,32 @@ private fun VayuCoverWidgetContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CoverWidgetPlayCircleButton(
+    resId: Int,
+    contentDescription: String,
+    fillColor: ColorProvider,
+    iconTint: ColorProvider,
+    onClick: Action,
+) {
+    Box(
+        modifier = GlanceModifier
+            .size(42.dp)
+            .cornerRadius(21.dp)
+            .background(fillColor)
+            .clickable(onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = ImageProvider(resId),
+            contentDescription = contentDescription,
+            colorFilter = ColorFilter.tint(iconTint),
+            modifier = GlanceModifier.size(19.dp),
+        )
     }
 }
 

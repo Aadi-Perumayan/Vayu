@@ -4,6 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import com.example.vayu.R
@@ -55,6 +61,7 @@ class WidgetCoverCache @Inject constructor(
         val shapeTag = if (isCircle) "circle" else "squircle"
 
         if (trackId == null) {
+            pruneAllTrackFiles()
             val logoMasked = ensureMaskedLogo(shapeTag, isCircle)
             return@withContext PreparedWidgetCover(
                 rawCoverPath = null,
@@ -137,6 +144,172 @@ class WidgetCoverCache @Inject constructor(
         return runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
     }
 
+    suspend fun getOrCreateBlurredBackground(
+        trackId: Long?,
+        rawCoverPath: String?,
+        targetWidthPx: Int,
+        targetHeightPx: Int,
+        cornerRadiusPx: Float,
+        amoledBlack: Boolean,
+        shapeTag: String,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        if (trackId == null || rawCoverPath.isNullOrBlank()) return@withContext null
+        val rawFile = File(rawCoverPath)
+        if (!rawFile.exists()) return@withContext null
+
+        val safeW = targetWidthPx.coerceAtLeast(64)
+        val safeH = targetHeightPx.coerceAtLeast(48)
+        val scale = if (safeW > MAX_BG_WIDTH_PX) {
+            MAX_BG_WIDTH_PX.toFloat() / safeW.toFloat()
+        } else {
+            1f
+        }
+        val outW = (safeW * scale).roundToInt().coerceIn(64, MAX_BG_WIDTH_PX)
+        val outH = (safeH * scale).roundToInt().coerceIn(48, MAX_BG_HEIGHT_PX)
+        val scaledRadius = (cornerRadiusPx * scale).coerceAtLeast(0f)
+        val amoledTag = if (amoledBlack) "amoled" else "std"
+        val bgFile = File(
+            cacheDir,
+            "bg_${trackId}_${outW}x${outH}_${shapeTag}_${amoledTag}_${scaledRadius.roundToInt()}.png",
+        )
+
+        if (bgFile.exists()) {
+            decodeFileBounded(bgFile)?.let { return@withContext it }
+        }
+
+        val source = decodeFileBounded(rawFile) ?: return@withContext null
+        val rendered = renderBlurredBackground(
+            source = source,
+            outW = outW,
+            outH = outH,
+            cornerRadiusPx = scaledRadius,
+            amoledBlack = amoledBlack,
+        )
+        source.recycle()
+        writePng(rendered, bgFile)
+        rendered
+    }
+
+    private fun renderBlurredBackground(
+        source: Bitmap,
+        outW: Int,
+        outH: Int,
+        cornerRadiusPx: Float,
+        amoledBlack: Boolean,
+    ): Bitmap {
+        // Blur a small downscaled copy (~56 px) off the main thread, then upscale bilinearly.
+        val tinySize = BLUR_SAMPLE_PX
+        val tiny = Bitmap.createScaledBitmap(source, tinySize, tinySize, true)
+        boxBlurInPlace(tiny, passes = 3, radius = 4)
+
+        val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+
+        val maskPath = Path().apply {
+            addRoundRect(
+                RectF(0f, 0f, outW.toFloat(), outH.toFloat()),
+                cornerRadiusPx,
+                cornerRadiusPx,
+                Path.Direction.CW,
+            )
+        }
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF000000.toInt()
+        }
+        canvas.drawPath(maskPath, maskPaint)
+
+        // Center-crop source aspect onto outW x outH
+        val targetAspect = outW.toFloat() / outH.toFloat()
+        val srcRect = if (targetAspect >= 1f) {
+            val cropH = (tinySize / targetAspect).roundToInt().coerceIn(1, tinySize)
+            val top = (tinySize - cropH) / 2
+            Rect(0, top, tinySize, top + cropH)
+        } else {
+            val cropW = (tinySize * targetAspect).roundToInt().coerceIn(1, tinySize)
+            val left = (tinySize - cropW) / 2
+            Rect(left, 0, left + cropW, tinySize)
+        }
+        val dstRect = Rect(0, 0, outW, outH)
+
+        val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        }
+        canvas.drawBitmap(tiny, srcRect, dstRect, bitmapPaint)
+        tiny.recycle()
+
+        val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+            color = if (amoledBlack) AMOLED_OVERLAY_ARGB else STANDARD_OVERLAY_ARGB
+        }
+        canvas.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), overlayPaint)
+
+        return output
+    }
+
+    private fun boxBlurInPlace(bitmap: Bitmap, passes: Int, radius: Int) {
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        val temp = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val div = radius * 2 + 1
+
+        repeat(passes) {
+            // Horizontal pass
+            for (y in 0 until h) {
+                val rowOffset = y * w
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (dx in -radius..radius) {
+                    val c = pixels[rowOffset + dx.coerceIn(0, w - 1)]
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (x in 0 until w) {
+                    temp[rowOffset + x] = (0xFF shl 24) or
+                        ((rSum / div) shl 16) or
+                        ((gSum / div) shl 8) or
+                        (bSum / div)
+                    val outIdx = (x - radius).coerceIn(0, w - 1)
+                    val inIdx = (x + radius + 1).coerceIn(0, w - 1)
+                    val cOut = pixels[rowOffset + outIdx]
+                    val cIn = pixels[rowOffset + inIdx]
+                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
+                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
+                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
+                }
+            }
+            // Vertical pass
+            for (x in 0 until w) {
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (dy in -radius..radius) {
+                    val c = temp[dy.coerceIn(0, h - 1) * w + x]
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (y in 0 until h) {
+                    pixels[y * w + x] = (0xFF shl 24) or
+                        ((rSum / div) shl 16) or
+                        ((gSum / div) shl 8) or
+                        (bSum / div)
+                    val outIdx = (y - radius).coerceIn(0, h - 1) * w + x
+                    val inIdx = (y + radius + 1).coerceIn(0, h - 1) * w + x
+                    val cOut = temp[outIdx]
+                    val cIn = temp[inIdx]
+                    rSum += ((cIn ushr 16) and 0xFF) - ((cOut ushr 16) and 0xFF)
+                    gSum += ((cIn ushr 8) and 0xFF) - ((cOut ushr 8) and 0xFF)
+                    bSum += (cIn and 0xFF) - (cOut and 0xFF)
+                }
+            }
+        }
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+
     private fun ensureMaskedLogo(shapeTag: String, isCircle: Boolean): File {
         val file = File(cacheDir, "masked_logo_$shapeTag.png")
         if (!file.exists()) {
@@ -194,10 +367,12 @@ class WidgetCoverCache @Inject constructor(
     private fun pruneOldFiles(keepTrackId: Long) {
         val prefixRaw = "cover_$keepTrackId."
         val prefixMasked = "masked_${keepTrackId}_"
+        val prefixBg = "bg_${keepTrackId}_"
         cacheDir.listFiles()?.forEach { file ->
             val name = file.name
             val keep = name.startsWith(prefixRaw) ||
                 name.startsWith(prefixMasked) ||
+                name.startsWith(prefixBg) ||
                 name.startsWith("masked_logo_")
             if (!keep) {
                 file.delete()
@@ -205,7 +380,20 @@ class WidgetCoverCache @Inject constructor(
         }
     }
 
+    private fun pruneAllTrackFiles() {
+        cacheDir.listFiles()?.forEach { file ->
+            if (!file.name.startsWith("masked_logo_")) {
+                file.delete()
+            }
+        }
+    }
+
     companion object {
         const val MAX_COVER_PX: Int = 256
+        const val MAX_BG_WIDTH_PX: Int = 640
+        const val MAX_BG_HEIGHT_PX: Int = 400
+        private const val BLUR_SAMPLE_PX: Int = 56
+        private const val STANDARD_OVERLAY_ARGB: Int = 0x9E000000.toInt()
+        private const val AMOLED_OVERLAY_ARGB: Int = 0xE3000000.toInt()
     }
 }

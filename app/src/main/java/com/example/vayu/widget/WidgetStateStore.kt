@@ -37,6 +37,7 @@ data class WidgetDisplayState(
     val amoledBlack: Boolean = false,
     val isDark: Boolean = false,
     val hasCover: Boolean = false,
+    val progressPercent: Int? = null,
 ) {
     fun toSignature(): WidgetUpdateSignature = WidgetUpdateSignature(
         trackId = trackId,
@@ -47,6 +48,7 @@ data class WidgetDisplayState(
         amoledBlack = amoledBlack,
         isDark = isDark,
         hasCover = hasCover,
+        progressPercent = progressPercent,
     )
 
     fun writeToPreferences(prefs: MutablePreferences) {
@@ -64,6 +66,7 @@ data class WidgetDisplayState(
         prefs[Keys.AMOLED_BLACK] = amoledBlack
         prefs[Keys.IS_DARK] = isDark
         prefs[Keys.HAS_COVER] = hasCover
+        if (progressPercent != null) prefs[Keys.PROGRESS_PERCENT] = progressPercent else prefs.remove(Keys.PROGRESS_PERCENT)
     }
 
     private object Keys {
@@ -81,6 +84,7 @@ data class WidgetDisplayState(
         val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val IS_DARK = booleanPreferencesKey("is_dark")
         val HAS_COVER = booleanPreferencesKey("has_cover")
+        val PROGRESS_PERCENT = intPreferencesKey("progress_percent")
     }
 
     companion object {
@@ -99,6 +103,7 @@ data class WidgetDisplayState(
             amoledBlack = prefs[Keys.AMOLED_BLACK] ?: false,
             isDark = prefs[Keys.IS_DARK] ?: false,
             hasCover = prefs[Keys.HAS_COVER] ?: false,
+            progressPercent = prefs[Keys.PROGRESS_PERCENT],
         )
     }
 }

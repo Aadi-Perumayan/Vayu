@@ -24,6 +24,18 @@ class PlaybackAudioToolsBridge @Inject constructor() {
     @Volatile
     private var readBuiltInPresetHandler: ((Int) -> List<Int>?)? = null
 
+    @Volatile
+    private var visualizerAnalyzer: VisualizerAudioAnalyzer? = null
+
+    @Volatile
+    private var visualizerTapToggle: ((Boolean) -> Unit)? = null
+
+    @Volatile
+    private var isVisualizerSurfaceActive: Boolean = false
+
+    @Volatile
+    private var isPlayerPlaying: Boolean = false
+
     fun updateSleepTimerState(state: SleepTimerState) {
         _sleepTimerState.value = state
     }
@@ -42,6 +54,49 @@ class PlaybackAudioToolsBridge @Inject constructor() {
 
     fun readBuiltInPresetLevels(presetIndex: Int): List<Int>? =
         readBuiltInPresetHandler?.invoke(presetIndex)
+
+    fun registerVisualizerTap(
+        analyzer: VisualizerAudioAnalyzer,
+        setCollectionEnabled: (Boolean) -> Unit,
+    ) {
+        visualizerAnalyzer = analyzer
+        visualizerTapToggle = setCollectionEnabled
+        setCollectionEnabled(isVisualizerSurfaceActive && isPlayerPlaying)
+    }
+
+    fun unregisterVisualizerTap() {
+        visualizerTapToggle?.invoke(false)
+        visualizerTapToggle = null
+        visualizerAnalyzer = null
+    }
+
+    fun setVisualizerSurfaceActive(active: Boolean) {
+        isVisualizerSurfaceActive = active
+        visualizerTapToggle?.invoke(active && isPlayerPlaying)
+    }
+
+    fun setVisualizerPlayerPlaying(playing: Boolean) {
+        isPlayerPlaying = playing
+        visualizerTapToggle?.invoke(isVisualizerSurfaceActive && playing)
+    }
+
+    fun sampleVisualizerFrame(
+        outBands: FloatArray,
+        outWaveform: FloatArray,
+        isPlaying: Boolean,
+    ) {
+        val analyzer = visualizerAnalyzer
+        if (analyzer == null || !isPlaying || !isVisualizerSurfaceActive) {
+            outBands.fill(0f)
+            outWaveform.fill(0f)
+            return
+        }
+        analyzer.sampleFrame(
+            outBands = outBands,
+            outWaveform = outWaveform,
+            isPlaying = true,
+        )
+    }
 
     companion object {
         const val ACTION_START_TIMED_SLEEP_TIMER = "com.example.vayu.action.START_TIMED_SLEEP_TIMER"

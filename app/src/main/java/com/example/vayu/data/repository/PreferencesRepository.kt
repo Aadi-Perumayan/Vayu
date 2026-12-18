@@ -86,6 +86,7 @@ interface PreferencesRepository {
     val playbackSpeed: Flow<Float> get() = kotlinx.coroutines.flow.flowOf(1.0f)
     val playbackPitchSemitones: Flow<Float> get() = kotlinx.coroutines.flow.flowOf(0.0f)
     val skipSilenceEnabled: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
+    val visualizerEnabled: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     val libraryScopeConfig: Flow<LibraryScopeConfig>
     val hasSeenScopeExplanation: Flow<Boolean>
     val libraryBannerState: Flow<LibraryFilterBannerState>
@@ -141,6 +142,7 @@ interface PreferencesRepository {
     suspend fun setPlaybackPitchSemitones(semitones: Float) {}
     suspend fun resetPlaybackSpeedAndPitch() {}
     suspend fun setSkipSilenceEnabled(enabled: Boolean) {}
+    suspend fun setVisualizerEnabled(enabled: Boolean) {}
     suspend fun getLibraryScopeConfig(): LibraryScopeConfig
     suspend fun setLibraryScopeMode(mode: LibraryScopeMode)
     suspend fun setWhitelistFolders(rules: List<FolderScopeRule>)
@@ -203,6 +205,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val playbackSpeed: Flow<Float> = dataStore.playbackSpeed
     override val playbackPitchSemitones: Flow<Float> = dataStore.playbackPitchSemitones
     override val skipSilenceEnabled: Flow<Boolean> = dataStore.skipSilenceEnabled
+    override val visualizerEnabled: Flow<Boolean> = dataStore.visualizerEnabled
     override val libraryScopeConfig: Flow<LibraryScopeConfig> = dataStore.libraryScopeConfig
     override val hasSeenScopeExplanation: Flow<Boolean> = dataStore.hasSeenScopeExplanation
     override val libraryBannerState: Flow<LibraryFilterBannerState> = combine(
@@ -410,6 +413,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setSkipSilenceEnabled(enabled: Boolean) {
         dataStore.setSkipSilenceEnabled(enabled)
+    }
+
+    override suspend fun setVisualizerEnabled(enabled: Boolean) {
+        dataStore.setVisualizerEnabled(enabled)
     }
 
     override suspend fun getLibraryScopeConfig(): LibraryScopeConfig =

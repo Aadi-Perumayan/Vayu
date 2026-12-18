@@ -7,15 +7,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.datastore.preferences.core.Preferences
-import androidx.glance.currentState
-import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -26,11 +24,13 @@ import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -46,6 +46,7 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -61,6 +62,7 @@ import com.example.vayu.core.palette.ZoneColorSample
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 class VayuWidget : GlanceAppWidget() {
 
@@ -96,8 +98,36 @@ class VayuWidget : GlanceAppWidget() {
                     entryPoint.widgetCoverCache().decodeCachedBitmap(state.rawCoverPath)
                 }
             }
-            val colors = remember(state) { resolveColorsForState(context, state) }
             val size = LocalSize.current
+            val density = context.resources.displayMetrics.density
+            val widthPx = (size.width.value * density).roundToInt()
+            val heightPx = (size.height.value * density).roundToInt()
+            val cornerRadiusPx = WIDGET_CORNER_RADIUS_DP * density
+            val shapeTag = state.coverShape.storedValue
+            val bgBitmap by produceState<Bitmap?>(
+                initialValue = null,
+                state.trackId,
+                state.rawCoverPath,
+                widthPx,
+                heightPx,
+                state.amoledBlack,
+                shapeTag,
+            ) {
+                value = if (state.trackId != null && state.hasCover && !state.rawCoverPath.isNullOrBlank()) {
+                    entryPoint.widgetCoverCache().getOrCreateBlurredBackground(
+                        trackId = state.trackId,
+                        rawCoverPath = state.rawCoverPath,
+                        targetWidthPx = widthPx,
+                        targetHeightPx = heightPx,
+                        cornerRadiusPx = cornerRadiusPx,
+                        amoledBlack = state.amoledBlack,
+                        shapeTag = shapeTag,
+                    )
+                } else {
+                    null
+                }
+            }
+            val colors = remember(state) { resolveWidgetColorsForState(context, state) }
             val layoutConfig = WidgetLayoutLogic.resolve(
                 widthDp = size.width.value,
                 heightDp = size.height.value,
@@ -106,6 +136,7 @@ class VayuWidget : GlanceAppWidget() {
                 context = context,
                 state = state,
                 coverBitmap = coverBitmap,
+                bgBitmap = bgBitmap,
                 colors = colors,
                 size = size,
                 layoutConfig = layoutConfig,
@@ -113,35 +144,8 @@ class VayuWidget : GlanceAppWidget() {
         }
     }
 
-    private fun resolveColorsForState(context: Context, state: WidgetDisplayState): WidgetColors {
-        val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val isDark = when (state.themeMode) {
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-            ThemeMode.SYSTEM -> systemDark
-        }
-        val (scheme, _) = resolveBaseColorScheme(
-            context = context,
-            colorTheme = state.colorTheme,
-            isDark = isDark,
-        )
-        val coverSample = if (!state.coverIsNeutral && state.coverColorArgb != null) {
-            CoverColorSample(
-                zoneColors = listOf(ZoneColorSample(state.coverColorArgb, CoverZonePosition.CENTER)),
-                brightestCorner = CoverCorner.TOP_LEFT,
-                isNeutral = false,
-            )
-        } else {
-            null
-        }
-        return WidgetColorLogic.resolve(
-            baseBackgroundArgb = scheme.surfaceContainer.toArgb(),
-            baseAccentArgb = scheme.primary.toArgb(),
-            coverSample = coverSample,
-            isDark = isDark,
-            amoledBlack = state.amoledBlack,
-        )
+    companion object {
+        private const val WIDGET_CORNER_RADIUS_DP = 26f
     }
 }
 
@@ -149,16 +153,49 @@ class VayuWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = VayuWidget()
 }
 
+internal fun resolveWidgetColorsForState(context: Context, state: WidgetDisplayState): WidgetColors {
+    val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val isDark = when (state.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> systemDark
+    }
+    val (scheme, _) = resolveBaseColorScheme(
+        context = context,
+        colorTheme = state.colorTheme,
+        isDark = isDark,
+    )
+    val coverSample = if (!state.coverIsNeutral && state.coverColorArgb != null) {
+        CoverColorSample(
+            zoneColors = listOf(ZoneColorSample(state.coverColorArgb, CoverZonePosition.CENTER)),
+            brightestCorner = CoverCorner.TOP_LEFT,
+            isNeutral = false,
+        )
+    } else {
+        null
+    }
+    return WidgetColorLogic.resolve(
+        baseBackgroundArgb = scheme.surfaceContainer.toArgb(),
+        baseAccentArgb = scheme.primary.toArgb(),
+        coverSample = coverSample,
+        isDark = isDark,
+        amoledBlack = state.amoledBlack,
+    )
+}
+
 @Composable
 private fun VayuWidgetContent(
     context: Context,
     state: WidgetDisplayState,
     coverBitmap: Bitmap?,
+    bgBitmap: Bitmap?,
     colors: WidgetColors,
     size: DpSize,
     layoutConfig: WidgetLayoutConfig,
 ) {
     val hasTrack = state.trackId != null && !state.title.isNullOrBlank()
+    val hasBlurredBg = hasTrack && state.hasCover && bgBitmap != null
     val titleText = if (hasTrack) state.title!! else context.getString(R.string.widget_nothing_playing)
     val artistText = if (hasTrack) state.artist.orEmpty() else ""
     val bodyAction = if (hasTrack) {
@@ -176,33 +213,73 @@ private fun VayuWidgetContent(
         context.getString(R.string.widget_nothing_playing)
     }
 
-    val bgColor = ColorProvider(Color(colors.backgroundArgb))
-    val primaryTextColor = ColorProvider(Color(colors.primaryTextArgb))
-    val secondaryTextColor = ColorProvider(Color(colors.secondaryTextArgb))
-    val disabledColor = ColorProvider(Color(colors.disabledIconArgb))
+    val playFillArgb = colors.accentArgb
+    val playIconArgb = WidgetColorLogic.pickContrastInk(playFillArgb)
+
+    val primaryTextColor = if (hasBlurredBg) {
+        ColorProvider(Color(0xFFFFFFFF))
+    } else {
+        ColorProvider(Color(colors.primaryTextArgb))
+    }
+    val secondaryTextColor = if (hasBlurredBg) {
+        ColorProvider(Color(0xB3FFFFFF))
+    } else {
+        ColorProvider(Color(colors.secondaryTextArgb))
+    }
+    val controlActiveColor = if (hasBlurredBg) {
+        ColorProvider(Color(0xFFFFFFFF))
+    } else {
+        ColorProvider(Color(colors.primaryTextArgb))
+    }
+    val controlDisabledColor = if (hasBlurredBg) {
+        ColorProvider(Color(0x66FFFFFF))
+    } else {
+        ColorProvider(Color(colors.disabledIconArgb))
+    }
+    val trackColor = if (hasBlurredBg) {
+        ColorProvider(Color(0x40FFFFFF))
+    } else {
+        ColorProvider(Color(colors.primaryTextArgb).copy(alpha = 0.22f))
+    }
+    val playFillColor = ColorProvider(Color(playFillArgb))
+    val playIconColor = ColorProvider(Color(playIconArgb))
 
     val isFull = layoutConfig.mode == WidgetLayoutMode.FULL
-    val outerPaddingDp = if (isFull) 10.dp else 8.dp
-    val availableWidthDp = (size.width - outerPaddingDp * 2).coerceAtLeast(120.dp)
-    val availableHeightDp = (size.height - outerPaddingDp * 2).coerceAtLeast(36.dp)
-    val buttonCount = if (layoutConfig.showPrevious) 3 else 2
-    val controlsWidthDp = (buttonCount * 40).dp
-    val coverSpacerDp = if (size.width < 240.dp) 8.dp else 10.dp
-    val maxCoverForWidth = (availableWidthDp - coverSpacerDp - controlsWidthDp).coerceAtLeast(48.dp)
-    val fullCoverSizeDp = minOf(availableHeightDp, maxCoverForWidth).coerceIn(48.dp, 104.dp)
-    val stripCoverSizeDp = minOf(40.dp, availableHeightDp)
-    val titleMaxLines = if (availableHeightDp >= 96.dp) 2 else 1
+    val fullPaddingDp = 12.dp
+    val fullGapDp = 12.dp
+    val availableWidthDp = (size.width - fullPaddingDp * 2).coerceAtLeast(120.dp)
+    val availableHeightDp = (size.height - fullPaddingDp * 2).coerceAtLeast(36.dp)
+    val controlsWidthDp = if (layoutConfig.showPrevious) 132.dp else 92.dp
+    val maxCoverForWidth = (availableWidthDp - fullGapDp - controlsWidthDp).coerceAtLeast(48.dp)
+    val fullCoverSizeDp = minOf(availableHeightDp, maxCoverForWidth).coerceIn(48.dp, 126.dp)
+    val stripCoverSizeDp = minOf(38.dp, (size.height - 16.dp).coerceAtLeast(30.dp))
+    val titleMaxLines = if (availableHeightDp >= 88.dp) 2 else 1
+    val progressPercent = if (hasTrack) state.progressPercent else null
 
-    Box(
-        modifier = GlanceModifier
+    val rootModifier = if (hasBlurredBg) {
+        GlanceModifier.fillMaxSize()
+    } else {
+        GlanceModifier
             .fillMaxSize()
-            .background(bgColor)
-            .cornerRadius(24.dp)
-            .padding(outerPaddingDp),
-    ) {
+            .background(ColorProvider(Color(colors.backgroundArgb)))
+            .cornerRadius(26.dp)
+    }
+
+    Box(modifier = rootModifier) {
+        if (hasBlurredBg) {
+            Image(
+                provider = ImageProvider(bgBitmap!!),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = GlanceModifier.fillMaxSize(),
+            )
+        }
+
         if (isFull) {
             Row(
-                modifier = GlanceModifier.fillMaxSize(),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(fullPaddingDp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WidgetCoverArt(
@@ -212,7 +289,7 @@ private fun VayuWidgetContent(
                     contentDescription = bodyCd,
                     onClick = bodyAction,
                 )
-                Spacer(modifier = GlanceModifier.width(coverSpacerDp))
+                Spacer(modifier = GlanceModifier.width(fullGapDp))
                 Column(
                     modifier = GlanceModifier
                         .defaultWeight()
@@ -254,51 +331,92 @@ private fun VayuWidgetContent(
                         isPlaying = state.isPlaying,
                         hasTrack = hasTrack,
                         showPrevious = layoutConfig.showPrevious,
-                        activeColor = primaryTextColor,
-                        disabledColor = disabledColor,
+                        activeColor = controlActiveColor,
+                        disabledColor = controlDisabledColor,
+                        playFillColor = playFillColor,
+                        playIconColor = playIconColor,
+                        playButtonSizeDp = 48.dp,
+                        sideButtonSizeDp = 40.dp,
                     )
+                    if (progressPercent != null) {
+                        Spacer(modifier = GlanceModifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = progressPercent / 100f,
+                            modifier = GlanceModifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .cornerRadius(2.dp)
+                                .semantics {
+                                    contentDescription = "Progress, $progressPercent percent"
+                                },
+                            color = playFillColor,
+                            backgroundColor = trackColor,
+                        )
+                    }
                 }
             }
         } else {
-            Row(
-                modifier = GlanceModifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                WidgetCoverArt(
-                    coverBitmap = coverBitmap,
-                    coverShape = state.coverShape,
-                    sizeDp = stripCoverSizeDp,
-                    contentDescription = bodyCd,
-                    onClick = bodyAction,
-                )
-                Spacer(modifier = GlanceModifier.width(10.dp))
-                Box(
+            Column(modifier = GlanceModifier.fillMaxSize()) {
+                Row(
                     modifier = GlanceModifier
+                        .fillMaxWidth()
                         .defaultWeight()
-                        .fillMaxHeight()
-                        .clickable(bodyAction)
-                        .semantics { contentDescription = bodyCd },
-                    contentAlignment = Alignment.CenterStart,
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = titleText,
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = primaryTextColor,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                    WidgetCoverArt(
+                        coverBitmap = coverBitmap,
+                        coverShape = state.coverShape,
+                        sizeDp = stripCoverSizeDp,
+                        contentDescription = bodyCd,
+                        onClick = bodyAction,
+                    )
+                    Spacer(modifier = GlanceModifier.width(12.dp))
+                    Box(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .fillMaxHeight()
+                            .clickable(bodyAction)
+                            .semantics { contentDescription = bodyCd },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = titleText,
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = primaryTextColor,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    WidgetControlsRow(
+                        context = context,
+                        isPlaying = state.isPlaying,
+                        hasTrack = hasTrack,
+                        showPrevious = layoutConfig.showPrevious,
+                        activeColor = controlActiveColor,
+                        disabledColor = controlDisabledColor,
+                        playFillColor = playFillColor,
+                        playIconColor = playIconColor,
+                        playButtonSizeDp = 40.dp,
+                        sideButtonSizeDp = 36.dp,
                     )
                 }
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                WidgetControlsRow(
-                    context = context,
-                    isPlaying = state.isPlaying,
-                    hasTrack = hasTrack,
-                    showPrevious = layoutConfig.showPrevious,
-                    activeColor = primaryTextColor,
-                    disabledColor = disabledColor,
-                )
+                if (progressPercent != null) {
+                    LinearProgressIndicator(
+                        progress = progressPercent / 100f,
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .semantics {
+                                contentDescription = "Progress, $progressPercent percent"
+                            },
+                        color = playFillColor,
+                        backgroundColor = trackColor,
+                    )
+                }
             }
         }
     }
@@ -315,22 +433,32 @@ private fun WidgetCoverArt(
     val radiusDp = when (coverShape) {
         CoverShape.CIRCLE -> sizeDp / 2
         CoverShape.SQUARE -> 0.dp
-        CoverShape.ROUNDED -> if (sizeDp >= 72.dp) 18.dp else 10.dp
+        CoverShape.ROUNDED -> if (sizeDp >= 72.dp) 16.dp else 10.dp
     }
+    val innerRadiusDp = (radiusDp - 1.dp).coerceAtLeast(0.dp)
     val provider = if (coverBitmap != null) {
         ImageProvider(coverBitmap)
     } else {
         ImageProvider(R.drawable.ic_widget_logo)
     }
-    Image(
-        provider = provider,
-        contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
+    Box(
         modifier = GlanceModifier
             .size(sizeDp)
             .cornerRadius(radiusDp)
+            .background(ColorProvider(Color(0x38FFFFFF)))
+            .padding(1.dp)
             .clickable(onClick),
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = provider,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .cornerRadius(innerRadiusDp),
+        )
+    }
 }
 
 @Composable
@@ -341,6 +469,10 @@ private fun WidgetControlsRow(
     showPrevious: Boolean,
     activeColor: ColorProvider,
     disabledColor: ColorProvider,
+    playFillColor: ColorProvider,
+    playIconColor: ColorProvider,
+    playButtonSizeDp: Dp,
+    sideButtonSizeDp: Dp,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -351,24 +483,56 @@ private fun WidgetControlsRow(
                 contentDescription = context.getString(R.string.widget_cd_previous),
                 tint = if (hasTrack) activeColor else disabledColor,
                 enabled = hasTrack,
+                buttonSizeDp = sideButtonSizeDp,
                 onClick = actionRunCallback<WidgetPreviousAction>(),
             )
+            Spacer(modifier = GlanceModifier.width(2.dp))
         }
-        WidgetIconButton(
+        WidgetPlayCircleButton(
             resId = if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
             contentDescription = context.getString(
                 if (isPlaying) R.string.widget_cd_pause else R.string.widget_cd_play,
             ),
-            tint = activeColor,
-            enabled = true,
+            fillColor = playFillColor,
+            iconTint = playIconColor,
+            sizeDp = playButtonSizeDp,
             onClick = actionRunCallback<WidgetPlayPauseAction>(),
         )
+        Spacer(modifier = GlanceModifier.width(2.dp))
         WidgetIconButton(
             resId = R.drawable.ic_widget_next,
             contentDescription = context.getString(R.string.widget_cd_next),
             tint = if (hasTrack) activeColor else disabledColor,
             enabled = hasTrack,
+            buttonSizeDp = sideButtonSizeDp,
             onClick = actionRunCallback<WidgetNextAction>(),
+        )
+    }
+}
+
+@Composable
+private fun WidgetPlayCircleButton(
+    resId: Int,
+    contentDescription: String,
+    fillColor: ColorProvider,
+    iconTint: ColorProvider,
+    sizeDp: Dp,
+    onClick: Action,
+) {
+    Box(
+        modifier = GlanceModifier
+            .size(sizeDp)
+            .cornerRadius(sizeDp / 2)
+            .background(fillColor)
+            .clickable(onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = ImageProvider(resId),
+            contentDescription = contentDescription,
+            colorFilter = ColorFilter.tint(iconTint),
+            modifier = GlanceModifier.size(if (sizeDp >= 46.dp) 22.dp else 18.dp),
         )
     }
 }
@@ -379,11 +543,11 @@ private fun WidgetIconButton(
     contentDescription: String,
     tint: ColorProvider,
     enabled: Boolean,
+    buttonSizeDp: Dp,
     onClick: Action,
 ) {
     val baseModifier = GlanceModifier
-        .size(40.dp)
-        .padding(8.dp)
+        .size(buttonSizeDp)
         .semantics { this.contentDescription = contentDescription }
     val modifier = if (enabled) baseModifier.clickable(onClick) else baseModifier
     Box(
@@ -394,7 +558,7 @@ private fun WidgetIconButton(
             provider = ImageProvider(resId),
             contentDescription = contentDescription,
             colorFilter = ColorFilter.tint(tint),
-            modifier = GlanceModifier.size(22.dp),
+            modifier = GlanceModifier.size(20.dp),
         )
     }
 }

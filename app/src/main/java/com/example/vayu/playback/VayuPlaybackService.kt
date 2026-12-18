@@ -1,15 +1,19 @@
 package com.example.vayu.playback
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -45,6 +49,7 @@ import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.widget.VayuWidgetUpdater
+import com.example.vayu.widget.WidgetProgressLogic
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import androidx.media3.session.SessionCommand
@@ -101,6 +106,7 @@ class VayuPlaybackService : MediaSessionService() {
     private var replayGainMode = ReplayGainMode.TRACK
     private var currentAdjustment = ReplayGainAdjustment()
     private val replayGainAudioProcessor = ReplayGainAudioProcessor()
+    private val visualizerAudioProcessor = VisualizerAudioProcessor()
     private var sleepFadeMultiplier = 1f
     private var sleepTimerState = SleepTimerState()
     private var latestEqSettings = EqualizerSettingsState()
@@ -118,6 +124,56 @@ class VayuPlaybackService : MediaSessionService() {
     private var hasClientModifiedRepeatMode = false
     private var hasClientModifiedShuffleMode = false
 
+    private val widgetTickHandler = Handler(Looper.getMainLooper())
+    private var isScreenInteractive = true
+    private var hasWidgetInstances = false
+    private var screenReceiverRegistered = false
+    private var isWidgetTickRunning = false
+
+    private val widgetTickRunnable = object : Runnable {
+        override fun run() {
+            val player = mediaSession?.player
+            if (player == null || !WidgetProgressLogic.shouldTickProgress(
+                    isPlaying = player.isPlaying,
+                    isScreenOn = isScreenInteractive,
+                    hasWidgetInstances = hasWidgetInstances,
+                )
+            ) {
+                isWidgetTickRunning = false
+                return
+            }
+            val track = player.currentMediaItem?.let(MediaItemMapper::toTrack)
+            widgetUpdater.onProgressTick(
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                durationMs = resolvePlayerDurationMs(player, track),
+            )
+            widgetTickHandler.postDelayed(this, WIDGET_PROGRESS_TICK_MS)
+        }
+    }
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenInteractive = true
+                    val player = mediaSession?.player
+                    if (player != null) {
+                        val track = player.currentMediaItem?.let(MediaItemMapper::toTrack)
+                        widgetUpdater.onProgressTick(
+                            positionMs = player.currentPosition.coerceAtLeast(0L),
+                            durationMs = resolvePlayerDurationMs(player, track),
+                        )
+                    }
+                    updateWidgetProgressTickSchedule(player)
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenInteractive = false
+                    stopWidgetProgressTick()
+                }
+            }
+        }
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
@@ -126,6 +182,10 @@ class VayuPlaybackService : MediaSessionService() {
         audioToolsBridge.registerPresetReader { presetIndex ->
             sessionAudioEffectsController.readBuiltInPresetLevels(presetIndex)
         }
+        audioToolsBridge.registerVisualizerTap(
+            analyzer = visualizerAudioProcessor.analyzer,
+            setCollectionEnabled = visualizerAudioProcessor::setCollectionEnabled,
+        )
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -143,7 +203,7 @@ class VayuPlaybackService : MediaSessionService() {
                 enableAudioOutputPlaybackParams: Boolean,
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(replayGainAudioProcessor))
+                    .setAudioProcessors(arrayOf(replayGainAudioProcessor, visualizerAudioProcessor))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
                     .build()
@@ -185,6 +245,8 @@ class VayuPlaybackService : MediaSessionService() {
         observeListeningHistoryPreference(player)
         observeAutoResumePreference()
         listeningHistoryRecorder.tracker.onPlaybackSpeedChanged(player.playbackParameters.speed)
+        isScreenInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        syncWidgetProgressTicker(player)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -201,6 +263,8 @@ class VayuPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        stopWidgetProgressTick()
+        unregisterScreenStateReceiver()
         widgetUpdater.onServiceStopped()
         listeningHistoryRecorder.tracker.onStoppedOrDestroyed()
         playThresholdJob?.cancel()
@@ -209,6 +273,7 @@ class VayuPlaybackService : MediaSessionService() {
         sleepFadeMultiplier = 1f
         audioToolsBridge.updateSleepTimerState(SleepTimerState())
         audioToolsBridge.registerPresetReader(null)
+        audioToolsBridge.unregisterVisualizerTap()
         unregisterAudioDeviceCallback()
         clearPendingAutoResume()
         sessionAudioEffectsController.release()
@@ -267,10 +332,14 @@ class VayuPlaybackService : MediaSessionService() {
                 }
             } finally {
                 isRestoringState = false
+                val restoredTrack = player.currentMediaItem?.let(MediaItemMapper::toTrack)
                 widgetUpdater.onPlaybackStateChanged(
-                    track = player.currentMediaItem?.let(MediaItemMapper::toTrack),
+                    track = restoredTrack,
                     isPlaying = player.isPlaying,
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    durationMs = resolvePlayerDurationMs(player, restoredTrack),
                 )
+                syncWidgetProgressTicker(player)
             }
         }
     }
@@ -772,10 +841,15 @@ class VayuPlaybackService : MediaSessionService() {
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val player = mediaSession?.player ?: return
+            audioToolsBridge.setVisualizerPlayerPlaying(isPlaying)
+            val track = player.currentMediaItem?.let(MediaItemMapper::toTrack)
             widgetUpdater.onPlaybackStateChanged(
-                track = player.currentMediaItem?.let(MediaItemMapper::toTrack),
+                track = track,
                 isPlaying = isPlaying,
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                durationMs = resolvePlayerDurationMs(player, track),
             )
+            syncWidgetProgressTicker(player)
             listeningHistoryRecorder.tracker.onIsPlayingChanged(
                 isPlaying = isPlaying,
                 currentTrack = player.currentMediaItem?.toListeningTrackSnapshot(player),
@@ -920,11 +994,14 @@ class VayuPlaybackService : MediaSessionService() {
             updateReplayGainForCurrentItem(player)
             playThresholdJob?.cancel()
             val track = mediaItem?.let(MediaItemMapper::toTrack)
+            val durationMs = resolvePlayerDurationMs(player, track)
             widgetUpdater.onPlaybackStateChanged(
                 track = track,
                 isPlaying = player.isPlaying,
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                durationMs = durationMs,
             )
-            val durationMs = resolvePlayerDurationMs(player, track)
+            syncWidgetProgressTicker(player)
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && track != null) {
                 playSessionTracker.onRepeatRestart(
                     durationMs = durationMs,
@@ -1002,6 +1079,11 @@ class VayuPlaybackService : MediaSessionService() {
                 if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
                     rescheduleEndOfTrackFade(player)
                 }
+                val track = player.currentMediaItem?.let(MediaItemMapper::toTrack)
+                widgetUpdater.onProgressTick(
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    durationMs = resolvePlayerDurationMs(player, track),
+                )
             }
         }
 
@@ -1215,9 +1297,66 @@ class VayuPlaybackService : MediaSessionService() {
         )
     }
 
+    private fun syncWidgetProgressTicker(player: Player?) {
+        serviceScope.launch {
+            val placed = widgetUpdater.hasAnyWidgetInstances()
+            hasWidgetInstances = placed
+            if (placed) {
+                registerScreenStateReceiver()
+                isScreenInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+            } else {
+                unregisterScreenStateReceiver()
+            }
+            updateWidgetProgressTickSchedule(player)
+        }
+    }
+
+    private fun updateWidgetProgressTickSchedule(player: Player?) {
+        val shouldTick = WidgetProgressLogic.shouldTickProgress(
+            isPlaying = player?.isPlaying == true,
+            isScreenOn = isScreenInteractive,
+            hasWidgetInstances = hasWidgetInstances,
+        )
+        if (shouldTick) {
+            if (!isWidgetTickRunning) {
+                isWidgetTickRunning = true
+                widgetTickHandler.postDelayed(widgetTickRunnable, WIDGET_PROGRESS_TICK_MS)
+            }
+        } else {
+            stopWidgetProgressTick()
+        }
+    }
+
+    private fun stopWidgetProgressTick() {
+        widgetTickHandler.removeCallbacks(widgetTickRunnable)
+        isWidgetTickRunning = false
+    }
+
+    private fun registerScreenStateReceiver() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            screenStateReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        screenReceiverRegistered = true
+    }
+
+    private fun unregisterScreenStateReceiver() {
+        if (!screenReceiverRegistered) return
+        runCatching { unregisterReceiver(screenStateReceiver) }
+        screenReceiverRegistered = false
+    }
+
     private companion object {
         const val POSITION_CHECKPOINT_INTERVAL_MS = 5_000L
         const val DEVICE_NOISY_CORRELATION_MS = 2_000L
+        const val WIDGET_PROGRESS_TICK_MS = 5_000L
     }
 }
 

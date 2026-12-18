@@ -794,6 +794,23 @@ object VayuIcons {
         }
     }
 
+    val Visualizer: ImageVector by lazy {
+        vayuIcon(name = "Visualizer") {
+            outlinePath {
+                moveTo(4.5f, 10f)
+                lineTo(4.5f, 14f)
+                moveTo(8.25f, 7f)
+                lineTo(8.25f, 17f)
+                moveTo(12f, 4.5f)
+                lineTo(12f, 19.5f)
+                moveTo(15.75f, 7f)
+                lineTo(15.75f, 17f)
+                moveTo(19.5f, 10f)
+                lineTo(19.5f, 14f)
+            }
+        }
+    }
+
     val Focus: ImageVector by lazy {
         vayuIcon(name = "Focus") {
             outlinePath {
