@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/branding/vayu-icon.svg" width="120" alt="Vayu logo"></p>
+﻿<p align="center"><img src="docs/branding/vayu_icon_h_full.svg" width="120" alt="Vayu logo"></p>
 
 <h1 align="center">Vayu</h1>
 
@@ -108,5 +108,6 @@ Bug reports and focused pull requests are welcome. Please open an issue first fo
 ## Licence
 
 Vayu is free software under the [GNU GPLv3](LICENSE).
+
 
 
