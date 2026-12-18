@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.example.vayu.core.designsystem.CoverGradientSpec
 import com.example.vayu.core.designsystem.CoverGradientStops
+import com.example.vayu.core.designsystem.LocalIsAmoledActive
 import com.example.vayu.core.designsystem.LocalThemeTintSample
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.resolveCoverGradientColorsFromSample
@@ -93,8 +94,9 @@ fun rememberCoverGradientStops(
     if (!enabled) return null
     val themeTintSample = LocalThemeTintSample.current
     val nonDynamicAccent = VayuThemeTokens.colors.accent
+    val isAmoledBlack = LocalIsAmoledActive.current
     if (!dynamicArtworkEnabled) {
-        return remember(isDarkAppearance, nonDynamicAccent, strength, heightFraction) {
+        return remember(isDarkAppearance, nonDynamicAccent, strength, heightFraction, isAmoledBlack) {
             resolveCoverGradientColorsFromSample(
                 enabled = true,
                 dynamicArtworkEnabled = false,
@@ -103,6 +105,7 @@ fun rememberCoverGradientStops(
                 strength = strength,
                 heightFraction = heightFraction,
                 nonDynamicAccent = nonDynamicAccent,
+                isAmoledBlack = isAmoledBlack,
             )
         }
     }
@@ -114,7 +117,7 @@ fun rememberCoverGradientStops(
         embeddedArtworkLoader = embeddedArtworkLoader,
     )
 
-    return remember(colorSample, isDarkAppearance, strength, heightFraction, nonDynamicAccent) {
+    return remember(colorSample, isDarkAppearance, strength, heightFraction, nonDynamicAccent, isAmoledBlack) {
         resolveCoverGradientColorsFromSample(
             enabled = true,
             dynamicArtworkEnabled = true,
@@ -123,6 +126,7 @@ fun rememberCoverGradientStops(
             strength = strength,
             heightFraction = heightFraction,
             nonDynamicAccent = nonDynamicAccent,
+            isAmoledBlack = isAmoledBlack,
         )
     }
 }

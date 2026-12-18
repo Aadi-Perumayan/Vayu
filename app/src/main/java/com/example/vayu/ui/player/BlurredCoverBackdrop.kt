@@ -589,7 +589,11 @@ private fun LuminousZoneMeshBackdrop(
                             ),
                         )
                     }
-                    val scrim = SCRIM_COLOR.copy(alpha = activeSpec.scrimAlpha)
+                    val scrim = if (isAmoledBlack) {
+                        Color.Black.copy(alpha = activeSpec.scrimAlpha)
+                    } else {
+                        SCRIM_COLOR.copy(alpha = activeSpec.scrimAlpha)
+                    }
                     onDrawBehind {
                         drawRect(baseColor)
                         for (brush in brushes) {

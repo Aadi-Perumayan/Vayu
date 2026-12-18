@@ -626,7 +626,7 @@ fun VayuAppScaffold(
             )
             CoverGradientBackground(
                 targetStops = rootGradientStops,
-                isVisible = isMainTabRoute(currentRoute) && !isBedsideShowing,
+                isVisible = (isMainTabRoute(currentRoute) || isRootGradientDetailRoute(currentRoute)) && !isBedsideShowing,
             )
 
             Row(modifier = Modifier.fillMaxSize()) {
@@ -1824,6 +1824,13 @@ internal fun isMainTabRoute(route: String?): Boolean =
         route == VayuDestination.ARTISTS.route ||
         route == VayuDestination.STATS.route ||
         route == VayuDestination.PLAYLISTS.route
+
+internal fun isRootGradientDetailRoute(route: String?): Boolean =
+    route == ROUTE_FAVORITES ||
+        route == ROUTE_HISTORY ||
+        route == ROUTE_FOLDERS ||
+        route == ROUTE_FOLDER_DETAIL ||
+        route?.startsWith("folder?") == true
 
 internal fun computeDockOverlayClearance(
     showBottomNavBar: Boolean,

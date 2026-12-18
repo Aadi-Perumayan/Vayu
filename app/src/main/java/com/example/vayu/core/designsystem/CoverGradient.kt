@@ -79,14 +79,23 @@ object CoverGradientSpec {
     /** Contrast-capped top alpha for Default Dark mode (warm accent #C69A7D). */
     const val DEFAULT_DARK_TOP_ALPHA: Float = 0.16f
 
+    /** Contrast-capped top alpha for Default Dark AMOLED mode over #000000. */
+    const val DEFAULT_AMOLED_DARK_TOP_ALPHA: Float = 0.26f
+
     /** Contrast-capped top alpha for Dynamic Light mode (luminous cover gradient stops). */
     const val DYNAMIC_LIGHT_TOP_ALPHA: Float = 0.28f
 
     /** Contrast-capped top alpha for Dynamic Dark mode (luminous cover gradient stops). */
     const val DYNAMIC_DARK_TOP_ALPHA: Float = 0.28f
 
+    /** Contrast-capped top alpha for Dynamic Dark AMOLED mode over #000000. */
+    const val DYNAMIC_AMOLED_DARK_TOP_ALPHA: Float = 0.40f
+
     /** Contrast-safe top alpha for neutral frosted haze in Dynamic Dark mode. */
     const val NEUTRAL_HAZE_DARK_TOP_ALPHA: Float = 0.14f
+
+    /** Contrast-safe top alpha for neutral frosted haze in Dynamic Dark AMOLED mode over #000000. */
+    const val NEUTRAL_HAZE_AMOLED_DARK_TOP_ALPHA: Float = 0.22f
 
     /** Contrast-safe top alpha for neutral frosted haze in Dynamic Light mode. */
     const val NEUTRAL_HAZE_LIGHT_TOP_ALPHA: Float = 0.30f
@@ -198,13 +207,15 @@ fun resolveCoverGradientColors(
     palette: CoverPalette?,
     strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     nonDynamicAccent: Color = if (isDarkAppearance) DarkVayuColors.accent else LightVayuColors.accent,
+    isAmoledBlack: Boolean = false,
 ): CoverGradientStops? {
     if (!enabled) return null
+    val amoledDark = isAmoledBlack && isDarkAppearance
     if (!dynamicArtworkEnabled) {
-        val topAlpha = if (isDarkAppearance) {
-            CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA
-        } else {
-            CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA
+        val topAlpha = when {
+            amoledDark -> CoverGradientSpec.DEFAULT_AMOLED_DARK_TOP_ALPHA
+            isDarkAppearance -> CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA
+            else -> CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA
         }
         val defaultColor = nonDynamicAccent.copy(alpha = topAlpha)
         return CoverGradientStops(
@@ -215,10 +226,10 @@ fun resolveCoverGradientColors(
     }
     if (palette == null || palette.isFallback) return null
 
-    val topAlpha = if (isDarkAppearance) {
-        CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA
-    } else {
-        CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA
+    val topAlpha = when {
+        amoledDark -> CoverGradientSpec.DYNAMIC_AMOLED_DARK_TOP_ALPHA
+        isDarkAppearance -> CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA
+        else -> CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA
     }
 
     return CoverGradientStops(
@@ -245,13 +256,15 @@ fun resolveCoverGradientColorsFromSample(
     strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     heightFraction: Float = CoverGradientSpec.GRADIENT_HEIGHT_FRACTION,
     nonDynamicAccent: Color = if (isDarkAppearance) DarkVayuColors.accent else LightVayuColors.accent,
+    isAmoledBlack: Boolean = false,
 ): CoverGradientStops? {
     if (!enabled) return null
+    val amoledDark = isAmoledBlack && isDarkAppearance
     if (!dynamicArtworkEnabled) {
-        val topAlpha = if (isDarkAppearance) {
-            CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA
-        } else {
-            CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA
+        val topAlpha = when {
+            amoledDark -> CoverGradientSpec.DEFAULT_AMOLED_DARK_TOP_ALPHA
+            isDarkAppearance -> CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA
+            else -> CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA
         }
         val defaultColor = nonDynamicAccent.copy(alpha = topAlpha)
         return CoverGradientStops(
@@ -269,10 +282,10 @@ fun resolveCoverGradientColorsFromSample(
             CoverGradientStrength.NORMAL -> 1.00f
             CoverGradientStrength.VIVID -> 1.12f
         }
-        val baseAlpha = if (isDarkAppearance) {
-            CoverGradientSpec.NEUTRAL_HAZE_DARK_TOP_ALPHA * strengthScale
-        } else {
-            CoverGradientSpec.NEUTRAL_HAZE_LIGHT_TOP_ALPHA * strengthScale
+        val baseAlpha = when {
+            amoledDark -> CoverGradientSpec.NEUTRAL_HAZE_AMOLED_DARK_TOP_ALPHA * strengthScale
+            isDarkAppearance -> CoverGradientSpec.NEUTRAL_HAZE_DARK_TOP_ALPHA * strengthScale
+            else -> CoverGradientSpec.NEUTRAL_HAZE_LIGHT_TOP_ALPHA * strengthScale
         }.coerceIn(0f, 0.45f)
 
         val neutralStops = if (isDarkAppearance) {
@@ -298,10 +311,10 @@ fun resolveCoverGradientColorsFromSample(
         )
     }
 
-    val topAlpha = if (isDarkAppearance) {
-        CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA
-    } else {
-        CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA
+    val topAlpha = when {
+        amoledDark -> CoverGradientSpec.DYNAMIC_AMOLED_DARK_TOP_ALPHA
+        isDarkAppearance -> CoverGradientSpec.DYNAMIC_DARK_TOP_ALPHA
+        else -> CoverGradientSpec.DYNAMIC_LIGHT_TOP_ALPHA
     }
     val zones = colorSample.zoneColors
     val primaryArgb = zones.firstOrNull()?.argb ?: com.example.vayu.core.palette.CoverColorSampler.HAZE_LIGHT_GREY_1_ARGB

@@ -1,10 +1,16 @@
 package com.example.vayu.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.SurfaceStyle
+import com.example.vayu.core.palette.CoverColorSample
+import com.example.vayu.core.palette.CoverCorner
+import com.example.vayu.core.palette.CoverZonePosition
+import com.example.vayu.core.palette.ZoneColorSample
 import com.example.vayu.data.preferences.AppPreferencesDataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -84,5 +90,39 @@ class SurfaceStyleAndGradientTest {
         assertEquals(Color.Transparent, flatAmoledDark.glow)
         assertTrue(flatAmoledDark.isAmoledBlack)
         assertFalse(flatAmoledDark.isLight)
+    }
+
+    @Test
+    fun amoledGlass_preservesVisibleCoverGradientAndMeshWithContrastAndSmoothZeroFade() {
+        assertTrue(decorativeGradientsEnabled(coverGradientEnabled = true, surfaceStyle = SurfaceStyle.GLASS))
+        assertTrue(shouldRenderDynamicMesh(isDynamicMeshActive = true, surfaceStyle = SurfaceStyle.GLASS))
+        assertFalse(decorativeGradientsEnabled(coverGradientEnabled = true, surfaceStyle = SurfaceStyle.FLAT))
+        assertFalse(shouldRenderDynamicMesh(isDynamicMeshActive = true, surfaceStyle = SurfaceStyle.FLAT))
+
+        val sample = CoverColorSample(
+            zoneColors = listOf(
+                ZoneColorSample(0xFF2855C8.toInt(), CoverZonePosition.TOP_LEFT),
+                ZoneColorSample(0xFFE6397A.toInt(), CoverZonePosition.TOP_RIGHT),
+                ZoneColorSample(0xFFF2B705.toInt(), CoverZonePosition.BOTTOM_LEFT),
+            ),
+            brightestCorner = CoverCorner.TOP_RIGHT,
+            isNeutral = false,
+        )
+        val amoledDynamicStops = resolveCoverGradientColorsFromSample(
+            enabled = true,
+            dynamicArtworkEnabled = true,
+            isDarkAppearance = true,
+            colorSample = sample,
+            strength = CoverGradientStrength.VIVID,
+            isAmoledBlack = true,
+        )!!
+        assertEquals(CoverGradientSpec.DYNAMIC_AMOLED_DARK_TOP_ALPHA, amoledDynamicStops.primary.alpha, 1e-3f)
+        val builtStops = buildCoverGradientStops(amoledDynamicStops)
+        assertEquals(0f, builtStops.last().second.alpha, 1e-5f)
+
+        val amoledTheme = DarkVayuColors.withAmoledBlack()
+        val topBackdrop = amoledDynamicStops.primary.compositeOver(amoledTheme.background)
+        assertTrue(VayuGlassContrast.contrastRatio(amoledTheme.primaryText, topBackdrop) >= 4.5f)
+        assertTrue(VayuGlassContrast.contrastRatio(amoledTheme.secondaryText, topBackdrop) >= 4.5f)
     }
 }

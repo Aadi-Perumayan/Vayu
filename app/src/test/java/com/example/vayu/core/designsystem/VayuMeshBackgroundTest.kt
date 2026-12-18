@@ -1,6 +1,7 @@
 package com.example.vayu.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import com.example.vayu.core.model.SurfaceStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,6 +56,20 @@ class VayuMeshBackgroundTest {
         assertEquals(1f, lightScrim.green, 1e-3f)
         assertEquals(1f, lightScrim.blue, 1e-3f)
         assertEquals(0.35f, lightScrim.alpha, 1e-2f)
+
+        val amoledScrim = resolveMeshScrimColor(isLight = false, isAmoledBlack = true)
+        assertEquals(0f, amoledScrim.red, 1e-3f)
+        assertEquals(0f, amoledScrim.green, 1e-3f)
+        assertEquals(0f, amoledScrim.blue, 1e-3f)
+        assertEquals(0.35f, amoledScrim.alpha, 1e-2f)
+    }
+
+    @Test
+    fun shouldRenderDynamicMesh_isActiveInGlassAndSuppressedInFlatOnly() {
+        assertTrue(shouldRenderDynamicMesh(isDynamicMeshActive = true, surfaceStyle = SurfaceStyle.GLASS))
+        assertFalse(shouldRenderDynamicMesh(isDynamicMeshActive = true, surfaceStyle = SurfaceStyle.FLAT))
+        assertFalse(shouldRenderDynamicMesh(isDynamicMeshActive = false, surfaceStyle = SurfaceStyle.GLASS))
+        assertFalse(shouldRenderDynamicMesh(isDynamicMeshActive = false, surfaceStyle = SurfaceStyle.FLAT))
     }
 
     @Test

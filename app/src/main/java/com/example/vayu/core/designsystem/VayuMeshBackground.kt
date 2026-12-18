@@ -60,12 +60,19 @@ internal object VayuMeshSpec {
 internal fun computeMeshBaseFill(meshTopRight: Color, meshBottomLeft: Color): Color =
     lerp(meshTopRight, meshBottomLeft, 0.5f)
 
-internal fun resolveMeshScrimColor(isLight: Boolean): Color =
-    if (isLight) {
-        VayuMeshSpec.LIGHT_SCRIM_COLOR.copy(alpha = VayuMeshSpec.SCRIM_ALPHA)
-    } else {
-        VayuMeshSpec.DARK_SCRIM_COLOR.copy(alpha = VayuMeshSpec.SCRIM_ALPHA)
-    }
+internal fun resolveMeshScrimColor(
+    isLight: Boolean,
+    isAmoledBlack: Boolean = false,
+): Color = when {
+    isLight -> VayuMeshSpec.LIGHT_SCRIM_COLOR.copy(alpha = VayuMeshSpec.SCRIM_ALPHA)
+    isAmoledBlack -> Color.Black.copy(alpha = VayuMeshSpec.SCRIM_ALPHA)
+    else -> VayuMeshSpec.DARK_SCRIM_COLOR.copy(alpha = VayuMeshSpec.SCRIM_ALPHA)
+}
+
+internal fun shouldRenderDynamicMesh(
+    isDynamicMeshActive: Boolean,
+    surfaceStyle: SurfaceStyle,
+): Boolean = isDynamicMeshActive && surfaceStyle != SurfaceStyle.FLAT
 
 internal fun resolveMeshRenderMode(
     isBedsideVisible: Boolean,
@@ -174,7 +181,10 @@ fun VayuMeshBackground(
     val motion = VayuThemeTokens.motion
     val surfaceStyle = LocalSurfaceStyle.current
     val isAmoledActive = LocalIsAmoledActive.current || (colors.isAmoledBlack && !colors.isLight)
-    val effectiveDynamicMeshActive = isDynamicMeshActive && !isAmoledActive && surfaceStyle != SurfaceStyle.FLAT
+    val effectiveDynamicMeshActive = shouldRenderDynamicMesh(
+        isDynamicMeshActive = isDynamicMeshActive,
+        surfaceStyle = surfaceStyle,
+    )
     val meshWeight = remember { Animatable(if (effectiveDynamicMeshActive) 1f else 0f) }
     val transitionTracker = remember {
         MeshTransitionTracker(
@@ -227,7 +237,7 @@ fun VayuMeshBackground(
                     }
                 }
 
-                val baseMix = if (colors.isAmoledBlack && !colors.isLight) {
+                val baseMix = if (isAmoledActive) {
                     Color.Black
                 } else {
                     computeMeshBaseFill(colors.meshTopRight, colors.meshBottomLeft)
@@ -236,7 +246,10 @@ fun VayuMeshBackground(
                 val trBrush = trHolder.getOrCreate(colors.meshTopRight, size.width, size.height)
                 val blBrush = blHolder.getOrCreate(colors.meshBottomLeft, size.width, size.height)
                 val brBrush = brHolder.getOrCreate(colors.meshBottomRight, size.width, size.height)
-                val scrimColor = resolveMeshScrimColor(colors.isLight)
+                val scrimColor = resolveMeshScrimColor(
+                    isLight = colors.isLight,
+                    isAmoledBlack = isAmoledActive,
+                )
 
                 onDrawBehind {
                     val mix = meshWeight.value.coerceIn(0f, 1f)
