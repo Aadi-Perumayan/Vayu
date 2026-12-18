@@ -142,13 +142,27 @@
     <string name="settings_section_danger_zone">Danger zone</string>
     <string name="settings_section_listening_history">Listening history</string>
 
+    <string name="settings_color_theme_title">Colour theme</string>
+    <string name="settings_color_theme_desc">Choose wallpaper colours, Classic cream and brown, or an accent</string>
+    <string name="settings_color_theme_wallpaper">Wallpaper</string>
+    <string name="settings_color_theme_classic">Classic</string>
+    <string name="settings_tint_covers_with_theme_title">Wallpaper colours also tint covers</string>
+    <string name="settings_tint_covers_with_theme_desc">Home and Now Playing glows use your wallpaper colours instead of the cover\'s</string>
+    <string name="settings_tint_covers_with_theme_disabled_desc">Available with Wallpaper colours</string>
+
     <string name="settings_theme_mode_title">Theme</string>
     <string name="settings_theme_mode_desc">Choose light, dark, or follow your device setting</string>
     <string name="settings_theme_mode_system">System</string>
     <string name="settings_theme_mode_light">Light</string>
     <string name="settings_theme_mode_dark">Dark</string>
     <string name="settings_amoled_black_title">AMOLED black</string>
-    <string name="settings_amoled_black_desc">True black backgrounds with no colour gradients on dark theme. Now Playing and Lyrics keep their own background.</string>
+    <string name="settings_amoled_black_desc">True black backgrounds on dark theme</string>
+
+    <string name="settings_surface_style_title">Surface style</string>
+    <string name="settings_surface_style_desc">Flat uses solid surfaces and removes cover gradients on Home, tabs and detail pages</string>
+    <string name="settings_surface_style_glass">Glass</string>
+    <string name="settings_surface_style_flat">Flat</string>
+    <string name="settings_gradient_flat_disabled_desc">Off while Flat style is on</string>
 
     <string name="settings_artwork_title">Artwork</string>
     <string name="settings_artwork_desc">Tint surfaces and controls from the current cover, or keep warm neutral colors</string>
@@ -168,6 +182,41 @@
     <string name="settings_cover_gradient_strength_soft">Soft</string>
     <string name="settings_cover_gradient_strength_normal">Normal</string>
     <string name="settings_cover_gradient_strength_vivid">Vivid</string>
+
+    <string name="settings_list_density_title">List density</string>
+    <string name="settings_list_density_desc">Adjust spacing and cover size in track and library lists</string>
+    <string name="settings_list_density_comfortable">Comfortable</string>
+    <string name="settings_list_density_compact">Compact</string>
+
+    <string name="settings_card_roundness_title">Card roundness</string>
+    <string name="settings_card_roundness_desc">Corner radius on cards, sheets, dialogs, and menus</string>
+    <string name="settings_card_roundness_sharp">Sharp</string>
+    <string name="settings_card_roundness_normal">Normal</string>
+    <string name="settings_card_roundness_round">Round</string>
+
+    <string name="settings_cover_shape_title">Cover shape</string>
+    <string name="settings_cover_shape_desc">Shape of album and track covers in library rows and cards</string>
+    <string name="settings_cover_shape_rounded">Rounded</string>
+    <string name="settings_cover_shape_square">Square</string>
+    <string name="settings_cover_shape_circle">Circle</string>
+
+    <string name="settings_dock_labels_title">Navigation bar labels</string>
+    <string name="settings_dock_labels_desc">Show text labels under bottom navigation icons</string>
+    <string name="settings_dock_labels_always">Always</string>
+    <string name="settings_dock_labels_selected">Selected</string>
+    <string name="settings_dock_labels_none">Icons only</string>
+
+    <string name="settings_progress_bar_style_title">Progress bar style</string>
+    <string name="settings_progress_bar_style_desc">Straight line or animated wavy progress line</string>
+    <string name="settings_progress_bar_style_straight">Straight</string>
+    <string name="settings_progress_bar_style_wavy">Wavy</string>
+
+    <string name="settings_lyrics_text_size_title">Lyrics text size</string>
+    <string name="settings_lyrics_text_size_desc">Adjust text size on the Lyrics screen</string>
+    <string name="settings_lyrics_text_size_small">Small</string>
+    <string name="settings_lyrics_text_size_medium">Medium</string>
+    <string name="settings_lyrics_text_size_large">Large</string>
+    <string name="settings_lyrics_text_size_xl">Extra large</string>
 
     <string name="settings_library_folders_action_title">Folders</string>
     <string name="settings_library_folders_action_desc">Browse your music by folder</string>

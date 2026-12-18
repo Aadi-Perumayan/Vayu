@@ -20,7 +20,11 @@ import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CardRoundness
+import com.example.vayu.core.model.ColorTheme
 import com.example.vayu.core.model.CoverGradientStrength
+import com.example.vayu.core.model.CoverShape
+import com.example.vayu.core.model.DockLabelsMode
 import com.example.vayu.core.model.EqualizerMapper
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerPresetType
@@ -32,15 +36,19 @@ import com.example.vayu.core.model.HomeSectionId
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.mergeHomeLayout
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.ListDensity
 import com.example.vayu.core.model.LyricsStyle
+import com.example.vayu.core.model.LyricsTextSize
 import com.example.vayu.ui.navigation.TabId
 import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.core.model.NowPlayingBackground
+import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.SortScreen
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.TrackSortOption
 import com.example.vayu.core.model.TrackSortSpec
@@ -74,8 +82,44 @@ class AppPreferencesDataStore internal constructor(
         ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
     }
 
+    val colorTheme: Flow<ColorTheme> = dataStore.data.map { prefs ->
+        ColorTheme.fromStoredValue(prefs[KEY_COLOR_THEME])
+    }
+
+    val tintCoversWithTheme: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_TINT_COVERS_WITH_THEME] ?: false
+    }
+
     val amoledBlack: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_AMOLED_BLACK] ?: false
+    }
+
+    val surfaceStyle: Flow<SurfaceStyle> = dataStore.data.map { prefs ->
+        SurfaceStyle.fromStoredValue(prefs[KEY_SURFACE_STYLE])
+    }
+
+    val listDensity: Flow<ListDensity> = dataStore.data.map { prefs ->
+        ListDensity.fromStoredValue(prefs[KEY_LIST_DENSITY])
+    }
+
+    val cardRoundness: Flow<CardRoundness> = dataStore.data.map { prefs ->
+        CardRoundness.fromStoredValue(prefs[KEY_CARD_ROUNDNESS])
+    }
+
+    val coverShape: Flow<CoverShape> = dataStore.data.map { prefs ->
+        CoverShape.fromStoredValue(prefs[KEY_COVER_SHAPE])
+    }
+
+    val dockLabelsMode: Flow<DockLabelsMode> = dataStore.data.map { prefs ->
+        DockLabelsMode.fromStoredValue(prefs[KEY_DOCK_LABELS])
+    }
+
+    val progressBarStyle: Flow<ProgressBarStyle> = dataStore.data.map { prefs ->
+        ProgressBarStyle.fromStoredValue(prefs[KEY_PROGRESS_BAR_STYLE])
+    }
+
+    val lyricsTextSize: Flow<LyricsTextSize> = dataStore.data.map { prefs ->
+        LyricsTextSize.fromStoredValue(prefs[KEY_LYRICS_TEXT_SIZE])
     }
 
     val tabVisibilityConfig: Flow<TabVisibilityConfig> = dataStore.data.map { prefs ->
@@ -299,9 +343,63 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    suspend fun setColorTheme(theme: ColorTheme) {
+        dataStore.edit { prefs ->
+            prefs[KEY_COLOR_THEME] = theme.storedValue
+        }
+    }
+
+    suspend fun setTintCoversWithTheme(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TINT_COVERS_WITH_THEME] = enabled
+        }
+    }
+
     suspend fun setAmoledBlack(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_AMOLED_BLACK] = enabled
+        }
+    }
+
+    suspend fun setSurfaceStyle(style: SurfaceStyle) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SURFACE_STYLE] = style.storedValue
+        }
+    }
+
+    suspend fun setListDensity(density: ListDensity) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LIST_DENSITY] = density.storedValue
+        }
+    }
+
+    suspend fun setCardRoundness(roundness: CardRoundness) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CARD_ROUNDNESS] = roundness.storedValue
+        }
+    }
+
+    suspend fun setCoverShape(shape: CoverShape) {
+        dataStore.edit { prefs ->
+            prefs[KEY_COVER_SHAPE] = shape.storedValue
+        }
+    }
+
+    suspend fun setDockLabelsMode(mode: DockLabelsMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DOCK_LABELS] = mode.storedValue
+        }
+    }
+
+    suspend fun setProgressBarStyle(style: ProgressBarStyle) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PROGRESS_BAR_STYLE] = style.storedValue
+        }
+    }
+
+    suspend fun setLyricsTextSize(size: LyricsTextSize) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LYRICS_TEXT_SIZE] = size.storedValue
         }
     }
 
@@ -747,7 +845,16 @@ class AppPreferencesDataStore internal constructor(
 
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_COLOR_THEME = stringPreferencesKey("color_theme")
+        val KEY_TINT_COVERS_WITH_THEME = booleanPreferencesKey("tint_covers_with_theme")
         val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
+        val KEY_SURFACE_STYLE = stringPreferencesKey("surface_style")
+        val KEY_LIST_DENSITY = stringPreferencesKey("list_density")
+        val KEY_CARD_ROUNDNESS = stringPreferencesKey("card_roundness")
+        val KEY_COVER_SHAPE = stringPreferencesKey("cover_shape")
+        val KEY_DOCK_LABELS = stringPreferencesKey("dock_labels")
+        val KEY_PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
+        val KEY_LYRICS_TEXT_SIZE = stringPreferencesKey("lyrics_text_size")
         val KEY_TAB_ALBUMS_VISIBLE = booleanPreferencesKey("tab_albums_visible")
         val KEY_TAB_ARTISTS_VISIBLE = booleanPreferencesKey("tab_artists_visible")
         val KEY_TAB_STATS_VISIBLE = booleanPreferencesKey("tab_stats_visible")

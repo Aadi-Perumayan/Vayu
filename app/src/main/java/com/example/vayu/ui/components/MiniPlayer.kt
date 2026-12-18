@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,7 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -79,6 +82,7 @@ import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
@@ -91,6 +95,8 @@ import com.example.vayu.ui.navigation.LocalSharedTransitionScope
 import com.example.vayu.ui.navigation.SharedCoverType
 import com.example.vayu.ui.navigation.buildSharedCoverKey
 import com.example.vayu.ui.navigation.sharedCoverBounds
+import com.example.vayu.ui.player.drawWavyProgressBar
+import com.example.vayu.ui.player.rememberWavyPhaseState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -460,29 +466,71 @@ private fun MiniPlayerProgressLine(
         }
     }
 
-    Box(
-        modifier = modifier
-            .height(MINI_PLAYER_PROGRESS_HEIGHT)
-            .clip(CircleShape)
-            .drawBehind { drawRect(trackColorProvider()) },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val fraction = progressAnimatable.value
-                    scaleX = fraction
-                    transformOrigin = TransformOrigin(
-                        pivotFractionX = if (layoutDirection == LayoutDirection.Rtl) 1f else 0f,
-                        pivotFractionY = 0.5f,
+    val progressBarStyle = VayuThemeTokens.progressBarStyle
+    val isWavy = progressBarStyle == ProgressBarStyle.WAVY
+    val wavePhaseState = rememberWavyPhaseState(
+        isAnimating = isWavy && isPlaying && isActive && !reducedMotion,
+    )
+    val wavyPath = remember { Path() }
+
+    if (isWavy) {
+        Canvas(
+            modifier = modifier
+                .height(MINI_PLAYER_PROGRESS_WAVY_HEIGHT),
+        ) {
+            val fraction = progressAnimatable.value.coerceIn(0f, 1f)
+            val isRtl = layoutDirection == LayoutDirection.Rtl
+            if (isRtl) {
+                scale(scaleX = -1f, scaleY = 1f, pivot = center) {
+                    drawWavyProgressBar(
+                        fraction = fraction,
+                        trackColor = trackColorProvider(),
+                        activeColor = accentColorProvider(),
+                        railHeightPx = 2.dp.toPx(),
+                        amplitudePx = 1.6.dp.toPx(),
+                        wavelengthPx = 20.dp.toPx(),
+                        phaseRad = wavePhaseState.value,
+                        wavyPath = wavyPath,
                     )
                 }
-                .drawBehind {
-                    if (progressAnimatable.value > 0f) {
-                        drawRect(accentColorProvider())
+            } else {
+                drawWavyProgressBar(
+                    fraction = fraction,
+                    trackColor = trackColorProvider(),
+                    activeColor = accentColorProvider(),
+                    railHeightPx = 2.dp.toPx(),
+                    amplitudePx = 1.6.dp.toPx(),
+                    wavelengthPx = 20.dp.toPx(),
+                    phaseRad = wavePhaseState.value,
+                    wavyPath = wavyPath,
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .height(MINI_PLAYER_PROGRESS_HEIGHT)
+                .clip(CircleShape)
+                .drawBehind { drawRect(trackColorProvider()) },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val fraction = progressAnimatable.value
+                        scaleX = fraction
+                        transformOrigin = TransformOrigin(
+                            pivotFractionX = if (layoutDirection == LayoutDirection.Rtl) 1f else 0f,
+                            pivotFractionY = 0.5f,
+                        )
                     }
-                },
-        )
+                    .drawBehind {
+                        if (progressAnimatable.value > 0f) {
+                            drawRect(accentColorProvider())
+                        }
+                    },
+            )
+        }
     }
 }
 
@@ -533,6 +581,7 @@ internal const val MANUAL_SEEK_THRESHOLD_MS = 1_200L
 private val MINI_PLAYER_MIN_HEIGHT = 64.dp
 private val MINI_PLAYER_THUMBNAIL_SIZE = 44.dp
 private val MINI_PLAYER_PROGRESS_HEIGHT = 3.dp
+private val MINI_PLAYER_PROGRESS_WAVY_HEIGHT = 6.dp
 private val MINI_PLAYER_PROGRESS_HORIZONTAL_INSET = 32.dp
 private const val JUMP_ENTRY_SCALE = 0.85f
 private const val JUMP_REDUCED_FADE_IN_MS = 120

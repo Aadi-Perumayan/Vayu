@@ -7,6 +7,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,11 +71,14 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveControlSurfaceFill
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.navigation.SharedCoverMemoryKeyRegistry
@@ -624,10 +628,16 @@ fun DetailFloatingTopBar(
                         useThemeSurface = useThemeSurfaceButtons,
                     )
                     if (menuContent != null) {
+                        val surfaceStyle = LocalSurfaceStyle.current
+                        val shapes = VayuThemeTokens.shapes
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = onDismissMenu,
                             containerColor = colors.primarySurface,
+                            shape = shapes.smallCard,
+                            tonalElevation = 0.dp,
+                            shadowElevation = if (surfaceStyle == SurfaceStyle.FLAT) 0.dp else 3.dp,
+                            border = if (surfaceStyle == SurfaceStyle.FLAT) BorderStroke(1.dp, colors.border) else null,
                             content = menuContent,
                         )
                     }
@@ -646,8 +656,15 @@ private fun HeroCircleIconButton(
     useThemeSurface: Boolean = false,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val buttonFill = resolveControlSurfaceFill(
+        colors = colors,
+        surfaceStyle = surfaceStyle,
+        glassFill = if (useThemeSurface) colors.glassSurface else HeroFloatingButtonBgColor,
+        immersiveDark = !useThemeSurface,
+    )
 
     Box(
         modifier = modifier
@@ -668,16 +685,14 @@ private fun HeroCircleIconButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    if (useThemeSurface) {
-                        drawCircle(colors.glassSurface)
+                    drawCircle(buttonFill)
+                    if (useThemeSurface || surfaceStyle == SurfaceStyle.FLAT) {
                         drawCircle(
                             color = colors.border,
                             style = androidx.compose.ui.graphics.drawscope.Stroke(
                                 width = 1.dp.toPx().coerceAtLeast(1f),
                             ),
                         )
-                    } else {
-                        drawCircle(HeroFloatingButtonBgColor)
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -835,17 +850,17 @@ private val HERO_HORIZONTAL_PADDING = 20.dp
 private val HERO_BOTTOM_PADDING = 20.dp
 private val DetailHeroShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
 
-private val HeroCreamColor = Color(0xFFFFF8EC)
+private val HeroCreamColor = Color.White
 private val HeroSubtitleCreamColor = HeroCreamColor.copy(alpha = 0.80f)
-private val HeroPillBackgroundColor = Color(0xDF211710)
+private val HeroPillBackgroundColor = Color(0xDF141416)
 private val HeroPillBorderColor = HeroCreamColor.copy(alpha = 0.30f)
-private val HeroFloatingButtonBgColor = Color(0xFF201814).copy(alpha = 0.80f)
+private val HeroFloatingButtonBgColor = Color(0xFF141416).copy(alpha = 0.80f)
 
 private val HeroGradientBrush = Brush.verticalGradient(
-    0.0f to Color(0x00211710),
-    0.32f to Color(0x38211710),
-    0.64f to Color(0xB8211710),
-    1.0f to Color(0xFF211710).copy(alpha = 0.95f),
+    0.0f to Color(0x00141416),
+    0.32f to Color(0x38141416),
+    0.64f to Color(0xB8141416),
+    1.0f to Color(0xFF141416).copy(alpha = 0.95f),
 )
 
 private const val COMPACT_BAR_ALPHA = 0.92f

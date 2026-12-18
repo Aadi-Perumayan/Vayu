@@ -54,6 +54,8 @@ class VayuColors(
     meshTopRight: Color = background,
     meshBottomLeft: Color = background,
     meshBottomRight: Color = background,
+    secondaryContainer: Color = accentContainer,
+    tertiaryContainer: Color = accentContainer,
     isDynamicPalette: Boolean = false,
     isAmoledBlack: Boolean = false,
 ) {
@@ -115,6 +117,10 @@ class VayuColors(
         internal set
     var meshBottomRight: Color by mutableStateOf(meshBottomRight)
         internal set
+    var secondaryContainer: Color by mutableStateOf(secondaryContainer)
+        internal set
+    var tertiaryContainer: Color by mutableStateOf(tertiaryContainer)
+        internal set
     var isDynamicPalette: Boolean by mutableStateOf(isDynamicPalette)
         internal set
     var isAmoledBlack: Boolean by mutableStateOf(isAmoledBlack)
@@ -150,6 +156,8 @@ class VayuColors(
         meshTopRight = meshTopRight,
         meshBottomLeft = meshBottomLeft,
         meshBottomRight = meshBottomRight,
+        secondaryContainer = secondaryContainer,
+        tertiaryContainer = tertiaryContainer,
         isDynamicPalette = isDynamicPalette,
         isAmoledBlack = isAmoledBlack,
     )
@@ -184,6 +192,8 @@ class VayuColors(
         if (meshTopRight != other.meshTopRight) meshTopRight = other.meshTopRight
         if (meshBottomLeft != other.meshBottomLeft) meshBottomLeft = other.meshBottomLeft
         if (meshBottomRight != other.meshBottomRight) meshBottomRight = other.meshBottomRight
+        if (secondaryContainer != other.secondaryContainer) secondaryContainer = other.secondaryContainer
+        if (tertiaryContainer != other.tertiaryContainer) tertiaryContainer = other.tertiaryContainer
         if (isDynamicPalette != other.isDynamicPalette) isDynamicPalette = other.isDynamicPalette
         if (isAmoledBlack != other.isAmoledBlack) isAmoledBlack = other.isAmoledBlack
     }
@@ -218,6 +228,8 @@ class VayuColors(
             meshTopRight == other.meshTopRight &&
             meshBottomLeft == other.meshBottomLeft &&
             meshBottomRight == other.meshBottomRight &&
+            secondaryContainer == other.secondaryContainer &&
+            tertiaryContainer == other.tertiaryContainer &&
             isDynamicPalette == other.isDynamicPalette &&
             isAmoledBlack == other.isAmoledBlack
 
@@ -251,6 +263,8 @@ class VayuColors(
         meshTopRight = meshTopRight.toOklab(),
         meshBottomLeft = meshBottomLeft.toOklab(),
         meshBottomRight = meshBottomRight.toOklab(),
+        secondaryContainer = secondaryContainer.toOklab(),
+        tertiaryContainer = tertiaryContainer.toOklab(),
     )
 
     internal fun interpolateOklabFrom(
@@ -295,6 +309,8 @@ class VayuColors(
         meshTopRight = lerpOklab(from.meshTopRight, to.meshTopRight, t)
         meshBottomLeft = lerpOklab(from.meshBottomLeft, to.meshBottomLeft, t)
         meshBottomRight = lerpOklab(from.meshBottomRight, to.meshBottomRight, t)
+        secondaryContainer = lerpOklab(from.secondaryContainer, to.secondaryContainer, t)
+        tertiaryContainer = lerpOklab(from.tertiaryContainer, to.tertiaryContainer, t)
         isDynamicPalette = if (t >= 0.5f) to.source.isDynamicPalette else from.source.isDynamicPalette
         isAmoledBlack = if (t >= 0.5f) to.source.isAmoledBlack else from.source.isAmoledBlack
     }
@@ -330,6 +346,8 @@ internal class OklabPaletteSnapshot(
     val meshTopRight: OklabColor,
     val meshBottomLeft: OklabColor,
     val meshBottomRight: OklabColor,
+    val secondaryContainer: OklabColor,
+    val tertiaryContainer: OklabColor,
 )
 
 val LightVayuColors = VayuColors(
@@ -446,8 +464,61 @@ fun VayuColors.withAmoledBlack(): VayuColors {
         meshTopRight = meshTopRight,
         meshBottomLeft = meshBottomLeft,
         meshBottomRight = meshBottomRight,
+        secondaryContainer = secondaryContainer,
+        tertiaryContainer = tertiaryContainer,
         isDynamicPalette = isDynamicPalette,
         isAmoledBlack = true,
+    )
+}
+
+/**
+ * Applies fully opaque surface container fills and disables ambient glow for Flat surface style.
+ */
+fun VayuColors.withFlatSurfaceStyle(): VayuColors {
+    val flatPrimary = if (isAmoledBlack && !isLight) {
+        AmoledSurfaceColors.PrimarySurface
+    } else {
+        primarySurface.copy(alpha = 1f)
+    }
+    val flatSecondary = if (isAmoledBlack && !isLight) {
+        AmoledSurfaceColors.SecondarySurface
+    } else {
+        secondarySurface.copy(alpha = 1f)
+    }
+    return VayuColors(
+        background = background,
+        primarySurface = flatPrimary,
+        secondarySurface = flatSecondary,
+        primaryText = primaryText,
+        secondaryText = secondaryText,
+        accent = accent,
+        accentContainer = accentContainer,
+        onAccent = onAccent,
+        onAccentContainer = onAccentContainer,
+        divider = divider,
+        error = error,
+        onError = onError,
+        destructive = destructive,
+        onDestructive = onDestructive,
+        isLight = isLight,
+        glassSurface = flatPrimary,
+        selectedFill = selectedFill,
+        border = border,
+        rim = flatSecondary,
+        rimSubtle = border,
+        veil = flatSecondary,
+        glow = Color.Transparent,
+        accentText = accentText,
+        rail = rail,
+        switchOff = switchOff,
+        meshTopLeft = background,
+        meshTopRight = background,
+        meshBottomLeft = background,
+        meshBottomRight = background,
+        secondaryContainer = secondaryContainer,
+        tertiaryContainer = tertiaryContainer,
+        isDynamicPalette = isDynamicPalette,
+        isAmoledBlack = isAmoledBlack,
     )
 }
 
@@ -495,9 +566,12 @@ val NowPlayingDefaultDarkVayuColors = VayuColors(
  * Resolves the always-dark [VayuColors] tokens for Now Playing from a dark-mode [CoverPalette],
  * falling back to [NowPlayingDefaultDarkVayuColors] when Dynamic artwork is off or unavailable.
  */
-fun CoverPalette?.toNowPlayingDarkVayuColors(dynamicArtworkEnabled: Boolean): VayuColors {
+fun CoverPalette?.toNowPlayingDarkVayuColors(
+    dynamicArtworkEnabled: Boolean,
+    fallbackDarkColors: VayuColors = NowPlayingDefaultDarkVayuColors,
+): VayuColors {
     if (!dynamicArtworkEnabled || this == null) {
-        return NowPlayingDefaultDarkVayuColors
+        return fallbackDarkColors
     }
     val base = this.toVayuColors()
     val resolvedPrimaryText = ensureDarkPrimaryTextContrast(
@@ -757,6 +831,44 @@ fun CoverPalette.toVayuColors(): VayuColors {
     )
 }
 
+fun VayuColors.toNowPlayingDarkColorsFromTheme(): VayuColors {
+    if (this === DarkVayuColors) return NowPlayingDefaultDarkVayuColors
+    return VayuColors(
+        background = NowPlayingCanvasBlack,
+        primarySurface = primarySurface,
+        secondarySurface = secondarySurface,
+        primaryText = Color.White,
+        secondaryText = Color.White.copy(alpha = 0.72f),
+        accent = accent,
+        accentContainer = accentContainer,
+        onAccent = onAccent,
+        onAccentContainer = Color.White,
+        divider = Color.White.copy(alpha = 0.28f),
+        error = error,
+        onError = onError,
+        destructive = destructive,
+        onDestructive = onDestructive,
+        isLight = false,
+        glassSurface = Color.White.copy(alpha = 0.10f),
+        selectedFill = accent.copy(alpha = 0.25f),
+        border = Color.White.copy(alpha = 0.28f),
+        rim = rim,
+        rimSubtle = Color.White.copy(alpha = 0.28f),
+        veil = primarySurface.copy(alpha = 0.78f),
+        glow = accent.copy(alpha = 0.42f),
+        accentText = accentText,
+        rail = Color.White.copy(alpha = 0.22f),
+        switchOff = Color.White.copy(alpha = 0.22f),
+        meshTopLeft = NowPlayingCanvasBlack,
+        meshTopRight = NowPlayingCanvasBlack,
+        meshBottomLeft = NowPlayingCanvasBlack,
+        meshBottomRight = NowPlayingCanvasBlack,
+        secondaryContainer = secondaryContainer,
+        tertiaryContainer = tertiaryContainer,
+        isDynamicPalette = false,
+    )
+}
+
 internal fun VayuColors.toMaterialColorScheme(): ColorScheme =
     if (isLight) {
         lightColorScheme(
@@ -766,8 +878,10 @@ internal fun VayuColors.toMaterialColorScheme(): ColorScheme =
             onPrimaryContainer = onAccentContainer,
             secondary = secondarySurface,
             onSecondary = primaryText,
-            secondaryContainer = accentContainer,
+            secondaryContainer = secondaryContainer,
             onSecondaryContainer = onAccentContainer,
+            tertiary = tertiaryContainer,
+            tertiaryContainer = tertiaryContainer,
             background = background,
             onBackground = primaryText,
             surface = primarySurface,
@@ -792,8 +906,10 @@ internal fun VayuColors.toMaterialColorScheme(): ColorScheme =
             onPrimaryContainer = onAccentContainer,
             secondary = secondarySurface,
             onSecondary = primaryText,
-            secondaryContainer = accentContainer,
+            secondaryContainer = secondaryContainer,
             onSecondaryContainer = onAccentContainer,
+            tertiary = tertiaryContainer,
+            tertiaryContainer = tertiaryContainer,
             background = background,
             onBackground = primaryText,
             surface = primarySurface,

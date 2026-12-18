@@ -63,6 +63,7 @@ fun FolderRow(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val listDensity = VayuThemeTokens.listDensity
 
     val isLargeFontScale = LocalDensity.current.fontScale >= FOLDER_ROW_LARGE_FONT_SCALE_THRESHOLD
     val titleMaxLines = if (isLargeFontScale) 2 else 1
@@ -92,7 +93,7 @@ fun FolderRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.screenHorizontal, vertical = spacing.iconGap)
-            .heightIn(min = FOLDER_ROW_MIN_HEIGHT)
+            .heightIn(min = listDensity.folderRowMinHeight)
             .pressScale(interactionSource)
             .clip(FolderRowShape)
             .drawWithCache {
@@ -125,7 +126,10 @@ fun FolderRow(
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) {}
-            .padding(horizontal = spacing.screenHorizontal, vertical = spacing.standard),
+            .padding(
+                horizontal = spacing.screenHorizontal,
+                vertical = listDensity.folderRowVerticalPadding,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

@@ -2,6 +2,7 @@ package com.example.vayu.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
@@ -84,6 +86,7 @@ import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.SortScreen
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.ui.components.ALPHABET_STRIP_END_INSET
 import com.example.vayu.ui.components.ALPHABET_STRIP_ROW_EXTRA_END_PADDING
@@ -572,10 +575,15 @@ private fun TracksHeader(
                 onClick = onOpenHeaderMenu,
             )
 
+            val surfaceStyle = LocalSurfaceStyle.current
             DropdownMenu(
                 expanded = headerMenuExpanded,
                 onDismissRequest = onDismissHeaderMenu,
                 containerColor = colors.primarySurface,
+                shape = VayuThemeTokens.shapes.smallCard,
+                tonalElevation = 0.dp,
+                shadowElevation = if (surfaceStyle == SurfaceStyle.FLAT) 0.dp else 3.dp,
+                border = if (surfaceStyle == SurfaceStyle.FLAT) BorderStroke(1.dp, colors.border) else null,
             ) {
                 if (canShuffleAll) {
                     DropdownMenuItem(

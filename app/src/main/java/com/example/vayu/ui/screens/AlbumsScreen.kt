@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,9 +22,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -41,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -52,11 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -64,7 +54,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -76,11 +65,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.CoverGradientBackground
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.decorativeGradientsEnabled
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveCoverShape
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.CoverGradientStrength
@@ -93,7 +85,6 @@ import com.example.vayu.ui.theme.CoverGradientRoute
 import com.example.vayu.ui.theme.rememberCoverGradientStops
 import com.example.vayu.ui.theme.resolveCoverGradientSource
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
-import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
 import com.example.vayu.ui.components.ActionRow
 import com.example.vayu.ui.components.AlbumArtworkBox
 import com.example.vayu.ui.components.AlbumSortBottomSheet
@@ -105,9 +96,11 @@ import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
 import com.example.vayu.ui.components.JUMP_PRIORITY_DETAIL
 import com.example.vayu.ui.components.JUMP_PRIORITY_TAB
+import com.example.vayu.ui.components.LibraryCardGrid
 import com.example.vayu.ui.components.LibraryCircleIconButton
 import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
+import com.example.vayu.ui.components.LibraryGridCard
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.RegisterJumpToCurrentTrackTarget
 import com.example.vayu.ui.components.SelectionActionBar
@@ -121,8 +114,6 @@ import com.example.vayu.ui.navigation.SharedCoverType
 import com.example.vayu.ui.navigation.buildSharedCoverKey
 import com.example.vayu.ui.navigation.sharedCoverBounds
 import com.example.vayu.ui.player.formatTime
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 @Composable
 fun AlbumsScreen(
@@ -191,63 +182,43 @@ fun AlbumsScreen(
                 }
             }
         } else {
-            val density = LocalDensity.current
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val columnCount = if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
-                    2
-                } else {
-                    computeAdaptiveGridColumns(
-                        availableWidthDp = maxWidth.value.toInt(),
-                        horizontalPaddingDp = 40,
-                        minCellWidthDp = 156,
-                        minColumns = 2,
-                    )
+            LibraryCardGrid(
+                items = uiState.albums,
+                key = { it.albumKey },
+                contentType = { "album" },
+                contentPadding = contentPadding,
+                gridState = gridState,
+            ) { album, coverMaxDimPx ->
+                val isSelected = selectedAlbumKey != null && album.albumKey == selectedAlbumKey
+                val onCardClick = remember(album.albumKey, onOpenAlbum) {
+                    { onOpenAlbum(album.albumKey) }
                 }
-                val coverWidthDp = (
-                    (maxWidth - spacing.screenHorizontal * 2 - spacing.standard * (columnCount - 1)) /
-                        columnCount - spacing.compact * 2
-                    ).coerceAtLeast(64.dp)
-                val coverMaxDimPx = remember(coverWidthDp, density) {
-                    with(density) {
-                        coverWidthDp.toPx().roundToInt()
-                            .coerceIn(TrackArtworkRequest.THUMBNAIL_DIM_PX, TrackArtworkRequest.ALBUM_CARD_DIM_PX)
+                val sharedCoverKey = remember(enableSharedCover, album.albumKey) {
+                    if (enableSharedCover) {
+                        buildSharedCoverKey(SharedCoverType.ALBUM, album.albumKey)
+                    } else {
+                        null
                     }
                 }
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Fixed(columnCount),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalEdgeFade(
-                            gridState = gridState,
-                            bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                LibraryGridCard(
+                    title = album.title,
+                    subtitle = album.artist,
+                    isSelected = isSelected,
+                    onClick = onCardClick,
+                    modifier = Modifier.testTag("album_card"),
+                ) { coverShape, artModifier ->
+                    AlbumArtworkBox(
+                        album = album,
+                        shape = coverShape,
+                        largePlaceholder = true,
+                        maxDimensionPx = coverMaxDimPx,
+                        sharedCoverKey = sharedCoverKey,
+                        modifier = artModifier.sharedCoverBounds(
+                            sharedKey = sharedCoverKey,
+                            shape = coverShape,
+                            zIndexInOverlay = 0f,
                         ),
-                    contentPadding = PaddingValues(
-                        start = spacing.screenHorizontal,
-                        end = spacing.screenHorizontal,
-                        top = spacing.standard,
-                        bottom = contentPadding.calculateBottomPadding() + spacing.component,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.standard),
-                    verticalArrangement = Arrangement.spacedBy(spacing.standard),
-                ) {
-                    items(
-                        items = uiState.albums,
-                        key = { it.albumKey },
-                        contentType = { "album" },
-                    ) { album ->
-                        val isSelected = selectedAlbumKey != null && album.albumKey == selectedAlbumKey
-                        val onCardClick = remember(album.albumKey, onOpenAlbum) {
-                            { onOpenAlbum(album.albumKey) }
-                        }
-                        AlbumGridCard(
-                            album = album,
-                            isSelected = isSelected,
-                            coverMaxDimPx = coverMaxDimPx,
-                            enableSharedCover = enableSharedCover,
-                            onClick = onCardClick,
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -327,131 +298,6 @@ private fun AlbumsHeader(
         )
     }
 }
-
-@Composable
-private fun AlbumGridCard(
-    album: AlbumSummary,
-    isSelected: Boolean = false,
-    coverMaxDimPx: Int = TrackArtworkRequest.ALBUM_CARD_DIM_PX,
-    enableSharedCover: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-    val interactionSource = remember { MutableInteractionSource() }
-    val indication = LocalIndication.current
-
-    val titleStyle = remember(typography.trackTitle) {
-        typography.trackTitle.copy(
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-    val artistStyle = remember(typography.artistMetadata) {
-        typography.artistMetadata.copy(
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.Normal,
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("album_card")
-            .pressScale(interactionSource)
-            .clip(AlbumCardShape)
-            .drawWithCache {
-                val strokePx = max(1f, 1.dp.toPx())
-                val halfStroke = strokePx * 0.5f
-                val outerRadiusPx = ALBUM_CARD_CORNER_RADIUS.toPx()
-                val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
-                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
-                val borderTopLeft = Offset(halfStroke, halfStroke)
-                val borderSize = Size(
-                    width = (size.width - strokePx).coerceAtLeast(0f),
-                    height = (size.height - strokePx).coerceAtLeast(0f),
-                )
-                val stroke = Stroke(width = strokePx)
-                onDrawBehind {
-                    drawRect(colors.glassSurface)
-                    if (isSelected) {
-                        drawRect(colors.selectedFill)
-                    }
-                    drawRoundRect(
-                        color = if (isSelected) colors.accent else colors.border,
-                        topLeft = borderTopLeft,
-                        size = borderSize,
-                        cornerRadius = borderCorner,
-                        style = stroke,
-                    )
-                }
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = indication,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics(mergeDescendants = true) {
-                if (isSelected) {
-                    selected = true
-                }
-            }
-            .padding(spacing.compact),
-    ) {
-        val sharedCoverKey = remember(enableSharedCover, album.albumKey) {
-            if (enableSharedCover) {
-                buildSharedCoverKey(SharedCoverType.ALBUM, album.albumKey)
-            } else {
-                null
-            }
-        }
-        AlbumArtworkBox(
-            album = album,
-            shape = AlbumCardCoverShape,
-            largePlaceholder = true,
-            maxDimensionPx = coverMaxDimPx,
-            sharedCoverKey = sharedCoverKey,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .sharedCoverBounds(
-                    sharedKey = sharedCoverKey,
-                    shape = AlbumCardCoverShape,
-                    zIndexInOverlay = 0f,
-                ),
-        )
-        Spacer(modifier = Modifier.height(spacing.iconGap))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.iconGap),
-        ) {
-            VayuColorText(
-                text = album.title,
-                style = titleStyle,
-                color = { if (isSelected) colors.accentText else colors.primaryText },
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            VayuColorText(
-                text = album.artist,
-                style = artistStyle,
-                color = { colors.secondaryText },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-private val ALBUM_CARD_CORNER_RADIUS = 24.dp
-private val AlbumCardShape = RoundedCornerShape(ALBUM_CARD_CORNER_RADIUS)
-private val AlbumCardCoverShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun AlbumDetailScreen(
@@ -535,7 +381,7 @@ fun AlbumDetailScreen(
     }
     val gradientStops = rememberCoverGradientStops(
         source = gradientSource,
-        enabled = coverGradientEnabled && showBackButton,
+        enabled = decorativeGradientsEnabled(coverGradientEnabled, LocalSurfaceStyle.current) && showBackButton,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
         appearance = coverAppearance,
         embeddedArtworkLoader = embeddedArtworkLoader,
@@ -805,7 +651,7 @@ fun ArtistDetailScreen(
     }
     val gradientStops = rememberCoverGradientStops(
         source = gradientSource,
-        enabled = coverGradientEnabled,
+        enabled = decorativeGradientsEnabled(coverGradientEnabled, LocalSurfaceStyle.current),
         dynamicArtworkEnabled = dynamicArtworkEnabled,
         appearance = coverAppearance,
         embeddedArtworkLoader = embeddedArtworkLoader,
@@ -942,9 +788,13 @@ fun ArtistDetailScreen(
                                         )
                                         .padding(bottom = 4.dp),
                                 ) {
+                                    val artistAlbumCoverShape = resolveCoverShape(
+                                        VayuThemeTokens.coverShape,
+                                        RoundedCornerShape(21.dp),
+                                    )
                                     AlbumArtworkBox(
                                         album = album,
-                                        shape = RoundedCornerShape(21.dp),
+                                        shape = artistAlbumCoverShape,
                                         maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
                                         modifier = Modifier.size(120.dp),
                                     )

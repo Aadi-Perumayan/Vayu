@@ -57,6 +57,12 @@ class CoverGradientTest {
     )
 
     @Test
+    fun decorativeGradientsEnabled_followsCoverGradientSetting() {
+        assertTrue(decorativeGradientsEnabled(coverGradientEnabled = true))
+        assertFalse(decorativeGradientsEnabled(coverGradientEnabled = false))
+    }
+
+    @Test
     fun settingParse_coverGradientEnabledDefaultsTrueWhenMissingAndPersists() = runBlocking {
         val state = MutableStateFlow(emptyPreferences())
         val fakeStore = object : DataStore<Preferences> {

@@ -103,7 +103,7 @@ internal fun formatModesSleepTimerStatus(
 
 private val ModesPanelCornerRadius = 28.dp
 private val ModesPanelDockGap = 8.dp
-private val ModesPanelScrimColor = Color(0x48100B08)
+private val ModesPanelScrimColor = Color(0x48000000)
 private const val MODES_PANEL_TIMER_POLL_MS = 15_000L
 
 @Composable

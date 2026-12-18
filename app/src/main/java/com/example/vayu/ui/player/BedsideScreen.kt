@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,6 +80,7 @@ import com.example.vayu.core.model.BedsideClockDisplay
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.BedsideMath
+import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
@@ -883,9 +885,17 @@ private fun BedsideProgressLine(
         }
     }
 
+    val motion = VayuThemeTokens.motion
+    val progressBarStyle = VayuThemeTokens.progressBarStyle
+    val isWavy = progressBarStyle == ProgressBarStyle.WAVY
+    val wavePhaseState = rememberWavyPhaseState(
+        isAnimating = isWavy && isPlaying && isVisible && !motion.reducedMotion,
+    )
+    val wavyPath = remember { Path() }
+
     Canvas(
         modifier = modifier
-            .height(BEDSIDE_PROGRESS_HEIGHT_DP)
+            .height(if (isWavy) BEDSIDE_WAVY_PROGRESS_HEIGHT_DP else BEDSIDE_PROGRESS_HEIGHT_DP)
             .semantics {
                 val dur = currentDurationMs
                 val pos = displayedPositionMsState.longValue
@@ -897,26 +907,39 @@ private fun BedsideProgressLine(
                 )
             },
     ) {
-        val barHeightPx = size.height.coerceAtLeast(0f)
-        val width = size.width.coerceAtLeast(0f)
-        val cornerRadius = CornerRadius(barHeightPx * 0.5f, barHeightPx * 0.5f)
-
-        drawRoundRect(
-            color = BedsidePalette.ProgressTrack,
-            size = Size(width, barHeightPx),
-            cornerRadius = cornerRadius,
-        )
-
         val dur = currentDurationMs
         val pos = displayedPositionMsState.longValue
         val fraction = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
-        val fillWidth = (width * fraction).coerceIn(0f, width)
-        if (fillWidth > 0f) {
+        if (isWavy) {
+            drawWavyProgressBar(
+                fraction = fraction,
+                trackColor = BedsidePalette.ProgressTrack,
+                activeColor = BedsidePalette.ProgressFill,
+                railHeightPx = BEDSIDE_PROGRESS_HEIGHT_DP.toPx(),
+                amplitudePx = 2.8.dp.toPx(),
+                wavelengthPx = 24.dp.toPx(),
+                phaseRad = wavePhaseState.value,
+                wavyPath = wavyPath,
+            )
+        } else {
+            val barHeightPx = size.height.coerceAtLeast(0f)
+            val width = size.width.coerceAtLeast(0f)
+            val cornerRadius = CornerRadius(barHeightPx * 0.5f, barHeightPx * 0.5f)
+
             drawRoundRect(
-                color = BedsidePalette.ProgressFill,
-                size = Size(fillWidth, barHeightPx),
+                color = BedsidePalette.ProgressTrack,
+                size = Size(width, barHeightPx),
                 cornerRadius = cornerRadius,
             )
+
+            val fillWidth = (width * fraction).coerceIn(0f, width)
+            if (fillWidth > 0f) {
+                drawRoundRect(
+                    color = BedsidePalette.ProgressFill,
+                    size = Size(fillWidth, barHeightPx),
+                    cornerRadius = cornerRadius,
+                )
+            }
         }
     }
 }
@@ -975,5 +998,6 @@ private val BEDSIDE_PORTRAIT_MAX_CONTENT_WIDTH_DP = 480.dp
 private val BEDSIDE_CONTROLS_PANE_MAX_WIDTH_DP = 420.dp
 private val BEDSIDE_TWO_PANE_MAX_WIDTH_DP = 960.dp
 private val BEDSIDE_PROGRESS_HEIGHT_DP = 3.dp
+private val BEDSIDE_WAVY_PROGRESS_HEIGHT_DP = 10.dp
 private val BEDSIDE_PROGRESS_MAX_WIDTH_DP = 320.dp
 private val BEDSIDE_TIGHT_HEIGHT_DP = 520.dp

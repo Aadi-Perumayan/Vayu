@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.palette.CoverPalette
 
 internal data class MeshSpotSpec(
@@ -171,8 +172,9 @@ fun VayuMeshBackground(
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
+    val surfaceStyle = LocalSurfaceStyle.current
     val isAmoledActive = LocalIsAmoledActive.current || (colors.isAmoledBlack && !colors.isLight)
-    val effectiveDynamicMeshActive = isDynamicMeshActive && !isAmoledActive
+    val effectiveDynamicMeshActive = isDynamicMeshActive && !isAmoledActive && surfaceStyle != SurfaceStyle.FLAT
     val meshWeight = remember { Animatable(if (effectiveDynamicMeshActive) 1f else 0f) }
     val transitionTracker = remember {
         MeshTransitionTracker(

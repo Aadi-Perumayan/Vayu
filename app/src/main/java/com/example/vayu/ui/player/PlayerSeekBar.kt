@@ -23,11 +23,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,11 +54,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.ProgressBarStyle
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 internal fun formatRemainingTime(
     positionMs: Long,
@@ -202,6 +212,7 @@ internal fun NowPlayingFlatSeekSection(
         activeColorProvider = activeColorProvider ?: { colors.accent },
         restHeight = restHeight,
         dragHeight = dragHeight,
+        isAnimatingWave = isPlaying && isVisible && !motion.reducedMotion,
         onSeekPreview = { previewMs ->
             isScrubbing = true
             scrubPositionMsState.longValue = previewMs
@@ -250,14 +261,21 @@ private fun NowPlayingFlatSeekBar(
     activeColorProvider: () -> Color,
     restHeight: Dp,
     dragHeight: Dp,
+    isAnimatingWave: Boolean,
     onSeekPreview: (Long) -> Unit,
     onSeekFinished: (Long) -> Unit,
     onSeekCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
+    val progressBarStyle = VayuThemeTokens.progressBarStyle
     val haptic = LocalHapticFeedback.current
     var isDragging by remember { mutableStateOf(false) }
+
+    val wavePhaseState = rememberWavyPhaseState(
+        isAnimating = progressBarStyle == ProgressBarStyle.WAVY && isAnimatingWave,
+    )
+    val wavyPath = remember { Path() }
 
     val railHeightState: State<Dp> = animateDpAsState(
         targetValue = if (isDragging) dragHeight else restHeight,
@@ -355,27 +373,116 @@ private fun NowPlayingFlatSeekBar(
             },
     ) {
         val railHeightPx = railHeightState.value.toPx()
-        val top = (size.height - railHeightPx) * 0.5f
-        val cornerRadius = CornerRadius(railHeightPx * 0.5f, railHeightPx * 0.5f)
-        val width = size.width.coerceAtLeast(0f)
-
-        drawRoundRect(
-            color = trackColorProvider(),
-            topLeft = Offset(0f, top),
-            size = Size(width, railHeightPx),
-            cornerRadius = cornerRadius,
-        )
-
         val fraction = progressFractionProvider().coerceIn(0f, 1f)
-        val fillWidth = (width * fraction).coerceIn(0f, width)
-        if (fillWidth > 0f) {
+        if (progressBarStyle == ProgressBarStyle.WAVY) {
+            drawWavyProgressBar(
+                fraction = fraction,
+                trackColor = trackColorProvider(),
+                activeColor = activeColorProvider(),
+                railHeightPx = railHeightPx,
+                amplitudePx = WAVY_SEEK_AMPLITUDE_DP.toPx(),
+                wavelengthPx = WAVY_SEEK_WAVELENGTH_DP.toPx(),
+                phaseRad = wavePhaseState.value,
+                wavyPath = wavyPath,
+            )
+        } else {
+            val top = (size.height - railHeightPx) * 0.5f
+            val cornerRadius = CornerRadius(railHeightPx * 0.5f, railHeightPx * 0.5f)
+            val width = size.width.coerceAtLeast(0f)
+
             drawRoundRect(
-                color = activeColorProvider(),
+                color = trackColorProvider(),
                 topLeft = Offset(0f, top),
-                size = Size(fillWidth, railHeightPx),
+                size = Size(width, railHeightPx),
                 cornerRadius = cornerRadius,
             )
+
+            val fillWidth = (width * fraction).coerceIn(0f, width)
+            if (fillWidth > 0f) {
+                drawRoundRect(
+                    color = activeColorProvider(),
+                    topLeft = Offset(0f, top),
+                    size = Size(fillWidth, railHeightPx),
+                    cornerRadius = cornerRadius,
+                )
+            }
         }
+    }
+}
+
+@Composable
+internal fun rememberWavyPhaseState(isAnimating: Boolean): State<Float> {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val phaseState = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isAnimating, lifecycleOwner) {
+        if (!isAnimating) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastFrameNanos = 0L
+            while (coroutineContext.isActive) {
+                withFrameNanos { frameNanos ->
+                    if (lastFrameNanos != 0L) {
+                        val dtSec = (frameNanos - lastFrameNanos).coerceIn(0L, 100_000_000L) / 1_000_000_000f
+                        phaseState.floatValue =
+                            (phaseState.floatValue + dtSec * WAVY_RADIANS_PER_SEC) % WAVY_TWO_PI
+                    }
+                    lastFrameNanos = frameNanos
+                }
+            }
+        }
+    }
+    return phaseState
+}
+
+internal fun DrawScope.drawWavyProgressBar(
+    fraction: Float,
+    trackColor: Color,
+    activeColor: Color,
+    railHeightPx: Float,
+    amplitudePx: Float,
+    wavelengthPx: Float,
+    phaseRad: Float,
+    wavyPath: Path,
+) {
+    val width = size.width.coerceAtLeast(0f)
+    if (width <= 0f) return
+    val centerY = size.height * 0.5f
+    val top = centerY - railHeightPx * 0.5f
+    val cornerRadius = CornerRadius(railHeightPx * 0.5f, railHeightPx * 0.5f)
+    val safeFrac = fraction.coerceIn(0f, 1f)
+    val fillWidth = (width * safeFrac).coerceIn(0f, width)
+
+    val remainderWidth = (width - fillWidth).coerceAtLeast(0f)
+    if (remainderWidth > 0f) {
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(fillWidth, top),
+            size = Size(remainderWidth, railHeightPx),
+            cornerRadius = cornerRadius,
+        )
+    }
+
+    if (fillWidth > 0f && wavelengthPx > 0f) {
+        wavyPath.reset()
+        val stepPx = 2.dp.toPx().coerceAtLeast(2f)
+        val firstY = centerY + amplitudePx * sin(-phaseRad)
+        wavyPath.moveTo(0f, firstY)
+        var x = stepPx
+        while (x < fillWidth) {
+            val y = centerY + amplitudePx * sin((x / wavelengthPx) * WAVY_TWO_PI - phaseRad)
+            wavyPath.lineTo(x, y)
+            x += stepPx
+        }
+        val endY = centerY + amplitudePx * sin((fillWidth / wavelengthPx) * WAVY_TWO_PI - phaseRad)
+        wavyPath.lineTo(fillWidth, endY)
+        drawPath(
+            path = wavyPath,
+            color = activeColor,
+            style = Stroke(
+                width = railHeightPx,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
+        )
     }
 }
 
@@ -418,5 +525,9 @@ private fun SeekTimeLabelsRow(
 
 private const val SEEK_SMOOTH_DURATION_MS = 180
 private const val SEEK_SMOOTH_THRESHOLD_MS = 1_200L
+private const val WAVY_TWO_PI = (2.0 * PI).toFloat()
+private const val WAVY_RADIANS_PER_SEC = 4.2f
+private val WAVY_SEEK_AMPLITUDE_DP = 4.dp
+private val WAVY_SEEK_WAVELENGTH_DP = 28.dp
 private val SEEK_RAIL_REST_HEIGHT_DP = 5.dp
 private val SEEK_RAIL_DRAG_HEIGHT_DP = 8.dp

@@ -5,11 +5,19 @@ import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CardRoundness
+import com.example.vayu.core.model.ColorTheme
 import com.example.vayu.core.model.CoverGradientStrength
+import com.example.vayu.core.model.CoverShape
+import com.example.vayu.core.model.DockLabelsMode
 import com.example.vayu.core.model.LibraryScopeConfig
+import com.example.vayu.core.model.ListDensity
 import com.example.vayu.core.model.LyricsStyle
+import com.example.vayu.core.model.LyricsTextSize
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.ProgressBarStyle
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.core.model.Track
@@ -77,11 +85,74 @@ class MainViewModel @Inject constructor(
             initialValue = ThemeMode.SYSTEM,
         )
 
+    val colorTheme: StateFlow<ColorTheme> = preferencesRepository.colorTheme
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ColorTheme.DEFAULT,
+        )
+
+    val tintCoversWithTheme: StateFlow<Boolean> = preferencesRepository.tintCoversWithTheme
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
     val amoledBlack: StateFlow<Boolean> = preferencesRepository.amoledBlack
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = false,
+        )
+
+    val surfaceStyle: StateFlow<SurfaceStyle> = preferencesRepository.surfaceStyle
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SurfaceStyle.DEFAULT,
+        )
+
+    val listDensity: StateFlow<ListDensity> = preferencesRepository.listDensity
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ListDensity.DEFAULT,
+        )
+
+    val cardRoundness: StateFlow<CardRoundness> = preferencesRepository.cardRoundness
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = CardRoundness.DEFAULT,
+        )
+
+    val coverShape: StateFlow<CoverShape> = preferencesRepository.coverShape
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = CoverShape.DEFAULT,
+        )
+
+    val dockLabelsMode: StateFlow<DockLabelsMode> = preferencesRepository.dockLabelsMode
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = DockLabelsMode.DEFAULT,
+        )
+
+    val progressBarStyle: StateFlow<ProgressBarStyle> = preferencesRepository.progressBarStyle
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ProgressBarStyle.DEFAULT,
+        )
+
+    val lyricsTextSize: StateFlow<LyricsTextSize> = preferencesRepository.lyricsTextSize
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LyricsTextSize.DEFAULT,
         )
 
     val tabVisibilityConfig: StateFlow<TabVisibilityConfig> = preferencesRepository.tabVisibilityConfig

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.vayu.core.designsystem.LocalThemeTintSample
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverColorSample
@@ -320,6 +321,10 @@ fun rememberTrackCoverColorSample(
     enabled: Boolean,
     embeddedArtworkLoader: EmbeddedArtworkLoader?,
 ): CoverColorSample? {
+    val themeTintSample = LocalThemeTintSample.current
+    if (enabled && themeTintSample != null) {
+        return themeTintSample
+    }
     val coverIdentity = remember(
         track?.mediaStoreId,
         track?.albumArtUri,

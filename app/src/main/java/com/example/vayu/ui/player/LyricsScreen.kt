@@ -116,6 +116,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuColors
@@ -123,8 +124,11 @@ import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveControlSurfaceFill
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.core.palette.CoverPalette
@@ -961,6 +965,7 @@ private fun LyricsHeaderCircleButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
@@ -985,13 +990,23 @@ private fun LyricsHeaderCircleButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    drawCircle(
-                        color = if (isCoverFill) {
+                    val fill = resolveControlSurfaceFill(
+                        colors = colors,
+                        surfaceStyle = surfaceStyle,
+                        glassFill = if (isCoverFill) {
                             NowPlayingTopBarCircleBlack
                         } else {
                             colors.primaryText.copy(alpha = 0.10f)
                         },
+                        immersiveDark = isCoverFill,
                     )
+                    drawCircle(color = fill)
+                    if (surfaceStyle == SurfaceStyle.FLAT) {
+                        drawCircle(
+                            color = colors.border,
+                            style = Stroke(width = 1.dp.toPx().coerceAtLeast(1f)),
+                        )
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -1126,11 +1141,12 @@ private fun FancySyncedLyricsBody(
     }
 
     val expansionByIndex = remember(trackId) { mutableStateMapOf<Int, Float>() }
+    val textSizeScale = VayuThemeTokens.lyricsTextSize.multiplier
 
-    val lineTextStyle = remember {
+    val lineTextStyle = remember(textSizeScale) {
         TextStyle(
-            fontSize = FANCY_LYRICS_FULLSCREEN_ACTIVE_FONT_SIZE_SP.sp,
-            lineHeight = FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP.sp,
+            fontSize = (FANCY_LYRICS_FULLSCREEN_ACTIVE_FONT_SIZE_SP * textSizeScale).sp,
+            lineHeight = (FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP * textSizeScale).sp,
             textAlign = TextAlign.Start,
         )
     }
@@ -1239,7 +1255,7 @@ private fun FancySyncedLyricsBody(
                 scrollMode = scrollMode,
                 durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
                 defaultHalfHeightPx = with(density) {
-                    ((FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP.sp.toPx() +
+                    (((FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP * textSizeScale).sp.toPx() +
                         FANCY_LYRIC_LINE_VERTICAL_PADDING_DP.toPx() * 2f) * 0.5f).roundToInt()
                 },
             )
@@ -1665,10 +1681,11 @@ private fun SyncedLyricsBody(
         }
     }
 
-    val lineTextStyle = remember {
+    val textSizeScale = VayuThemeTokens.lyricsTextSize.multiplier
+    val lineTextStyle = remember(textSizeScale) {
         TextStyle(
-            fontSize = LYRIC_LINE_FONT_SIZE_SP,
-            lineHeight = LYRIC_LINE_LINE_HEIGHT_SP,
+            fontSize = LYRIC_LINE_FONT_SIZE_SP * textSizeScale,
+            lineHeight = LYRIC_LINE_LINE_HEIGHT_SP * textSizeScale,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Start,
         )
@@ -1776,7 +1793,7 @@ private fun SyncedLyricsBody(
                 scrollMode = scrollMode,
                 durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
                 defaultHalfHeightPx = with(density) {
-                    ((LYRIC_LINE_LINE_HEIGHT_SP.toPx() +
+                    (((LYRIC_LINE_LINE_HEIGHT_SP * textSizeScale).toPx() +
                         LYRIC_LINE_VERTICAL_PADDING_DP.toPx() * 2f) * 0.5f).roundToInt()
                 },
             )
@@ -1972,10 +1989,11 @@ private fun PlainLyricsBody(
     topFadeDp: Dp,
     bottomFadeDp: Dp,
 ) {
-    val lineTextStyle = remember {
+    val textSizeScale = VayuThemeTokens.lyricsTextSize.multiplier
+    val lineTextStyle = remember(textSizeScale) {
         TextStyle(
-            fontSize = LYRIC_LINE_FONT_SIZE_SP,
-            lineHeight = LYRIC_LINE_LINE_HEIGHT_SP,
+            fontSize = LYRIC_LINE_FONT_SIZE_SP * textSizeScale,
+            lineHeight = LYRIC_LINE_LINE_HEIGHT_SP * textSizeScale,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Start,
         )
@@ -2270,6 +2288,7 @@ private fun LyricsStatePillButton(
     onClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
@@ -2283,39 +2302,23 @@ private fun LyricsStatePillButton(
     }
 
     val bgModifier = if (highlighted) {
-        Modifier.drawBehind {
-            drawRect(colors.accent)
-        }
-    } else {
-        Modifier.drawWithCache {
-            val strokePx = max(1f, 1.dp.toPx())
-            val halfStroke = strokePx * 0.5f
-            val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
-            val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
-            val topLeft = Offset(halfStroke, halfStroke)
-            val borderSize = Size(
-                width = (size.width - strokePx).coerceAtLeast(0f),
-                height = (size.height - strokePx).coerceAtLeast(0f),
-            )
-            val stroke = Stroke(width = strokePx)
-            onDrawBehind {
-                drawRect(colors.glassSurface)
-                drawRoundRect(
-                    color = colors.border,
-                    topLeft = topLeft,
-                    size = borderSize,
-                    cornerRadius = corner,
-                    style = stroke,
-                )
+        Modifier
+            .clip(CircleShape)
+            .drawBehind {
+                drawRect(colors.accent)
             }
-        }
+    } else {
+        Modifier.vayuSurface(
+            shape = CircleShape,
+            isFloatingOrControl = true,
+            showBorder = true,
+        )
     }
 
     Box(
         modifier = Modifier
             .heightIn(min = spacing.minTouchTarget)
             .pressScale(interactionSource, enabled = true)
-            .clip(CircleShape)
             .then(bgModifier)
             .clickable(
                 enabled = true,

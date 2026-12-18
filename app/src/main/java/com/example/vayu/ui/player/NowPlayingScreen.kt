@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,7 +82,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -98,6 +102,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -126,6 +131,7 @@ import coil3.request.crossfade
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuColors
@@ -140,6 +146,7 @@ import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.TechnicalAudioInfo
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverColorSample
@@ -160,6 +167,7 @@ import com.example.vayu.ui.navigation.buildTransitionSpecTable
 import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import com.example.vayu.ui.navigation.selectTransitionKind
 import com.example.vayu.ui.navigation.sharedCoverBounds
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -1317,7 +1325,7 @@ private fun CoverFillPortraitLayout(
                             val titleReachStop = (titleReachPx / totalH)
                                 .coerceIn((fadeStartStop + 0.01f).coerceAtMost(0.99f), 0.995f)
                             val brush = Brush.verticalGradient(
-                                fadeStartStop to Color.Transparent,
+                                fadeStartStop to readabilityOverlayColor.copy(alpha = 0f),
                                 titleReachStop to readabilityOverlayColor.copy(alpha = 0.44f),
                                 1.0f to readabilityOverlayColor.copy(alpha = 0.14f),
                                 startY = 0f,
@@ -1666,7 +1674,7 @@ private fun CoverFillPinnedTopOverlay(
                 .drawWithCache {
                     val topScrim = Brush.verticalGradient(
                         0.0f to NowPlayingTopScrimBlack,
-                        1.0f to Color.Transparent,
+                        1.0f to NowPlayingTopScrimBlack.copy(alpha = 0f),
                     )
                     onDrawBehind {
                         drawRect(topScrim)
@@ -2154,17 +2162,39 @@ private fun NowPlayingTopBar(
     val moreCd = stringResource(R.string.now_playing_more_options)
 
     val favScale = remember { Animatable(1f) }
-    var previousFavorite by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(isFavorite, motion.reducedMotion) {
-        val prev = previousFavorite
-        previousFavorite = isFavorite
-        if (prev != null && prev != isFavorite && !motion.reducedMotion) {
-            favScale.snapTo(if (isFavorite) 1.24f else 0.88f)
-            favScale.animateTo(1f, animationSpec = motion.floatSpring())
+    val burstProgress = remember { Animatable(0f) }
+    var burstTrigger by remember { mutableIntStateOf(0) }
+    var showBurstOverlay by remember { mutableStateOf(false) }
+    val burstHeartPath = remember { Path() }
+    val view = LocalView.current
+
+    LaunchedEffect(burstTrigger) {
+        if (burstTrigger <= 0) return@LaunchedEffect
+        showBurstOverlay = true
+        try {
+            favScale.snapTo(1f)
+            coroutineScope {
+                launch {
+                    favScale.animateTo(1.3f, animationSpec = motion.quickPressSpring())
+                    favScale.animateTo(1f, animationSpec = motion.quickPressSpring())
+                }
+                launch {
+                    burstProgress.snapTo(0f)
+                    burstProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(
+                            durationMillis = NOW_PLAYING_HEART_BURST_DURATION_MS,
+                            easing = EaseOut,
+                        ),
+                    )
+                }
+            }
+        } finally {
+            showBurstOverlay = false
         }
     }
     val favTint by animateColorAsState(
-        targetValue = if (isFavorite) colors.accent else NowPlayingPrimaryWhite,
+        targetValue = if (isFavorite) NowPlayingFavoritePink else NowPlayingPrimaryWhite,
         animationSpec = motion.shortTween(180),
         label = "nowPlayingFavTint",
     )
@@ -2232,14 +2262,41 @@ private fun NowPlayingTopBar(
             } else {
                 null
             }
-            PlayerTopBarCircleButton(
-                icon = if (isFavorite) VayuIcons.Favorite else VayuIcons.FavoriteOutline,
-                contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                tintProvider = { favTint },
-                backgroundColorProvider = circleBgProvider,
-                onClick = onToggleFavorite,
-                iconModifier = Modifier.scale(favScale.value),
-            )
+            Box(contentAlignment = Alignment.Center) {
+                PlayerTopBarCircleButton(
+                    icon = if (isFavorite) VayuIcons.Favorite else VayuIcons.FavoriteOutline,
+                    contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                    tintProvider = { favTint },
+                    backgroundColorProvider = circleBgProvider,
+                    onClick = {
+                        val addingFavorite = !isFavorite
+                        view.announceForAccessibility(
+                            if (addingFavorite) "Added to favourites" else "Removed from favourites",
+                        )
+                        onToggleFavorite()
+                        if (addingFavorite && !motion.reducedMotion) {
+                            burstTrigger++
+                        }
+                    },
+                    iconModifier = Modifier.scale(favScale.value),
+                )
+                if (showBurstOverlay) {
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer { clip = false },
+                    ) {
+                        val progress = burstProgress.value.coerceIn(0f, 1f)
+                        if (progress < 1f) {
+                            drawFloatingMiniPinkHearts(
+                                progress = progress,
+                                heartColor = NowPlayingFavoritePink,
+                                reusablePath = burstHeartPath,
+                            )
+                        }
+                    }
+                }
+            }
 
             PlayerTopBarCircleButton(
                 icon = VayuIcons.More,
@@ -2298,10 +2355,20 @@ private fun NowPlayingSleepTimerPill(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            val surfaceStyle = LocalSurfaceStyle.current
             Surface(
                 shape = shapes.pill,
-                color = NowPlayingPrimaryWhite.copy(alpha = 0.12f),
+                color = if (surfaceStyle == SurfaceStyle.FLAT) {
+                    colors.primarySurface
+                } else {
+                    NowPlayingPrimaryWhite.copy(alpha = 0.12f)
+                },
                 contentColor = NowPlayingPrimaryWhite,
+                border = if (surfaceStyle == SurfaceStyle.FLAT) {
+                    androidx.compose.foundation.BorderStroke(1.dp, colors.border)
+                } else {
+                    null
+                },
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = spacing.standard, vertical = 4.dp),
@@ -2684,7 +2751,48 @@ private fun DockActionItem(
     }
 }
 
+private fun DrawScope.drawFloatingMiniPinkHearts(
+    progress: Float,
+    heartColor: Color,
+    reusablePath: Path,
+) {
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val fadeIn = (progress * 5f).coerceIn(0f, 1f)
+    val fadeOut = (1f - progress).coerceIn(0f, 1f)
+    val baseAlpha = fadeIn * fadeOut
+    if (baseAlpha <= 0.01f) return
+
+    for (index in FLOATING_HEART_DX_DP.indices) {
+        val stagger = index * 0.04f
+        val localP = ((progress - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+        val x = cx + FLOATING_HEART_DX_DP[index].dp.toPx() * (0.35f + 0.65f * localP)
+        val y = cy - 8.dp.toPx() - FLOATING_HEART_RISE_DP[index].dp.toPx() * localP
+        val heartSizePx = FLOATING_HEART_SIZE_DP[index].dp.toPx() * (0.7f + 0.3f * (1f - localP))
+        val alpha = (baseAlpha * (1f - localP * 0.35f)).coerceIn(0f, 1f)
+
+        reusablePath.reset()
+        val half = heartSizePx * 0.5f
+        reusablePath.moveTo(0f, half * 0.85f)
+        reusablePath.cubicTo(-half * 1.15f, half * 0.05f, -half, -half * 0.75f, 0f, -half * 0.25f)
+        reusablePath.cubicTo(half, -half * 0.75f, half * 1.15f, half * 0.05f, 0f, half * 0.85f)
+        reusablePath.close()
+
+        translate(left = x, top = y) {
+            drawPath(
+                path = reusablePath,
+                color = heartColor.copy(alpha = alpha),
+            )
+        }
+    }
+}
+
 internal const val SEEK_STEP_MS = 10_000L
+private const val NOW_PLAYING_HEART_BURST_DURATION_MS = 600
+private val NowPlayingFavoritePink = Color(0xFFFF4D8D)
+private val FLOATING_HEART_DX_DP = floatArrayOf(-15f, -6f, 4f, 14f, -10f, 9f)
+private val FLOATING_HEART_RISE_DP = floatArrayOf(30f, 40f, 34f, 28f, 44f, 38f)
+private val FLOATING_HEART_SIZE_DP = floatArrayOf(8f, 10f, 7f, 8f, 9f, 7f)
 private const val DISMISS_DRAG_THRESHOLD_PX = 120f
 private const val DOCK_DARK_VEIL_ALPHA = 0.72f
 private const val DOCK_LABEL_HIDE_FONT_SCALE = 1.2f

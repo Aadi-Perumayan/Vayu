@@ -40,9 +40,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuGlassContrast
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveChipUnselectedFill
 import kotlin.math.max
 
 @Immutable
@@ -131,6 +133,7 @@ fun VayuSegmentedSelector(
     if (options.isEmpty()) return
 
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val typography = VayuThemeTokens.typography
     val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
@@ -233,11 +236,7 @@ fun VayuSegmentedSelector(
                     val inset = SEGMENTED_INSET.toPx()
 
                     onDrawBehind {
-                        val trackFill = if (colors.isLight) {
-                            colors.primaryText.copy(alpha = 0.04f)
-                        } else {
-                            Color.White.copy(alpha = 0.06f)
-                        }
+                        val trackFill = resolveChipUnselectedFill(colors, surfaceStyle)
                         drawRect(trackFill)
 
                         val currentIndex = animatedIndexState.value

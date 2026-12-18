@@ -4,6 +4,7 @@ import com.example.vayu.core.backup.BackupPreferenceEntry
 import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
+import com.example.vayu.core.model.ColorTheme
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
@@ -16,7 +17,14 @@ import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.CardRoundness
+import com.example.vayu.core.model.CoverShape
+import com.example.vayu.core.model.DockLabelsMode
+import com.example.vayu.core.model.ListDensity
+import com.example.vayu.core.model.LyricsTextSize
+import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.SortScreen
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.TrackSortSpec
 import com.example.vayu.data.preferences.AppPreferencesDataStore
@@ -29,7 +37,25 @@ import javax.inject.Singleton
 
 interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
+    val colorTheme: Flow<ColorTheme>
+        get() = kotlinx.coroutines.flow.flowOf(ColorTheme.DEFAULT)
+    val tintCoversWithTheme: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
     val amoledBlack: Flow<Boolean>
+    val surfaceStyle: Flow<SurfaceStyle>
+        get() = kotlinx.coroutines.flow.flowOf(SurfaceStyle.DEFAULT)
+    val listDensity: Flow<ListDensity>
+        get() = kotlinx.coroutines.flow.flowOf(ListDensity.DEFAULT)
+    val cardRoundness: Flow<CardRoundness>
+        get() = kotlinx.coroutines.flow.flowOf(CardRoundness.DEFAULT)
+    val coverShape: Flow<CoverShape>
+        get() = kotlinx.coroutines.flow.flowOf(CoverShape.DEFAULT)
+    val dockLabelsMode: Flow<DockLabelsMode>
+        get() = kotlinx.coroutines.flow.flowOf(DockLabelsMode.DEFAULT)
+    val progressBarStyle: Flow<ProgressBarStyle>
+        get() = kotlinx.coroutines.flow.flowOf(ProgressBarStyle.DEFAULT)
+    val lyricsTextSize: Flow<LyricsTextSize>
+        get() = kotlinx.coroutines.flow.flowOf(LyricsTextSize.DEFAULT)
     val tabVisibilityConfig: Flow<TabVisibilityConfig>
         get() = kotlinx.coroutines.flow.flowOf(TabVisibilityConfig())
     val dynamicArtworkEnabled: Flow<Boolean>
@@ -65,7 +91,16 @@ interface PreferencesRepository {
     suspend fun setTrackSortSpec(screen: SortScreen, spec: TrackSortSpec)
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setColorTheme(theme: ColorTheme) {}
+    suspend fun setTintCoversWithTheme(enabled: Boolean) {}
     suspend fun setAmoledBlack(enabled: Boolean)
+    suspend fun setSurfaceStyle(style: SurfaceStyle) {}
+    suspend fun setListDensity(density: ListDensity) {}
+    suspend fun setCardRoundness(roundness: CardRoundness) {}
+    suspend fun setCoverShape(shape: CoverShape) {}
+    suspend fun setDockLabelsMode(mode: DockLabelsMode) {}
+    suspend fun setProgressBarStyle(style: ProgressBarStyle) {}
+    suspend fun setLyricsTextSize(size: LyricsTextSize) {}
     suspend fun setTabVisible(tabId: TabId, visible: Boolean) {}
     suspend fun setDynamicArtworkEnabled(enabled: Boolean)
     suspend fun setNowPlayingBackground(background: NowPlayingBackground)
@@ -118,7 +153,16 @@ class PreferencesRepositoryImpl @Inject constructor(
     private val dataStore: AppPreferencesDataStore,
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
+    override val colorTheme: Flow<ColorTheme> = dataStore.colorTheme
+    override val tintCoversWithTheme: Flow<Boolean> = dataStore.tintCoversWithTheme
     override val amoledBlack: Flow<Boolean> = dataStore.amoledBlack
+    override val surfaceStyle: Flow<SurfaceStyle> = dataStore.surfaceStyle
+    override val listDensity: Flow<ListDensity> = dataStore.listDensity
+    override val cardRoundness: Flow<CardRoundness> = dataStore.cardRoundness
+    override val coverShape: Flow<CoverShape> = dataStore.coverShape
+    override val dockLabelsMode: Flow<DockLabelsMode> = dataStore.dockLabelsMode
+    override val progressBarStyle: Flow<ProgressBarStyle> = dataStore.progressBarStyle
+    override val lyricsTextSize: Flow<LyricsTextSize> = dataStore.lyricsTextSize
     override val tabVisibilityConfig: Flow<TabVisibilityConfig> = dataStore.tabVisibilityConfig
     override val dynamicArtworkEnabled: Flow<Boolean> = dataStore.dynamicArtworkEnabled
     override val nowPlayingBackground: Flow<NowPlayingBackground> = dataStore.nowPlayingBackground
@@ -173,8 +217,44 @@ class PreferencesRepositoryImpl @Inject constructor(
         dataStore.setThemeMode(mode)
     }
 
+    override suspend fun setColorTheme(theme: ColorTheme) {
+        dataStore.setColorTheme(theme)
+    }
+
+    override suspend fun setTintCoversWithTheme(enabled: Boolean) {
+        dataStore.setTintCoversWithTheme(enabled)
+    }
+
     override suspend fun setAmoledBlack(enabled: Boolean) {
         dataStore.setAmoledBlack(enabled)
+    }
+
+    override suspend fun setSurfaceStyle(style: SurfaceStyle) {
+        dataStore.setSurfaceStyle(style)
+    }
+
+    override suspend fun setListDensity(density: ListDensity) {
+        dataStore.setListDensity(density)
+    }
+
+    override suspend fun setCardRoundness(roundness: CardRoundness) {
+        dataStore.setCardRoundness(roundness)
+    }
+
+    override suspend fun setCoverShape(shape: CoverShape) {
+        dataStore.setCoverShape(shape)
+    }
+
+    override suspend fun setDockLabelsMode(mode: DockLabelsMode) {
+        dataStore.setDockLabelsMode(mode)
+    }
+
+    override suspend fun setProgressBarStyle(style: ProgressBarStyle) {
+        dataStore.setProgressBarStyle(style)
+    }
+
+    override suspend fun setLyricsTextSize(size: LyricsTextSize) {
+        dataStore.setLyricsTextSize(size)
     }
 
     override suspend fun setTabVisible(tabId: TabId, visible: Boolean) {

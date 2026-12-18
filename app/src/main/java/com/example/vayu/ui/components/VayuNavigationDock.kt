@@ -67,6 +67,7 @@ import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.DockLabelsMode
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
@@ -210,8 +211,10 @@ fun VayuNavigationDock(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
+    val dockLabelsMode = VayuThemeTokens.dockLabelsMode
 
     val isLargeFontScale = LocalDensity.current.fontScale >= NAV_BAR_LARGE_FONT_SCALE_THRESHOLD
+    val expandSelectedColumnForLabels = isLargeFontScale && dockLabelsMode != DockLabelsMode.NONE
     val labelStyle = remember(typography.supportingLabel) {
         typography.supportingLabel.copy(
             fontSize = 14.sp,
@@ -282,7 +285,7 @@ fun VayuNavigationDock(
     ) {
         VayuNavBarRow(
             selectedIndex = visualSelectedIndex,
-            isLargeFontScale = isLargeFontScale,
+            isLargeFontScale = expandSelectedColumnForLabels,
             minUnselectedColumnWidth = spacing.minTouchTarget,
             minRowHeight = spacing.minTouchTarget,
             modifier = Modifier
@@ -479,7 +482,11 @@ fun VayuNavigationDock(
             destinations.forEachIndexed { index, destination ->
                 val isSelected = destination == currentDestination
                 val isVisuallySelected = index == visualSelectedIndex
-                val showLabel = !isLargeFontScale || isVisuallySelected
+                val showLabel = when (dockLabelsMode) {
+                    DockLabelsMode.ALWAYS -> !isLargeFontScale || isVisuallySelected
+                    DockLabelsMode.SELECTED_ONLY -> isVisuallySelected
+                    DockLabelsMode.NONE -> false
+                }
                 VayuNavBarItem(
                     index = index,
                     destination = destination,
@@ -648,7 +655,7 @@ private fun VayuNavBarItem(
                 onClick = onClick,
             )
             .then(
-                if (destination.contentDescription != destination.label) {
+                if (!showLabel || destination.contentDescription != destination.label) {
                     Modifier.semantics(mergeDescendants = true) {
                         contentDescription = destination.contentDescription
                     }
@@ -678,7 +685,7 @@ private fun VayuNavBarItem(
         ) {
             VayuTintedIcon(
                 imageVector = destination.icon,
-                contentDescription = if (showLabel) null else destination.contentDescription,
+                contentDescription = null,
                 tint = {
                     lerp(
                         colors.secondaryText,

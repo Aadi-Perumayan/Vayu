@@ -64,7 +64,6 @@ import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import kotlin.math.max
 
 private val DialogShape = RoundedCornerShape(28.dp)
-private val DialogConfirmDarkText = Color(0xFF211610)
 
 /**
  * Shared dialog surface: 28dp corners, sheet veil/border glass surface, #100B08A0 scrim,
@@ -183,9 +182,10 @@ fun VayuDialog(
                         .padding(horizontal = spacing.screenHorizontal, vertical = spacing.component),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val dialogShape = VayuThemeTokens.shapes.dialog
                     GlassSurface(
                         style = GlassStyle.Floating,
-                        shape = DialogShape,
+                        shape = dialogShape,
                         immersiveDark = !resolvedColors.isLight,
                         veilAlphaOverride = VayuGlassSpec.SHEET_DIALOG_VEIL_ALPHA,
                         modifier = modifier
@@ -254,7 +254,10 @@ fun VayuDialog(
                                     val contentColor = if (isDestructive) {
                                         resolvedColors.onDestructive
                                     } else {
-                                        DialogConfirmDarkText
+                                        resolveSegmentedSelectedTextColor(
+                                            accentColor = resolvedColors.accent,
+                                            preferredOnAccent = resolvedColors.onAccent,
+                                        )
                                     }
                                     Button(
                                         onClick = onConfirm,

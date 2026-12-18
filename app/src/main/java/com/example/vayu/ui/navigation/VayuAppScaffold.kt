@@ -77,12 +77,17 @@ import androidx.navigation.navArgument
 import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.CoverGradientSpec
 import com.example.vayu.core.designsystem.DarkSurfaceContext
+import com.example.vayu.core.designsystem.LocalBaseDarkVayuColors
 import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
+import com.example.vayu.core.designsystem.LocalThemeTintSample
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.NowPlayingDefaultDarkVayuColors
 import com.example.vayu.core.designsystem.VayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.decorativeGradientsEnabled
+import com.example.vayu.core.designsystem.toNowPlayingDarkColorsFromTheme
 import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.ui.theme.CoverGradientRoute
@@ -97,6 +102,7 @@ import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.SmartPlaylistType
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.lyrics.session.LyricsSessionCoordinator
@@ -518,9 +524,11 @@ fun VayuAppScaffold(
         nowPlayingTransitionState.targetState = isNowPlayingOpen && playbackState.isLoaded
     }
 
+    val baseDarkColors = LocalBaseDarkVayuColors.current
+    val themeTintActive = LocalThemeTintSample.current != null
     val nowPlayingDarkPalette = rememberDarkCoverPalette(
         track = if (isNowPlayingOpen && playbackState.isLoaded) playbackState.currentTrack else null,
-        enabled = dynamicArtworkEnabled,
+        enabled = dynamicArtworkEnabled && !themeTintActive,
         embeddedArtworkLoader = embeddedArtworkLoader,
     )
     val nowPlayingColorSample = rememberTrackCoverColorSample(
@@ -529,17 +537,27 @@ fun VayuAppScaffold(
         embeddedArtworkLoader = embeddedArtworkLoader,
     )
     val isAlwaysDarkPlayerActive = isNowPlayingOpen && playbackState.isLoaded
+    val fallbackDarkTokens = remember(baseDarkColors) {
+        baseDarkColors.toNowPlayingDarkColorsFromTheme()
+    }
     val activeDarkSurfaceContext = remember(
         isAlwaysDarkPlayerActive,
         isBedsideModeOpen,
         nowPlayingDarkPalette,
         dynamicArtworkEnabled,
+        fallbackDarkTokens,
+        themeTintActive,
     ) {
         if (isAlwaysDarkPlayerActive) {
             val darkColors = if (isBedsideModeOpen) {
                 NowPlayingDefaultDarkVayuColors
+            } else if (themeTintActive) {
+                fallbackDarkTokens
             } else {
-                nowPlayingDarkPalette.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
+                nowPlayingDarkPalette.toNowPlayingDarkVayuColors(
+                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    fallbackDarkColors = fallbackDarkTokens,
+                )
             }
             DarkSurfaceContext(
                 isDarkContext = true,
@@ -595,7 +613,7 @@ fun VayuAppScaffold(
             }
             val rootGradientStops = rememberCoverGradientStops(
                 source = rootGradientSource,
-                enabled = coverGradientEnabled,
+                enabled = decorativeGradientsEnabled(coverGradientEnabled, LocalSurfaceStyle.current),
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 appearance = coverAppearance,
                 embeddedArtworkLoader = embeddedArtworkLoader,
@@ -1599,7 +1617,7 @@ fun VayuAppScaffold(
                 shape = shapes.pill,
                 color = colors.primaryText,
                 contentColor = colors.background,
-                shadowElevation = 4.dp,
+                shadowElevation = if (LocalSurfaceStyle.current == SurfaceStyle.FLAT) 0.dp else 4.dp,
                 modifier = Modifier.padding(
                     horizontal = spacing.screenHorizontal,
                     vertical = spacing.compact,

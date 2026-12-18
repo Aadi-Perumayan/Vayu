@@ -59,7 +59,9 @@ Repository hygiene
 3. Design system
    3.1 Colors
 
-An independent app palette so the app does not change with the wallpaper.
+Default colour theme (`color_theme`, default `WALLPAPER`): Material You wallpaper colours (`dynamicLightColorScheme` / `dynamicDarkColorScheme`, falling back to `CLASSIC` if dynamic colour is unavailable). Additional choices: `CLASSIC` (the warm cream/brown palette below) and six single-seed accent schemes (`ACCENT_BLUE`, `ACCENT_GREEN`, `ACCENT_PURPLE`, `ACCENT_RED`, `ACCENT_ORANGE`, `ACCENT_TEAL`) with low-chroma accent-tinted neutral surfaces and >= 4.5:1 contrast for body text and button labels. An optional switch `tint_covers_with_theme` (default OFF, enabled only with `WALLPAPER`) uses the wallpaper scheme's `primaryContainer`, `secondaryContainer`, and `tertiaryContainer` to drive Home/tab and Now Playing/Lyrics glows instead of the cover sampler (skipping neutral haze).
+
+Classic palette:
 Element	Light	Dark
 Background	#F5F1EA	#171513
 Primary surface	#FFFDF8	#24211E

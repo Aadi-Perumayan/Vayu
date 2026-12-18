@@ -1,5 +1,6 @@
 package com.example.vayu.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,9 +40,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.SurfaceStyle
 
 @Stable
 class TrackSelectionState(
@@ -247,10 +250,15 @@ fun SelectionActionBar(
                         )
                     }
 
+                    val surfaceStyle = LocalSurfaceStyle.current
                     DropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
                         containerColor = colors.primarySurface,
+                        shape = VayuThemeTokens.shapes.smallCard,
+                        tonalElevation = 0.dp,
+                        shadowElevation = if (surfaceStyle == SurfaceStyle.FLAT) 0.dp else 3.dp,
+                        border = if (surfaceStyle == SurfaceStyle.FLAT) BorderStroke(1.dp, colors.border) else null,
                     ) {
                         if (removeLabel != null && onRemoveFromContainer != null) {
                             DropdownMenuItem(

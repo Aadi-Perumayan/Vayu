@@ -12,7 +12,7 @@ Precedence: Section 19 (cover color pipeline) overrides sections 8 and 12.1. Pro
 
 \## 1. What this is
 
-A local music player with a warm, quiet "liquid glass" look. The whole UI is tinted by the current song's cover art. Surfaces are warm cream/brown (never cold grey), controls are full-round pills, floating bars use frosted glass. Setting "Dynamic artwork" (default ON) tints from the cover; OFF uses fixed warm neutral tokens.
+A local music player with a warm, quiet "liquid glass" look. The whole UI is tinted by the current song's cover art. By default the base colour theme uses Material You wallpaper colours (`color_theme = WALLPAPER`), with choices for Classic warm cream/brown (`CLASSIC`) and six accent swatches (`ACCENT_BLUE`, `ACCENT_GREEN`, `ACCENT_PURPLE`, `ACCENT_RED`, `ACCENT_ORANGE`, `ACCENT_TEAL`), plus an optional `tint_covers_with_theme` switch so Home and Now Playing glows use wallpaper colours instead of the cover's. Setting "Dynamic artwork" (default ON) tints from the cover; OFF uses the chosen colour theme's base tokens.
 
 
 
@@ -34,7 +34,7 @@ Dark theme: Background #171513; Text #F5F1EA; Muted #CFC1B5; Accent #C69A7D; Acc
 
 OLED (Bedside only): Background #000000; text #E0D7CF; muted #B8AAA0; surface #171513; line #36302C. No artwork tint.
 
-AMOLED black mode (`amoled_black` ON in Dark + Dynamic theme): pure `#000000` window/screen backgrounds and status/nav bar areas with no cover gradients or mesh on all screens except Now Playing and Lyrics (which keep `now_playing_background`). Cards, sheets, dialogs, menus, dock, and mini-player use central neutral dark greys (`#0E0E0E`–`#141414`). No effect in Light or Default theme.
+AMOLED black mode (`amoled_black` ON in Dark theme): pure `#000000` window/screen backgrounds and status/nav bar areas on top of whichever colour theme is active, with cover gradients and fades still drawn on top of the black base (except when Flat surface style is active). Cards, sheets, dialogs, menus, dock, and mini-player use central neutral dark greys (`#0A0A0A`–`#181818`). Now Playing and Lyrics keep `now_playing_background`. No effect in Light theme.
 
 
 
@@ -67,6 +67,19 @@ Glass material (mini player, nav bar, bottom sheets, lyrics dock, player-header 
 \- Backdrop blur 48px, saturate 145%.
 
 Cards (hero, album, playlist tile, player art) get a soft colored shadow: 0 12px 50px -16px at 42% of the current wash/accent color.
+
+Surface styles (`surface_style`, default Glass):
+\- Glass: translucent frosted fills, subtle glass rim and highlight sheen, and soft ambient glow on floating surfaces.
+\- Flat: fully opaque solid fills from the active theme's surface container roles (or central AMOLED dark greys when AMOLED is active), zero translucency, no sheen/highlight gradient, no shadow or glow, and hairline outlines where needed so controls do not vanish into the background. Flat also disables decorative cover gradients, fades, and haze on Home, tabs, and detail pages without altering stored `cover_gradient_enabled` or `cover_gradient_strength`. Now Playing and Lyrics retain their `now_playing_background` setting; only controls/overlays on top become Flat.
+
+Appearance options (Settings -> Appearance):
+\- `list_density` (`COMFORTABLE` default / `COMPACT`): tightens list row heights, vertical padding, and thumbnails by ~15-20% while keeping 48dp touch targets.
+\- `card_roundness` (`NORMAL` default / `SHARP` 4dp / `ROUND` ~1.5x): adjusts corner radii of cards, grid cards, stat cards, sheets, dialogs, and menus (pills, round buttons, dock, and mini player keep their shapes).
+\- `cover_shape` (`ROUNDED` default / `SQUARE` / `CIRCLE`): applies to track-row thumbnails and album, artist, and playlist rows/cards while leaving player headers, Home hero, and Artist header unchanged.
+\- `dock_labels` (`ALWAYS` default / `SELECTED_ONLY` / `NONE`): controls bottom navigation label visibility while keeping 48dp touch targets and measured dock height.
+\- `progress_bar_style` (`STRAIGHT` default / `WAVY`): switches Now Playing, Focus, Bedside, and mini-player progress lines to a sine-wave played segment (animated in draw phase only while playing, visible, and Reduce motion off).
+\- `lyrics_text_size` (`SMALL` 0.85x / `MEDIUM` 1.0x default / `LARGE` 1.2x / `EXTRA_LARGE` 1.4x): scales lyric text and line height on Lyrics with wrapping preserved.
+\- Now Playing favourite button fills fixed `#FF4D8D` pink, pops on quick press spring when favourited by tap, emits 5-6 fading floating hearts over 600ms (color-only under Reduce motion), and announces `"Added to favourites"` / `"Removed from favourites"`.
 
 
 
@@ -114,7 +127,7 @@ Navigation: up to 6 bottom tabs in fixed order (Home, Tracks, Albums, Artists, S
 
 9.11 Bedside: true black #000, no atmosphere. Header: Close, eyebrow "BEDSIDE", Moon button (sleep timer). Center: huge clock (56sp regular, tap toggles controls), "Sleep - 30 min" muted, title bold, artist, transport (max 260dp wide).
 
-9.12 Settings: Back + "Settings". Titled blocks (20sp bold block title, pill rows with 1px border, surface fill). Theme: radio rows "Default - Consistent warm neutral surfaces" and "Dynamic artwork - Tint backgrounds and glass controls from the current cover", plus AMOLED black switch and Tabs sub-block (Home/Tracks disabled "Always shown"; toggles for Albums, Artists, Stats, Playlists). Playback, Audio, Library, Queue, Lyrics, Timer sections as in the app. Tinted banner for the battery tip. Switch: 48x28 pill; off = transparent fill, muted border, 20dp muted knob left; on = accent fill, accent border, dark #29201B knob right.
+9.12 Settings: Back + "Settings". Titled blocks (20sp bold block title, pill rows with 1px border, surface fill). Appearance: Colour theme (Wallpaper chip, Classic chip, six accent swatches), "Wallpaper colours also tint covers" switch (enabled with Wallpaper), Theme mode (System/Light/Dark), AMOLED black switch, Artwork (Default/Dynamic), Now Playing background, Cover gradients, and Tabs sub-block (Home/Tracks disabled "Always shown"; toggles for Albums, Artists, Stats, Playlists). Playback, Audio, Library, Queue, Lyrics, Timer sections as in the app. Tinted banner for the battery tip. Switch: 48x28 pill; off = transparent fill, muted border, 20dp muted knob left; on = accent fill, accent border, high-contrast knob right.
 
 9.13 Sheets and dialogs: slide up over scrim #100B08A0; 32dp top corners; glass material; 36x4 drag handle; header row (24sp semibold title + circular Close); max height 87%. Chips/pills: 48dp min height, full-round, bg = background, selected = selected fill. Center dialog: 28dp radius, 20dp margin, no handle. Modes sheet: three pill options (Bedside, Focus, Sleep timer) with 40dp circular icon chip, title, description, chevron. Sleep timer: presets 15/30/45/60, End of current track, custom minutes (1-720) + Start, Gradual fade-out switch, fade duration slider. Equalizer: switch, preset chips, vertical band sliders (138dp tall) with Hz labels and live values, bass boost and virtualizer sliders, Samsung note banner. Playback settings: Resume playback, ReplayGain switches, Track/Album mode radio. Filters and Sort sheets as in the app.
 

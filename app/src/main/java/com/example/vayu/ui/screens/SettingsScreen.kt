@@ -20,6 +20,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,10 +45,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -66,10 +72,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -86,26 +97,38 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.backup.BackupRestoreMode
 import com.example.vayu.core.designsystem.CoverGradientBackground
+import com.example.vayu.core.designsystem.decorativeGradientsEnabled
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.pickBestContrastInk
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CardRoundness
+import com.example.vayu.core.model.ColorTheme
 import com.example.vayu.core.model.CoverGradientStrength
+import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DefaultExclusionItem
+import com.example.vayu.core.model.DockLabelsMode
 import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.ListDensity
 import com.example.vayu.core.model.LyricsStyle
+import com.example.vayu.core.model.LyricsTextSize
 import com.example.vayu.core.model.NowPlayingBackground
+import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.isTintCoversWithThemeEnabled
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.ui.theme.CoverGradientRoute
@@ -166,12 +189,21 @@ private enum class SettingsConfirmAction {
 }
 
 private enum class SettingsEntryKey {
+    APPEARANCE_COLOR_THEME,
+    APPEARANCE_TINT_COVERS_WITH_THEME,
     APPEARANCE_THEME_MODE,
     APPEARANCE_AMOLED_BLACK,
+    APPEARANCE_SURFACE_STYLE,
     APPEARANCE_ARTWORK,
     APPEARANCE_NOW_PLAYING_BACKGROUND,
     APPEARANCE_COVER_GRADIENT,
     APPEARANCE_COVER_GRADIENT_STRENGTH,
+    APPEARANCE_LIST_DENSITY,
+    APPEARANCE_CARD_ROUNDNESS,
+    APPEARANCE_COVER_SHAPE,
+    APPEARANCE_DOCK_LABELS,
+    APPEARANCE_PROGRESS_BAR_STYLE,
+    APPEARANCE_LYRICS_TEXT_SIZE,
     HOME_LAYOUT_EDITOR,
     APPEARANCE_TAB_HOME,
     APPEARANCE_TAB_TRACKS,
@@ -364,11 +396,20 @@ fun SettingsScreen(
         hasNotificationPermission = hasNotificationPermission,
         hasAllFilesAccess = hasAllFilesAccess,
         onSelectThemeMode = viewModel::setThemeMode,
+        onSelectColorTheme = viewModel::setColorTheme,
+        onSetTintCoversWithTheme = viewModel::setTintCoversWithTheme,
         onSetAmoledBlack = viewModel::setAmoledBlack,
+        onSelectSurfaceStyle = viewModel::setSurfaceStyle,
         onSelectDynamicArtwork = viewModel::setDynamicArtworkEnabled,
         onSelectNowPlayingBackground = viewModel::setNowPlayingBackground,
         onSetCoverGradientEnabled = viewModel::setCoverGradientEnabled,
         onSelectCoverGradientStrength = viewModel::setCoverGradientStrength,
+        onSelectListDensity = viewModel::setListDensity,
+        onSelectCardRoundness = viewModel::setCardRoundness,
+        onSelectCoverShape = viewModel::setCoverShape,
+        onSelectDockLabelsMode = viewModel::setDockLabelsMode,
+        onSelectProgressBarStyle = viewModel::setProgressBarStyle,
+        onSelectLyricsTextSize = viewModel::setLyricsTextSize,
         onSaveHomeSectionOrder = viewModel::setHomeSectionOrder,
         onSetHomeSectionVisible = viewModel::setHomeSectionVisible,
         onResetHomeLayout = viewModel::resetHomeLayout,
@@ -445,7 +486,7 @@ fun SettingsScreen(
     }
     val gradientStops = rememberCoverGradientStops(
         source = gradientSource,
-        enabled = uiState.coverGradientEnabled,
+        enabled = decorativeGradientsEnabled(uiState.coverGradientEnabled, LocalSurfaceStyle.current),
         dynamicArtworkEnabled = uiState.dynamicArtworkEnabled && dynamicArtworkEnabled,
         appearance = coverAppearance,
         embeddedArtworkLoader = embeddedArtworkLoader,
@@ -930,11 +971,20 @@ private fun buildSettingsSectionSpecs(
     hasNotificationPermission: Boolean,
     hasAllFilesAccess: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectColorTheme: (ColorTheme) -> Unit,
+    onSetTintCoversWithTheme: (Boolean) -> Unit,
     onSetAmoledBlack: (Boolean) -> Unit,
+    onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
     onSelectDynamicArtwork: (Boolean) -> Unit,
     onSelectNowPlayingBackground: (NowPlayingBackground) -> Unit,
     onSetCoverGradientEnabled: (Boolean) -> Unit,
     onSelectCoverGradientStrength: (CoverGradientStrength) -> Unit,
+    onSelectListDensity: (ListDensity) -> Unit,
+    onSelectCardRoundness: (CardRoundness) -> Unit,
+    onSelectCoverShape: (CoverShape) -> Unit,
+    onSelectDockLabelsMode: (DockLabelsMode) -> Unit,
+    onSelectProgressBarStyle: (ProgressBarStyle) -> Unit,
+    onSelectLyricsTextSize: (LyricsTextSize) -> Unit,
     onSaveHomeSectionOrder: (List<String>) -> Unit,
     onSetHomeSectionVisible: (String, Boolean) -> Unit,
     onResetHomeLayout: () -> Unit,
@@ -965,6 +1015,125 @@ private fun buildSettingsSectionSpecs(
     onPreviewYearlyRecap: () -> Unit,
 ): List<SettingsSectionSpec<SettingsRowEntry>> {
     val appearanceItems = listOf(
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_COLOR_THEME,
+            title = stringResource(R.string.settings_color_theme_title),
+            subtitle = stringResource(R.string.settings_color_theme_desc),
+            keywords = listOf(
+                "color",
+                "colour",
+                "theme",
+                "wallpaper",
+                "material you",
+                "dynamic",
+                "classic",
+                "accent",
+                "blue",
+                "green",
+                "purple",
+                "red",
+                "orange",
+                "teal",
+            ),
+        ) { title, subtitle ->
+            val colors = VayuThemeTokens.colors
+            SettingsRow(
+                icon = VayuIcons.Palette,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        VayuFilterChoiceChip(
+                            label = stringResource(R.string.settings_color_theme_wallpaper),
+                            selected = uiState.colorTheme == ColorTheme.WALLPAPER,
+                            onClick = { onSelectColorTheme(ColorTheme.WALLPAPER) },
+                        )
+                        VayuFilterChoiceChip(
+                            label = stringResource(R.string.settings_color_theme_classic),
+                            selected = uiState.colorTheme == ColorTheme.CLASSIC,
+                            onClick = { onSelectColorTheme(ColorTheme.CLASSIC) },
+                        )
+                        ColorTheme.ACCENT_SWATCHES.forEach { swatch ->
+                            val seedColor = Color(swatch.seedArgb ?: 0xFF3B82F6.toInt())
+                            val isSelected = uiState.colorTheme == swatch
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val swatchCd = "${swatch.displayName}, ${if (isSelected) "selected" else "not selected"}"
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .pressScale(interactionSource)
+                                    .selectable(
+                                        selected = isSelected,
+                                        interactionSource = interactionSource,
+                                        indication = null,
+                                        role = Role.RadioButton,
+                                        onClick = { onSelectColorTheme(swatch) },
+                                    )
+                                    .semantics { contentDescription = swatchCd },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .drawBehind {
+                                            drawCircle(seedColor)
+                                            val strokeWidthPx = (if (isSelected) 2.dp else 1.dp).toPx()
+                                            drawCircle(
+                                                color = if (isSelected) colors.primaryText else colors.border,
+                                                radius = (size.minDimension - strokeWidthPx) * 0.5f,
+                                                style = Stroke(width = strokeWidthPx),
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = VayuIcons.Check,
+                                            contentDescription = null,
+                                            tint = pickBestContrastInk(seedColor),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_TINT_COVERS_WITH_THEME,
+            title = stringResource(R.string.settings_tint_covers_with_theme_title),
+            subtitle = stringResource(R.string.settings_tint_covers_with_theme_desc),
+            keywords = listOf("wallpaper", "tint", "covers", "glow", "home", "now playing", "material you"),
+        ) { title, _ ->
+            val tintEnabled = isTintCoversWithThemeEnabled(uiState.colorTheme)
+            val description = stringResource(
+                if (tintEnabled) {
+                    R.string.settings_tint_covers_with_theme_desc
+                } else {
+                    R.string.settings_tint_covers_with_theme_disabled_desc
+                },
+            )
+            SettingsRow(
+                icon = VayuIcons.Palette,
+                title = title,
+                description = description,
+                enabled = tintEnabled,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = uiState.tintCoversWithTheme,
+                    onCheckedChange = onSetTintCoversWithTheme,
+                ),
+            )
+        },
         SettingsRowEntry(
             id = SettingsEntryKey.APPEARANCE_THEME_MODE,
             title = stringResource(R.string.settings_theme_mode_title),
@@ -1015,6 +1184,34 @@ private fun buildSettingsSectionSpecs(
                     checked = amoledBlack,
                     onCheckedChange = onSetAmoledBlack,
                 ),
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_SURFACE_STYLE,
+            title = stringResource(R.string.settings_surface_style_title),
+            subtitle = stringResource(R.string.settings_surface_style_desc),
+            keywords = listOf("surface", "style", "glass", "flat", "solid", "gradient"),
+        ) { title, subtitle ->
+            val options = listOf(
+                stringResource(R.string.settings_surface_style_glass),
+                stringResource(R.string.settings_surface_style_flat),
+            )
+            val selectedIdx = if (uiState.surfaceStyle == SurfaceStyle.FLAT) 1 else 0
+            SettingsRow(
+                icon = VayuIcons.Contrast,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            onSelectSurfaceStyle(
+                                if (idx == 1) SurfaceStyle.FLAT else SurfaceStyle.GLASS,
+                            )
+                        },
+                    )
+                },
             )
         },
         SettingsRowEntry(
@@ -1081,12 +1278,19 @@ private fun buildSettingsSectionSpecs(
             id = SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
             title = stringResource(R.string.settings_cover_gradient_title),
             subtitle = stringResource(R.string.settings_cover_gradient_desc),
-            keywords = listOf("gradient", "fade", "cover", "background"),
+            keywords = listOf("gradient", "fade", "cover", "background", "flat"),
         ) { title, subtitle ->
+            val isFlat = uiState.surfaceStyle == SurfaceStyle.FLAT
+            val description = if (isFlat) {
+                stringResource(R.string.settings_gradient_flat_disabled_desc)
+            } else {
+                subtitle
+            }
             SettingsRow(
                 icon = VayuIcons.Palette,
                 title = title,
-                description = subtitle,
+                description = description,
+                enabled = !isFlat,
                 trailing = SettingsRowTrailing.Switch(
                     checked = uiState.coverGradientEnabled,
                     onCheckedChange = onSetCoverGradientEnabled,
@@ -1097,7 +1301,7 @@ private fun buildSettingsSectionSpecs(
             id = SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH,
             title = stringResource(R.string.settings_cover_gradient_strength_title),
             subtitle = stringResource(R.string.settings_cover_gradient_strength_desc),
-            keywords = listOf("gradient", "strength", "soft", "normal", "vivid"),
+            keywords = listOf("gradient", "strength", "soft", "normal", "vivid", "flat"),
         ) { title, subtitle ->
             val options = listOf(
                 stringResource(R.string.settings_cover_gradient_strength_soft),
@@ -1109,17 +1313,24 @@ private fun buildSettingsSectionSpecs(
                 CoverGradientStrength.NORMAL -> 1
                 CoverGradientStrength.VIVID -> 2
             }
+            val isFlat = uiState.surfaceStyle == SurfaceStyle.FLAT
+            val strengthEnabled = uiState.coverGradientEnabled && !isFlat
+            val description = if (isFlat) {
+                stringResource(R.string.settings_gradient_flat_disabled_desc)
+            } else {
+                subtitle
+            }
             SettingsRow(
                 icon = VayuIcons.Palette,
                 title = title,
-                description = subtitle,
-                enabled = uiState.coverGradientEnabled,
+                description = description,
+                enabled = strengthEnabled,
                 dimBelowContent = false,
                 belowContent = {
                     VayuSegmentedSelector(
                         options = options,
                         selectedIndex = selectedIdx,
-                        enabled = uiState.coverGradientEnabled,
+                        enabled = strengthEnabled,
                         onSelect = { idx ->
                             val next = when (idx) {
                                 0 -> CoverGradientStrength.SOFT
@@ -1127,6 +1338,209 @@ private fun buildSettingsSectionSpecs(
                                 else -> CoverGradientStrength.NORMAL
                             }
                             onSelectCoverGradientStrength(next)
+                        },
+                    )
+                },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_LIST_DENSITY,
+            title = stringResource(R.string.settings_list_density_title),
+            subtitle = stringResource(R.string.settings_list_density_desc),
+            keywords = listOf("list", "density", "compact", "comfortable", "spacing", "row height"),
+        ) { title, subtitle ->
+            val options = listOf(
+                stringResource(R.string.settings_list_density_comfortable),
+                stringResource(R.string.settings_list_density_compact),
+            )
+            val selectedIdx = if (uiState.listDensity == ListDensity.COMPACT) 1 else 0
+            SettingsRow(
+                icon = VayuIcons.Queue,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            onSelectListDensity(
+                                if (idx == 1) ListDensity.COMPACT else ListDensity.COMFORTABLE,
+                            )
+                        },
+                    )
+                },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_CARD_ROUNDNESS,
+            title = stringResource(R.string.settings_card_roundness_title),
+            subtitle = stringResource(R.string.settings_card_roundness_desc),
+            keywords = listOf("card", "roundness", "corner", "radius", "sharp", "round", "normal"),
+        ) { title, subtitle ->
+            val options = listOf(
+                stringResource(R.string.settings_card_roundness_sharp),
+                stringResource(R.string.settings_card_roundness_normal),
+                stringResource(R.string.settings_card_roundness_round),
+            )
+            val selectedIdx = when (uiState.cardRoundness) {
+                CardRoundness.SHARP -> 0
+                CardRoundness.NORMAL -> 1
+                CardRoundness.ROUND -> 2
+            }
+            SettingsRow(
+                icon = VayuIcons.Albums,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            val next = when (idx) {
+                                0 -> CardRoundness.SHARP
+                                2 -> CardRoundness.ROUND
+                                else -> CardRoundness.NORMAL
+                            }
+                            onSelectCardRoundness(next)
+                        },
+                    )
+                },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_COVER_SHAPE,
+            title = stringResource(R.string.settings_cover_shape_title),
+            subtitle = stringResource(R.string.settings_cover_shape_desc),
+            keywords = listOf("cover", "artwork", "shape", "rounded", "square", "circle"),
+        ) { title, subtitle ->
+            val options = listOf(
+                stringResource(R.string.settings_cover_shape_rounded),
+                stringResource(R.string.settings_cover_shape_square),
+                stringResource(R.string.settings_cover_shape_circle),
+            )
+            val selectedIdx = when (uiState.coverShape) {
+                CoverShape.ROUNDED -> 0
+                CoverShape.SQUARE -> 1
+                CoverShape.CIRCLE -> 2
+            }
+            SettingsRow(
+                icon = VayuIcons.Image,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            val next = when (idx) {
+                                1 -> CoverShape.SQUARE
+                                2 -> CoverShape.CIRCLE
+                                else -> CoverShape.ROUNDED
+                            }
+                            onSelectCoverShape(next)
+                        },
+                    )
+                },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_DOCK_LABELS,
+            title = stringResource(R.string.settings_dock_labels_title),
+            subtitle = stringResource(R.string.settings_dock_labels_desc),
+            keywords = listOf("dock", "navigation", "labels", "tabs", "icons only", "selected"),
+        ) { title, subtitle ->
+            val options = listOf(
+                stringResource(R.string.settings_dock_labels_always),
+                stringResource(R.string.settings_dock_labels_selected),
+                stringResource(R.string.settings_dock_labels_none),
+            )
+            val selectedIdx = when (uiState.dockLabelsMode) {
+                DockLabelsMode.ALWAYS -> 0
+                DockLabelsMode.SELECTED_ONLY -> 1
+                DockLabelsMode.NONE -> 2
+            }
+            SettingsRow(
+                icon = VayuIcons.Home,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            val next = when (idx) {
+                                1 -> DockLabelsMode.SELECTED_ONLY
+                                2 -> DockLabelsMode.NONE
+                                else -> DockLabelsMode.ALWAYS
+                            }
+                            onSelectDockLabelsMode(next)
+                        },
+                    )
+                },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_PROGRESS_BAR_STYLE,
+            title = stringResource(R.string.settings_progress_bar_style_title),
+            subtitle = stringResource(R.string.settings_progress_bar_style_desc),
+            keywords = listOf("progress", "seek", "bar", "wavy", "straight", "wave", "now playing"),
+        ) { title, subtitle ->
+            val options = listOf(
+                stringResource(R.string.settings_progress_bar_style_straight),
+                stringResource(R.string.settings_progress_bar_style_wavy),
+            )
+            val selectedIdx = if (uiState.progressBarStyle == ProgressBarStyle.WAVY) 1 else 0
+            SettingsRow(
+                icon = VayuIcons.Tracks,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            onSelectProgressBarStyle(
+                                if (idx == 1) ProgressBarStyle.WAVY else ProgressBarStyle.STRAIGHT,
+                            )
+                        },
+                    )
+                },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_LYRICS_TEXT_SIZE,
+            title = stringResource(R.string.settings_lyrics_text_size_title),
+            subtitle = stringResource(R.string.settings_lyrics_text_size_desc),
+            keywords = listOf("lyrics", "text", "font", "size", "small", "medium", "large", "extra large"),
+        ) { title, subtitle ->
+            val options = listOf(
+                stringResource(R.string.settings_lyrics_text_size_small),
+                stringResource(R.string.settings_lyrics_text_size_medium),
+                stringResource(R.string.settings_lyrics_text_size_large),
+                stringResource(R.string.settings_lyrics_text_size_xl),
+            )
+            val selectedIdx = when (uiState.lyricsTextSize) {
+                LyricsTextSize.SMALL -> 0
+                LyricsTextSize.MEDIUM -> 1
+                LyricsTextSize.LARGE -> 2
+                LyricsTextSize.EXTRA_LARGE -> 3
+            }
+            SettingsRow(
+                icon = VayuIcons.Lyrics,
+                title = title,
+                description = subtitle,
+                belowContent = {
+                    VayuSegmentedSelector(
+                        options = options,
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx ->
+                            val next = when (idx) {
+                                0 -> LyricsTextSize.SMALL
+                                2 -> LyricsTextSize.LARGE
+                                3 -> LyricsTextSize.EXTRA_LARGE
+                                else -> LyricsTextSize.MEDIUM
+                            }
+                            onSelectLyricsTextSize(next)
                         },
                     )
                 },

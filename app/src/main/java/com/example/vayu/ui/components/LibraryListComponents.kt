@@ -6,15 +6,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -24,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +52,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,8 +71,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMeshBackground
@@ -69,6 +82,8 @@ import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.vayuSurface
+import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.ThemeMode
@@ -78,7 +93,176 @@ import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPixels
 import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
+import com.example.vayu.ui.adaptive.computeAdaptiveGridColumns
 import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Shared responsive card grid for Albums and Artists tabs.
+ */
+@Composable
+fun <T> LibraryCardGrid(
+    items: List<T>,
+    key: (T) -> Any,
+    contentType: (T) -> Any?,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
+    extraEndPadding: Dp = 0.dp,
+    isTabScreen: Boolean = true,
+    itemContent: @Composable (item: T, coverMaxDimPx: Int) -> Unit,
+) {
+    val spacing = VayuThemeTokens.spacing
+    val adaptive = LocalVayuAdaptiveLayout.current
+    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
+    val density = LocalDensity.current
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val columnCount = if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
+            2
+        } else {
+            computeAdaptiveGridColumns(
+                availableWidthDp = (maxWidth - extraEndPadding).value.toInt(),
+                horizontalPaddingDp = 40,
+                minCellWidthDp = 156,
+                minColumns = 2,
+            )
+        }
+        val coverWidthDp = (
+            (maxWidth - spacing.screenHorizontal * 2 - extraEndPadding - spacing.standard * (columnCount - 1)) /
+                columnCount - spacing.compact * 2
+            ).coerceAtLeast(64.dp)
+        val coverMaxDimPx = remember(coverWidthDp, density) {
+            with(density) {
+                coverWidthDp.toPx().roundToInt()
+                    .coerceIn(TrackArtworkRequest.THUMBNAIL_DIM_PX, TrackArtworkRequest.ALBUM_CARD_DIM_PX)
+            }
+        }
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(columnCount),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalEdgeFade(
+                    gridState = gridState,
+                    bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = isTabScreen) },
+                ),
+            contentPadding = PaddingValues(
+                start = spacing.screenHorizontal,
+                end = spacing.screenHorizontal + extraEndPadding,
+                top = spacing.standard,
+                bottom = contentPadding.calculateBottomPadding() + spacing.component,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(spacing.standard),
+            verticalArrangement = Arrangement.spacedBy(spacing.standard),
+        ) {
+            items(
+                items = items,
+                key = key,
+                contentType = contentType,
+            ) { item ->
+                itemContent(item, coverMaxDimPx)
+            }
+        }
+    }
+}
+
+/**
+ * Shared library grid card used by Albums and Artists tabs.
+ */
+@Composable
+fun LibraryGridCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    artwork: @Composable (coverShape: Shape, modifier: Modifier) -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+    val coverShape = com.example.vayu.core.designsystem.resolveCoverShape(
+        VayuThemeTokens.coverShape,
+        LibraryGridCardCoverShape,
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val titleStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val subtitleStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource)
+            .clip(shapes.card)
+            .vayuSurface(
+                shape = shapes.card,
+                isSelected = isSelected,
+                selectedBorder = isSelected,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                if (isSelected) {
+                    selected = true
+                }
+            }
+            .padding(spacing.compact),
+    ) {
+        artwork(
+            coverShape,
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+        )
+        Spacer(modifier = Modifier.height(spacing.iconGap))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.iconGap),
+        ) {
+            VayuColorText(
+                text = title,
+                style = titleStyle,
+                color = { if (isSelected) colors.accentText else colors.primaryText },
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            VayuColorText(
+                text = subtitle,
+                style = subtitleStyle,
+                color = { colors.secondaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private val LIBRARY_GRID_CARD_CORNER_RADIUS = 24.dp
+private val LibraryGridCardShape = RoundedCornerShape(LIBRARY_GRID_CARD_CORNER_RADIUS)
+private val LibraryGridCardCoverShape = RoundedCornerShape(16.dp)
 
 /**
  * Album pill row for Stage 7c-3 (UI_SPEC Section 9.3).
@@ -95,6 +279,11 @@ fun AlbumPillRow(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val listDensity = VayuThemeTokens.listDensity
+    val coverShape = com.example.vayu.core.designsystem.resolveCoverShape(
+        VayuThemeTokens.coverShape,
+        CircleShape,
+    )
 
     val isLargeFontScale = LocalDensity.current.fontScale >= COMPONENT_LARGE_FONT_SCALE_THRESHOLD
     val titleMaxLines = if (isLargeFontScale) 2 else 1
@@ -121,35 +310,14 @@ fun AlbumPillRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.screenHorizontal, vertical = spacing.iconGap)
-            .heightIn(min = ALBUM_PILL_ROW_MIN_HEIGHT)
+            .heightIn(min = listDensity.albumPillRowMinHeight)
             .pressScale(interactionSource)
             .clip(LargePillRowShape)
-            .drawWithCache {
-                val strokePx = max(1f, 1.dp.toPx())
-                val halfStroke = strokePx * 0.5f
-                val outerRadiusPx = LARGE_PILL_CORNER_RADIUS.toPx()
-                val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
-                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
-                val borderTopLeft = Offset(halfStroke, halfStroke)
-                val borderSize = Size(
-                    width = (size.width - strokePx).coerceAtLeast(0f),
-                    height = (size.height - strokePx).coerceAtLeast(0f),
-                )
-                val stroke = Stroke(width = strokePx)
-                onDrawBehind {
-                    drawRect(colors.glassSurface)
-                    if (isSelected) {
-                        drawRect(colors.selectedFill)
-                    }
-                    drawRoundRect(
-                        color = if (isSelected) colors.accent else colors.border,
-                        topLeft = borderTopLeft,
-                        size = borderSize,
-                        cornerRadius = borderCorner,
-                        style = stroke,
-                    )
-                }
-            }
+            .vayuSurface(
+                shape = LargePillRowShape,
+                isSelected = isSelected,
+                selectedBorder = isSelected,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = indication,
@@ -162,19 +330,19 @@ fun AlbumPillRow(
                 }
             }
             .padding(
-                start = 6.dp,
+                start = listDensity.albumPillVerticalPadding,
                 end = spacing.screenHorizontal,
-                top = 6.dp,
-                bottom = 6.dp,
+                top = listDensity.albumPillVerticalPadding,
+                bottom = listDensity.albumPillVerticalPadding,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtworkBox(
             album = album,
-            shape = CircleShape,
+            shape = coverShape,
             largePlaceholder = false,
             maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
-            modifier = Modifier.size(ALBUM_PILL_THUMBNAIL_SIZE),
+            modifier = Modifier.size(listDensity.albumPillThumbnailSize),
         )
 
         Spacer(modifier = Modifier.width(spacing.standard))
@@ -248,29 +416,12 @@ fun VayuSearchPill(
             .fillMaxWidth()
             .heightIn(min = spacing.minTouchTarget)
             .clip(LargePillRowShape)
-            .drawWithCache {
-                val strokePx = max(1f, 1.dp.toPx())
-                val halfStroke = strokePx * 0.5f
-                val outerRadiusPx = LARGE_PILL_CORNER_RADIUS.toPx()
-                val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
-                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
-                val borderTopLeft = Offset(halfStroke, halfStroke)
-                val borderSize = Size(
-                    width = (size.width - strokePx).coerceAtLeast(0f),
-                    height = (size.height - strokePx).coerceAtLeast(0f),
-                )
-                val stroke = Stroke(width = strokePx)
-                onDrawBehind {
-                    drawRect(colors.glassSurface)
-                    drawRoundRect(
-                        color = if (isFocused) colors.accent else colors.border,
-                        topLeft = borderTopLeft,
-                        size = borderSize,
-                        cornerRadius = borderCorner,
-                        style = stroke,
-                    )
-                }
-            }
+            .vayuSurface(
+                shape = LargePillRowShape,
+                isSelected = false,
+                selectedBorder = isFocused,
+                isFloatingOrControl = true,
+            )
             .clickable(
                 interactionSource = pillTapInteractionSource,
                 indication = null,
@@ -419,35 +570,13 @@ fun LibraryActionPill(
         )
     }
 
-    val backgroundModifier = if (highlighted) {
-        Modifier.drawBehind {
-            drawRect(colors.glassSurface)
-            drawRect(colors.selectedFill)
-        }
-    } else {
-        Modifier.drawWithCache {
-            val strokePx = max(1f, 1.dp.toPx())
-            val halfStroke = strokePx * 0.5f
-            val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
-            val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
-            val topLeft = Offset(halfStroke, halfStroke)
-            val borderSize = Size(
-                width = (size.width - strokePx).coerceAtLeast(0f),
-                height = (size.height - strokePx).coerceAtLeast(0f),
-            )
-            val stroke = Stroke(width = strokePx)
-            onDrawBehind {
-                drawRect(colors.glassSurface)
-                drawRoundRect(
-                    color = colors.border,
-                    topLeft = topLeft,
-                    size = borderSize,
-                    cornerRadius = corner,
-                    style = stroke,
-                )
-            }
-        }
-    }
+    val backgroundModifier = Modifier.vayuSurface(
+        shape = CircleShape,
+        isSelected = highlighted,
+        selectedBorder = false,
+        isFloatingOrControl = true,
+        showBorder = !highlighted,
+    )
 
     Row(
         modifier = modifier
@@ -512,22 +641,12 @@ fun LibraryCircleIconButton(
             .alpha(if (enabled) 1f else 0.45f)
             .pressScale(interactionSource, enabled = enabled)
             .clip(CircleShape)
-            .drawWithCache {
-                val strokePx = max(1f, 1.dp.toPx())
-                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
-                val stroke = Stroke(width = strokePx)
-                onDrawBehind {
-                    drawRect(colors.glassSurface)
-                    if (isHighlighted) {
-                        drawRect(colors.selectedFill)
-                    }
-                    drawCircle(
-                        color = if (isHighlighted) colors.accent else colors.border,
-                        radius = radius.coerceAtLeast(0f),
-                        style = stroke,
-                    )
-                }
-            }
+            .vayuSurface(
+                shape = CircleShape,
+                isSelected = isHighlighted,
+                selectedBorder = isHighlighted,
+                isFloatingOrControl = true,
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

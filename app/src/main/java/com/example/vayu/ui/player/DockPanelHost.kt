@@ -193,7 +193,7 @@ internal val LYRICS_PANEL_LINE_SPACING_DP = 12.dp
 internal val LYRICS_PANEL_VERTICAL_PADDING_DP = 18.dp
 internal const val LYRICS_PANEL_LINE_HEIGHT_SP = 24f
 
-private val DockPanelScrimColor = Color(0x48100B08)
+private val DockPanelScrimColor = Color(0x48000000)
 private val DockPanelTopScreenPaddingDp = 16.dp
 private const val PANEL_SWITCH_FADE_IN_MS = 160
 private const val PANEL_SWITCH_FADE_OUT_MS = 120

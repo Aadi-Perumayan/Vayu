@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.example.vayu.core.designsystem.CoverGradientSpec
 import com.example.vayu.core.designsystem.CoverGradientStops
+import com.example.vayu.core.designsystem.LocalThemeTintSample
+import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.resolveCoverGradientColorsFromSample
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.Track
@@ -89,25 +91,30 @@ fun rememberCoverGradientStops(
 ): CoverGradientStops? {
     val isDarkAppearance = appearance == CoverAppearance.DARK
     if (!enabled) return null
+    val themeTintSample = LocalThemeTintSample.current
+    val nonDynamicAccent = VayuThemeTokens.colors.accent
     if (!dynamicArtworkEnabled) {
-        return resolveCoverGradientColorsFromSample(
-            enabled = true,
-            dynamicArtworkEnabled = false,
-            isDarkAppearance = isDarkAppearance,
-            colorSample = null,
-            strength = strength,
-            heightFraction = heightFraction,
-        )
+        return remember(isDarkAppearance, nonDynamicAccent, strength, heightFraction) {
+            resolveCoverGradientColorsFromSample(
+                enabled = true,
+                dynamicArtworkEnabled = false,
+                isDarkAppearance = isDarkAppearance,
+                colorSample = null,
+                strength = strength,
+                heightFraction = heightFraction,
+                nonDynamicAccent = nonDynamicAccent,
+            )
+        }
     }
 
-    val colorSample = rememberCoverGradientColorSample(
+    val colorSample = themeTintSample ?: rememberCoverGradientColorSample(
         source = source,
         enabled = true,
         dynamicArtworkEnabled = true,
         embeddedArtworkLoader = embeddedArtworkLoader,
     )
 
-    return remember(colorSample, isDarkAppearance, strength, heightFraction) {
+    return remember(colorSample, isDarkAppearance, strength, heightFraction, nonDynamicAccent) {
         resolveCoverGradientColorsFromSample(
             enabled = true,
             dynamicArtworkEnabled = true,
@@ -115,6 +122,7 @@ fun rememberCoverGradientStops(
             colorSample = colorSample,
             strength = strength,
             heightFraction = heightFraction,
+            nonDynamicAccent = nonDynamicAccent,
         )
     }
 }

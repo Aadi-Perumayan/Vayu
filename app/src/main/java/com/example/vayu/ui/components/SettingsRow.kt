@@ -266,16 +266,17 @@ fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
+    val shapes = VayuThemeTokens.shapes
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(SettingsCardShape)
+            .clip(shapes.card)
             .drawWithCache {
                 val strokePx = max(1f, 1.dp.toPx())
                 val halfStroke = strokePx * 0.5f
-                val outerRadiusPx = SETTINGS_CARD_RADIUS.toPx()
+                val outerRadiusPx = shapes.cardRadiusDp.toPx()
                 val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
                 val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
                 val borderTopLeft = Offset(halfStroke, halfStroke)

@@ -72,11 +72,14 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMotion
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveControlSurfaceFill
 import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.player.NowPlayingCoverFallbackBlack
@@ -465,7 +468,7 @@ private fun FullBleedHeroLook(
                     .drawWithCache {
                         val topScrim = Brush.verticalGradient(
                             0.0f to Color.Black.copy(alpha = FULL_BLEED_TOP_SCRIM_ALPHA),
-                            1.0f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0f),
                             startY = 0f,
                             endY = size.height,
                         )
@@ -494,7 +497,7 @@ private fun FullBleedHeroLook(
                     val titleReachStop = (titleReachPx / totalH)
                         .coerceIn((fadeStartStop + 0.02f).coerceAtMost(0.95f), 0.96f)
                     val readabilityBrush = Brush.verticalGradient(
-                        fadeStartStop to Color.Transparent,
+                        fadeStartStop to readabilityOverlayColor.copy(alpha = 0f),
                         titleReachStop to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_TITLE),
                         1.0f to readabilityOverlayColor.copy(alpha = READABILITY_ALPHA_AT_BOTTOM),
                         startY = 0f,
@@ -641,6 +644,7 @@ private fun HomeHeroPlayPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = VayuThemeTokens.colors
     val label = stringResource(
         if (isPlaying) R.string.home_hero_now_playing else R.string.home_hero_play_now,
     )
@@ -653,7 +657,7 @@ private fun HomeHeroPlayPill(
             .pressScale(interactionSource)
             .clip(CircleShape)
             .drawBehind {
-                drawRect(HomeHeroPlayPillBgColor)
+                drawRect(colors.accent)
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -671,13 +675,13 @@ private fun HomeHeroPlayPill(
         Icon(
             imageVector = VayuIcons.Play,
             contentDescription = null,
-            tint = HomeHeroPlayPillTextColor,
+            tint = colors.onAccent,
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = label,
-            color = HomeHeroPlayPillTextColor,
+            color = colors.onAccent,
             fontSize = 15.sp,
             lineHeight = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -721,9 +725,17 @@ internal fun HomeSettingsCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val description = stringResource(R.string.home_action_settings)
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val buttonFill = resolveControlSurfaceFill(
+        colors = colors,
+        surfaceStyle = surfaceStyle,
+        glassFill = HomeHeroSettingsBgColor,
+        immersiveDark = true,
+    )
 
     Box(
         modifier = modifier
@@ -745,7 +757,15 @@ internal fun HomeSettingsCircleButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    drawCircle(HomeHeroSettingsBgColor)
+                    drawCircle(buttonFill)
+                    if (surfaceStyle == SurfaceStyle.FLAT) {
+                        drawCircle(
+                            color = colors.border,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 1.dp.toPx().coerceAtLeast(1f),
+                            ),
+                        )
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -781,13 +801,11 @@ private val HomeHeroShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 
 private val HomeHeroStandaloneShape = RoundedCornerShape(28.dp)
 private val HomeHeroTileShape = RoundedCornerShape(HOME_HERO_TILE_CORNER_RADIUS)
 
-private val HomeHeroFallbackSurfaceColor = Color(0xFF171513)
-private val HomeHeroCreamColor = Color(0xFFFFF8EC)
+private val HomeHeroFallbackSurfaceColor = Color(0xFF141416)
+private val HomeHeroCreamColor = Color.White
 private val HomeHeroMutedCreamColor = HomeHeroCreamColor.copy(alpha = 0.80f)
 private val HomeHeroFallbackGlyphColor = HomeHeroCreamColor.copy(alpha = 0.45f)
-private val HomeHeroPlayPillBgColor = Color(0xFFF9EDDF)
-private val HomeHeroPlayPillTextColor = Color(0xFF39271C)
-private val HomeHeroSettingsBgColor = Color(0xFF201814)
+private val HomeHeroSettingsBgColor = Color(0xFF141416)
 
 private val HomeHeroGradientBrush = Brush.verticalGradient(
     0.0f to Color(0xA6130F12),

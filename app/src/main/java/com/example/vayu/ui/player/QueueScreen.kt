@@ -70,13 +70,16 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.resolveCoverShape
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.QueueEntry
@@ -744,6 +747,9 @@ private fun QueueRow(
         else -> 1f
     }
 
+    val surfaceStyle = LocalSurfaceStyle.current
+    val listDensity = VayuThemeTokens.listDensity
+    val coverShape = resolveCoverShape(VayuThemeTokens.coverShape, shapes.thumbnail)
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
 
@@ -751,18 +757,30 @@ private fun QueueRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.standard)
-            .heightIn(min = QueueRowMinHeight)
+            .heightIn(min = listDensity.queueRowMinHeight)
             .zIndex(if (dragTranslationY != 0f) 1f else 0f)
             .graphicsLayer { translationY = dragTranslationY }
             .clip(QueueRowShape)
             .drawBehind {
                 when {
                     isCurrent || isSelected -> {
-                        drawRect(colors.glassSurface.copy(alpha = 0.14f))
+                        drawRect(
+                            if (surfaceStyle == SurfaceStyle.FLAT) {
+                                colors.primarySurface
+                            } else {
+                                colors.glassSurface.copy(alpha = 0.14f)
+                            },
+                        )
                         drawRect(colors.selectedFill)
                     }
                     dragTranslationY != 0f -> {
-                        drawRect(colors.primarySurface.copy(alpha = 0.94f))
+                        drawRect(
+                            if (surfaceStyle == SurfaceStyle.FLAT) {
+                                colors.primarySurface
+                            } else {
+                                colors.primarySurface.copy(alpha = 0.94f)
+                            },
+                        )
                     }
                 }
             }
@@ -783,8 +801,8 @@ private fun QueueRow(
             .padding(
                 start = spacing.compact,
                 end = spacing.iconGap,
-                top = spacing.compact,
-                bottom = spacing.compact,
+                top = listDensity.queueRowVerticalPadding,
+                bottom = listDensity.queueRowVerticalPadding,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -792,10 +810,10 @@ private fun QueueRow(
             TrackArtworkBox(
                 track = track,
                 fallbackSeed = fallbackSeed,
-                shape = shapes.thumbnail,
+                shape = coverShape,
                 badgeLabel = track.format.label,
                 maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
-                modifier = Modifier.size(QueueRowThumbnailSize),
+                modifier = Modifier.size(listDensity.queueRowThumbnailSize),
             )
         }
 

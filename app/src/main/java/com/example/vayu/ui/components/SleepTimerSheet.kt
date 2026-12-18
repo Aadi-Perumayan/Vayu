@@ -54,9 +54,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveChipUnselectedFill
+import com.example.vayu.core.designsystem.resolveFlatSurfaceFill
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
@@ -82,6 +86,7 @@ fun SleepTimerSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
@@ -135,7 +140,13 @@ fun SleepTimerSheet(
             if (timerState.isActive) {
                 Surface(
                     shape = shapes.card,
-                    color = if (colors.isLight) {
+                    color = if (surfaceStyle == SurfaceStyle.FLAT) {
+                        resolveFlatSurfaceFill(
+                            colors = colors,
+                            isFloatingOrControl = true,
+                            immersiveDark = false,
+                        )
+                    } else if (colors.isLight) {
                         colors.primaryText.copy(alpha = 0.05f)
                     } else {
                         Color.White.copy(alpha = 0.08f)
@@ -219,7 +230,7 @@ fun SleepTimerSheet(
                             shape = shapes.pill,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.accent,
-                                contentColor = Color(0xFF211610),
+                                contentColor = colors.onAccent,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -251,10 +262,8 @@ fun SleepTimerSheet(
                             shape = shapes.pill,
                             color = if (isDefault) {
                                 colors.selectedFill
-                            } else if (colors.isLight) {
-                                colors.primaryText.copy(alpha = 0.04f)
                             } else {
-                                Color.White.copy(alpha = 0.06f)
+                                resolveChipUnselectedFill(colors, surfaceStyle)
                             },
                             border = BorderStroke(
                                 width = 1.dp,
@@ -283,11 +292,7 @@ fun SleepTimerSheet(
                         onClick = { showCustomDialog = true },
                         interactionSource = customInteraction,
                         shape = shapes.pill,
-                        color = if (colors.isLight) {
-                            colors.primaryText.copy(alpha = 0.04f)
-                        } else {
-                            Color.White.copy(alpha = 0.06f)
-                        },
+                        color = resolveChipUnselectedFill(colors, surfaceStyle),
                         border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier
                             .heightIn(min = spacing.minTouchTarget)
@@ -316,10 +321,8 @@ fun SleepTimerSheet(
                     shape = shapes.smallButton,
                     color = if (defaultEndOfTrack) {
                         colors.selectedFill
-                    } else if (colors.isLight) {
-                        colors.primaryText.copy(alpha = 0.04f)
                     } else {
-                        Color.White.copy(alpha = 0.06f)
+                        resolveChipUnselectedFill(colors, surfaceStyle)
                     },
                     border = BorderStroke(
                         width = 1.dp,

@@ -26,8 +26,18 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.vayu.core.model.CardRoundness
+import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.CoverShape
+import com.example.vayu.core.model.DockLabelsMode
+import com.example.vayu.core.model.ListDensity
+import com.example.vayu.core.model.LyricsTextSize
+import com.example.vayu.core.model.ProgressBarStyle
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.ThemeMode
+import com.example.vayu.core.model.isTintCoversWithThemeEnabled
 import com.example.vayu.core.palette.CoverAppearance
+import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.core.palette.CoverPalette
 
 object VayuThemeTokens {
@@ -55,6 +65,36 @@ object VayuThemeTokens {
         @Composable
         @ReadOnlyComposable
         get() = LocalVayuMotion.current
+
+    val surfaceStyle: SurfaceStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSurfaceStyle.current
+
+    val listDensity: VayuListDensityDimensions
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVayuListDensity.current
+
+    val coverShape: CoverShape
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCoverShape.current
+
+    val dockLabelsMode: DockLabelsMode
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalDockLabelsMode.current
+
+    val progressBarStyle: ProgressBarStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalProgressBarStyle.current
+
+    val lyricsTextSize: LyricsTextSize
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalLyricsTextSize.current
 }
 
 @Composable
@@ -70,7 +110,16 @@ fun resolveCoverAppearance(themeMode: ThemeMode): CoverAppearance {
 @Composable
 fun VayuTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    colorTheme: ColorTheme = ColorTheme.CLASSIC,
+    tintCoversWithTheme: Boolean = false,
+    surfaceStyle: SurfaceStyle = SurfaceStyle.GLASS,
     amoledBlack: Boolean = false,
+    listDensity: ListDensity = ListDensity.DEFAULT,
+    cardRoundness: CardRoundness = CardRoundness.DEFAULT,
+    coverShape: CoverShape = CoverShape.DEFAULT,
+    dockLabelsMode: DockLabelsMode = DockLabelsMode.DEFAULT,
+    progressBarStyle: ProgressBarStyle = ProgressBarStyle.DEFAULT,
+    lyricsTextSize: LyricsTextSize = LyricsTextSize.DEFAULT,
     dynamicPalette: CoverPalette? = null,
     dynamicArtworkEnabled: Boolean = true,
     content: @Composable () -> Unit,
@@ -80,17 +129,64 @@ fun VayuTheme(
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
+    val context = LocalContext.current
+    val effectiveTintWithTheme = isTintCoversWithThemeEnabled(colorTheme) && tintCoversWithTheme
 
-    val targetColors = remember(darkTheme, amoledBlack, dynamicPalette, dynamicArtworkEnabled) {
-        val base = when {
-            dynamicArtworkEnabled && dynamicPalette != null -> dynamicPalette.toVayuColors()
-            darkTheme -> DarkVayuColors
-            else -> LightVayuColors
+    val (resolvedBaseScheme, isClassicResolved) = remember(context, colorTheme, darkTheme) {
+        resolveBaseColorScheme(
+            context = context,
+            colorTheme = colorTheme,
+            isDark = darkTheme,
+        )
+    }
+    val (resolvedDarkScheme, isClassicDarkResolved) = remember(context, colorTheme) {
+        resolveBaseColorScheme(
+            context = context,
+            colorTheme = colorTheme,
+            isDark = true,
+        )
+    }
+    val baseThemeColors = remember(resolvedBaseScheme, darkTheme, isClassicResolved) {
+        resolvedBaseScheme.toVayuColors(isLight = !darkTheme, isClassic = isClassicResolved)
+    }
+    val baseDarkThemeColors = remember(resolvedDarkScheme, isClassicDarkResolved) {
+        resolvedDarkScheme.toVayuColors(isLight = false, isClassic = isClassicDarkResolved)
+    }
+    val themeTintSample = remember(effectiveTintWithTheme, resolvedBaseScheme) {
+        if (effectiveTintWithTheme) {
+            buildThemeTintColorSample(
+                primaryContainer = resolvedBaseScheme.primaryContainer,
+                secondaryContainer = resolvedBaseScheme.secondaryContainer,
+                tertiaryContainer = resolvedBaseScheme.tertiaryContainer,
+            )
+        } else {
+            null
         }
-        if (amoledBlack && !base.isLight && dynamicArtworkEnabled) {
+    }
+
+    val targetColors = remember(
+        baseThemeColors,
+        amoledBlack,
+        surfaceStyle,
+        dynamicPalette,
+        dynamicArtworkEnabled,
+        effectiveTintWithTheme,
+    ) {
+        val base = when {
+            dynamicArtworkEnabled && !effectiveTintWithTheme && dynamicPalette != null -> {
+                dynamicPalette.toVayuColors()
+            }
+            else -> baseThemeColors
+        }
+        val withAmoled = if (amoledBlack && !base.isLight) {
             base.withAmoledBlack()
         } else {
             base
+        }
+        if (surfaceStyle == SurfaceStyle.FLAT) {
+            withAmoled.withFlatSurfaceStyle()
+        } else {
+            withAmoled
         }
     }
 
@@ -101,6 +197,9 @@ fun VayuTheme(
     val transitionTracker = remember {
         ThemeTransitionTracker(
             lastDarkTheme = darkTheme,
+            lastColorTheme = colorTheme,
+            lastTintCoversWithTheme = effectiveTintWithTheme,
+            lastSurfaceStyle = surfaceStyle,
             lastDynamicArtworkEnabled = dynamicArtworkEnabled,
             lastAmoledBlack = amoledBlack,
         )
@@ -108,8 +207,8 @@ fun VayuTheme(
 
     val typography = remember { VayuTypography() }
     val spacing = remember { VayuSpacing() }
-    val shapes = remember { VayuShapes() }
-    val context = LocalContext.current
+    val shapes = remember(cardRoundness) { vayuShapesForRoundness(cardRoundness) }
+    val densityDimensions = remember(listDensity) { listDensityDimensionsFor(listDensity) }
     var reducedMotion by remember(context) {
         mutableStateOf(isReducedMotionEnabled(context))
     }
@@ -122,9 +221,15 @@ fun VayuTheme(
 
     LaunchedEffect(targetColors, motion.reducedMotion) {
         val modeChanged = transitionTracker.lastDarkTheme != darkTheme ||
+            transitionTracker.lastColorTheme != colorTheme ||
+            transitionTracker.lastTintCoversWithTheme != effectiveTintWithTheme ||
+            transitionTracker.lastSurfaceStyle != surfaceStyle ||
             transitionTracker.lastDynamicArtworkEnabled != dynamicArtworkEnabled ||
             transitionTracker.lastAmoledBlack != amoledBlack
         transitionTracker.lastDarkTheme = darkTheme
+        transitionTracker.lastColorTheme = colorTheme
+        transitionTracker.lastTintCoversWithTheme = effectiveTintWithTheme
+        transitionTracker.lastSurfaceStyle = surfaceStyle
         transitionTracker.lastDynamicArtworkEnabled = dynamicArtworkEnabled
         transitionTracker.lastAmoledBlack = amoledBlack
 
@@ -170,16 +275,31 @@ fun VayuTheme(
         }
     }
 
-    val materialColorScheme = remember(targetColors) {
-        targetColors.toMaterialColorScheme()
+    val materialColorScheme = remember(targetColors, resolvedBaseScheme, dynamicArtworkEnabled, effectiveTintWithTheme, dynamicPalette, amoledBlack) {
+        if (dynamicArtworkEnabled && !effectiveTintWithTheme && dynamicPalette != null) {
+            targetColors.toMaterialColorScheme()
+        } else if (amoledBlack && !targetColors.isLight) {
+            targetColors.toMaterialColorScheme()
+        } else {
+            resolvedBaseScheme
+        }
     }
 
     CompositionLocalProvider(
         LocalVayuColors provides colorState,
         LocalIsAmoledActive provides targetColors.isAmoledBlack,
+        LocalSurfaceStyle provides surfaceStyle,
+        LocalThemeTintSample provides themeTintSample,
+        LocalBaseDarkVayuColors provides baseDarkThemeColors,
         LocalVayuTypography provides typography,
         LocalVayuSpacing provides spacing,
         LocalVayuShapes provides shapes,
+        LocalVayuListDensity provides densityDimensions,
+        LocalCardRoundness provides cardRoundness,
+        LocalCoverShape provides coverShape,
+        LocalDockLabelsMode provides dockLabelsMode,
+        LocalProgressBarStyle provides progressBarStyle,
+        LocalLyricsTextSize provides lyricsTextSize,
         LocalVayuMotion provides motion,
     ) {
         MaterialTheme(
@@ -197,6 +317,12 @@ fun VayuTheme(
  * Reused by Now Playing and Lyrics screens without duplicating state or system-bar handling.
  */
 val LocalIsAmoledActive = staticCompositionLocalOf { false }
+
+val LocalSurfaceStyle = staticCompositionLocalOf { SurfaceStyle.GLASS }
+
+val LocalThemeTintSample = staticCompositionLocalOf<CoverColorSample?> { null }
+
+val LocalBaseDarkVayuColors = staticCompositionLocalOf { DarkVayuColors }
 
 @Immutable
 data class DarkSurfaceContext(
@@ -227,6 +353,8 @@ fun VayuAlwaysDarkScope(
 ) {
     val appColors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
+    val baseDarkColors = LocalBaseDarkVayuColors.current
+    val themeTintActive = LocalThemeTintSample.current != null
     val view = LocalView.current
     val currentParentIsLight by rememberUpdatedState(appColors.isLight)
 
@@ -251,20 +379,42 @@ fun VayuAlwaysDarkScope(
         }
     }
 
-    val targetDarkColors = remember(darkCoverPalette, dynamicArtworkEnabled, appColors.isAmoledBlack) {
-        val base = darkCoverPalette.toNowPlayingDarkVayuColors(dynamicArtworkEnabled)
-        if (appColors.isAmoledBlack) base.withAmoledBlack() else base
+    val fallbackDarkTokens = remember(baseDarkColors) {
+        baseDarkColors.toNowPlayingDarkColorsFromTheme()
+    }
+    val surfaceStyle = LocalSurfaceStyle.current
+    val targetDarkColors = remember(
+        darkCoverPalette,
+        dynamicArtworkEnabled,
+        appColors.isAmoledBlack,
+        surfaceStyle,
+        fallbackDarkTokens,
+        themeTintActive,
+    ) {
+        val base = if (themeTintActive) {
+            fallbackDarkTokens
+        } else {
+            darkCoverPalette.toNowPlayingDarkVayuColors(
+                dynamicArtworkEnabled = dynamicArtworkEnabled,
+                fallbackDarkColors = fallbackDarkTokens,
+            )
+        }
+        val withAmoled = if (appColors.isAmoledBlack) base.withAmoledBlack() else base
+        if (surfaceStyle == SurfaceStyle.FLAT) withAmoled.withFlatSurfaceStyle() else withAmoled
     }
     val darkColorState = remember { targetDarkColors.copyOf() }
     val transitionProgress = remember { Animatable(1f) }
     var lastDynamicArtworkEnabled by remember { mutableStateOf(dynamicArtworkEnabled) }
     var lastAmoledBlack by remember { mutableStateOf(appColors.isAmoledBlack) }
+    var lastThemeTintActive by remember { mutableStateOf(themeTintActive) }
 
     LaunchedEffect(targetDarkColors, motion.reducedMotion) {
         val modeChanged = lastDynamicArtworkEnabled != dynamicArtworkEnabled ||
-            lastAmoledBlack != appColors.isAmoledBlack
+            lastAmoledBlack != appColors.isAmoledBlack ||
+            lastThemeTintActive != themeTintActive
         lastDynamicArtworkEnabled = dynamicArtworkEnabled
         lastAmoledBlack = appColors.isAmoledBlack
+        lastThemeTintActive = themeTintActive
 
         if (darkColorState.matchesColors(targetDarkColors)) {
             transitionProgress.snapTo(1f)
@@ -305,6 +455,9 @@ fun VayuAlwaysDarkScope(
 
 private class ThemeTransitionTracker(
     var lastDarkTheme: Boolean,
+    var lastColorTheme: ColorTheme,
+    var lastTintCoversWithTheme: Boolean,
+    var lastSurfaceStyle: SurfaceStyle,
     var lastDynamicArtworkEnabled: Boolean,
     var lastAmoledBlack: Boolean,
 )

@@ -154,7 +154,7 @@ fun VayuSheet(
             MaterialTheme(colorScheme = resolvedScheme) {
                 GlassSurface(
                     style = GlassStyle.Sheet,
-                    shape = VayuSheetShape,
+                    shape = VayuThemeTokens.shapes.bottomSheet,
                     immersiveDark = !resolvedColors.isLight,
                     veilAlphaOverride = VayuGlassSpec.SHEET_DIALOG_VEIL_ALPHA,
                     modifier = Modifier
@@ -405,7 +405,7 @@ fun VayuTopSheet(
                 val panelInteraction = remember { MutableInteractionSource() }
                 GlassSurface(
                     style = GlassStyle.Sheet,
-                    shape = VayuTopSheetShape,
+                    shape = VayuThemeTokens.shapes.topSheet,
                     immersiveDark = !resolvedColors.isLight,
                     veilAlphaOverride = VayuGlassSpec.SHEET_DIALOG_VEIL_ALPHA,
                     modifier = Modifier

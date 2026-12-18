@@ -41,6 +41,7 @@ import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.isReducedMotionEnabled
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.isTintCoversWithThemeEnabled
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.recap.RecapNotificationScheduler
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
@@ -117,7 +118,16 @@ class MainActivity : ComponentActivity() {
             val mainViewModel: MainViewModel = hiltViewModel()
             val permissionViewModel: PermissionViewModel = hiltViewModel()
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
+            val colorTheme by mainViewModel.colorTheme.collectAsStateWithLifecycle()
+            val tintCoversWithTheme by mainViewModel.tintCoversWithTheme.collectAsStateWithLifecycle()
             val amoledBlack by mainViewModel.amoledBlack.collectAsStateWithLifecycle()
+            val surfaceStyle by mainViewModel.surfaceStyle.collectAsStateWithLifecycle()
+            val listDensity by mainViewModel.listDensity.collectAsStateWithLifecycle()
+            val cardRoundness by mainViewModel.cardRoundness.collectAsStateWithLifecycle()
+            val coverShape by mainViewModel.coverShape.collectAsStateWithLifecycle()
+            val dockLabelsMode by mainViewModel.dockLabelsMode.collectAsStateWithLifecycle()
+            val progressBarStyle by mainViewModel.progressBarStyle.collectAsStateWithLifecycle()
+            val lyricsTextSize by mainViewModel.lyricsTextSize.collectAsStateWithLifecycle()
             val tabVisibilityConfig by mainViewModel.tabVisibilityConfig.collectAsStateWithLifecycle()
             val dynamicArtworkEnabled by mainViewModel.dynamicArtworkEnabled.collectAsStateWithLifecycle()
             val nowPlayingBackground by mainViewModel.nowPlayingBackground.collectAsStateWithLifecycle()
@@ -230,17 +240,27 @@ class MainActivity : ComponentActivity() {
             }
 
             val coverAppearance = resolveCoverAppearance(themeMode)
+            val tintWithThemeActive = isTintCoversWithThemeEnabled(colorTheme) && tintCoversWithTheme
             val activeCoverPalette = rememberActiveCoverPalette(
                 track = if (hasAudioPermission && playbackState.isLoaded) playbackState.currentTrack else null,
                 appearance = coverAppearance,
-                enabled = dynamicArtworkEnabled,
+                enabled = dynamicArtworkEnabled && !tintWithThemeActive,
                 embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
             )
 
             CompositionLocalProvider(LocalVayuAdaptiveLayout provides adaptiveLayout) {
                 VayuTheme(
                     themeMode = themeMode,
+                    colorTheme = colorTheme,
+                    tintCoversWithTheme = tintCoversWithTheme,
+                    surfaceStyle = surfaceStyle,
                     amoledBlack = amoledBlack,
+                    listDensity = listDensity,
+                    cardRoundness = cardRoundness,
+                    coverShape = coverShape,
+                    dockLabelsMode = dockLabelsMode,
+                    progressBarStyle = progressBarStyle,
+                    lyricsTextSize = lyricsTextSize,
                     dynamicPalette = activeCoverPalette,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
                 ) {

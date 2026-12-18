@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.example.vayu.core.model.CoverGradientStrength
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.Oklab
 import com.example.vayu.core.palette.OklabMath
@@ -196,14 +197,16 @@ fun resolveCoverGradientColors(
     isDarkAppearance: Boolean,
     palette: CoverPalette?,
     strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
+    nonDynamicAccent: Color = if (isDarkAppearance) DarkVayuColors.accent else LightVayuColors.accent,
 ): CoverGradientStops? {
     if (!enabled) return null
     if (!dynamicArtworkEnabled) {
-        val defaultColor = if (isDarkAppearance) {
-            DarkVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA)
+        val topAlpha = if (isDarkAppearance) {
+            CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA
         } else {
-            LightVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA)
+            CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA
         }
+        val defaultColor = nonDynamicAccent.copy(alpha = topAlpha)
         return CoverGradientStops(
             primary = defaultColor,
             secondary = defaultColor,
@@ -241,14 +244,16 @@ fun resolveCoverGradientColorsFromSample(
     colorSample: com.example.vayu.core.palette.CoverColorSample?,
     strength: CoverGradientStrength = CoverGradientStrength.NORMAL,
     heightFraction: Float = CoverGradientSpec.GRADIENT_HEIGHT_FRACTION,
+    nonDynamicAccent: Color = if (isDarkAppearance) DarkVayuColors.accent else LightVayuColors.accent,
 ): CoverGradientStops? {
     if (!enabled) return null
     if (!dynamicArtworkEnabled) {
-        val defaultColor = if (isDarkAppearance) {
-            DarkVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA)
+        val topAlpha = if (isDarkAppearance) {
+            CoverGradientSpec.DEFAULT_DARK_TOP_ALPHA
         } else {
-            LightVayuColors.accent.copy(alpha = CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA)
+            CoverGradientSpec.DEFAULT_LIGHT_TOP_ALPHA
         }
+        val defaultColor = nonDynamicAccent.copy(alpha = topAlpha)
         return CoverGradientStops(
             primary = defaultColor,
             secondary = defaultColor,
@@ -436,6 +441,15 @@ private class GradientBrushCache {
 }
 
 /**
+ * Single shared check deciding whether cover-derived decorative gradients or haze
+ * are enabled on Home, tabs, and detail pages.
+ */
+fun decorativeGradientsEnabled(
+    coverGradientEnabled: Boolean,
+    surfaceStyle: SurfaceStyle = SurfaceStyle.GLASS,
+): Boolean = coverGradientEnabled && surfaceStyle != SurfaceStyle.FLAT
+
+/**
  * Draws a fixed, edge-to-edge vertical cover-gradient wash in the top 45% of the screen.
  *
  * Crossfades all three stops and on/off visibility over [VayuMotion.PALETTE_TRANSITION_DURATION_MS]
@@ -449,17 +463,14 @@ fun CoverGradientBackground(
     isVisible: Boolean = true,
 ) {
     val motion = VayuThemeTokens.motion
-    val colors = VayuThemeTokens.colors
-    val isAmoledActive = LocalIsAmoledActive.current || (colors.isAmoledBlack && !colors.isLight)
-    val effectiveTargetStops = if (isAmoledActive) null else targetStops
-    val stopsState = remember { mutableStateOf(effectiveTargetStops ?: CoverGradientStops.Transparent) }
+    val stopsState = remember { mutableStateOf(targetStops ?: CoverGradientStops.Transparent) }
     val colorProgress = remember { Animatable(1f) }
     val visibilityAlpha = remember { Animatable(if (isVisible) 1f else 0f) }
     val brushCache = remember { GradientBrushCache() }
 
-    LaunchedEffect(effectiveTargetStops, motion.reducedMotion) {
+    LaunchedEffect(targetStops, motion.reducedMotion) {
         val current = stopsState.value
-        val resolvedTarget = effectiveTargetStops
+        val resolvedTarget = targetStops
         val currentInvisible = current.primary.alpha <= 0.0001f &&
             current.secondary.alpha <= 0.0001f &&
             current.accent.alpha <= 0.0001f
@@ -534,7 +545,7 @@ fun CoverGradientBackground(
             .fillMaxSize()
             .graphicsLayer()
             .drawBehind {
-                if (size.width <= 0f || size.height <= 0f || isAmoledActive) return@drawBehind
+                if (size.width <= 0f || size.height <= 0f) return@drawBehind
                 val drawStops = stopsState.value
                 val vis = visibilityAlpha.value.coerceIn(0f, 1f)
                 val maxAlpha = maxOf(

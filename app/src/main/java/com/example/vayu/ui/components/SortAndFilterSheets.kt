@@ -50,9 +50,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveChipUnselectedFill
 import com.example.vayu.core.model.AlbumSortOption
 import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.AudioFormat
@@ -211,6 +213,7 @@ private fun DirectionButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
@@ -219,10 +222,8 @@ private fun DirectionButton(
 
     val containerColor = if (selected) {
         colors.selectedFill
-    } else if (colors.isLight) {
-        colors.primaryText.copy(alpha = 0.04f)
     } else {
-        Color.White.copy(alpha = 0.06f)
+        resolveChipUnselectedFill(colors, surfaceStyle)
     }
     val borderColor = if (selected) colors.accent.copy(alpha = 0.45f) else colors.border
     val contentColor = if (selected) colors.accentText else colors.primaryText
@@ -425,7 +426,7 @@ fun TrackFilterBottomSheet(
                 shape = shapes.pill,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.accent,
-                    contentColor = Color(0xFF211610),
+                    contentColor = colors.onAccent,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -476,16 +477,13 @@ internal fun VayuFilterChoiceChip(
     onClick: () -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val typography = VayuThemeTokens.typography
     val shapes = VayuThemeTokens.shapes
     val motion = VayuThemeTokens.motion
 
     val interactionSource = remember { MutableInteractionSource() }
-    val unselectedContainer = if (colors.isLight) {
-        colors.primaryText.copy(alpha = 0.04f)
-    } else {
-        Color.White.copy(alpha = 0.06f)
-    }
+    val unselectedContainer = resolveChipUnselectedFill(colors, surfaceStyle)
     val containerColor by animateColorAsState(
         targetValue = if (selected) colors.selectedFill else unselectedContainer,
         animationSpec = motion.shortFade(),

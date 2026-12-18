@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +76,39 @@ internal val ALPHABET_STRIP_SYSTEM_EXCLUSION_MAX_HEIGHT = 200.dp
 fun AlphabetScrollStrip(
     alphabetIndex: TracksAlphabetIndex,
     listState: LazyListState,
+    headerItemCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    AlphabetScrollStripCore(
+        alphabetIndex = alphabetIndex,
+        firstVisibleItemIndex = { listState.firstVisibleItemIndex },
+        scrollToItem = { targetIndex -> listState.scrollToItem(index = targetIndex, scrollOffset = 0) },
+        headerItemCount = headerItemCount,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun AlphabetScrollStrip(
+    alphabetIndex: TracksAlphabetIndex,
+    gridState: LazyGridState,
+    headerItemCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    AlphabetScrollStripCore(
+        alphabetIndex = alphabetIndex,
+        firstVisibleItemIndex = { gridState.firstVisibleItemIndex },
+        scrollToItem = { targetIndex -> gridState.scrollToItem(index = targetIndex, scrollOffset = 0) },
+        headerItemCount = headerItemCount,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun AlphabetScrollStripCore(
+    alphabetIndex: TracksAlphabetIndex,
+    firstVisibleItemIndex: () -> Int,
+    scrollToItem: suspend (Int) -> Unit,
     headerItemCount: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -184,7 +218,7 @@ fun AlphabetScrollStrip(
                 customActions = listOf(
                     CustomAccessibilityAction(label = jumpNextLabel) {
                         val currentTrackIndex =
-                            (listState.firstVisibleItemIndex - latestHeaderCount).coerceAtLeast(0)
+                            (firstVisibleItemIndex() - latestHeaderCount).coerceAtLeast(0)
                         val target = AlphabetIndexBuilder.resolveStepJump(
                             currentTrackIndex = currentTrackIndex,
                             index = latestIndex,
@@ -192,7 +226,7 @@ fun AlphabetScrollStrip(
                         )
                         if (target != null) {
                             coroutineScope.launch {
-                                listState.scrollToItem(latestHeaderCount + target.trackIndex)
+                                scrollToItem(latestHeaderCount + target.trackIndex)
                             }
                             true
                         } else {
@@ -201,7 +235,7 @@ fun AlphabetScrollStrip(
                     },
                     CustomAccessibilityAction(label = jumpPrevLabel) {
                         val currentTrackIndex =
-                            (listState.firstVisibleItemIndex - latestHeaderCount).coerceAtLeast(0)
+                            (firstVisibleItemIndex() - latestHeaderCount).coerceAtLeast(0)
                         val target = AlphabetIndexBuilder.resolveStepJump(
                             currentTrackIndex = currentTrackIndex,
                             index = latestIndex,
@@ -209,7 +243,7 @@ fun AlphabetScrollStrip(
                         )
                         if (target != null) {
                             coroutineScope.launch {
-                                listState.scrollToItem(latestHeaderCount + target.trackIndex)
+                                scrollToItem(latestHeaderCount + target.trackIndex)
                             }
                             true
                         } else {
@@ -247,7 +281,7 @@ fun AlphabetScrollStrip(
                                 val targetItemIndex = latestHeaderCount + jump.trackIndex
                                 jumpJob?.cancel()
                                 jumpJob = coroutineScope.launch {
-                                    listState.scrollToItem(index = targetItemIndex, scrollOffset = 0)
+                                    scrollToItem(targetItemIndex)
                                 }
                             }
                         }

@@ -125,6 +125,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
@@ -132,6 +133,7 @@ import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.resolveCoverAppearance
+import com.example.vayu.core.designsystem.resolveCoverShape
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
@@ -139,6 +141,7 @@ import com.example.vayu.core.model.PlaylistTrackEntry
 import com.example.vayu.core.model.SmartPlaylist
 import com.example.vayu.core.model.SmartPlaylistType
 import com.example.vayu.core.model.SortScreen
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackAndAlbumSorter
 import com.example.vayu.core.model.TrackFilterState
@@ -148,6 +151,7 @@ import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.core.palette.CoverPaletteCacheKey
 import com.example.vayu.core.designsystem.CoverGradientBackground
+import com.example.vayu.core.designsystem.decorativeGradientsEnabled
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.ui.theme.CoverGradientRoute
 import com.example.vayu.ui.theme.rememberCoverGradientStops
@@ -507,6 +511,7 @@ private fun PlaylistsHeader(
 
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val surfaceStyle = LocalSurfaceStyle.current
     val gapPx = with(LocalDensity.current) { spacing.standard.roundToPx() }
 
     Layout(
@@ -816,9 +821,12 @@ private fun PlaylistRowCard(
 ) {
     val colors = VayuThemeTokens.colors
     val spacing = VayuThemeTokens.spacing
+    val listDensity = VayuThemeTokens.listDensity
+    val coverShape = resolveCoverShape(VayuThemeTokens.coverShape, PlaylistCoverShape)
+    val coverSize = listDensity.playlistRowCoverSize
     val density = LocalDensity.current
-    val coverMaxDimPx = remember(density) {
-        with(density) { PLAYLIST_ROW_COVER_SIZE.roundToPx() }
+    val coverMaxDimPx = remember(density, coverSize) {
+        with(density) { coverSize.roundToPx() }
     }
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -860,15 +868,15 @@ private fun PlaylistRowCard(
             }
             PlaylistCoverBox(
                 playlist = playlist,
-                shape = PlaylistCoverShape,
+                shape = coverShape,
                 largePlaceholder = false,
                 maxDimensionPx = coverMaxDimPx,
                 sharedCoverKey = sharedCoverKey,
                 modifier = Modifier
-                    .size(PLAYLIST_ROW_COVER_SIZE)
+                    .size(coverSize)
                     .sharedCoverBounds(
                         sharedKey = sharedCoverKey,
-                        shape = PlaylistCoverShape,
+                        shape = coverShape,
                         zIndexInOverlay = 0f,
                     ),
             )
@@ -1004,14 +1012,15 @@ private fun SmartListsPill(
         }
     }
 
+    val shapes = VayuThemeTokens.shapes
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(PlaylistCardShape)
+            .clip(shapes.card)
             .drawWithCache {
                 val strokePx = max(1f, 1.dp.toPx())
                 val halfStroke = strokePx * 0.5f
-                val outerRadiusPx = PLAYLIST_CARD_CORNER_RADIUS.toPx()
+                val outerRadiusPx = shapes.cardRadiusDp.toPx()
                 val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
                 val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
                 val borderTopLeft = Offset(halfStroke, halfStroke)
@@ -1123,10 +1132,13 @@ private fun SmartListExpandedRow(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val listDensity = VayuThemeTokens.listDensity
+    val coverShape = resolveCoverShape(VayuThemeTokens.coverShape, SmartListRowCoverShape)
+    val coverSize = listDensity.smartListRowCoverSize
     val density = LocalDensity.current
     val isLargeFontScale = density.fontScale >= PLAYLIST_LARGE_FONT_SCALE_THRESHOLD
-    val coverMaxDimPx = remember(density) {
-        with(density) { SMART_LIST_ROW_COVER_SIZE.roundToPx() }
+    val coverMaxDimPx = remember(density, coverSize) {
+        with(density) { coverSize.roundToPx() }
     }
 
     val titleStyle = remember(typography.trackTitle) {
@@ -1157,11 +1169,12 @@ private fun SmartListExpandedRow(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val surfaceStyle = LocalSurfaceStyle.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = SMART_LIST_ROW_MIN_HEIGHT)
+            .heightIn(min = listDensity.smartListRowMinHeight)
             .drawBehind {
                 if (isSelected) {
                     drawRect(colors.selectedFill)
@@ -1195,16 +1208,16 @@ private fun SmartListExpandedRow(
         TrackArtworkBox(
             track = smartPlaylist.coverTrack,
             fallbackSeed = smartPlaylist.title,
-            shape = SmartListRowCoverShape,
+            shape = coverShape,
             largePlaceholder = false,
             badgeLabel = null,
             maxDimensionPx = coverMaxDimPx,
             sharedCoverKey = sharedCoverKey,
             modifier = Modifier
-                .size(SMART_LIST_ROW_COVER_SIZE)
+                .size(coverSize)
                 .sharedCoverBounds(
                     sharedKey = sharedCoverKey,
-                    shape = SmartListRowCoverShape,
+                    shape = coverShape,
                     zIndexInOverlay = 0f,
                 ),
         )
@@ -1301,6 +1314,7 @@ private fun PlaylistRoundIconButton(
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val surfaceStyle = LocalSurfaceStyle.current
 
     val disabledTapConsumer = if (!enabled) {
         Modifier.pointerInput(Unit) {
@@ -1387,6 +1401,8 @@ private fun PlaylistCardShell(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+    val listDensity = VayuThemeTokens.listDensity
     val isLargeFontScale = LocalDensity.current.fontScale >= PLAYLIST_LARGE_FONT_SCALE_THRESHOLD
 
     val titleStyle = remember(typography.trackTitle) {
@@ -1421,17 +1437,18 @@ private fun PlaylistCardShell(
 
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val surfaceStyle = LocalSurfaceStyle.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = PLAYLIST_CARD_MIN_HEIGHT)
+            .heightIn(min = listDensity.playlistRowMinHeight)
             .pressScale(interactionSource)
-            .clip(PlaylistCardShape)
+            .clip(shapes.card)
             .drawWithCache {
                 val strokePx = max(1f, 1.dp.toPx())
                 val halfStroke = strokePx * 0.5f
-                val outerRadiusPx = PLAYLIST_CARD_CORNER_RADIUS.toPx()
+                val outerRadiusPx = shapes.cardRadiusDp.toPx()
                 val innerRadiusPx = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
                 val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
                 val borderTopLeft = Offset(halfStroke, halfStroke)
@@ -1441,10 +1458,14 @@ private fun PlaylistCardShell(
                 )
                 val stroke = Stroke(width = strokePx)
                 onDrawBehind {
+                    val gradientsAllowed = decorativeGradientsEnabled(
+                        coverGradientEnabled = true,
+                        surfaceStyle = surfaceStyle,
+                    )
                     val surfaceFill = colors.glassSurface
                     val tintColor = tintState.colorState.value
                     val tintAlpha = tintState.alphaState.value
-                    if (tintColor != null && tintAlpha > 0f) {
+                    if (gradientsAllowed && tintColor != null && tintAlpha > 0f) {
                         val startColor = tintColor
                             .copy(alpha = PLAYLIST_TINT_MIX_ALPHA * tintAlpha)
                             .compositeOver(surfaceFill)
@@ -1482,7 +1503,7 @@ private fun PlaylistCardShell(
                     selected = true
                 }
             }
-            .padding(PLAYLIST_CARD_INNER_PADDING),
+            .padding(listDensity.playlistCardInnerPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         cover()
@@ -1739,7 +1760,7 @@ fun PlaylistDetailScreen(
     }
     val gradientStops = rememberCoverGradientStops(
         source = gradientSource,
-        enabled = coverGradientEnabled && showBackButton,
+        enabled = decorativeGradientsEnabled(coverGradientEnabled, LocalSurfaceStyle.current) && showBackButton,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
         appearance = coverAppearance,
         embeddedArtworkLoader = embeddedArtworkLoader,
@@ -2417,7 +2438,7 @@ private fun AddTracksPickerSheet(
                     shape = shapes.pill,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
-                        contentColor = Color(0xFF211610),
+                        contentColor = colors.onAccent,
                     ),
                     modifier = Modifier.heightIn(min = spacing.minTouchTarget),
                 ) {

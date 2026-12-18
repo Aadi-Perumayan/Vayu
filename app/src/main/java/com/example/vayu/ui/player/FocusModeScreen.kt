@@ -64,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
@@ -71,10 +72,12 @@ import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.model.BedsideClockDisplay
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideMath
 import com.example.vayu.core.model.NowPlayingBackground
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.lyrics.model.LyricsUiState
@@ -818,6 +821,7 @@ private fun FocusLyricsPill(
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
     val label = stringResource(R.string.now_playing_action_lyrics)
+    val surfaceStyle = LocalSurfaceStyle.current
 
     val labelStyle = remember {
         TextStyle(
@@ -831,11 +835,14 @@ private fun FocusLyricsPill(
         modifier = modifier
             .heightIn(min = spacing.minTouchTarget)
             .pressScale(interactionSource, enabled = true)
-            .clip(shapes.pill)
+            .vayuSurface(
+                shape = shapes.pill,
+                immersiveDark = true,
+                isFloatingOrControl = true,
+                showBorder = surfaceStyle == SurfaceStyle.FLAT,
+                fillProvider = { colors.primaryText.copy(alpha = 0.10f) },
+            )
             .indication(interactionSource, indication)
-            .drawBehind {
-                drawRect(colors.primaryText.copy(alpha = 0.10f))
-            }
             .clickable(
                 enabled = true,
                 interactionSource = interactionSource,

@@ -42,10 +42,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveControlSurfaceFill
+import com.example.vayu.core.model.SurfaceStyle
 
 /**
  * Shared 44dp visual / 48dp touch-target flat translucent circular button used in
@@ -64,6 +67,7 @@ internal fun PlayerTopBarCircleButton(
     enabled: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
@@ -88,10 +92,20 @@ internal fun PlayerTopBarCircleButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    drawCircle(
-                        color = backgroundColorProvider?.invoke()
+                    val fill = resolveControlSurfaceFill(
+                        colors = colors,
+                        surfaceStyle = surfaceStyle,
+                        glassFill = backgroundColorProvider?.invoke()
                             ?: colors.primaryText.copy(alpha = 0.10f),
+                        immersiveDark = backgroundColorProvider != null,
                     )
+                    drawCircle(color = fill)
+                    if (surfaceStyle == SurfaceStyle.FLAT) {
+                        drawCircle(
+                            color = colors.border,
+                            style = Stroke(width = 1.dp.toPx().coerceAtLeast(1f)),
+                        )
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -154,6 +168,7 @@ internal fun PlayerTransportIconButton(
     enabled: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val resolvedTouchSize = touchSize ?: spacing.minTouchTarget

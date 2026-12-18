@@ -39,8 +39,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.resolveFlatSurfaceFill
+import com.example.vayu.core.model.SurfaceStyle
 import kotlin.math.max
 
 /**
@@ -64,6 +67,7 @@ fun VayuTextField(
     contentDescriptionText: String? = label ?: placeholder.takeIf { it.isNotBlank() },
 ) {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
 
@@ -126,7 +130,13 @@ fun VayuTextField(
                     )
                     val stroke = Stroke(width = strokePx)
                     onDrawBehind {
-                        val fillColor = if (colors.isLight) {
+                        val fillColor = if (surfaceStyle == SurfaceStyle.FLAT) {
+                            resolveFlatSurfaceFill(
+                                colors = colors,
+                                isFloatingOrControl = true,
+                                immersiveDark = false,
+                            )
+                        } else if (colors.isLight) {
                             colors.primaryText.copy(alpha = 0.055f)
                         } else {
                             Color.White.copy(alpha = 0.08f)

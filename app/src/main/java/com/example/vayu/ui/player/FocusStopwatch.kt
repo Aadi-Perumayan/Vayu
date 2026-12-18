@@ -35,6 +35,7 @@ import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.vayuSurface
 import java.util.Locale
 
 internal data class FocusStopwatchState(
@@ -121,10 +122,11 @@ internal fun FocusStopwatchBar(
 
     FlowRow(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .drawBehind {
-                drawRect(colors.glassSurface)
-            }
+            .vayuSurface(
+                shape = RoundedCornerShape(999.dp),
+                immersiveDark = true,
+                isFloatingOrControl = true,
+            )
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.Center,

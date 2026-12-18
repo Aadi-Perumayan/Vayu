@@ -1,8 +1,5 @@
 package com.example.vayu.ui.screens
 
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,50 +12,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
-import com.example.vayu.core.designsystem.pressScale
-import com.example.vayu.core.designsystem.verticalEdgeFade
-import com.example.vayu.core.model.ArtistSummary
-import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.components.ALPHABET_STRIP_END_INSET
 import com.example.vayu.ui.components.ALPHABET_STRIP_ROW_EXTRA_END_PADDING
 import com.example.vayu.ui.components.AlphabetScrollStrip
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.LibraryCardGrid
 import com.example.vayu.ui.components.LibraryEmptyContent
 import com.example.vayu.ui.components.LibraryFilterIndicator
+import com.example.vayu.ui.components.LibraryGridCard
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.TrackArtworkBox
 
@@ -77,8 +61,7 @@ fun ArtistsScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = VayuThemeTokens.spacing
-    val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val showAlphabetStrip = uiState.alphabetIndex.isAvailable
     val stripExtraEndPadding = if (showAlphabetStrip) ALPHABET_STRIP_ROW_EXTRA_END_PADDING else 0.dp
 
@@ -131,33 +114,34 @@ fun ArtistsScreen(
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalEdgeFade(
-                            listState = listState,
-                            bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
-                        ),
-                    contentPadding = PaddingValues(
-                        start = spacing.screenHorizontal,
-                        end = spacing.screenHorizontal + stripExtraEndPadding,
-                        top = spacing.standard,
-                        bottom = contentPadding.calculateBottomPadding() + spacing.component,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(spacing.compact),
-                ) {
-                    items(
-                        items = uiState.artists,
-                        key = { it.artistKey },
-                        contentType = { "artist" },
-                    ) { artist ->
-                        val onRowClick = remember(artist.name, onOpenArtist) {
-                            { onOpenArtist(artist.name) }
-                        }
-                        ArtistPillRow(
-                            artist = artist,
-                            onClick = onRowClick,
+                LibraryCardGrid(
+                    items = uiState.artists,
+                    key = { it.artistKey },
+                    contentType = { "artist" },
+                    contentPadding = contentPadding,
+                    gridState = gridState,
+                    extraEndPadding = stripExtraEndPadding,
+                ) { artist, coverMaxDimPx ->
+                    val onCardClick = remember(artist.name, onOpenArtist) {
+                        { onOpenArtist(artist.name) }
+                    }
+                    val albumLabel = if (artist.albumCount == 1) "1 album" else "${artist.albumCount} albums"
+                    val songLabel = if (artist.songCount == 1) "1 song" else "${artist.songCount} songs"
+                    val subtitle = "$albumLabel · $songLabel"
+
+                    LibraryGridCard(
+                        title = artist.name,
+                        subtitle = subtitle,
+                        onClick = onCardClick,
+                        modifier = Modifier.testTag("artist_card"),
+                    ) { coverShape, artModifier ->
+                        TrackArtworkBox(
+                            track = artist.representativeTrack,
+                            fallbackSeed = artist.name,
+                            shape = coverShape,
+                            largePlaceholder = true,
+                            maxDimensionPx = coverMaxDimPx,
+                            modifier = artModifier,
                         )
                     }
                 }
@@ -165,7 +149,7 @@ fun ArtistsScreen(
                 if (showAlphabetStrip) {
                     AlphabetScrollStrip(
                         alphabetIndex = uiState.alphabetIndex,
-                        listState = listState,
+                        gridState = gridState,
                         headerItemCount = 0,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
@@ -190,119 +174,50 @@ private fun ArtistsHeader(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
 
-    Column(
+    val titleStyle = remember(typography.screenTitle) {
+        typography.screenTitle.copy(
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.05).em,
+        )
+    }
+    val subtitleStyle = remember(typography.artistMetadata) {
+        typography.artistMetadata.copy(
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val countLabel = if (artistCount == 1) "1 artist" else "$artistCount artists"
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 76.dp)
             .padding(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
-                top = spacing.standard,
+                top = spacing.component,
                 bottom = spacing.compact,
             ),
-    ) {
-        Text(
-            text = "Artists",
-            style = typography.screenTitle,
-            color = colors.primaryText,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        val subtitle = when {
-            isScanningAndEmpty -> "Scanning..."
-            artistCount == 1 -> "1 artist"
-            else -> "$artistCount artists"
-        }
-        Text(
-            text = subtitle,
-            style = typography.artistMetadata,
-            color = colors.secondaryText,
-        )
-    }
-}
-
-private val ArtistPillShape = RoundedCornerShape(32.dp)
-private val ArtistPillRadius = 32.dp
-private val ArtistRowMinHeight = 64.dp
-private val ArtistCoverSize = 52.dp
-
-@Composable
-private fun ArtistPillRow(
-    artist: ArtistSummary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val albumLabel = if (artist.albumCount == 1) "1 album" else "${artist.albumCount} albums"
-    val songLabel = if (artist.songCount == 1) "1 song" else "${artist.songCount} songs"
-    val subtitle = "$albumLabel · $songLabel"
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = ArtistRowMinHeight)
-            .pressScale(interactionSource)
-            .clip(ArtistPillShape)
-            .drawWithCache {
-                val radiusPx = ArtistPillRadius.toPx()
-                val corner = CornerRadius(radiusPx, radiusPx)
-                val borderWidthPx = 1.dp.toPx()
-                val halfBorder = borderWidthPx * 0.5f
-                onDrawBehind {
-                    drawRoundRect(
-                        color = colors.glassSurface,
-                        cornerRadius = corner,
-                    )
-                    drawRoundRect(
-                        color = colors.border,
-                        topLeft = Offset(halfBorder, halfBorder),
-                        size = Size(size.width - borderWidthPx, size.height - borderWidthPx),
-                        cornerRadius = corner,
-                        style = Stroke(width = borderWidthPx),
-                    )
-                }
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackArtworkBox(
-            track = artist.representativeTrack,
-            fallbackSeed = artist.name,
-            contentDescription = null,
-            shape = CircleShape,
-            maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
-            modifier = Modifier.size(ArtistCoverSize),
-        )
-
-        Spacer(modifier = Modifier.width(spacing.standard))
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
             VayuColorText(
-                text = artist.name,
-                style = typography.trackTitle.copy(fontWeight = FontWeight.Bold),
+                text = "Artists",
+                style = titleStyle,
                 color = { colors.primaryText },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
             Spacer(modifier = Modifier.height(2.dp))
             VayuColorText(
-                text = subtitle,
-                style = typography.artistMetadata,
+                text = if (isScanningAndEmpty) "Scanning library…" else countLabel,
+                style = subtitleStyle,
                 color = { colors.secondaryText },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                },
             )
         }
     }

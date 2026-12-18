@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.vayu.core.model.SurfaceStyle
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -84,7 +85,7 @@ internal object VayuGlassSpec {
     const val MIN_TEXT_CONTRAST_RATIO: Float = 4.5f
     const val MIN_SECONDARY_CONTRAST_RATIO: Float = 3.0f
 
-    val OverlayScrimColor: Color = Color(0xA0100B08)
+    val OverlayScrimColor: Color = Color(0xA0000000)
 
     val SheenTopLeftColor: Color = Color(0x22FFFFFF)
     val SheenMiddleColor: Color = Color(0x08FFFFFF)
@@ -113,6 +114,51 @@ internal object VayuGlassSpec {
     val GlowOffsetY: Dp = 12.dp
     val GlowSpread: Dp = (-16).dp
     val GlowBlurExtent: Dp = 38.dp
+}
+
+internal fun resolveFlatSurfaceFill(
+    colors: VayuColors,
+    isFloatingOrControl: Boolean,
+    immersiveDark: Boolean,
+): Color = when {
+    colors.isAmoledBlack && !colors.isLight -> {
+        if (isFloatingOrControl) AmoledSurfaceColors.SecondarySurface else AmoledSurfaceColors.PrimarySurface
+    }
+    immersiveDark && colors.isLight -> {
+        NowPlayingDefaultDarkVayuColors.secondarySurface
+    }
+    isFloatingOrControl -> colors.secondarySurface.copy(alpha = 1f)
+    else -> colors.primarySurface.copy(alpha = 1f)
+}
+
+internal fun resolveChipUnselectedFill(
+    colors: VayuColors,
+    surfaceStyle: SurfaceStyle,
+): Color = if (surfaceStyle == SurfaceStyle.FLAT) {
+    resolveFlatSurfaceFill(
+        colors = colors,
+        isFloatingOrControl = true,
+        immersiveDark = false,
+    )
+} else if (colors.isLight) {
+    colors.primaryText.copy(alpha = 0.04f)
+} else {
+    Color.White.copy(alpha = 0.06f)
+}
+
+internal fun resolveControlSurfaceFill(
+    colors: VayuColors,
+    surfaceStyle: SurfaceStyle,
+    glassFill: Color,
+    immersiveDark: Boolean = false,
+): Color = if (surfaceStyle == SurfaceStyle.FLAT) {
+    resolveFlatSurfaceFill(
+        colors = colors,
+        isFloatingOrControl = true,
+        immersiveDark = immersiveDark,
+    )
+} else {
+    glassFill
 }
 
 internal fun resolveGlassVeilColor(
@@ -205,6 +251,7 @@ fun Modifier.glass(
     veilAlphaOverride: Float? = null,
 ): Modifier = composed {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     drawWithCache {
         if (size.width <= 0f || size.height <= 0f) {
             return@drawWithCache onDrawWithContent { drawContent() }
@@ -235,43 +282,60 @@ fun Modifier.glass(
         val highlightStroke = Stroke(width = highlightStrokePx, cap = StrokeCap.Round)
 
         onDrawWithContent {
-            val veilColor = resolveGlassVeilColor(
-                veilToken = colors.veil,
-                isLight = colors.isLight,
-                isDynamicPalette = colors.isDynamicPalette,
-                veilAlphaOverride = veilAlphaOverride,
-            )
-            drawOutline(outline = fillOutline, color = veilColor)
-            drawOutline(outline = fillOutline, brush = sheenBrush)
-
-            drawContent()
-
-            when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
-                GlassRimMode.LIGHT_FLAT_15 -> drawOutline(
+            if (surfaceStyle == SurfaceStyle.FLAT) {
+                val flatFill = resolveFlatSurfaceFill(
+                    colors = colors,
+                    isFloatingOrControl = style == GlassStyle.Floating ||
+                        style == GlassStyle.Capsule ||
+                        style == GlassStyle.Button,
+                    immersiveDark = immersiveDark,
+                )
+                drawOutline(outline = fillOutline, color = flatFill)
+                drawContent()
+                drawOutline(
                     outline = rimOutline,
-                    color = VayuGlassSpec.LightRimColor,
+                    color = colors.border,
                     style = rimStroke,
                 )
-
-                GlassRimMode.DARK_FLAT_15 -> drawOutline(
-                    outline = rimOutline,
-                    color = VayuGlassSpec.DarkImmersiveRimColor,
-                    style = rimStroke,
+            } else {
+                val veilColor = resolveGlassVeilColor(
+                    veilToken = colors.veil,
+                    isLight = colors.isLight,
+                    isDynamicPalette = colors.isDynamicPalette,
+                    veilAlphaOverride = veilAlphaOverride,
                 )
+                drawOutline(outline = fillOutline, color = veilColor)
+                drawOutline(outline = fillOutline, brush = sheenBrush)
 
-                GlassRimMode.DARK_GRADIENT -> drawOutline(
-                    outline = rimOutline,
-                    brush = rimGradientBrush,
-                    style = rimStroke,
-                )
-            }
+                drawContent()
 
-            if (topHighlightPath != null) {
-                drawPath(
-                    path = topHighlightPath,
-                    color = VayuGlassSpec.InnerTopHighlightColor,
-                    style = highlightStroke,
-                )
+                when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
+                    GlassRimMode.LIGHT_FLAT_15 -> drawOutline(
+                        outline = rimOutline,
+                        color = VayuGlassSpec.LightRimColor,
+                        style = rimStroke,
+                    )
+
+                    GlassRimMode.DARK_FLAT_15 -> drawOutline(
+                        outline = rimOutline,
+                        color = VayuGlassSpec.DarkImmersiveRimColor,
+                        style = rimStroke,
+                    )
+
+                    GlassRimMode.DARK_GRADIENT -> drawOutline(
+                        outline = rimOutline,
+                        brush = rimGradientBrush,
+                        style = rimStroke,
+                    )
+                }
+
+                if (topHighlightPath != null) {
+                    drawPath(
+                        path = topHighlightPath,
+                        color = VayuGlassSpec.InnerTopHighlightColor,
+                        style = highlightStroke,
+                    )
+                }
             }
         }
     }
@@ -288,6 +352,7 @@ fun Modifier.glassClipReveal(
     veilAlphaOverride: Float = VayuGlassSpec.SHEET_DIALOG_VEIL_ALPHA,
 ): Modifier = composed {
     val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
     drawWithCache {
         if (size.width <= 0f || size.height <= 0f) {
             return@drawWithCache onDrawWithContent { drawContent() }
@@ -327,14 +392,23 @@ fun Modifier.glassClipReveal(
             clipPath.rewind()
             clipPath.addRoundRect(fillRoundRect)
 
-            val veilColor = resolveGlassVeilColor(
-                veilToken = colors.veil,
-                isLight = colors.isLight,
-                isDynamicPalette = colors.isDynamicPalette,
-                veilAlphaOverride = veilAlphaOverride,
-            )
-            drawPath(path = clipPath, color = veilColor)
-            drawPath(path = clipPath, brush = sheenBrush)
+            if (surfaceStyle == SurfaceStyle.FLAT) {
+                val flatFill = resolveFlatSurfaceFill(
+                    colors = colors,
+                    isFloatingOrControl = true,
+                    immersiveDark = immersiveDark,
+                )
+                drawPath(path = clipPath, color = flatFill)
+            } else {
+                val veilColor = resolveGlassVeilColor(
+                    veilToken = colors.veil,
+                    isLight = colors.isLight,
+                    isDynamicPalette = colors.isDynamicPalette,
+                    veilAlphaOverride = veilAlphaOverride,
+                )
+                drawPath(path = clipPath, color = veilColor)
+                drawPath(path = clipPath, brush = sheenBrush)
+            }
 
             with(drawContext.canvas) {
                 save()
@@ -349,30 +423,40 @@ fun Modifier.glassClipReveal(
                 width = (size.width - rimStrokePx).coerceAtLeast(0f),
                 height = (visibleHeight - rimStrokePx).coerceAtLeast(0f),
             )
-            when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
-                GlassRimMode.LIGHT_FLAT_15 -> drawRoundRect(
-                    color = VayuGlassSpec.LightRimColor,
+            if (surfaceStyle == SurfaceStyle.FLAT) {
+                drawRoundRect(
+                    color = colors.border,
                     topLeft = rimTopLeft,
                     size = rimSize,
                     cornerRadius = CornerRadius(rimRadius, rimRadius),
                     style = rimStroke,
                 )
+            } else {
+                when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
+                    GlassRimMode.LIGHT_FLAT_15 -> drawRoundRect(
+                        color = VayuGlassSpec.LightRimColor,
+                        topLeft = rimTopLeft,
+                        size = rimSize,
+                        cornerRadius = CornerRadius(rimRadius, rimRadius),
+                        style = rimStroke,
+                    )
 
-                GlassRimMode.DARK_FLAT_15 -> drawRoundRect(
-                    color = VayuGlassSpec.DarkImmersiveRimColor,
-                    topLeft = rimTopLeft,
-                    size = rimSize,
-                    cornerRadius = CornerRadius(rimRadius, rimRadius),
-                    style = rimStroke,
-                )
+                    GlassRimMode.DARK_FLAT_15 -> drawRoundRect(
+                        color = VayuGlassSpec.DarkImmersiveRimColor,
+                        topLeft = rimTopLeft,
+                        size = rimSize,
+                        cornerRadius = CornerRadius(rimRadius, rimRadius),
+                        style = rimStroke,
+                    )
 
-                GlassRimMode.DARK_GRADIENT -> drawRoundRect(
-                    brush = rimGradientBrush,
-                    topLeft = rimTopLeft,
-                    size = rimSize,
-                    cornerRadius = CornerRadius(rimRadius, rimRadius),
-                    style = rimStroke,
-                )
+                    GlassRimMode.DARK_GRADIENT -> drawRoundRect(
+                        brush = rimGradientBrush,
+                        topLeft = rimTopLeft,
+                        size = rimSize,
+                        cornerRadius = CornerRadius(rimRadius, rimRadius),
+                        style = rimStroke,
+                    )
+                }
             }
         }
     }
@@ -421,11 +505,67 @@ fun GlassSurface(
  * `BlurMaskFilter` / `saveLayer` pass, keeping draw cost negligible with zero per-frame
  * allocations. Apply *before* [Modifier.clip] so the glow extends beyond the card bounds.
  */
+/**
+ * Shared draw-phase surface modifier for cards, rows, pills, search inputs, and controls.
+ *
+ * In [SurfaceStyle.GLASS] it renders [fillProvider] (default `colors.glassSurface`) and optional
+ * border; in [SurfaceStyle.FLAT] it renders an opaque solid surface fill from the active theme's
+ * surface container roles (or AMOLED grey) with a hairline outline and zero sheen or glow.
+ */
+fun Modifier.vayuSurface(
+    shape: Shape,
+    isSelected: Boolean = false,
+    selectedBorder: Boolean = isSelected,
+    immersiveDark: Boolean = false,
+    isFloatingOrControl: Boolean = false,
+    showBorder: Boolean = true,
+    fillProvider: (() -> Color)? = null,
+): Modifier = composed {
+    val colors = VayuThemeTokens.colors
+    val surfaceStyle = LocalSurfaceStyle.current
+    drawWithCache {
+        if (size.width <= 0f || size.height <= 0f) {
+            return@drawWithCache onDrawBehind { }
+        }
+        val strokePx = max(1f, 1.dp.toPx())
+        val fillOutline = shape.createOutline(size, layoutDirection, this)
+        val borderOutline = createInsetOutline(fillOutline, size, strokePx * 0.5f)
+        val stroke = Stroke(width = strokePx)
+        onDrawBehind {
+            val baseFill = if (surfaceStyle == SurfaceStyle.FLAT) {
+                resolveFlatSurfaceFill(
+                    colors = colors,
+                    isFloatingOrControl = isFloatingOrControl,
+                    immersiveDark = immersiveDark,
+                )
+            } else {
+                fillProvider?.invoke() ?: colors.glassSurface
+            }
+            drawOutline(outline = fillOutline, color = baseFill)
+            if (isSelected) {
+                val selectedOverlay = if (surfaceStyle == SurfaceStyle.FLAT && colors.selectedFill.alpha < 0.99f) {
+                    colors.selectedFill.compositeOver(baseFill)
+                } else {
+                    colors.selectedFill
+                }
+                drawOutline(outline = fillOutline, color = selectedOverlay)
+            }
+            if (showBorder || surfaceStyle == SurfaceStyle.FLAT) {
+                val borderColor = if (selectedBorder) colors.accent else colors.border
+                drawOutline(outline = borderOutline, color = borderColor, style = stroke)
+            }
+        }
+    }
+}
+
 fun Modifier.ambientGlow(
     offsetY: Dp = VayuGlassSpec.GlowOffsetY,
     spread: Dp = VayuGlassSpec.GlowSpread,
     blurExtent: Dp = VayuGlassSpec.GlowBlurExtent,
 ): Modifier = composed {
+    if (LocalSurfaceStyle.current == SurfaceStyle.FLAT) {
+        return@composed this
+    }
     val colors = VayuThemeTokens.colors
     val holder = remember { CachedAmbientGlowBrushHolder() }
 

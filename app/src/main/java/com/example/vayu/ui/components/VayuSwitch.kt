@@ -51,13 +51,19 @@ internal fun resolveVayuSwitchVisualState(
     checked: Boolean,
     accentColor: Color,
     onSurfaceColor: Color,
+    onAccentColor: Color = VayuSwitchSpec.ON_KNOB_COLOR,
 ): VayuSwitchVisualState = if (checked) {
-    val darkKnobContrast = VayuGlassContrast.contrastRatio(VayuSwitchSpec.ON_KNOB_COLOR, accentColor)
-    val knobColor = if (darkKnobContrast >= 3.0f) {
-        VayuSwitchSpec.ON_KNOB_COLOR
+    val preferredContrast = VayuGlassContrast.contrastRatio(onAccentColor, accentColor)
+    val knobColor = if (preferredContrast >= 3.0f) {
+        onAccentColor
     } else {
         val whiteContrast = VayuGlassContrast.contrastRatio(Color.White, accentColor)
-        if (whiteContrast >= darkKnobContrast) Color.White else VayuSwitchSpec.ON_KNOB_COLOR
+        val darkContrast = VayuGlassContrast.contrastRatio(Color(0xFF111111), accentColor)
+        when {
+            whiteContrast >= darkContrast && whiteContrast >= preferredContrast -> Color.White
+            darkContrast >= preferredContrast -> Color(0xFF111111)
+            else -> onAccentColor
+        }
     }
     VayuSwitchVisualState(
         knobFraction = 1f,
@@ -120,6 +126,7 @@ fun VayuSwitch(
         checked = true,
         accentColor = colors.accent,
         onSurfaceColor = colors.primaryText,
+        onAccentColor = colors.onAccent,
     )
 
     Box(

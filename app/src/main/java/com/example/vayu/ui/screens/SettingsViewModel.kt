@@ -11,8 +11,12 @@ import com.example.vayu.core.backup.BackupRestoreSummary
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
+import com.example.vayu.core.model.CardRoundness
+import com.example.vayu.core.model.ColorTheme
 import com.example.vayu.core.model.CoverGradientStrength
+import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DefaultExclusionItem
+import com.example.vayu.core.model.DockLabelsMode
 import com.example.vayu.core.model.EqualizerDeviceCapabilities
 import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.FolderScopeRule
@@ -20,10 +24,14 @@ import com.example.vayu.core.model.HomeLayoutConfig
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.LibraryScopeMode
+import com.example.vayu.core.model.ListDensity
 import com.example.vayu.core.model.LyricsStyle
+import com.example.vayu.core.model.LyricsTextSize
 import com.example.vayu.core.model.NowPlayingBackground
+import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SleepTimerState
+import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.SyncState
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.ui.navigation.TabId
@@ -59,6 +67,15 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val colorTheme: ColorTheme = ColorTheme.DEFAULT,
+    val tintCoversWithTheme: Boolean = false,
+    val surfaceStyle: SurfaceStyle = SurfaceStyle.DEFAULT,
+    val listDensity: ListDensity = ListDensity.DEFAULT,
+    val cardRoundness: CardRoundness = CardRoundness.DEFAULT,
+    val coverShape: CoverShape = CoverShape.DEFAULT,
+    val dockLabelsMode: DockLabelsMode = DockLabelsMode.DEFAULT,
+    val progressBarStyle: ProgressBarStyle = ProgressBarStyle.DEFAULT,
+    val lyricsTextSize: LyricsTextSize = LyricsTextSize.DEFAULT,
     val dynamicArtworkEnabled: Boolean = true,
     val nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
     val coverGradientEnabled: Boolean = true,
@@ -108,6 +125,9 @@ data class BackupUiState(
 
 private data class BaseSettingsSnapshot(
     val themeMode: ThemeMode,
+    val colorTheme: ColorTheme,
+    val tintCoversWithTheme: Boolean,
+    val surfaceStyle: SurfaceStyle,
     val dynamicArtworkEnabled: Boolean,
     val resumePlaybackEnabled: Boolean,
     val replayGainEnabled: Boolean,
@@ -234,14 +254,24 @@ class SettingsViewModel @Inject constructor(
     }
 
     private val baseFlow = combine(
-        preferencesRepository.themeMode,
+        combine(
+            preferencesRepository.themeMode,
+            preferencesRepository.colorTheme,
+            preferencesRepository.tintCoversWithTheme,
+            preferencesRepository.surfaceStyle,
+        ) { themeMode, colorTheme, tintCoversWithTheme, surfaceStyle ->
+            BaseAppearanceTuple(themeMode, colorTheme, tintCoversWithTheme, surfaceStyle)
+        },
         preferencesRepository.dynamicArtworkEnabled,
         preferencesRepository.resumePlaybackEnabled,
         preferencesRepository.replayGainEnabled,
         preferencesRepository.replayGainMode,
-    ) { themeMode, dynamicArtwork, resumePlayback, replayGainEnabled, replayGainMode ->
+    ) { appearance, dynamicArtwork, resumePlayback, replayGainEnabled, replayGainMode ->
         BaseSettingsSnapshot(
-            themeMode = themeMode,
+            themeMode = appearance.themeMode,
+            colorTheme = appearance.colorTheme,
+            tintCoversWithTheme = appearance.tintCoversWithTheme,
+            surfaceStyle = appearance.surfaceStyle,
             dynamicArtworkEnabled = dynamicArtwork,
             resumePlaybackEnabled = resumePlayback,
             replayGainEnabled = replayGainEnabled,
@@ -338,6 +368,32 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
+    private val extraAppearanceOptionsFlow = combine(
+        combine(
+            preferencesRepository.listDensity,
+            preferencesRepository.cardRoundness,
+            preferencesRepository.coverShape,
+        ) { listDensity, cardRoundness, coverShape ->
+            Triple(listDensity, cardRoundness, coverShape)
+        },
+        combine(
+            preferencesRepository.dockLabelsMode,
+            preferencesRepository.progressBarStyle,
+            preferencesRepository.lyricsTextSize,
+        ) { dockLabelsMode, progressBarStyle, lyricsTextSize ->
+            Triple(dockLabelsMode, progressBarStyle, lyricsTextSize)
+        },
+    ) { layoutTriple, controlsTriple ->
+        AppearanceExtraOptionsTuple(
+            listDensity = layoutTriple.first,
+            cardRoundness = layoutTriple.second,
+            coverShape = layoutTriple.third,
+            dockLabelsMode = controlsTriple.first,
+            progressBarStyle = controlsTriple.second,
+            lyricsTextSize = controlsTriple.third,
+        )
+    }
+
     private val topGroupFlow = combine(
         baseFlow,
         countsFlow,
@@ -348,8 +404,15 @@ class SettingsViewModel @Inject constructor(
             preferencesRepository.coverGradientStrength,
             preferencesRepository.lyricsStyle,
             preferencesRepository.homeLayoutConfig,
-        ) { coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout ->
-            AppearanceExtraTuple(coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout)
+            extraAppearanceOptionsFlow,
+        ) { coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout, extraOptions ->
+            AppearanceExtraTuple(
+                coverGradientEnabled = coverGradientEnabled,
+                coverGradientStrength = coverGradientStrength,
+                lyricsStyle = lyricsStyle,
+                homeLayout = homeLayout,
+                extraOptions = extraOptions,
+            )
         },
     ) { base, counts, scope, nowPlayingBg, extra ->
         TopGroupTuple(
@@ -361,6 +424,7 @@ class SettingsViewModel @Inject constructor(
             coverGradientStrength = extra.coverGradientStrength,
             lyricsStyle = extra.lyricsStyle,
             homeLayout = extra.homeLayout,
+            extraOptions = extra.extraOptions,
         )
     }
 
@@ -373,7 +437,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(topGroupFlow, bottomGroupFlow) { top, bottom ->
-        val (base, counts, scope, nowPlayingBg, coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout) = top
+        val (base, counts, scope, nowPlayingBg, coverGradientEnabled, coverGradientStrength, lyricsStyle, homeLayout, extraOptions) = top
         val (audioTools, providers, cache) = bottom
         val exclusions = NonMusicAudioFilter.DEFAULT_EXCLUDED_FOLDER_NAMES.map { name ->
             DefaultExclusionItem(
@@ -385,6 +449,15 @@ class SettingsViewModel @Inject constructor(
         }
         SettingsUiState(
             themeMode = base.themeMode,
+            colorTheme = base.colorTheme,
+            tintCoversWithTheme = base.tintCoversWithTheme,
+            surfaceStyle = base.surfaceStyle,
+            listDensity = extraOptions.listDensity,
+            cardRoundness = extraOptions.cardRoundness,
+            coverShape = extraOptions.coverShape,
+            dockLabelsMode = extraOptions.dockLabelsMode,
+            progressBarStyle = extraOptions.progressBarStyle,
+            lyricsTextSize = extraOptions.lyricsTextSize,
             dynamicArtworkEnabled = base.dynamicArtworkEnabled,
             nowPlayingBackground = nowPlayingBg,
             coverGradientEnabled = coverGradientEnabled,
@@ -445,9 +518,63 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setColorTheme(theme: ColorTheme) {
+        viewModelScope.launch {
+            preferencesRepository.setColorTheme(theme)
+        }
+    }
+
+    fun setTintCoversWithTheme(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setTintCoversWithTheme(enabled)
+        }
+    }
+
     fun setAmoledBlack(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setAmoledBlack(enabled)
+        }
+    }
+
+    fun setSurfaceStyle(style: SurfaceStyle) {
+        viewModelScope.launch {
+            preferencesRepository.setSurfaceStyle(style)
+        }
+    }
+
+    fun setListDensity(density: ListDensity) {
+        viewModelScope.launch {
+            preferencesRepository.setListDensity(density)
+        }
+    }
+
+    fun setCardRoundness(roundness: CardRoundness) {
+        viewModelScope.launch {
+            preferencesRepository.setCardRoundness(roundness)
+        }
+    }
+
+    fun setCoverShape(shape: CoverShape) {
+        viewModelScope.launch {
+            preferencesRepository.setCoverShape(shape)
+        }
+    }
+
+    fun setDockLabelsMode(mode: DockLabelsMode) {
+        viewModelScope.launch {
+            preferencesRepository.setDockLabelsMode(mode)
+        }
+    }
+
+    fun setProgressBarStyle(style: ProgressBarStyle) {
+        viewModelScope.launch {
+            preferencesRepository.setProgressBarStyle(style)
+        }
+    }
+
+    fun setLyricsTextSize(size: LyricsTextSize) {
+        viewModelScope.launch {
+            preferencesRepository.setLyricsTextSize(size)
         }
     }
 
@@ -912,6 +1039,14 @@ class SettingsViewModel @Inject constructor(
         val coverGradientStrength: CoverGradientStrength,
         val lyricsStyle: LyricsStyle,
         val homeLayout: HomeLayoutConfig,
+        val extraOptions: AppearanceExtraOptionsTuple,
+    )
+
+    private data class BaseAppearanceTuple(
+        val themeMode: ThemeMode,
+        val colorTheme: ColorTheme,
+        val tintCoversWithTheme: Boolean,
+        val surfaceStyle: SurfaceStyle,
     )
 
     private data class AppearanceExtraTuple(
@@ -919,6 +1054,16 @@ class SettingsViewModel @Inject constructor(
         val coverGradientStrength: CoverGradientStrength,
         val lyricsStyle: LyricsStyle,
         val homeLayout: HomeLayoutConfig,
+        val extraOptions: AppearanceExtraOptionsTuple,
+    )
+
+    private data class AppearanceExtraOptionsTuple(
+        val listDensity: ListDensity,
+        val cardRoundness: CardRoundness,
+        val coverShape: CoverShape,
+        val dockLabelsMode: DockLabelsMode,
+        val progressBarStyle: ProgressBarStyle,
+        val lyricsTextSize: LyricsTextSize,
     )
 
     private data class TimerConfigTuple(

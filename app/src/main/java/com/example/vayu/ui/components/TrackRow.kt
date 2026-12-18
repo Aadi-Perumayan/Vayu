@@ -53,6 +53,7 @@ import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.resolveCoverShape
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
@@ -113,6 +114,8 @@ fun TrackRow(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val listDensity = VayuThemeTokens.listDensity
+    val coverShape = resolveCoverShape(VayuThemeTokens.coverShape, shapes.thumbnail)
 
     val isLargeFontScale = LocalDensity.current.fontScale >= TRACK_ROW_LARGE_FONT_SCALE_THRESHOLD
     val titleMaxLines = if (isLargeFontScale) 2 else 1
@@ -186,7 +189,7 @@ fun TrackRow(
             .fillMaxWidth()
             .testTag("track_row")
             .padding(horizontal = spacing.standard)
-            .heightIn(min = TRACK_ROW_MIN_HEIGHT)
+            .heightIn(min = listDensity.trackRowMinHeight)
             .pressScale(interactionSource)
             .clip(TrackRowShape)
             .drawBehind {
@@ -207,8 +210,8 @@ fun TrackRow(
             .padding(
                 start = spacing.compact,
                 end = spacing.iconGap,
-                top = spacing.compact,
-                bottom = spacing.compact,
+                top = listDensity.trackRowVerticalPadding,
+                bottom = listDensity.trackRowVerticalPadding,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -217,16 +220,16 @@ fun TrackRow(
                 TrackArtworkBox(
                     track = track,
                     fallbackSeed = fallbackSeed,
-                    shape = shapes.thumbnail,
+                    shape = coverShape,
                     badgeLabel = track.format.label,
                     maxDimensionPx = TrackArtworkRequest.THUMBNAIL_DIM_PX,
-                    modifier = Modifier.size(TRACK_ROW_THUMBNAIL_SIZE),
+                    modifier = Modifier.size(listDensity.trackRowThumbnailSize),
                 )
             }
             ResolvedTrackRowLeading.PlayingIndicator -> {
                 Box(
                     modifier = Modifier
-                        .size(TRACK_ROW_THUMBNAIL_SIZE)
+                        .size(listDensity.trackRowThumbnailSize)
                         .clearAndSetSemantics {},
                     contentAlignment = Alignment.Center,
                 ) {
@@ -241,7 +244,7 @@ fun TrackRow(
             is ResolvedTrackRowLeading.TrackNumber -> {
                 Box(
                     modifier = Modifier
-                        .size(TRACK_ROW_THUMBNAIL_SIZE)
+                        .size(listDensity.trackRowThumbnailSize)
                         .clearAndSetSemantics {},
                     contentAlignment = Alignment.Center,
                 ) {
