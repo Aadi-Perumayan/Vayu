@@ -81,6 +81,7 @@ class BackupRestoreRepository @Inject constructor(
                     description = pwt.playlist.description,
                     createdAt = pwt.playlist.createdAtMs,
                     updatedAt = pwt.playlist.updatedAtMs,
+                    pinnedAt = pwt.playlist.pinnedAt,
                     tracks = sorted.map { pt ->
                         val live = tracksById[pt.mediaStoreId]
                         if (live != null) {
@@ -265,6 +266,11 @@ class BackupRestoreRepository @Inject constructor(
                                             description = backupPlaylist.description,
                                             createdAtMs = backupPlaylist.createdAt ?: nowMs,
                                             updatedAtMs = backupPlaylist.updatedAt ?: nowMs,
+                                            pinnedAt = resolveRestoredPlaylistPinnedAt(
+                                                existingPinnedAt = null,
+                                                backupPinnedAt = backupPlaylist.pinnedAt,
+                                                mode = mode,
+                                            ),
                                         ),
                                     )
                                     val trackBatch = ArrayList<PlaylistTrackEntity>(DB_BATCH_SIZE)
@@ -402,7 +408,16 @@ class BackupRestoreRepository @Inject constructor(
         durationMs = durationMs,
     )
 
-    private companion object {
-        const val DB_BATCH_SIZE = 500
+    companion object {
+        private const val DB_BATCH_SIZE = 500
+
+        fun resolveRestoredPlaylistPinnedAt(
+            existingPinnedAt: Long?,
+            backupPinnedAt: Long?,
+            mode: BackupRestoreMode,
+        ): Long? = when (mode) {
+            BackupRestoreMode.REPLACE -> backupPinnedAt
+            BackupRestoreMode.MERGE -> existingPinnedAt ?: backupPinnedAt
+        }
     }
 }

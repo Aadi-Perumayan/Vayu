@@ -37,11 +37,59 @@ data class PlayerTrackFormatHint(
     val pcmEncoding: Int? = null,
 )
 
+data class ScannedAudioInfo(
+    val sampleRateHz: Int? = null,
+    val bitDepth: Int? = null,
+    val bitrateBps: Int? = null,
+)
+
 @Singleton
 class AudioTechnicalInfoReader @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val cache = LruCache<String, TechnicalAudioInfo>(64)
+
+    /**
+     * Lightweight audio info scan for library backfill:
+     * 1. MediaMetadataRetriever first (sample rate, bits per sample, bitrate).
+     * 2. For FLAC, fall back to the 42-byte STREAMINFO block if bit depth or sample rate is missing.
+     * 3. For WAV, fall back to the fmt chunk if fields are missing.
+     * 4. Lossy formats (MP3, M4A/AAC, OGG, OPUS) always leave bitDepth null.
+     */
+    fun scanAudioInfo(contentUri: String, format: AudioFormat): ScannedAudioInfo {
+        val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return ScannedAudioInfo()
+        val retrieverInfo = readWithMediaMetadataRetriever(uri)
+        var sampleRateHz = retrieverInfo?.sampleRateHz
+        var bitDepth = retrieverInfo?.bitDepth
+        var bitrateBps = retrieverInfo?.bitrateBps
+
+        when (format) {
+            AudioFormat.FLAC -> {
+                if (bitDepth == null || sampleRateHz == null) {
+                    val flacInfo = readFlacStreamInfo(uri)
+                    if (bitDepth == null) bitDepth = flacInfo?.bitDepth
+                    if (sampleRateHz == null) sampleRateHz = flacInfo?.sampleRateHz
+                }
+            }
+            AudioFormat.WAV -> {
+                if (bitDepth == null || sampleRateHz == null || bitrateBps == null) {
+                    val wavInfo = readWavHeaderInfo(uri)
+                    if (bitDepth == null) bitDepth = wavInfo?.bitDepth
+                    if (sampleRateHz == null) sampleRateHz = wavInfo?.sampleRateHz
+                    if (bitrateBps == null) bitrateBps = wavInfo?.bitrateBps
+                }
+            }
+            AudioFormat.MP3, AudioFormat.M4A, AudioFormat.OGG, AudioFormat.OPUS -> {
+                bitDepth = null
+            }
+        }
+
+        return ScannedAudioInfo(
+            sampleRateHz = sampleRateHz,
+            bitDepth = bitDepth,
+            bitrateBps = bitrateBps,
+        )
+    }
 
     suspend fun readForTrack(
         track: Track,

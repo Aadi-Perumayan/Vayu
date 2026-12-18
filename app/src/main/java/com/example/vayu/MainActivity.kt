@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -37,6 +38,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.DarkSurfaceContext
 import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
+import com.example.vayu.core.designsystem.LocalShowFormatBadge
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.isReducedMotionEnabled
 import com.example.vayu.core.designsystem.resolveCoverAppearance
@@ -46,10 +48,9 @@ import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.recap.RecapNotificationScheduler
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.adaptive.toVayuAdaptiveLayoutInfo
+import com.example.vayu.ui.components.AlreadyInPlaylistDialog
 import com.example.vayu.ui.components.DeleteTracksConfirmationDialog
-import com.example.vayu.ui.components.MultiDuplicateDialog
 import com.example.vayu.ui.components.OpeningLogoTransitionOverlay
-import com.example.vayu.ui.components.SingleDuplicateDialog
 import com.example.vayu.ui.components.SplashLogoHandoverCoordinator
 import com.example.vayu.ui.components.SplashRectPx
 import com.example.vayu.ui.components.isLauncherIntent
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
             val listDensity by mainViewModel.listDensity.collectAsStateWithLifecycle()
             val cardRoundness by mainViewModel.cardRoundness.collectAsStateWithLifecycle()
             val coverShape by mainViewModel.coverShape.collectAsStateWithLifecycle()
+            val showFormatBadge by mainViewModel.showFormatBadge.collectAsStateWithLifecycle()
             val dockLabelsMode by mainViewModel.dockLabelsMode.collectAsStateWithLifecycle()
             val progressBarStyle by mainViewModel.progressBarStyle.collectAsStateWithLifecycle()
             val lyricsTextSize by mainViewModel.lyricsTextSize.collectAsStateWithLifecycle()
@@ -149,6 +151,7 @@ class MainActivity : ComponentActivity() {
             val favoriteIds by mainViewModel.favoriteIds.collectAsStateWithLifecycle()
             val pendingDuplicate by mainViewModel.pendingDuplicate.collectAsStateWithLifecycle()
             val pendingDeleteTracks by mainViewModel.pendingDeleteConfirmation.collectAsStateWithLifecycle()
+            val isDeletingTracks by mainViewModel.isDeletingTracks.collectAsStateWithLifecycle()
 
             val context = LocalContext.current
             var hasAudioPermission by remember {
@@ -248,7 +251,10 @@ class MainActivity : ComponentActivity() {
                 embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
             )
 
-            CompositionLocalProvider(LocalVayuAdaptiveLayout provides adaptiveLayout) {
+            CompositionLocalProvider(
+                LocalVayuAdaptiveLayout provides adaptiveLayout,
+                LocalShowFormatBadge provides showFormatBadge,
+            ) {
                 VayuTheme(
                     themeMode = themeMode,
                     colorTheme = colorTheme,
@@ -297,6 +303,7 @@ class MainActivity : ComponentActivity() {
                             onAddTracksToPlaylist = mainViewModel::addTracksToPlaylist,
                             onCreatePlaylistWithTracks = mainViewModel::createPlaylistWithTracks,
                             onRequestDeleteTracks = mainViewModel::requestDeleteTracks,
+                            onObserveTrackLibraryDetails = mainViewModel::observeTrackLibraryDetails,
                             onDarkSurfaceContextChanged = { activeDarkSurfaceContext = it },
                             openRecapFromNotification = openRecapFromNotification,
                             onConsumedRecapNotification = { openRecapFromNotification = false },
@@ -304,21 +311,13 @@ class MainActivity : ComponentActivity() {
 
                         CompositionLocalProvider(LocalDarkSurfaceContext provides activeDarkSurfaceContext) {
                             pendingDuplicate?.let { pending ->
-                                if (pending.duplicateCount == 1 && pending.selectedTracks.size == 1) {
-                                    SingleDuplicateDialog(
-                                        trackTitle = pending.selectedTracks.first().title,
-                                        onDismiss = mainViewModel::dismissDuplicatePrompt,
-                                        onAddAnyway = mainViewModel::confirmAddAllDuplicates,
-                                    )
-                                } else {
-                                    MultiDuplicateDialog(
-                                        duplicateCount = pending.duplicateCount,
-                                        totalCount = pending.selectedTracks.size,
-                                        onDismiss = mainViewModel::dismissDuplicatePrompt,
-                                        onAddAll = mainViewModel::confirmAddAllDuplicates,
-                                        onSkipDuplicates = mainViewModel::confirmSkipDuplicates,
-                                    )
-                                }
+                                AlreadyInPlaylistDialog(
+                                    duplicateCount = pending.duplicateCount,
+                                    totalCount = pending.selectedTracks.size,
+                                    onDismiss = mainViewModel::dismissDuplicatePrompt,
+                                    onAddAnyway = mainViewModel::confirmAddAllDuplicates,
+                                    onSkipDuplicates = mainViewModel::confirmSkipDuplicates,
+                                )
                             }
 
                             pendingDeleteTracks?.let { tracksToDelete ->
@@ -326,6 +325,23 @@ class MainActivity : ComponentActivity() {
                                     tracks = tracksToDelete,
                                     onDismiss = mainViewModel::dismissDeleteConfirmation,
                                     onConfirm = mainViewModel::confirmDeleteTracks,
+                                )
+                            }
+
+                            if (isDeletingTracks) {
+                                androidx.compose.material3.AlertDialog(
+                                    onDismissRequest = {},
+                                    confirmButton = {},
+                                    title = { androidx.compose.material3.Text("Deleting songs\u2026") },
+                                    text = {
+                                        androidx.compose.foundation.layout.Row(
+                                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            androidx.compose.material3.CircularProgressIndicator()
+                                            androidx.compose.material3.Text("Removing selected files from device")
+                                        }
+                                    },
                                 )
                             }
                         }

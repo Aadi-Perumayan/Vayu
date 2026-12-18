@@ -2,6 +2,7 @@
 
 package com.example.vayu.ui.screens
 
+import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -22,14 +23,17 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,6 +108,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -128,16 +133,20 @@ import com.example.vayu.R
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.LocalShowFormatBadge
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.designsystem.resolveCoverShape
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.PlaylistInfoState
 import com.example.vayu.core.model.PlaylistTrackEntry
+import com.example.vayu.core.model.formatPlaylistDuration
 import com.example.vayu.core.model.SmartPlaylist
 import com.example.vayu.core.model.SmartPlaylistType
 import com.example.vayu.core.model.SortScreen
@@ -169,14 +178,14 @@ import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
 import com.example.vayu.ui.components.JUMP_PRIORITY_DETAIL
 import com.example.vayu.ui.components.JUMP_PRIORITY_TAB
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
-import com.example.vayu.ui.components.MultiDuplicateDialog
+import com.example.vayu.ui.components.AlreadyInPlaylistDialog
 import com.example.vayu.ui.components.PlaylistCoverBox
 import com.example.vayu.ui.components.PlaylistEditorDialog
 import com.example.vayu.ui.components.RegisterJumpToCurrentTrackTarget
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
-import com.example.vayu.ui.components.SingleDuplicateDialog
 import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.components.TrackFormatBadge
 import com.example.vayu.ui.components.TrackSortBottomSheet
 import com.example.vayu.ui.components.TrackThumbnail
 import com.example.vayu.ui.components.VayuDialog
@@ -329,6 +338,7 @@ fun PlaylistsScreen(
                             onShuffle = { viewModel.shufflePlaylist(playlist.id) },
                             onEdit = { playlistToEdit = playlist },
                             onDelete = { playlistToDelete = playlist },
+                            onTogglePin = { viewModel.togglePinPlaylist(playlist) },
                         )
                         }
                     }
@@ -428,6 +438,7 @@ fun PlaylistsScreen(
                                 onShuffle = { viewModel.shufflePlaylist(playlist.id) },
                                 onEdit = { playlistToEdit = playlist },
                                 onDelete = { playlistToDelete = playlist },
+                                onTogglePin = { viewModel.togglePinPlaylist(playlist) },
                             )
                             }
                         }
@@ -818,6 +829,7 @@ private fun PlaylistRowCard(
     onShuffle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onTogglePin: () -> Unit = {},
 ) {
     val colors = VayuThemeTokens.colors
     val spacing = VayuThemeTokens.spacing
@@ -850,9 +862,10 @@ private fun PlaylistRowCard(
     PlaylistCardShell(
         title = playlist.name,
         countText = countText,
-        accessibilityLabel = "${playlist.name}, $countText",
+        accessibilityLabel = if (playlist.pinnedAt != null) "Pinned, ${playlist.name}, $countText" else "${playlist.name}, $countText",
         isSelected = isSelected,
         showAutoBadge = false,
+        isPinned = playlist.pinnedAt != null,
         tintSource = tintSource,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
         coverAppearance = coverAppearance,
@@ -919,6 +932,14 @@ private fun PlaylistRowCard(
             onDismissRequest = { menuExpanded = false },
             paneTitle = playlist.name,
         ) {
+            ActionRow(
+                icon = VayuIcons.Pin,
+                label = if (playlist.pinnedAt != null) "Unpin" else "Pin to top",
+                onClick = {
+                    menuExpanded = false
+                    onTogglePin()
+                },
+            )
             ActionRow(
                 icon = VayuIcons.Edit,
                 label = "Edit",
@@ -1390,6 +1411,7 @@ private fun PlaylistCardShell(
     accessibilityLabel: String,
     isSelected: Boolean,
     showAutoBadge: Boolean,
+    isPinned: Boolean = false,
     tintSource: PlaylistTintSource?,
     dynamicArtworkEnabled: Boolean,
     coverAppearance: CoverAppearance,
@@ -1526,6 +1548,26 @@ private fun PlaylistCardShell(
                     )
                     SmartListAutoBadge(badgeStyle = badgeStyle)
                 }
+            } else if (isPinned) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.iconGap),
+                ) {
+                    VayuTintedIcon(
+                        imageVector = VayuIcons.Pin,
+                        contentDescription = "Pinned",
+                        tint = { colors.accentText },
+                        modifier = Modifier.size(14.dp),
+                    )
+                    VayuColorText(
+                        text = title,
+                        style = titleStyle,
+                        color = { if (isSelected) colors.accentText else colors.primaryText },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             } else {
                 VayuColorText(
                     text = title,
@@ -1604,6 +1646,7 @@ fun PlaylistDetailScreen(
     onAddTracksToPlaylist: (List<Track>) -> Unit,
     onSetFavorites: (List<Track>, Boolean) -> Unit,
     onDeleteTracks: (List<Track>) -> Unit,
+    onOpenTrackOptions: (Track, List<Track>, (() -> Unit)?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true,
     isFrontScreen: Boolean = true,
@@ -1904,6 +1947,13 @@ fun PlaylistDetailScreen(
                             )
                         }
 
+                        item(key = "playlist_info_block", contentType = "playlist_info_block") {
+                            PlaylistInfoBlock(
+                                infoState = details?.infoState ?: PlaylistInfoState(),
+                                modifier = Modifier.padding(bottom = spacing.component),
+                            )
+                        }
+
                         if (smartPlaylistType?.isHistoryDriven == true && !recordListeningHistory) {
                             item(key = "history_recording_off_note", contentType = "history_note") {
                                 Text(
@@ -1979,7 +2029,6 @@ fun PlaylistDetailScreen(
                                 selectionMode = selection.isActive,
                                 isSelected = selection.isSelected(entry.entryId),
                                 isReorderMode = isReorderMode,
-                                showRemoveButton = !isReadOnly,
                                 showDragHandle = isReorderMode && isCustomOrder && !selection.isActive,
                                 dragTranslationY = if (isRowDragging) dragOffsetY else 0f,
                                 onTap = {
@@ -1999,7 +2048,17 @@ fun PlaylistDetailScreen(
                                         selection.enter(entry.entryId)
                                     }
                                 },
-                                onRemove = { viewModel.removeTrack(playlistId, entry.entryId) },
+                                onMoreClick = {
+                                    onOpenTrackOptions(
+                                        entry.track,
+                                        tracksList,
+                                        if (!isReadOnly) {
+                                            { viewModel.removeTrackWithUndo(playlistId, entry) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                },
                                 onDragStart = {
                                     isDragging = true
                                     localEntries = remoteEntries
@@ -2081,7 +2140,7 @@ fun PlaylistDetailScreen(
                             null
                         } else {
                             {
-                                viewModel.removeTracks(playlistId, selectedEntryIds)
+                                viewModel.removeTracksWithUndo(playlistId, selectedEntries)
                                 selection.clear()
                             }
                         },
@@ -2224,21 +2283,107 @@ fun PlaylistDetailScreen(
     }
 
     uiState.pendingMultiDuplicate?.let { pending ->
-        if (pending.duplicateCount == 1 && pending.selectedTracks.size == 1) {
-            SingleDuplicateDialog(
-                trackTitle = pending.selectedTracks.first().title,
-                onDismiss = viewModel::dismissMultiDuplicatePrompt,
-                onAddAnyway = viewModel::confirmAddAllDuplicates,
-            )
-        } else {
-            MultiDuplicateDialog(
-                duplicateCount = pending.duplicateCount,
-                totalCount = pending.selectedTracks.size,
-                onDismiss = viewModel::dismissMultiDuplicatePrompt,
-                onAddAll = viewModel::confirmAddAllDuplicates,
-                onSkipDuplicates = viewModel::confirmSkipDuplicates,
-            )
-        }
+        AlreadyInPlaylistDialog(
+            duplicateCount = pending.duplicateCount,
+            totalCount = pending.selectedTracks.size,
+            onDismiss = viewModel::dismissMultiDuplicatePrompt,
+            onAddAnyway = viewModel::confirmAddAllDuplicates,
+            onSkipDuplicates = viewModel::confirmSkipDuplicates,
+        )
+    }
+}
+
+@Composable
+private fun PlaylistInfoBlock(
+    infoState: PlaylistInfoState,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+
+    val sizeText = remember(infoState.totalSizeBytes, context) {
+        if (infoState.totalSizeBytes <= 0L) "0 B" else Formatter.formatFileSize(context, infoState.totalSizeBytes)
+    }
+    val lengthText = remember(infoState.totalDurationMs) {
+        formatPlaylistDuration(infoState.totalDurationMs)
+    }
+    val hiResText = if (infoState.isScanningAudioInfo) "Scanning\u2026" else infoState.hiResCount.toString()
+    val formatsText = if (infoState.isScanningAudioInfo) "Scanning\u2026" else infoState.formatsSummary
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .height(IntrinsicSize.Max)
+            .padding(horizontal = spacing.screenHorizontal),
+        horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+    ) {
+        PlaylistInfoStatCard(
+            label = "Songs",
+            value = infoState.songCount.toString(),
+            shape = shapes.smallCard,
+        )
+        PlaylistInfoStatCard(
+            label = "Length",
+            value = lengthText,
+            shape = shapes.smallCard,
+        )
+        PlaylistInfoStatCard(
+            label = "Size",
+            value = sizeText,
+            shape = shapes.smallCard,
+        )
+        PlaylistInfoStatCard(
+            label = "Hi-res",
+            value = hiResText,
+            highlightAccent = !infoState.isScanningAudioInfo && infoState.hiResCount > 0,
+            shape = shapes.smallCard,
+        )
+        PlaylistInfoStatCard(
+            label = "Formats",
+            value = formatsText,
+            shape = shapes.smallCard,
+        )
+    }
+}
+
+@Composable
+private fun PlaylistInfoStatCard(
+    label: String,
+    value: String,
+    shape: androidx.compose.ui.graphics.Shape,
+    highlightAccent: Boolean = false,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .vayuSurface(shape = shape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$label: $value"
+            }
+            .padding(horizontal = spacing.standard, vertical = spacing.compact),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = label,
+            style = typography.supportingLabel,
+            color = colors.secondaryText,
+            maxLines = 1,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = typography.body.copy(fontWeight = FontWeight.SemiBold),
+            color = if (highlightAccent) colors.accentText else colors.primaryText,
+            maxLines = 1,
+        )
     }
 }
 
@@ -2250,12 +2395,11 @@ private fun PlaylistTrackRow(
     selectionMode: Boolean,
     isSelected: Boolean,
     isReorderMode: Boolean,
-    showRemoveButton: Boolean,
     showDragHandle: Boolean,
     dragTranslationY: Float,
     onTap: () -> Unit,
     onLongClick: () -> Unit,
-    onRemove: () -> Unit,
+    onMoreClick: () -> Unit,
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -2331,6 +2475,10 @@ private fun PlaylistTrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (isAvailable && LocalShowFormatBadge.current) {
+                Spacer(modifier = Modifier.width(spacing.compact))
+                TrackFormatBadge(track = track)
+            }
             if (selectionMode) {
                 Box(
                     modifier = Modifier.size(spacing.minTouchTarget),
@@ -2347,19 +2495,6 @@ private fun PlaylistTrackRow(
                     )
                 }
             } else {
-                if (showRemoveButton) {
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier.size(spacing.minTouchTarget),
-                    ) {
-                        Icon(
-                            imageVector = VayuIcons.Close,
-                            contentDescription = "Remove ${track.title}",
-                            tint = colors.secondaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
                 if (showDragHandle) {
                     Box(
                         modifier = Modifier
@@ -2381,6 +2516,18 @@ private fun PlaylistTrackRow(
                             imageVector = Icons.Rounded.DragHandle,
                             contentDescription = "Reorder ${track.title}",
                             tint = colors.secondaryText,
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = onMoreClick,
+                        modifier = Modifier.size(spacing.minTouchTarget),
+                    ) {
+                        VayuTintedIcon(
+                            imageVector = VayuIcons.More,
+                            contentDescription = "Track options for ${track.title}",
+                            tint = { colors.secondaryText },
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

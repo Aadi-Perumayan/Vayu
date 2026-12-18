@@ -73,6 +73,7 @@ data class SettingsUiState(
     val listDensity: ListDensity = ListDensity.DEFAULT,
     val cardRoundness: CardRoundness = CardRoundness.DEFAULT,
     val coverShape: CoverShape = CoverShape.DEFAULT,
+    val showFormatBadge: Boolean = true,
     val dockLabelsMode: DockLabelsMode = DockLabelsMode.DEFAULT,
     val progressBarStyle: ProgressBarStyle = ProgressBarStyle.DEFAULT,
     val lyricsTextSize: LyricsTextSize = LyricsTextSize.DEFAULT,
@@ -380,17 +381,19 @@ class SettingsViewModel @Inject constructor(
             preferencesRepository.dockLabelsMode,
             preferencesRepository.progressBarStyle,
             preferencesRepository.lyricsTextSize,
-        ) { dockLabelsMode, progressBarStyle, lyricsTextSize ->
-            Triple(dockLabelsMode, progressBarStyle, lyricsTextSize)
+            preferencesRepository.showFormatBadge,
+        ) { dockLabelsMode, progressBarStyle, lyricsTextSize, showFormatBadge ->
+            Tuple4(dockLabelsMode, progressBarStyle, lyricsTextSize, showFormatBadge)
         },
-    ) { layoutTriple, controlsTriple ->
+    ) { layoutTriple, controlsQuad ->
         AppearanceExtraOptionsTuple(
             listDensity = layoutTriple.first,
             cardRoundness = layoutTriple.second,
             coverShape = layoutTriple.third,
-            dockLabelsMode = controlsTriple.first,
-            progressBarStyle = controlsTriple.second,
-            lyricsTextSize = controlsTriple.third,
+            dockLabelsMode = controlsQuad.first,
+            progressBarStyle = controlsQuad.second,
+            lyricsTextSize = controlsQuad.third,
+            showFormatBadge = controlsQuad.fourth,
         )
     }
 
@@ -455,6 +458,7 @@ class SettingsViewModel @Inject constructor(
             listDensity = extraOptions.listDensity,
             cardRoundness = extraOptions.cardRoundness,
             coverShape = extraOptions.coverShape,
+            showFormatBadge = extraOptions.showFormatBadge,
             dockLabelsMode = extraOptions.dockLabelsMode,
             progressBarStyle = extraOptions.progressBarStyle,
             lyricsTextSize = extraOptions.lyricsTextSize,
@@ -557,6 +561,12 @@ class SettingsViewModel @Inject constructor(
     fun setCoverShape(shape: CoverShape) {
         viewModelScope.launch {
             preferencesRepository.setCoverShape(shape)
+        }
+    }
+
+    fun setShowFormatBadge(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setShowFormatBadge(enabled)
         }
     }
 
@@ -1064,6 +1074,14 @@ class SettingsViewModel @Inject constructor(
         val dockLabelsMode: DockLabelsMode,
         val progressBarStyle: ProgressBarStyle,
         val lyricsTextSize: LyricsTextSize,
+        val showFormatBadge: Boolean,
+    )
+
+    private data class Tuple4<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
     )
 
     private data class TimerConfigTuple(

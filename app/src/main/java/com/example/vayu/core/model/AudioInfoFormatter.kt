@@ -5,6 +5,31 @@ import java.util.Locale
 object AudioInfoFormatter {
     private val VERIFIABLY_LOSSLESS_CODECS = setOf("FLAC", "PCM", "ALAC")
     private val LOSSY_CODECS = setOf("MP3", "AAC", "VORBIS", "OPUS")
+    const val HI_RES_MIN_SAMPLE_RATE_HZ = 48_000
+    const val STANDARD_BIT_DEPTH = 16
+
+    fun isLosslessFormat(format: AudioFormat): Boolean =
+        format == AudioFormat.FLAC || format == AudioFormat.WAV
+
+    /**
+     * Pure hi-res check: true only for lossless formats with bitDepth > 16 OR sampleRateHz > 48000.
+     * Lossy formats never count as hi-res.
+     */
+    fun isHiRes(format: AudioFormat, bitDepth: Int?, sampleRateHz: Int?): Boolean {
+        if (!isLosslessFormat(format)) return false
+        val hasHighBitDepth = (bitDepth ?: 0) > STANDARD_BIT_DEPTH
+        val hasHighSampleRate = (sampleRateHz ?: 0) > HI_RES_MIN_SAMPLE_RATE_HZ
+        return hasHighBitDepth || hasHighSampleRate
+    }
+
+    fun formatTrackRowBadge(format: AudioFormat, bitDepth: Int?): String {
+        val isLossless = isLosslessFormat(format)
+        return if (isLossless && bitDepth != null && bitDepth > 0) {
+            "${format.label} $bitDepth-bit"
+        } else {
+            format.label
+        }
+    }
 
     fun formatBadge(format: AudioFormat, info: TechnicalAudioInfo?): String {
         val codecLabel = info?.codec?.takeIf { it.isNotBlank() } ?: format.label

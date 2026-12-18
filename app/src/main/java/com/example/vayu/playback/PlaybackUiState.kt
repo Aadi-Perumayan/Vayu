@@ -21,6 +21,7 @@ data class PlaybackUiState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val currentTrackAudioInfo: TechnicalAudioInfo? = null,
     val quietMessage: String? = null,
+    val quietMessageActionLabel: String? = null,
 ) {
     val currentTrack: Track?
         get() = queue.getOrNull(currentIndex)?.track

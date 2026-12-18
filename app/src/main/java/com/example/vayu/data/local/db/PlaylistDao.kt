@@ -41,6 +41,41 @@ interface PlaylistDao {
     @Query("UPDATE playlists SET updatedAtMs = :updatedAtMs WHERE id = :playlistId")
     suspend fun touchPlaylist(playlistId: Long, updatedAtMs: Long)
 
+    @Query("UPDATE playlists SET pinnedAt = :pinnedAt WHERE id = :playlistId")
+    suspend fun setPinnedAt(playlistId: Long, pinnedAt: Long?)
+
+    @Query("UPDATE playlist_tracks SET positionOrder = positionOrder + 1 WHERE playlistId = :playlistId AND positionOrder >= :fromOrder")
+    suspend fun shiftTrackPositionsUp(playlistId: Long, fromOrder: Int)
+
+    @Transaction
+    suspend fun restoreTrackAtPosition(
+        playlistId: Long,
+        entity: PlaylistTrackEntity,
+        updatedAtMs: Long,
+    ) {
+        val maxOrder = getMaxPositionOrder(playlistId)
+        val clampedOrder = entity.positionOrder.coerceIn(0, maxOrder + 1)
+        shiftTrackPositionsUp(playlistId, clampedOrder)
+        insertPlaylistTracks(listOf(entity.copy(id = 0L, positionOrder = clampedOrder)))
+        touchPlaylist(playlistId, updatedAtMs)
+    }
+
+    @Transaction
+    suspend fun restoreTracksAtPositions(
+        playlistId: Long,
+        entities: List<PlaylistTrackEntity>,
+        updatedAtMs: Long,
+    ) {
+        if (entities.isEmpty()) return
+        for (entity in entities.sortedBy { it.positionOrder }) {
+            val maxOrder = getMaxPositionOrder(playlistId)
+            val clampedOrder = entity.positionOrder.coerceIn(0, maxOrder + 1)
+            shiftTrackPositionsUp(playlistId, clampedOrder)
+            insertPlaylistTracks(listOf(entity.copy(id = 0L, positionOrder = clampedOrder)))
+        }
+        touchPlaylist(playlistId, updatedAtMs)
+    }
+
     @Query("DELETE FROM playlists WHERE id = :playlistId")
     suspend fun deletePlaylist(playlistId: Long)
 
@@ -88,6 +123,9 @@ interface PlaylistDao {
 
     @Query("SELECT DISTINCT playlistId FROM playlist_tracks WHERE mediaStoreId IN (:mediaStoreIds)")
     suspend fun getPlaylistIdsForTracks(mediaStoreIds: List<Long>): List<Long>
+
+    @Query("SELECT COUNT(DISTINCT playlistId) FROM playlist_tracks WHERE mediaStoreId = :mediaStoreId")
+    fun observePlaylistCountForTrack(mediaStoreId: Long): Flow<Int>
 
     @Query("DELETE FROM playlist_tracks WHERE mediaStoreId IN (:mediaStoreIds)")
     suspend fun deleteTracksByMediaStoreIds(mediaStoreIds: List<Long>)

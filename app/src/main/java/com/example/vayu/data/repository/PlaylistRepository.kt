@@ -3,6 +3,7 @@ package com.example.vayu.data.repository
 import android.graphics.Bitmap
 import android.net.Uri
 import com.example.vayu.core.model.Playlist
+import com.example.vayu.core.model.PlaylistInfoState
 import com.example.vayu.core.model.PlaylistTrackEntry
 import com.example.vayu.core.model.Track
 import com.example.vayu.data.local.db.PlaylistDao
@@ -20,6 +21,7 @@ import javax.inject.Singleton
 data class PlaylistDetails(
     val playlist: Playlist,
     val entries: List<PlaylistTrackEntry>,
+    val infoState: PlaylistInfoState = PlaylistInfoState(),
 )
 
 sealed interface PlaylistCoverUpdate {
@@ -46,6 +48,9 @@ interface PlaylistRepository {
     suspend fun moveTrack(playlistId: Long, fromIndex: Int, toIndex: Int)
     suspend fun removeTrack(playlistId: Long, entryId: Long)
     suspend fun removeTracks(playlistId: Long, entryIds: Set<Long>)
+    suspend fun restoreTrackAtPosition(playlistId: Long, track: Track, positionOrder: Int)
+    suspend fun restoreTracksAtPositions(playlistId: Long, entries: List<PlaylistTrackEntry>)
+    suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean)
 }
 
 @Singleton
@@ -185,6 +190,34 @@ class PlaylistRepositoryImpl @Inject constructor(
                 entryIds = entryIds,
                 updatedAtMs = System.currentTimeMillis(),
             )
+        }
+    }
+
+    override suspend fun restoreTrackAtPosition(playlistId: Long, track: Track, positionOrder: Int) {
+        withContext(Dispatchers.IO) {
+            playlistDao.restoreTrackAtPosition(
+                playlistId = playlistId,
+                entity = track.toPlaylistTrackEntity(playlistId = playlistId, positionOrder = positionOrder),
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    override suspend fun restoreTracksAtPositions(playlistId: Long, entries: List<PlaylistTrackEntry>) {
+        if (entries.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            playlistDao.restoreTracksAtPositions(
+                playlistId = playlistId,
+                entities = entries.map { it.track.toPlaylistTrackEntity(playlistId = playlistId, positionOrder = it.positionOrder) },
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    override suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean) {
+        withContext(Dispatchers.IO) {
+            val pinnedAt = if (pinned) System.currentTimeMillis() else null
+            playlistDao.setPinnedAt(playlistId, pinnedAt)
         }
     }
 }

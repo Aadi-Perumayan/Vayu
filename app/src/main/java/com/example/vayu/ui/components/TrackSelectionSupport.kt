@@ -39,11 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.model.SurfaceStyle
 
 @Stable
@@ -153,6 +155,8 @@ fun SelectionTopBar(
             text = "$selectedCount selected",
             style = typography.sectionHeading,
             color = colors.primaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
                 .semantics { heading() },
@@ -173,6 +177,7 @@ fun SelectionTopBar(
                 style = typography.supportingLabel,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.accentText,
+                maxLines = 1,
             )
         }
     }
@@ -196,10 +201,13 @@ fun SelectionActionBar(
     val spacing = VayuThemeTokens.spacing
     var overflowExpanded by rememberSaveable { mutableStateOf(false) }
 
-    Surface(
-        color = colors.primarySurface,
-        tonalElevation = 2.dp,
-        modifier = modifier.fillMaxWidth(),
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .vayuSurface(
+                shape = VayuThemeTokens.shapes.smallCard,
+                isFloatingOrControl = true,
+            ),
     ) {
         Column {
             HorizontalDivider(color = colors.divider)

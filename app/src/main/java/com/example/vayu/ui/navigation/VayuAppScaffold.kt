@@ -18,6 +18,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
@@ -48,6 +50,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -186,6 +190,8 @@ fun VayuAppScaffold(
     onAddTracksToPlaylist: (playlistId: Long, List<Track>) -> Unit,
     onCreatePlaylistWithTracks: (name: String, description: String?, List<Track>) -> Unit,
     onRequestDeleteTracks: (List<Track>) -> Unit,
+    onObserveTrackLibraryDetails: (Long) -> kotlinx.coroutines.flow.Flow<com.example.vayu.data.repository.TrackLibraryDetails> =
+        { kotlinx.coroutines.flow.flowOf(com.example.vayu.data.repository.TrackLibraryDetails()) },
     modifier: Modifier = Modifier,
     hasDynamicPalette: Boolean = false,
     isDarkAppearance: Boolean = false,
@@ -270,6 +276,7 @@ fun VayuAppScaffold(
     var queuePulseTick by remember { mutableIntStateOf(0) }
 
     var trackForOptionsPayload by remember { mutableStateOf<Pair<Track, List<Track>>?>(null) }
+    var trackOptionsRemoveCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var tracksForPlaylist by remember { mutableStateOf<List<Track>?>(null) }
     var saveQueueDefaultName by remember { mutableStateOf("") }
     var trackForInfo by remember { mutableStateOf<Track?>(null) }
@@ -1022,6 +1029,10 @@ fun VayuAppScaffold(
                         contentPadding = detailDockClearancePadding,
                         onNavigateBack = { navController.popBackStack() },
                         onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                        favoriteIds = favoriteIds,
+                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                        onSetFavorites = onSetFavorites,
+                        onDeleteTracks = onRequestDeleteTracks,
                         onOpenAlbum = { albumKey ->
                             navController.navigate("album/${Uri.encode(albumKey)}")
                         },
@@ -1153,6 +1164,10 @@ fun VayuAppScaffold(
                                         onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                                         onSetFavorites = onSetFavorites,
                                         onDeleteTracks = onRequestDeleteTracks,
+                                        onOpenTrackOptions = { track, contextList, onRemove ->
+                                            trackForOptionsPayload = track to contextList
+                                            trackOptionsRemoveCallback = onRemove
+                                        },
                                     )
                                 } else if (activePlaylistId != null) {
                                     PlaylistDetailScreen(
@@ -1165,6 +1180,10 @@ fun VayuAppScaffold(
                                         onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                                         onSetFavorites = onSetFavorites,
                                         onDeleteTracks = onRequestDeleteTracks,
+                                        onOpenTrackOptions = { track, contextList, onRemove ->
+                                            trackForOptionsPayload = track to contextList
+                                            trackOptionsRemoveCallback = onRemove
+                                        },
                                     )
                                 } else {
                                     TwoPaneEmptyPlaceholder(message = "Select a playlist to view or reorder tracks")
@@ -1239,6 +1258,10 @@ fun VayuAppScaffold(
                             onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                             onSetFavorites = onSetFavorites,
                             onDeleteTracks = onRequestDeleteTracks,
+                            onOpenTrackOptions = { track, contextList, onRemove ->
+                                trackForOptionsPayload = track to contextList
+                                trackOptionsRemoveCallback = onRemove
+                            },
                         )
                     }
                 }
@@ -1297,6 +1320,10 @@ fun VayuAppScaffold(
                             onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
                             onSetFavorites = onSetFavorites,
                             onDeleteTracks = onRequestDeleteTracks,
+                            onOpenTrackOptions = { track, contextList, onRemove ->
+                                trackForOptionsPayload = track to contextList
+                                trackOptionsRemoveCallback = onRemove
+                            },
                         )
                     }
                 }
@@ -1613,6 +1640,7 @@ fun VayuAppScaffold(
                 ),
         ) {
             val msg = playbackState.quietMessage.orEmpty()
+            val actionLabel = playbackState.quietMessageActionLabel
             Surface(
                 shape = shapes.pill,
                 color = colors.primaryText,
@@ -1623,14 +1651,31 @@ fun VayuAppScaffold(
                     vertical = spacing.compact,
                 ),
             ) {
-                Text(
-                    text = msg,
-                    style = typography.supportingLabel,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(
                         horizontal = spacing.component,
                         vertical = spacing.compact,
                     ),
-                )
+                ) {
+                    Text(
+                        text = msg,
+                        style = typography.supportingLabel,
+                    )
+                    if (actionLabel != null) {
+                        Spacer(modifier = Modifier.width(spacing.standard))
+                        Text(
+                            text = actionLabel,
+                            style = typography.supportingLabel.copy(fontWeight = FontWeight.Bold),
+                            color = colors.accent,
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    playbackController.invokeMessageAction()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
         }
             }
@@ -1642,7 +1687,10 @@ fun VayuAppScaffold(
         TrackOptionsSheet(
             track = track,
             isFavorite = track.mediaStoreId in favoriteIds,
-            onDismiss = { trackForOptionsPayload = null },
+            onDismiss = {
+                trackForOptionsPayload = null
+                trackOptionsRemoveCallback = null
+            },
             onPlay = {
                 val listToPlay = if (contextList.isNotEmpty()) contextList else listOf(track)
                 val startIndex = listToPlay.indexOfFirst { it.mediaStoreId == track.mediaStoreId }.coerceAtLeast(0)
@@ -1661,6 +1709,7 @@ fun VayuAppScaffold(
             onGoToAlbum = { navigateToAlbum(track) },
             onGoToArtist = { navigateToArtist(track.artist) },
             onViewInfo = { trackForInfo = track },
+            onRemoveFromPlaylist = trackOptionsRemoveCallback,
             onDeleteFromDevice = { onRequestDeleteTracks(listOf(track)) },
         )
     }
@@ -1680,8 +1729,18 @@ fun VayuAppScaffold(
     }
 
     trackForInfo?.let { track ->
+        val libraryDetails by remember(track.mediaStoreId) {
+            onObserveTrackLibraryDetails(track.mediaStoreId)
+        }.collectAsStateWithLifecycle(
+            initialValue = com.example.vayu.data.repository.TrackLibraryDetails(
+                track = track,
+                isFavorite = track.mediaStoreId in favoriteIds,
+            ),
+        )
         BasicTrackInfoSheet(
             track = track,
+            libraryDetails = libraryDetails,
+            onCopiedPath = { playbackController.showMessage("Copied") },
             onDismiss = { trackForInfo = null },
         )
     }

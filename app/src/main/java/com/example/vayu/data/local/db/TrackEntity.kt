@@ -54,6 +54,10 @@ data class TrackEntity(
     val isTagFallbackChecked: Boolean,
     val verifiedCodec: String? = null,
     val bitrateBps: Int? = null,
+    val sampleRateHz: Int? = null,
+    val bitDepth: Int? = null,
+    @ColumnInfo(defaultValue = "0")
+    val audioInfoChecked: Boolean = false,
 )
 
 data class TrackSyncSnapshot(
@@ -124,4 +128,7 @@ fun TrackEntity.toDomain(): Track = Track(
     isTagFallbackChecked = isTagFallbackChecked,
     verifiedCodec = verifiedCodec,
     bitrateBps = bitrateBps,
+    sampleRateHz = sampleRateHz,
+    bitDepth = bitDepth,
+    audioInfoChecked = audioInfoChecked,
 )

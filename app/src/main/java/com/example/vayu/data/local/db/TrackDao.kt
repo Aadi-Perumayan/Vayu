@@ -82,11 +82,37 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE mediaStoreId IN (:ids)")
     suspend fun getTracksByIdsSync(ids: List<Long>): List<TrackEntity>
 
+    @Query("SELECT * FROM tracks WHERE mediaStoreId = :mediaStoreId LIMIT 1")
+    fun observeTrackById(mediaStoreId: Long): Flow<TrackEntity?>
+
     @Query("UPDATE tracks SET verifiedCodec = :verifiedCodec WHERE mediaStoreId = :mediaStoreId")
     suspend fun updateVerifiedCodec(mediaStoreId: Long, verifiedCodec: String)
 
     @Query("SELECT * FROM tracks WHERE isTagFallbackChecked = 0 ORDER BY CASE WHEN format = 'FLAC' THEN 0 ELSE 1 END, title COLLATE NOCASE ASC LIMIT :limit")
     suspend fun getTracksNeedingTagFallback(limit: Int): List<TrackEntity>
+
+    @Query("SELECT * FROM tracks WHERE audioInfoChecked = 0 ORDER BY CASE WHEN format IN ('FLAC', 'WAV') THEN 0 ELSE 1 END, mediaStoreId ASC LIMIT :limit")
+    suspend fun getTracksNeedingAudioInfo(limit: Int): List<TrackEntity>
+
+    @Query(
+        """
+        UPDATE tracks
+        SET sampleRateHz = :sampleRateHz,
+            bitDepth = :bitDepth,
+            bitrateBps = CASE WHEN :bitrateBps IS NOT NULL AND :bitrateBps > 0 THEN :bitrateBps ELSE bitrateBps END,
+            audioInfoChecked = 1
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun updateAudioInfo(
+        mediaStoreId: Long,
+        sampleRateHz: Int?,
+        bitDepth: Int?,
+        bitrateBps: Int?,
+    )
+
+    @Query("SELECT mediaStoreId FROM tracks WHERE audioInfoChecked = 0")
+    fun observeUncheckedAudioInfoIds(): Flow<List<Long>>
 
     @Upsert
     suspend fun upsertTracks(tracks: List<TrackEntity>)

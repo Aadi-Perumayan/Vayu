@@ -98,6 +98,10 @@ class AppPreferencesDataStore internal constructor(
         SurfaceStyle.fromStoredValue(prefs[KEY_SURFACE_STYLE])
     }
 
+    val showFormatBadge: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SHOW_FORMAT_BADGE] ?: true
+    }
+
     val listDensity: Flow<ListDensity> = dataStore.data.map { prefs ->
         ListDensity.fromStoredValue(prefs[KEY_LIST_DENSITY])
     }
@@ -364,6 +368,12 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setSurfaceStyle(style: SurfaceStyle) {
         dataStore.edit { prefs ->
             prefs[KEY_SURFACE_STYLE] = style.storedValue
+        }
+    }
+
+    suspend fun setShowFormatBadge(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SHOW_FORMAT_BADGE] = enabled
         }
     }
 
@@ -849,6 +859,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_TINT_COVERS_WITH_THEME = booleanPreferencesKey("tint_covers_with_theme")
         val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val KEY_SURFACE_STYLE = stringPreferencesKey("surface_style")
+        val KEY_SHOW_FORMAT_BADGE = booleanPreferencesKey("show_format_badge")
         val KEY_LIST_DENSITY = stringPreferencesKey("list_density")
         val KEY_CARD_ROUNDNESS = stringPreferencesKey("card_roundness")
         val KEY_COVER_SHAPE = stringPreferencesKey("cover_shape")

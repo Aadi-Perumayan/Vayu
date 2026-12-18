@@ -610,6 +610,10 @@ fun ArtistDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenTrackOptions: (Track, List<Track>) -> Unit,
     modifier: Modifier = Modifier,
+    favoriteIds: Set<Long> = emptySet(),
+    onAddTracksToPlaylist: (List<Track>) -> Unit = {},
+    onSetFavorites: (List<Track>, Boolean) -> Unit = { _, _ -> },
+    onDeleteTracks: (List<Track>) -> Unit = {},
     onOpenAlbum: (String) -> Unit = {},
     isFrontScreen: Boolean = true,
     coverGradientEnabled: Boolean = true,
@@ -632,6 +636,14 @@ fun ArtistDetailScreen(
     val spacing = VayuThemeTokens.spacing
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val listState = rememberLazyListState()
+    val selection = rememberTrackSelectionState()
+    val artistTrackIds = remember(artistTracks) { artistTracks.map { it.mediaStoreId }.toSet() }
+    LaunchedEffect(artistTrackIds) {
+        selection.retainValid(artistTrackIds)
+    }
+    BackHandler(enabled = selection.isActive) {
+        selection.clear()
+    }
     val density = LocalDensity.current
     val statusBarTopPx = WindowInsets.statusBars.getTop(density)
     val heroCollapseThresholdPx = with(density) { 180.dp.toPx() }
@@ -710,41 +722,64 @@ fun ArtistDetailScreen(
             val trackCountLabel = if (artistTracks.size == 1) "1 song" else "${artistTracks.size} songs"
             val subtitle = "$albumCountLabel · $trackCountLabel · ${formatTime(totalDurationMs)}"
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalEdgeFade(
-                        listState = listState,
-                        topEdgeInsetPx = { statusBarTopPx.toFloat() },
-                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false) },
-                    ),
-                contentPadding = PaddingValues(
-                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
-                ),
-            ) {
-                item(key = "artist_hero", contentType = "detail_hero") {
-                    DetailHero(
-                        badgeLabel = "ARTIST",
-                        title = artistName,
-                        subtitle = subtitle,
-                        imageSource = DetailHeroImageSource.Album(artistTracks),
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (selection.isActive) {
+                    SelectionTopBar(
+                        selectedCount = selection.count,
+                        allSelected = artistTracks.isNotEmpty() && artistTracks.all { selection.isSelected(it.mediaStoreId) },
+                        onExitSelection = { selection.clear() },
+                        onToggleSelectAll = { selection.toggleSelectAll(artistTracks.map { it.mediaStoreId }) },
+                        modifier = Modifier.statusBarsPadding(),
                     )
                 }
 
-                item(key = "artist_actions", contentType = "detail_actions") {
-                    DetailPlayShuffleRow(
-                        onPlayAll = { viewModel.playTracks(artistTracks, 0) },
-                        onShuffle = { viewModel.shuffleTracks(artistTracks) },
-                        enabled = artistTracks.isNotEmpty(),
-                        modifier = Modifier.padding(
-                            top = spacing.component,
-                            bottom = spacing.component,
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalEdgeFade(
+                                listState = listState,
+                                topEdgeInsetPx = { if (selection.isActive) 0f else statusBarTopPx.toFloat() },
+                                bottomEdgeInsetPx = {
+                                    if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
+                                },
+                            ),
+                        contentPadding = PaddingValues(
+                            bottom = if (selection.isActive) {
+                                spacing.component
+                            } else {
+                                contentPadding.calculateBottomPadding() + spacing.component
+                            },
                         ),
-                    )
-                }
+                    ) {
+                        if (!selection.isActive) {
+                            item(key = "artist_hero", contentType = "detail_hero") {
+                                DetailHero(
+                                    badgeLabel = "ARTIST",
+                                    title = artistName,
+                                    subtitle = subtitle,
+                                    imageSource = DetailHeroImageSource.Album(artistTracks),
+                                )
+                            }
 
-                if (artistAlbums.isNotEmpty()) {
+                            item(key = "artist_actions", contentType = "detail_actions") {
+                                DetailPlayShuffleRow(
+                                    onPlayAll = { viewModel.playTracks(artistTracks, 0) },
+                                    onShuffle = { viewModel.shuffleTracks(artistTracks) },
+                                    enabled = artistTracks.isNotEmpty(),
+                                    modifier = Modifier.padding(
+                                        top = spacing.component,
+                                        bottom = spacing.component,
+                                    ),
+                                )
+                            }
+
+                            if (artistAlbums.isNotEmpty()) {
                     item(key = "artist_albums_header", contentType = "section_header") {
                         Text(
                             text = "Albums",
@@ -841,15 +876,62 @@ fun ArtistDetailScreen(
                     key = { _, track -> track.mediaStoreId },
                     contentType = { _, _ -> "track" },
                 ) { index, track ->
+                    val isRowSelected = selection.isSelected(track.mediaStoreId)
                     TrackRow(
                         track = track,
                         isCurrentTrack = track.mediaStoreId == uiState.activeTrackId,
-                        onClick = { viewModel.playTracks(artistTracks, index) },
+                        selectionMode = selection.isActive,
+                        isSelected = isRowSelected,
+                        onClick = {
+                            if (selection.isActive) {
+                                selection.toggle(track.mediaStoreId)
+                            } else {
+                                viewModel.playTracks(artistTracks, index)
+                            }
+                        },
+                        onLongClick = { selection.enter(track.mediaStoreId) },
                         onMoreClick = { onOpenTrackOptions(track, artistTracks) },
                     )
                 }
             }
+                }
 
+                if (selection.isActive) {
+                    val selectedTracks = artistTracks.filter { selection.isSelected(it.mediaStoreId) }
+                    val allFav = selectedTracks.isNotEmpty() && selectedTracks.all { it.mediaStoreId in favoriteIds }
+                    SelectionActionBar(
+                        allSelectedFavorited = allFav,
+                        onPlay = {
+                            viewModel.playTracks(selectedTracks, 0)
+                            selection.clear()
+                        },
+                        onPlayNext = {
+                            viewModel.playNextTracks(selectedTracks)
+                            selection.clear()
+                        },
+                        onAddToQueue = {
+                            viewModel.addTracksToQueue(selectedTracks)
+                            selection.clear()
+                        },
+                        onAddToPlaylist = {
+                            onAddTracksToPlaylist(selectedTracks)
+                            selection.clear()
+                        },
+                        onToggleFavorite = {
+                            onSetFavorites(selectedTracks, !allFav)
+                            selection.clear()
+                        },
+                        onDeleteFromDevice = {
+                            onDeleteTracks(selectedTracks)
+                            selection.clear()
+                        },
+                        modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
+                    )
+                }
+            }
+        }
+
+        if (!selection.isActive) {
             DetailFloatingTopBar(
                 title = artistName,
                 showCompactBar = showCompactBar,
@@ -862,4 +944,5 @@ fun ArtistDetailScreen(
             )
         }
     }
+}
 }

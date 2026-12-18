@@ -35,6 +35,7 @@ data class Playlist(
     val coverTracks: List<Track> = emptyList(),
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    val pinnedAt: Long? = null,
 )
 
 @Immutable
@@ -52,3 +53,34 @@ fun Track.albumGroupingKey(): String =
         val artistPart = (albumArtist ?: artist).trim().lowercase()
         "name_${album.trim().lowercase()}_$artistPart"
     }
+
+fun sortPlaylistsWithPinnedFirst(playlists: List<Playlist>): List<Playlist> =
+    playlists.sortedWith(
+        compareByDescending<Playlist> { it.pinnedAt != null }
+            .thenByDescending { it.pinnedAt ?: Long.MIN_VALUE }
+            .thenByDescending { it.updatedAtMs }
+            .thenByDescending { it.id },
+    )
+
+data class PlaylistDuplicateCheck(
+    val existingIds: Set<Long>,
+    val duplicateCount: Int,
+    val totalCount: Int,
+    val newTracks: List<Track>,
+) {
+    val hasDuplicates: Boolean get() = duplicateCount > 0
+}
+
+fun checkPlaylistDuplicates(
+    selectedTracks: List<Track>,
+    existingTrackIds: Set<Long>,
+): PlaylistDuplicateCheck {
+    val duplicateCount = selectedTracks.count { it.mediaStoreId in existingTrackIds }
+    val newTracks = selectedTracks.filter { it.mediaStoreId !in existingTrackIds }
+    return PlaylistDuplicateCheck(
+        existingIds = existingTrackIds,
+        duplicateCount = duplicateCount,
+        totalCount = selectedTracks.size,
+        newTracks = newTracks,
+    )
+}

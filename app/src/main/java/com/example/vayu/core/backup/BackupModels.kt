@@ -34,6 +34,7 @@ data class BackupPlaylist(
     val sortOrder: Int? = null,
     val createdAt: Long? = null,
     val updatedAt: Long? = null,
+    val pinnedAt: Long? = null,
     val tracks: List<BackupTrackRef>,
 )
 

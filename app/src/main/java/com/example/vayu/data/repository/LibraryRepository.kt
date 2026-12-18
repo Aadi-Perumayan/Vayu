@@ -20,6 +20,14 @@ data class DeviceDeleteResult(
     val failedTracks: List<Track> = emptyList(),
 )
 
+data class TrackLibraryDetails(
+    val track: Track? = null,
+    val countedPlays: Int = 0,
+    val lastPlayedAtMs: Long? = null,
+    val isFavorite: Boolean = false,
+    val playlistCount: Int = 0,
+)
+
 interface LibraryRepository {
     val tracks: Flow<List<Track>>
     val trackCount: Flow<Int>
@@ -60,6 +68,10 @@ interface LibraryRepository {
 
     suspend fun syncLibrary()
     suspend fun rebuildLibrary()
+    fun setAppInForeground(inForeground: Boolean)
+    fun observeUncheckedAudioInfoCount(trackIds: Collection<Long>): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
+    fun observeTrackLibraryDetails(mediaStoreId: Long): Flow<TrackLibraryDetails> =
+        kotlinx.coroutines.flow.flowOf(TrackLibraryDetails())
     suspend fun queryDeviceFolderStats(): Map<String, Int>
     suspend fun setScopeMode(mode: LibraryScopeMode)
     suspend fun setWhitelistFolders(rules: List<FolderScopeRule>)

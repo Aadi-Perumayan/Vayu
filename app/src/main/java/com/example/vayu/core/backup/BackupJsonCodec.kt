@@ -232,6 +232,9 @@ object BackupJsonCodec {
         if (playlist.updatedAt != null) {
             writer.name("updatedAt").value(playlist.updatedAt)
         }
+        if (playlist.pinnedAt != null) {
+            writer.name("pinnedAt").value(playlist.pinnedAt)
+        }
         writer.name("tracks").beginArray()
         for (track in playlist.tracks) {
             writeTrackRef(writer, track)
@@ -246,6 +249,7 @@ object BackupJsonCodec {
         var sortOrder: Int? = null
         var createdAt: Long? = null
         var updatedAt: Long? = null
+        var pinnedAt: Long? = null
         val tracks = mutableListOf<BackupTrackRef>()
         reader.beginObject()
         while (reader.hasNext()) {
@@ -255,6 +259,7 @@ object BackupJsonCodec {
                 "sortOrder" -> sortOrder = readNullableInt(reader)
                 "createdAt" -> createdAt = readNullableLong(reader)
                 "updatedAt" -> updatedAt = readNullableLong(reader)
+                "pinnedAt" -> pinnedAt = readNullableLong(reader)
                 "tracks" -> {
                     reader.beginArray()
                     while (reader.hasNext()) {
@@ -274,6 +279,7 @@ object BackupJsonCodec {
             sortOrder = sortOrder,
             createdAt = createdAt,
             updatedAt = updatedAt,
+            pinnedAt = pinnedAt,
             tracks = tracks,
         )
     }

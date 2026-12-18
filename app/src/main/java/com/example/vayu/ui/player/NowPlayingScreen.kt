@@ -2538,83 +2538,6 @@ private fun NowPlayingTrackMetadata(
 }
 
 @Composable
-private fun NowPlayingSeekControlSection(
-    trackId: Long,
-    positionMsFlow: StateFlow<Long>,
-    durationMs: Long,
-    isPlaying: Boolean,
-    isVisible: Boolean,
-    manualSeekTick: Long,
-    onSeekTo: (Long) -> Unit,
-) {
-    NowPlayingFlatSeekSection(
-        trackId = trackId,
-        positionMsFlow = positionMsFlow,
-        durationMs = durationMs,
-        isPlaying = isPlaying,
-        isVisible = isVisible,
-        manualSeekTick = manualSeekTick,
-        onSeekTo = onSeekTo,
-        restHeight = NOW_PLAYING_SEEK_RAIL_REST_HEIGHT_DP,
-        dragHeight = NOW_PLAYING_SEEK_RAIL_DRAG_HEIGHT_DP,
-        trackColorProvider = { NowPlayingSeekTrackWhite },
-        activeColorProvider = { NowPlayingPrimaryWhite },
-        timeTextColorProvider = { NowPlayingTimesWhite },
-    )
-}
-
-@Composable
-private fun NowPlayingTransportRow(
-    isPlaying: Boolean,
-    playButtonScale: Float,
-    onSkipPrevious: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
-) {
-    val prevCd = stringResource(R.string.now_playing_previous)
-    val nextCd = stringResource(R.string.now_playing_next)
-
-    Row(
-        modifier = Modifier
-            .widthIn(max = TRANSPORT_MAX_WIDTH_DP)
-            .fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlayerTransportIconButton(
-            icon = VayuIcons.Previous,
-            contentDescription = prevCd,
-            onClick = onSkipPrevious,
-            touchSize = TRANSPORT_SKIP_TOUCH_SIZE_DP,
-            iconSize = TRANSPORT_SKIP_ICON_SIZE_DP,
-            tintProvider = { NowPlayingPrimaryWhite },
-            rippleColor = NowPlayingPrimaryWhite,
-        )
-
-        PlayerPlayPauseButton(
-            isPlaying = isPlaying,
-            playButtonScale = playButtonScale,
-            onTogglePlayPause = onTogglePlayPause,
-            buttonSize = TRANSPORT_PLAY_TOUCH_SIZE_DP,
-            iconSize = TRANSPORT_PLAY_ICON_SIZE_DP,
-            containerColorProvider = { Color.Transparent },
-            glyphTintProvider = { NowPlayingPrimaryWhite },
-            rippleColor = NowPlayingPrimaryWhite,
-        )
-
-        PlayerTransportIconButton(
-            icon = VayuIcons.Next,
-            contentDescription = nextCd,
-            onClick = onSkipNext,
-            touchSize = TRANSPORT_SKIP_TOUCH_SIZE_DP,
-            iconSize = TRANSPORT_SKIP_ICON_SIZE_DP,
-            tintProvider = { NowPlayingPrimaryWhite },
-            rippleColor = NowPlayingPrimaryWhite,
-        )
-    }
-}
-
-@Composable
 private fun NowPlayingBottomDock(
     activeDockPanel: DockPanel,
     isQueueHighlighted: Boolean,
@@ -2810,13 +2733,6 @@ private val COVER_MAX_LARGE_DP = 420.dp
 private val PORTRAIT_MAX_CONTENT_WIDTH_DP = 520.dp
 private val TWO_PANE_MAX_WIDTH_DP = 1120.dp
 private val TWO_PANE_CONTROLS_MAX_WIDTH_DP = 540.dp
-private val NOW_PLAYING_SEEK_RAIL_REST_HEIGHT_DP = 8.dp
-private val NOW_PLAYING_SEEK_RAIL_DRAG_HEIGHT_DP = 12.dp
-private val TRANSPORT_MAX_WIDTH_DP = 360.dp
-private val TRANSPORT_SKIP_TOUCH_SIZE_DP = 72.dp
-private val TRANSPORT_SKIP_ICON_SIZE_DP = 48.dp
-private val TRANSPORT_PLAY_TOUCH_SIZE_DP = 80.dp
-private val TRANSPORT_PLAY_ICON_SIZE_DP = 56.dp
 private val COVER_FLASH_CIRCLE_SIZE_DP = 68.dp
 private val NowPlayingCoverShape = RoundedCornerShape(24.dp)
 private val NowPlayingCodecTagShape = RoundedCornerShape(6.dp)

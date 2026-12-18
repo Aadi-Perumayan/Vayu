@@ -21,10 +21,12 @@ import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.checkPlaylistDuplicates
 import com.example.vayu.data.repository.DeviceDeleteResult
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PlaylistRepository
 import com.example.vayu.data.repository.PreferencesRepository
+import com.example.vayu.data.repository.TrackLibraryDetails
 import com.example.vayu.lyrics.session.LyricsSessionCoordinator
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.PlaybackController
@@ -74,6 +76,9 @@ class MainViewModel @Inject constructor(
 
     private val _pendingDeleteConfirmation = MutableStateFlow<List<Track>?>(null)
     val pendingDeleteConfirmation: StateFlow<List<Track>?> = _pendingDeleteConfirmation.asStateFlow()
+
+    private val _isDeletingTracks = MutableStateFlow(false)
+    val isDeletingTracks: StateFlow<Boolean> = _isDeletingTracks.asStateFlow()
 
     private val _mediaStoreDeleteRequest = MutableSharedFlow<List<Track>>(extraBufferCapacity = 1)
     val mediaStoreDeleteRequest: SharedFlow<List<Track>> = _mediaStoreDeleteRequest.asSharedFlow()
@@ -132,6 +137,13 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = CoverShape.DEFAULT,
+        )
+
+    val showFormatBadge: StateFlow<Boolean> = preferencesRepository.showFormatBadge
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
         )
 
     val dockLabelsMode: StateFlow<DockLabelsMode> = preferencesRepository.dockLabelsMode
@@ -362,12 +374,12 @@ class MainViewModel @Inject constructor(
         if (tracks.isEmpty()) return
         viewModelScope.launch {
             val existingIds = playlistRepository.getPlaylistTrackIds(playlistId).toSet()
-            val duplicates = tracks.filter { it.mediaStoreId in existingIds }
-            if (duplicates.isNotEmpty()) {
+            val check = checkPlaylistDuplicates(tracks, existingIds)
+            if (check.hasDuplicates) {
                 _pendingDuplicate.value = PendingPlaylistDuplicateState(
                     playlistId = playlistId,
                     selectedTracks = tracks,
-                    duplicateCount = duplicates.size,
+                    duplicateCount = check.duplicateCount,
                     existingIds = existingIds,
                 )
             } else {
@@ -397,7 +409,7 @@ class MainViewModel @Inject constructor(
     fun confirmSkipDuplicates() {
         val pending = _pendingDuplicate.value ?: return
         _pendingDuplicate.value = null
-        val nonDuplicates = pending.selectedTracks.filter { it.mediaStoreId !in pending.existingIds }
+        val nonDuplicates = checkPlaylistDuplicates(pending.selectedTracks, pending.existingIds).newTracks
         if (nonDuplicates.isNotEmpty()) {
             viewModelScope.launch {
                 playlistRepository.addTracksToPlaylist(pending.playlistId, nonDuplicates)
@@ -409,6 +421,8 @@ class MainViewModel @Inject constructor(
                     },
                 )
             }
+        } else {
+            playbackController.showMessage("Nothing new to add")
         }
     }
 
@@ -441,8 +455,13 @@ class MainViewModel @Inject constructor(
 
         if (libraryRepository.hasAllFilesAccess()) {
             viewModelScope.launch {
-                val result = libraryRepository.deleteTracksDirectly(target)
-                handleDeleteResult(result)
+                if (target.size >= 10) _isDeletingTracks.value = true
+                try {
+                    val result = libraryRepository.deleteTracksDirectly(target)
+                    handleDeleteResult(result)
+                } finally {
+                    _isDeletingTracks.value = false
+                }
             }
         } else {
             _mediaStoreDeleteRequest.tryEmit(target)
@@ -451,14 +470,22 @@ class MainViewModel @Inject constructor(
 
     fun onMediaStoreDeleteConfirmed(requestedTracks: List<Track>) {
         viewModelScope.launch {
-            val result = libraryRepository.verifyAndCleanupMediaStoreDeletion(requestedTracks)
-            handleDeleteResult(result)
+            if (requestedTracks.size >= 10) _isDeletingTracks.value = true
+            try {
+                val result = libraryRepository.verifyAndCleanupMediaStoreDeletion(requestedTracks)
+                handleDeleteResult(result)
+            } finally {
+                _isDeletingTracks.value = false
+            }
         }
     }
 
     fun onMediaStoreDeleteCancelled() {
         playbackController.showMessage("Deletion cancelled")
     }
+
+    fun observeTrackLibraryDetails(mediaStoreId: Long): kotlinx.coroutines.flow.Flow<TrackLibraryDetails> =
+        libraryRepository.observeTrackLibraryDetails(mediaStoreId)
 
     fun onMediaStoreDeleteUnavailable(message: String) {
         playbackController.showMessage(message)

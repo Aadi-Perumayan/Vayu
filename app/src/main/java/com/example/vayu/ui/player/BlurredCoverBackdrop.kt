@@ -607,14 +607,10 @@ private fun LuminousZoneMeshBackdrop(
 }
 
 @Composable
-internal fun BlurredCoverBackdrop(
+internal fun rememberBlurredCoverState(
     track: Track?,
-    modifier: Modifier = Modifier,
-    colorSample: CoverColorSample? = null,
-    dynamicArtworkEnabled: Boolean = true,
-) {
+): BlurredBackdropState {
     val context = LocalContext.current
-    val motion = VayuThemeTokens.motion
     val allFilesGranted = remember(track?.mediaStoreId) { Environment.isExternalStorageManager() }
     val coverKey = remember(
         track?.mediaStoreId,
@@ -677,11 +673,22 @@ internal fun BlurredCoverBackdrop(
         loadedState = BlurredBackdropState(coverKey = coverKey, entry = entry)
     }
 
-    val displayState = if (loadedState.coverKey == coverKey) {
+    return if (loadedState.coverKey == coverKey) {
         loadedState
     } else {
         BlurredBackdropState(coverKey = coverKey, entry = cachedEntry)
     }
+}
+
+@Composable
+internal fun BlurredCoverBackdrop(
+    track: Track?,
+    modifier: Modifier = Modifier,
+    colorSample: CoverColorSample? = null,
+    dynamicArtworkEnabled: Boolean = true,
+) {
+    val motion = VayuThemeTokens.motion
+    val displayState = rememberBlurredCoverState(track = track)
     val isNeutralCover = dynamicArtworkEnabled && colorSample?.isNeutral == true
     val brightestCorner = colorSample?.brightestCorner ?: CoverCorner.TOP_LEFT
 

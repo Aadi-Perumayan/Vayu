@@ -12,8 +12,12 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,6 +122,100 @@ internal fun PlayerTopBarCircleButton(
         }
     }
 }
+
+internal enum class ControlsSize {
+    REGULAR,
+    COMPACT,
+}
+
+/**
+ * Shared transport row (Previous, Play/Pause, Next) used by Now Playing and Focus.
+ */
+@Composable
+internal fun NowPlayingTransportRow(
+    isPlaying: Boolean,
+    playButtonScale: Float,
+    onSkipPrevious: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    modifier: Modifier = Modifier,
+    controlsSize: ControlsSize = ControlsSize.REGULAR,
+) {
+    val prevCd = stringResource(R.string.now_playing_previous)
+    val nextCd = stringResource(R.string.now_playing_next)
+
+    val maxRowWidth = when (controlsSize) {
+        ControlsSize.REGULAR -> TRANSPORT_MAX_WIDTH_DP
+        ControlsSize.COMPACT -> COMPACT_TRANSPORT_MAX_WIDTH_DP
+    }
+    val skipTouchSize = when (controlsSize) {
+        ControlsSize.REGULAR -> TRANSPORT_SKIP_TOUCH_SIZE_DP
+        ControlsSize.COMPACT -> COMPACT_TRANSPORT_SKIP_TOUCH_SIZE_DP
+    }
+    val skipIconSize = when (controlsSize) {
+        ControlsSize.REGULAR -> TRANSPORT_SKIP_ICON_SIZE_DP
+        ControlsSize.COMPACT -> COMPACT_TRANSPORT_SKIP_ICON_SIZE_DP
+    }
+    val playTouchSize = when (controlsSize) {
+        ControlsSize.REGULAR -> TRANSPORT_PLAY_TOUCH_SIZE_DP
+        ControlsSize.COMPACT -> COMPACT_TRANSPORT_PLAY_TOUCH_SIZE_DP
+    }
+    val playIconSize = when (controlsSize) {
+        ControlsSize.REGULAR -> TRANSPORT_PLAY_ICON_SIZE_DP
+        ControlsSize.COMPACT -> COMPACT_TRANSPORT_PLAY_ICON_SIZE_DP
+    }
+
+    Row(
+        modifier = modifier
+            .widthIn(max = maxRowWidth)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerTransportIconButton(
+            icon = VayuIcons.Previous,
+            contentDescription = prevCd,
+            onClick = onSkipPrevious,
+            touchSize = skipTouchSize,
+            iconSize = skipIconSize,
+            tintProvider = { NowPlayingPrimaryWhite },
+            rippleColor = NowPlayingPrimaryWhite,
+        )
+
+        PlayerPlayPauseButton(
+            isPlaying = isPlaying,
+            playButtonScale = playButtonScale,
+            onTogglePlayPause = onTogglePlayPause,
+            buttonSize = playTouchSize,
+            iconSize = playIconSize,
+            containerColorProvider = { Color.Transparent },
+            glyphTintProvider = { NowPlayingPrimaryWhite },
+            rippleColor = NowPlayingPrimaryWhite,
+        )
+
+        PlayerTransportIconButton(
+            icon = VayuIcons.Next,
+            contentDescription = nextCd,
+            onClick = onSkipNext,
+            touchSize = skipTouchSize,
+            iconSize = skipIconSize,
+            tintProvider = { NowPlayingPrimaryWhite },
+            rippleColor = NowPlayingPrimaryWhite,
+        )
+    }
+}
+
+private val TRANSPORT_MAX_WIDTH_DP = 360.dp
+private val TRANSPORT_SKIP_TOUCH_SIZE_DP = 72.dp
+private val TRANSPORT_SKIP_ICON_SIZE_DP = 48.dp
+private val TRANSPORT_PLAY_TOUCH_SIZE_DP = 80.dp
+private val TRANSPORT_PLAY_ICON_SIZE_DP = 56.dp
+
+private val COMPACT_TRANSPORT_MAX_WIDTH_DP = 300.dp
+private val COMPACT_TRANSPORT_SKIP_TOUCH_SIZE_DP = 56.dp
+private val COMPACT_TRANSPORT_SKIP_ICON_SIZE_DP = 36.dp
+private val COMPACT_TRANSPORT_PLAY_TOUCH_SIZE_DP = 64.dp
+private val COMPACT_TRANSPORT_PLAY_ICON_SIZE_DP = 42.dp
 
 internal const val TRANSPORT_RIPPLE_ALPHA = 0.20f
 

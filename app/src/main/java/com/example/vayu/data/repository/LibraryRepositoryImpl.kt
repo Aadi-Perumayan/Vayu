@@ -39,15 +39,19 @@ import com.example.vayu.data.mediastore.FlacTagReader
 import com.example.vayu.data.mediastore.MediaStoreAudioSource
 import com.example.vayu.data.mediastore.NonMusicAudioFilter
 import com.example.vayu.lyrics.sidecar.TrackFileLocator
+import com.example.vayu.playback.AudioTechnicalInfoReader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -74,12 +78,15 @@ class LibraryRepositoryImpl @Inject constructor(
     private val flacTagReader: FlacTagReader,
     private val trackFileLocator: TrackFileLocator,
     private val preferencesRepository: PreferencesRepository,
+    private val audioTechnicalInfoReader: AudioTechnicalInfoReader,
 ) : LibraryRepository {
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
     private val scopeUpdateMutex = Mutex()
     private var tagEnrichmentJob: Job? = null
+    private var audioInfoBackfillJob: Job? = null
+    private val isAppInForeground = MutableStateFlow(false)
 
     private val _syncState = MutableStateFlow(SyncState())
     override val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
@@ -382,6 +389,37 @@ class LibraryRepositoryImpl @Inject constructor(
         lyricsDao.deleteTracksLyricsAndOrphans(ids)
     }
 
+    override fun setAppInForeground(inForeground: Boolean) {
+        isAppInForeground.value = inForeground
+    }
+
+    override fun observeUncheckedAudioInfoCount(trackIds: Collection<Long>): Flow<Int> {
+        if (trackIds.isEmpty()) return kotlinx.coroutines.flow.flowOf(0)
+        val idSet = if (trackIds is Set<Long>) trackIds else trackIds.toHashSet()
+        return trackDao.observeUncheckedAudioInfoIds()
+            .map { uncheckedIds ->
+                if (uncheckedIds.isEmpty()) 0 else uncheckedIds.count { it in idSet }
+            }
+            .flowOn(Dispatchers.Default)
+    }
+
+    override fun observeTrackLibraryDetails(mediaStoreId: Long): Flow<TrackLibraryDetails> =
+        combine(
+            trackDao.observeTrackById(mediaStoreId),
+            playHistoryDao.observeCountedPlayCountForTrack(mediaStoreId),
+            playHistoryDao.observeLastPlayedAtForTrack(mediaStoreId),
+            favoriteIds,
+            playlistDao.observePlaylistCountForTrack(mediaStoreId),
+        ) { entity, countedPlays, lastPlayedAtMs, favIds, playlistCount ->
+            TrackLibraryDetails(
+                track = entity?.toDomain(),
+                countedPlays = countedPlays,
+                lastPlayedAtMs = lastPlayedAtMs,
+                isFavorite = mediaStoreId in favIds,
+                playlistCount = playlistCount,
+            )
+        }.flowOn(Dispatchers.Default)
+
     override suspend fun syncLibrary() {
         runSync(fullRebuild = false)
     }
@@ -456,6 +494,7 @@ class LibraryRepositoryImpl @Inject constructor(
             try {
                 if (fullRebuild) {
                     tagEnrichmentJob?.cancel()
+                    audioInfoBackfillJob?.cancel()
                 }
                 val initialScope = preferencesRepository.getLibraryScopeConfig()
                 val scanResult = mediaStoreSource.queryAllAudio(initialScope)
@@ -496,10 +535,18 @@ class LibraryRepositoryImpl @Inject constructor(
 
                     val toDeleteIds = existingSnapshots.keys.filter { it !in currentIds }
 
-                    if (toUpsert.isNotEmpty() || toBackfillStats.isNotEmpty() || toDeleteIds.isNotEmpty()) {
+                    val finalUpsert = if (toUpsert.size in 1..INLINE_AUDIO_SCAN_LIMIT) {
+                        withContext(Dispatchers.IO) {
+                            toUpsert.map { enrichAudioInfoAtInsert(it) }
+                        }
+                    } else {
+                        toUpsert
+                    }
+
+                    if (finalUpsert.isNotEmpty() || toBackfillStats.isNotEmpty() || toDeleteIds.isNotEmpty()) {
                         withContext(Dispatchers.IO) {
                             trackDao.applySyncDiff(
-                                toUpsert = toUpsert,
+                                toUpsert = finalUpsert,
                                 toDeleteIds = toDeleteIds,
                                 toBackfillStats = toBackfillStats,
                             )
@@ -529,6 +576,7 @@ class LibraryRepositoryImpl @Inject constructor(
                 }
 
                 scheduleLazyTagFallback()
+                scheduleAudioInfoBackfill()
             } catch (e: SecurityException) {
                 _syncState.update {
                     it.copy(
@@ -712,7 +760,61 @@ class LibraryRepositoryImpl @Inject constructor(
         )
     }
 
+    private fun enrichAudioInfoAtInsert(entity: TrackEntity): TrackEntity {
+        val format = AudioFormat.entries.firstOrNull { it.name == entity.format } ?: AudioFormat.MP3
+        val scanned = runCatching {
+            audioTechnicalInfoReader.scanAudioInfo(entity.contentUri, format)
+        }.getOrNull()
+        val resolvedBitrate = scanned?.bitrateBps?.takeIf { it > 0 } ?: entity.bitrateBps
+        return entity.copy(
+            sampleRateHz = scanned?.sampleRateHz,
+            bitDepth = scanned?.bitDepth,
+            bitrateBps = resolvedBitrate,
+            audioInfoChecked = true,
+        )
+    }
+
+    private fun scheduleAudioInfoBackfill() {
+        if (audioInfoBackfillJob?.isActive == true) return
+        audioInfoBackfillJob = syncScope.launch {
+            runCatching {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            }
+            delay(AUDIO_INFO_STARTUP_DELAY_MS)
+            while (true) {
+                if (!isAppInForeground.value) {
+                    isAppInForeground.first { it }
+                }
+                val batch = trackDao.getTracksNeedingAudioInfo(AUDIO_INFO_BACKFILL_BATCH_SIZE)
+                if (batch.isEmpty()) break
+
+                for (entity in batch) {
+                    if (!isAppInForeground.value) {
+                        isAppInForeground.first { it }
+                    }
+                    val format = AudioFormat.entries.firstOrNull { it.name == entity.format }
+                        ?: AudioFormat.MP3
+                    val scanned = runCatching {
+                        audioTechnicalInfoReader.scanAudioInfo(entity.contentUri, format)
+                    }.getOrNull()
+                    trackDao.updateAudioInfo(
+                        mediaStoreId = entity.mediaStoreId,
+                        sampleRateHz = scanned?.sampleRateHz,
+                        bitDepth = scanned?.bitDepth,
+                        bitrateBps = scanned?.bitrateBps,
+                    )
+                    yield()
+                    delay(AUDIO_INFO_ITEM_DELAY_MS)
+                }
+            }
+        }
+    }
+
     private companion object {
         const val TAG_FALLBACK_BATCH_SIZE = 25
+        const val AUDIO_INFO_BACKFILL_BATCH_SIZE = 50
+        const val INLINE_AUDIO_SCAN_LIMIT = 10
+        const val AUDIO_INFO_STARTUP_DELAY_MS = 2_000L
+        const val AUDIO_INFO_ITEM_DELAY_MS = 10L
     }
 }

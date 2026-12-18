@@ -68,6 +68,10 @@ class VayuIconsTest {
             "Volume" to VayuIcons.Volume,
             "Bell" to VayuIcons.Bell,
             "Battery" to VayuIcons.Battery,
+            "BatteryEmpty" to VayuIcons.BatteryEmpty,
+            "BatteryLow" to VayuIcons.BatteryLow,
+            "BatteryMedium" to VayuIcons.BatteryMedium,
+            "BatteryFull" to VayuIcons.BatteryFull,
             "Shield" to VayuIcons.Shield,
             "ExternalLink" to VayuIcons.ExternalLink,
             "Document" to VayuIcons.Document,
@@ -75,7 +79,7 @@ class VayuIconsTest {
             "Rebuild" to VayuIcons.Rebuild,
         )
 
-        assertEquals(60, allIcons.size)
+        assertEquals(64, allIcons.size)
 
         allIcons.forEach { (name, vector) ->
             assertEquals("$name defaultWidth", 24.dp, vector.defaultWidth)

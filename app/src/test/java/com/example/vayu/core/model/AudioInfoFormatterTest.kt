@@ -147,6 +147,23 @@ class AudioInfoFormatterTest {
     }
 
     @Test
+    fun isHiRes_matchesLosslessBitDepthAndSampleRateRules() {
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.FLAC, null, null))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.WAV, null, null))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.FLAC, 16, 44_100))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.WAV, 16, 48_000))
+        assertTrue(AudioInfoFormatter.isHiRes(AudioFormat.FLAC, 24, 48_000))
+        assertTrue(AudioInfoFormatter.isHiRes(AudioFormat.FLAC, 16, 96_000))
+        assertTrue(AudioInfoFormatter.isHiRes(AudioFormat.WAV, 24, null))
+        assertTrue(AudioInfoFormatter.isHiRes(AudioFormat.FLAC, null, 88_200))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.MP3, 24, 96_000))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.MP3, 16, 44_100))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.M4A, 24, 96_000))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.OGG, 24, 96_000))
+        assertFalse(AudioInfoFormatter.isHiRes(AudioFormat.OPUS, 24, 96_000))
+    }
+
+    @Test
     fun headerParsers_returnNullOnTruncatedOrInvalidInput() {
         assertNull(FlacStreamInfoParser.parse(ByteArrayInputStream(byteArrayOf(1, 2, 3))))
         assertNull(WavHeaderParser.parse(ByteArrayInputStream("NOTAWAV".toByteArray())))

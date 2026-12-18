@@ -39,6 +39,7 @@ object DatabaseModule {
             VayuDatabase.MIGRATION_5_6,
             VayuDatabase.MIGRATION_6_7,
             VayuDatabase.MIGRATION_7_8,
+            VayuDatabase.MIGRATION_8_9,
         )
         .build()
 

@@ -94,6 +94,7 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_5_6,
                 VayuDatabase.MIGRATION_6_7,
                 VayuDatabase.MIGRATION_7_8,
+                VayuDatabase.MIGRATION_8_9,
             )
             .build()
 
@@ -183,6 +184,7 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_5_6,
                 VayuDatabase.MIGRATION_6_7,
                 VayuDatabase.MIGRATION_7_8,
+                VayuDatabase.MIGRATION_8_9,
             )
             .build()
 
@@ -293,6 +295,7 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_5_6,
                 VayuDatabase.MIGRATION_6_7,
                 VayuDatabase.MIGRATION_7_8,
+                VayuDatabase.MIGRATION_8_9,
             )
             .build()
 
@@ -317,6 +320,94 @@ class VayuDatabaseMigrationTest {
                 )
                 val updatedSnapshots = migratedDb.trackDao().getSyncSnapshots()
                 assertEquals(950_000, updatedSnapshots[0].bitrateBps)
+            }
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun migrate8To9_preservesTracksAndPlaylistsWithAudioInfoDefaults() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(dbName)
+
+        val callback = object : SupportSQLiteOpenHelper.Callback(8) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                createV5Schema(db)
+                VayuDatabase.MIGRATION_5_6.migrate(db)
+                VayuDatabase.MIGRATION_6_7.migrate(db)
+                VayuDatabase.MIGRATION_7_8.migrate(db)
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build(),
+        )
+
+        helper.writableDatabase.use { db ->
+            db.execSQL(
+                """
+                INSERT INTO tracks VALUES (
+                    404, 'content://media/external/audio/media/404', 'Track Four', 'Artist Four', 4,
+                    'Album Four', 40, NULL, 'Classical', 4, 2024, 320000, 456789, 'audio/flac', 'FLAC',
+                    'track_four.flac', 'Music/Classical/', 'Music/Classical', 1, 4000, 4000, 1, NULL, 1411000
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                "INSERT INTO playlists (id, name, description, customCoverPath, createdAtMs, updatedAtMs) VALUES (2, 'Hi-Res', NULL, NULL, 500, 600)",
+            )
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, VayuDatabase::class.java, dbName)
+            .addMigrations(
+                VayuDatabase.MIGRATION_1_2,
+                VayuDatabase.MIGRATION_2_3,
+                VayuDatabase.MIGRATION_3_4,
+                VayuDatabase.MIGRATION_4_5,
+                VayuDatabase.MIGRATION_5_6,
+                VayuDatabase.MIGRATION_6_7,
+                VayuDatabase.MIGRATION_7_8,
+                VayuDatabase.MIGRATION_8_9,
+            )
+            .build()
+
+        try {
+            val openHelper = migratedDb.openHelper.writableDatabase
+            openHelper.query("SELECT sampleRateHz, bitDepth, audioInfoChecked, bitrateBps FROM tracks WHERE mediaStoreId = 404").use { c ->
+                assertTrue(c.moveToFirst())
+                assertTrue(c.isNull(0))
+                assertTrue(c.isNull(1))
+                assertEquals(0, c.getInt(2))
+                assertEquals(1411000, c.getInt(3))
+            }
+            openHelper.query("SELECT pinnedAt FROM playlists WHERE id = 2").use { c ->
+                assertTrue(c.moveToFirst())
+                assertTrue(c.isNull(0))
+            }
+
+            runBlocking {
+                val unchecked = migratedDb.trackDao().getTracksNeedingAudioInfo(50)
+                assertEquals(1, unchecked.size)
+                assertEquals(404L, unchecked[0].mediaStoreId)
+
+                migratedDb.trackDao().updateAudioInfo(
+                    mediaStoreId = 404L,
+                    sampleRateHz = 96_000,
+                    bitDepth = 24,
+                    bitrateBps = null,
+                )
+                assertTrue(migratedDb.trackDao().getTracksNeedingAudioInfo(50).isEmpty())
+                val updated = migratedDb.trackDao().getTracksByIdsSync(listOf(404L)).first()
+                assertEquals(96_000, updated.sampleRateHz)
+                assertEquals(24, updated.bitDepth)
+                assertEquals(true, updated.audioInfoChecked)
+                assertEquals(1411000, updated.bitrateBps)
             }
         } finally {
             migratedDb.close()

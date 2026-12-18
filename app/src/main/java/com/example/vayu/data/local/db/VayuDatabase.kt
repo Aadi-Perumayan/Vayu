@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LyricsContentEntity::class,
         TrackLyricsEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(PlayHistoryConverters::class)
@@ -247,6 +247,15 @@ abstract class VayuDatabase : RoomDatabase() {
         val MIGRATION_7_8: Migration = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `tracks` ADD COLUMN `bitrateBps` INTEGER DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `sampleRateHz` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `bitDepth` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `audioInfoChecked` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `playlists` ADD COLUMN `pinnedAt` INTEGER DEFAULT NULL")
             }
         }
     }

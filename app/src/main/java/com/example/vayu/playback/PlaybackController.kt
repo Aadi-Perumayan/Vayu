@@ -67,6 +67,7 @@ class PlaybackController @Inject constructor(
     private var mediaController: MediaController? = null
     private var positionTickerJob: Job? = null
     private var messageClearJob: Job? = null
+    private var pendingMessageAction: (() -> Unit)? = null
     private var audioInfoJob: Job? = null
     private var lastAudioInfoKey: String? = null
 
@@ -353,8 +354,20 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    fun showMessage(message: String) {
-        showTransientMessage(message)
+    fun showMessage(
+        message: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        showTransientMessage(message, actionLabel, onAction)
+    }
+
+    fun invokeMessageAction() {
+        val action = pendingMessageAction
+        pendingMessageAction = null
+        messageClearJob?.cancel()
+        _uiState.update { it.copy(quietMessage = null, quietMessageActionLabel = null) }
+        action?.invoke()
     }
 
     fun clearQueue() {
@@ -792,13 +805,28 @@ class PlaybackController @Inject constructor(
         )
     }
 
-    private fun showTransientMessage(message: String) {
+    private fun showTransientMessage(
+        message: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
         messageClearJob?.cancel()
-        _uiState.update { it.copy(quietMessage = message) }
+        pendingMessageAction = if (actionLabel != null && onAction != null) onAction else null
+        _uiState.update {
+            it.copy(
+                quietMessage = message,
+                quietMessageActionLabel = if (pendingMessageAction != null) actionLabel else null,
+            )
+        }
         messageClearJob = scope.launch {
             delay(MESSAGE_AUTO_DISMISS_MS)
+            pendingMessageAction = null
             _uiState.update { state ->
-                if (state.quietMessage == message) state.copy(quietMessage = null) else state
+                if (state.quietMessage == message) {
+                    state.copy(quietMessage = null, quietMessageActionLabel = null)
+                } else {
+                    state
+                }
             }
         }
     }

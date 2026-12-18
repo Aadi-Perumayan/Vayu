@@ -34,6 +34,7 @@ fun TrackOptionsSheet(
     onGoToAlbum: () -> Unit,
     onGoToArtist: () -> Unit,
     onViewInfo: () -> Unit,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
     onDeleteFromDevice: (() -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
@@ -152,6 +153,16 @@ fun TrackOptionsSheet(
                     onViewInfo()
                 },
             )
+            if (onRemoveFromPlaylist != null) {
+                ActionRow(
+                    icon = VayuIcons.Delete,
+                    label = "Remove from this playlist",
+                    onClick = {
+                        onDismiss()
+                        onRemoveFromPlaylist()
+                    },
+                )
+            }
             if (onDeleteFromDevice != null) {
                 ActionGroupDivider()
                 ActionRow(

@@ -9,6 +9,9 @@ import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.PlaylistTrackEntry
+import com.example.vayu.core.model.checkPlaylistDuplicates
+import com.example.vayu.core.model.computePlaylistInfoState
+import com.example.vayu.core.model.sortPlaylistsWithPinnedFirst
 import com.example.vayu.core.model.SmartPlaylist
 import com.example.vayu.core.model.SmartPlaylistCalculator
 import com.example.vayu.core.model.SmartPlaylistType
@@ -91,7 +94,7 @@ data class PlaylistsUiState(
 @HiltViewModel
 class PlaylistsViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
-    libraryRepository: LibraryRepository,
+    private val libraryRepository: LibraryRepository,
     private val preferencesRepository: PreferencesRepository,
     private val playbackController: PlaybackController,
     private val embeddedArtworkLoader: EmbeddedArtworkLoader,
@@ -136,7 +139,7 @@ class PlaylistsViewModel @Inject constructor(
         },
     ) { playlists, smartPlaylists, isSmartListsExpanded, (isScanning, themeMode, dynamicArtworkEnabled) ->
         PlaylistsTabUiState(
-            playlists = playlists,
+            playlists = sortPlaylistsWithPinnedFirst(playlists),
             smartPlaylists = smartPlaylists,
             isSmartListsExpanded = isSmartListsExpanded,
             isScanning = isScanning,
@@ -212,7 +215,22 @@ class PlaylistsViewModel @Inject constructor(
     }
 
     fun observePlaylistDetails(playlistId: Long): Flow<PlaylistDetails?> =
-        playlistRepository.observePlaylistDetails(playlistId)
+        combine(
+            playlistRepository.observePlaylistDetails(playlistId),
+            libraryRepository.tracks,
+        ) { details, libraryTracks ->
+            details?.let { d ->
+                val byId = libraryTracks.associateBy { it.mediaStoreId }
+                val enrichedEntries = d.entries.map { entry ->
+                    val live = byId[entry.track.mediaStoreId]
+                    if (live != null) entry.copy(track = live) else entry
+                }
+                d.copy(
+                    entries = enrichedEntries,
+                    infoState = computePlaylistInfoState(enrichedEntries.map { it.track }),
+                )
+            }
+        }.flowOn(Dispatchers.Default).distinctUntilChanged()
 
     fun observeSmartPlaylistDetails(type: SmartPlaylistType): Flow<PlaylistDetails?> =
         smartPlaylistsFlow.map { smartList ->
@@ -240,8 +258,9 @@ class PlaylistsViewModel @Inject constructor(
                         track = track,
                     )
                 },
+                infoState = computePlaylistInfoState(tracks),
             )
-        }.distinctUntilChanged()
+        }.flowOn(Dispatchers.Default).distinctUntilChanged()
 
     fun createPlaylist(name: String, description: String?) {
         if (name.isBlank()) return
@@ -275,16 +294,19 @@ class PlaylistsViewModel @Inject constructor(
         if (tracks.isEmpty()) return
         viewModelScope.launch {
             val existingIds = playlistRepository.getPlaylistTrackIds(playlistId).toSet()
-            val duplicates = tracks.filter { it.mediaStoreId in existingIds }
-            if (duplicates.isNotEmpty()) {
+            val check = checkPlaylistDuplicates(tracks, existingIds)
+            if (check.hasDuplicates) {
                 _pendingMultiDuplicate.value = MultiDuplicateState(
                     playlistId = playlistId,
                     selectedTracks = tracks,
-                    duplicateCount = duplicates.size,
+                    duplicateCount = check.duplicateCount,
                     existingIds = existingIds,
                 )
             } else {
                 playlistRepository.addTracksToPlaylist(playlistId, tracks)
+                playbackController.showMessage(
+                    if (tracks.size == 1) "Added to playlist" else "Added ${tracks.size} tracks to playlist",
+                )
             }
         }
     }
@@ -294,17 +316,33 @@ class PlaylistsViewModel @Inject constructor(
         _pendingMultiDuplicate.value = null
         viewModelScope.launch {
             playlistRepository.addTracksToPlaylist(pending.playlistId, pending.selectedTracks)
+            playbackController.showMessage(
+                if (pending.selectedTracks.size == 1) {
+                    "Added to playlist"
+                } else {
+                    "Added ${pending.selectedTracks.size} tracks to playlist"
+                },
+            )
         }
     }
 
     fun confirmSkipDuplicates() {
         val pending = _pendingMultiDuplicate.value ?: return
         _pendingMultiDuplicate.value = null
-        val nonDuplicates = pending.selectedTracks.filter { it.mediaStoreId !in pending.existingIds }
+        val nonDuplicates = checkPlaylistDuplicates(pending.selectedTracks, pending.existingIds).newTracks
         if (nonDuplicates.isNotEmpty()) {
             viewModelScope.launch {
                 playlistRepository.addTracksToPlaylist(pending.playlistId, nonDuplicates)
+                playbackController.showMessage(
+                    if (nonDuplicates.size == 1) {
+                        "Added 1 new track to playlist"
+                    } else {
+                        "Added ${nonDuplicates.size} new tracks to playlist"
+                    },
+                )
             }
+        } else {
+            playbackController.showMessage("Nothing new to add")
         }
     }
 
@@ -324,10 +362,54 @@ class PlaylistsViewModel @Inject constructor(
         }
     }
 
+    fun removeTrackWithUndo(playlistId: Long, entry: PlaylistTrackEntry) {
+        viewModelScope.launch {
+            playlistRepository.removeTrack(playlistId, entry.entryId)
+            playbackController.showMessage(
+                message = "Removed from playlist",
+                actionLabel = "Undo",
+                onAction = {
+                    viewModelScope.launch {
+                        playlistRepository.restoreTrackAtPosition(
+                            playlistId = playlistId,
+                            track = entry.track,
+                            positionOrder = entry.positionOrder,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun togglePinPlaylist(playlist: Playlist) {
+        viewModelScope.launch {
+            val nextPinned = playlist.pinnedAt == null
+            playlistRepository.setPlaylistPinned(playlist.id, nextPinned)
+            playbackController.showMessage(if (nextPinned) "Pinned" else "Unpinned")
+        }
+    }
+
     fun removeTracks(playlistId: Long, entryIds: Set<Long>) {
         if (entryIds.isEmpty()) return
         viewModelScope.launch {
             playlistRepository.removeTracks(playlistId, entryIds)
+        }
+    }
+
+    fun removeTracksWithUndo(playlistId: Long, entries: List<PlaylistTrackEntry>) {
+        if (entries.isEmpty()) return
+        val entryIds = entries.map { it.entryId }.toSet()
+        viewModelScope.launch {
+            playlistRepository.removeTracks(playlistId, entryIds)
+            playbackController.showMessage(
+                message = "Removed from playlist",
+                actionLabel = "Undo",
+                onAction = {
+                    viewModelScope.launch {
+                        playlistRepository.restoreTracksAtPositions(playlistId, entries)
+                    }
+                },
+            )
         }
     }
 

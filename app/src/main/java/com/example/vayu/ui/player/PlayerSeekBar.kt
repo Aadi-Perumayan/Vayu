@@ -110,6 +110,46 @@ fun formatTime(ms: Long): String {
 }
 
 @Composable
+internal fun NowPlayingSeekControlSection(
+    trackId: Long,
+    positionMsFlow: StateFlow<Long>,
+    durationMs: Long,
+    isPlaying: Boolean,
+    isVisible: Boolean,
+    manualSeekTick: Long,
+    onSeekTo: (Long) -> Unit,
+    controlsSize: ControlsSize = ControlsSize.REGULAR,
+) {
+    val restHeight = when (controlsSize) {
+        ControlsSize.REGULAR -> NOW_PLAYING_SEEK_RAIL_REST_HEIGHT_DP
+        ControlsSize.COMPACT -> FOCUS_SEEK_RAIL_REST_HEIGHT_DP
+    }
+    val dragHeight = when (controlsSize) {
+        ControlsSize.REGULAR -> NOW_PLAYING_SEEK_RAIL_DRAG_HEIGHT_DP
+        ControlsSize.COMPACT -> FOCUS_SEEK_RAIL_DRAG_HEIGHT_DP
+    }
+    NowPlayingFlatSeekSection(
+        trackId = trackId,
+        positionMsFlow = positionMsFlow,
+        durationMs = durationMs,
+        isPlaying = isPlaying,
+        isVisible = isVisible,
+        manualSeekTick = manualSeekTick,
+        onSeekTo = onSeekTo,
+        restHeight = restHeight,
+        dragHeight = dragHeight,
+        trackColorProvider = { NowPlayingSeekTrackWhite },
+        activeColorProvider = { NowPlayingPrimaryWhite },
+        timeTextColorProvider = { NowPlayingTimesWhite },
+    )
+}
+
+private val NOW_PLAYING_SEEK_RAIL_REST_HEIGHT_DP = 8.dp
+private val NOW_PLAYING_SEEK_RAIL_DRAG_HEIGHT_DP = 12.dp
+private val FOCUS_SEEK_RAIL_REST_HEIGHT_DP = 6.dp
+private val FOCUS_SEEK_RAIL_DRAG_HEIGHT_DP = 10.dp
+
+@Composable
 internal fun NowPlayingFlatSeekSection(
     trackId: Long,
     positionMsFlow: StateFlow<Long>,

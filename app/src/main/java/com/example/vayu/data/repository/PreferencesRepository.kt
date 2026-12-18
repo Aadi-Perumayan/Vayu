@@ -44,6 +44,8 @@ interface PreferencesRepository {
     val amoledBlack: Flow<Boolean>
     val surfaceStyle: Flow<SurfaceStyle>
         get() = kotlinx.coroutines.flow.flowOf(SurfaceStyle.DEFAULT)
+    val showFormatBadge: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(true)
     val listDensity: Flow<ListDensity>
         get() = kotlinx.coroutines.flow.flowOf(ListDensity.DEFAULT)
     val cardRoundness: Flow<CardRoundness>
@@ -95,6 +97,7 @@ interface PreferencesRepository {
     suspend fun setTintCoversWithTheme(enabled: Boolean) {}
     suspend fun setAmoledBlack(enabled: Boolean)
     suspend fun setSurfaceStyle(style: SurfaceStyle) {}
+    suspend fun setShowFormatBadge(enabled: Boolean) {}
     suspend fun setListDensity(density: ListDensity) {}
     suspend fun setCardRoundness(roundness: CardRoundness) {}
     suspend fun setCoverShape(shape: CoverShape) {}
@@ -157,6 +160,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val tintCoversWithTheme: Flow<Boolean> = dataStore.tintCoversWithTheme
     override val amoledBlack: Flow<Boolean> = dataStore.amoledBlack
     override val surfaceStyle: Flow<SurfaceStyle> = dataStore.surfaceStyle
+    override val showFormatBadge: Flow<Boolean> = dataStore.showFormatBadge
     override val listDensity: Flow<ListDensity> = dataStore.listDensity
     override val cardRoundness: Flow<CardRoundness> = dataStore.cardRoundness
     override val coverShape: Flow<CoverShape> = dataStore.coverShape
@@ -231,6 +235,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setSurfaceStyle(style: SurfaceStyle) {
         dataStore.setSurfaceStyle(style)
+    }
+
+    override suspend fun setShowFormatBadge(enabled: Boolean) {
+        dataStore.setShowFormatBadge(enabled)
     }
 
     override suspend fun setListDensity(density: ListDensity) {

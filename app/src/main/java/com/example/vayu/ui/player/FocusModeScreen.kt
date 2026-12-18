@@ -1,7 +1,13 @@
 package com.example.vayu.ui.player
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.SystemClock
 import android.text.format.DateFormat
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -9,6 +15,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -17,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,9 +36,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,27 +54,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
@@ -80,7 +99,10 @@ import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverPalette
+import com.example.vayu.lyrics.model.LyricsDisplayStatus
+import com.example.vayu.lyrics.model.LyricsLine
 import com.example.vayu.lyrics.model.LyricsUiState
+import com.example.vayu.lyrics.parser.LrcParser
 import com.example.vayu.playback.PlaybackUiState
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
@@ -92,8 +114,37 @@ import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import com.example.vayu.ui.navigation.selectTransitionKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import java.util.Calendar
+import kotlin.math.roundToInt
+
+internal data class FocusBatteryState(
+    val percent: Int,
+    val isCharging: Boolean,
+)
+
+internal fun parseBatteryIntent(intent: Intent?): FocusBatteryState? {
+    if (intent == null) return null
+    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+    if (level < 0 || scale <= 0) return null
+    val percent = ((level * 100f) / scale.toFloat()).roundToInt().coerceIn(0, 100)
+    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+        status == BatteryManager.BATTERY_STATUS_FULL
+    return FocusBatteryState(percent = percent, isCharging = isCharging)
+}
+
+internal enum class FocusOverlay {
+    NONE,
+    LYRICS,
+}
+
+internal fun toggleFocusOverlay(
+    current: FocusOverlay,
+    target: FocusOverlay,
+): FocusOverlay = if (current == target) FocusOverlay.NONE else target
 
 internal enum class FocusLayoutMode {
     PORTRAIT,
@@ -148,7 +199,7 @@ fun FocusModeScreen(
     onPasteLyrics: () -> Unit = {},
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
 ) {
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var activeOverlay by rememberSaveable { mutableStateOf(FocusOverlay.NONE) }
     var isStopwatchVisible by rememberSaveable { mutableStateOf(false) }
     var stopwatchIsRunning by rememberSaveable { mutableStateOf(false) }
     var stopwatchAccumulatedMs by rememberSaveable { mutableLongStateOf(0L) }
@@ -182,7 +233,7 @@ fun FocusModeScreen(
         stopwatchTickElapsedMs = SystemClock.elapsedRealtime()
     }
 
-    val isClockActive = isForeground && !showLyrics
+    val isClockActive = isForeground
     LaunchedEffect(isClockActive) {
         if (!isClockActive) return@LaunchedEffect
         while (isActive) {
@@ -197,7 +248,7 @@ fun FocusModeScreen(
         }
     }
 
-    val shouldTickStopwatch = stopwatchIsRunning && isStopwatchVisible && isForeground && !showLyrics
+    val shouldTickStopwatch = stopwatchIsRunning && isStopwatchVisible && isForeground
     LaunchedEffect(shouldTickStopwatch, isStopwatchVisible, stopwatchIsRunning) {
         stopwatchTickElapsedMs = SystemClock.elapsedRealtime()
         if (!shouldTickStopwatch) return@LaunchedEffect
@@ -223,9 +274,38 @@ fun FocusModeScreen(
         FocusStopwatchMath.elapsedMs(stopwatchState, stopwatchTickElapsedMs)
     }
 
+    var batteryState by remember { mutableStateOf<FocusBatteryState?>(null) }
+    DisposableEffect(context, isForeground) {
+        if (!isForeground) {
+            onDispose {}
+        } else {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    parseBatteryIntent(intent)?.let { batteryState = it }
+                }
+            }
+            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val sticky = ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            parseBatteryIntent(sticky)?.let { batteryState = it }
+            onDispose {
+                try {
+                    context.unregisterReceiver(receiver)
+                } catch (_: IllegalArgumentException) {
+                    // Already unregistered.
+                }
+            }
+        }
+    }
+
+    val isLyricsOverlayVisible = activeOverlay == FocusOverlay.LYRICS
     val latestOnLyricsVisibilityChanged by rememberUpdatedState(onLyricsVisibilityChanged)
-    DisposableEffect(showLyrics) {
-        latestOnLyricsVisibilityChanged(showLyrics)
+    DisposableEffect(isLyricsOverlayVisible) {
+        latestOnLyricsVisibilityChanged(isLyricsOverlayVisible)
         onDispose {
             latestOnLyricsVisibilityChanged(false)
         }
@@ -234,7 +314,7 @@ fun FocusModeScreen(
     val track = playbackState.currentTrack
     if (track == null) {
         LaunchedEffect(Unit) {
-            showLyrics = false
+            activeOverlay = FocusOverlay.NONE
             onExit()
         }
         return
@@ -243,33 +323,21 @@ fun FocusModeScreen(
     KeepScreenOnEffect(
         settingEnabled = keepScreenOnEnabled,
         isPlaying = playbackState.isPlaying,
-        isScreenActive = !showLyrics,
+        isScreenActive = true,
     )
-    ImmersiveStatusBarEffect(active = !showLyrics)
+    ImmersiveStatusBarEffect(active = true)
 
     val motion = VayuThemeTokens.motion
     val backProgress = rememberPredictiveBackProgress(
-        enabled = !showLyrics,
+        enabled = true,
         reducedMotion = motion.reducedMotion,
         onCommit = onExit,
     )
-    val lyricsTransition = remember(motion) {
-        buildTransitionSpecTable(
-            motion = motion,
-            tabEnter = EnterTransition.None,
-            tabExit = ExitTransition.None,
-        ).getValue(
-            selectTransitionKind(
-                destinationType = VayuDestinationType.OVERLAY_MODE,
-                reducedMotion = motion.reducedMotion,
-            ),
-        )
-    }
 
     VayuAlwaysDarkScope(
         darkCoverPalette = darkCoverPalette,
         dynamicArtworkEnabled = dynamicArtworkEnabled,
-    ) { appColors ->
+    ) { _ ->
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -286,11 +354,15 @@ fun FocusModeScreen(
             FocusModeContent(
                 track = track,
                 playbackState = playbackState,
+                lyricsState = lyricsState,
                 positionMsFlow = positionMsFlow,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 hasDarkPalette = darkCoverPalette != null,
-                isControlsVisible = !showLyrics,
+                isControlsVisible = isForeground,
+                isForeground = isForeground,
+                activeOverlay = activeOverlay,
                 clockDisplay = clockDisplay,
+                batteryState = batteryState,
                 isStopwatchVisible = isStopwatchVisible,
                 stopwatchElapsedMs = displayedStopwatchMs,
                 isStopwatchRunning = stopwatchIsRunning,
@@ -314,41 +386,15 @@ fun FocusModeScreen(
                     stopwatchTickElapsedMs = SystemClock.elapsedRealtime()
                 },
                 onExit = onExit,
-                onOpenLyrics = { showLyrics = true },
+                onToggleLyricsOverlay = {
+                    activeOverlay = toggleFocusOverlay(activeOverlay, FocusOverlay.LYRICS)
+                },
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipNext = onSkipNext,
                 onSkipPrevious = onSkipPrevious,
                 onSeekTo = onSeekTo,
                 modifier = Modifier.fillMaxSize(),
             )
-
-            AnimatedVisibility(
-                visible = showLyrics,
-                enter = lyricsTransition.enter,
-                exit = lyricsTransition.exit,
-            ) {
-                LyricsScreen(
-                    track = track,
-                    playbackState = playbackState,
-                    lyricsState = lyricsState,
-                    positionMsFlow = positionMsFlow,
-                    dynamicArtworkEnabled = dynamicArtworkEnabled,
-                    nowPlayingBackground = nowPlayingBackground,
-                    darkCoverPalette = darkCoverPalette,
-                    isVisible = showLyrics,
-                    keepScreenOnEnabled = keepScreenOnEnabled,
-                    appColorsOverride = appColors,
-                    onCollapse = { showLyrics = false },
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSkipNext = onSkipNext,
-                    onSkipPrevious = onSkipPrevious,
-                    onSeekTo = onSeekTo,
-                    onRetryLyrics = onRetryLyrics,
-                    onChooseAnotherResult = onChooseLyricsResult,
-                    onImportLrc = onImportLrcFile,
-                    onPasteLyrics = onPasteLyrics,
-                )
-            }
         }
     }
 }
@@ -357,11 +403,15 @@ fun FocusModeScreen(
 private fun FocusModeContent(
     track: Track,
     playbackState: PlaybackUiState,
+    lyricsState: LyricsUiState,
     positionMsFlow: StateFlow<Long>,
     dynamicArtworkEnabled: Boolean,
     hasDarkPalette: Boolean,
     isControlsVisible: Boolean,
+    isForeground: Boolean,
+    activeOverlay: FocusOverlay,
     clockDisplay: BedsideClockDisplay,
+    batteryState: FocusBatteryState?,
     isStopwatchVisible: Boolean,
     stopwatchElapsedMs: Long,
     isStopwatchRunning: Boolean,
@@ -369,7 +419,7 @@ private fun FocusModeContent(
     onToggleStopwatchRunning: () -> Unit,
     onResetStopwatch: () -> Unit,
     onExit: () -> Unit,
-    onOpenLyrics: () -> Unit,
+    onToggleLyricsOverlay: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -425,8 +475,9 @@ private fun FocusModeContent(
                         onClick = onExit,
                     )
 
-                    FocusClockLabel(
+                    FocusClockAndBatteryRow(
                         clockDisplay = clockDisplay,
+                        batteryState = batteryState,
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 8.dp),
@@ -506,7 +557,7 @@ private fun FocusModeContent(
 
                             Spacer(modifier = Modifier.height(sectionGap))
 
-                            NowPlayingFlatSeekSection(
+                            NowPlayingSeekControlSection(
                                 trackId = track.mediaStoreId,
                                 positionMsFlow = positionMsFlow,
                                 durationMs = playbackState.durationMs,
@@ -514,16 +565,18 @@ private fun FocusModeContent(
                                 isVisible = isControlsVisible,
                                 manualSeekTick = manualSeekTick,
                                 onSeekTo = handleSeekTo,
+                                controlsSize = ControlsSize.COMPACT,
                             )
 
                             Spacer(modifier = Modifier.height(sectionGap))
 
-                            FocusTransportControls(
+                            NowPlayingTransportRow(
                                 isPlaying = playbackState.isPlaying,
                                 playButtonScale = playButtonScale,
                                 onSkipPrevious = onSkipPrevious,
                                 onTogglePlayPause = onTogglePlayPause,
                                 onSkipNext = onSkipNext,
+                                controlsSize = ControlsSize.COMPACT,
                             )
 
                             Spacer(modifier = Modifier.height(sectionGap))
@@ -615,7 +668,7 @@ private fun FocusModeContent(
 
                                     Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
 
-                                    NowPlayingFlatSeekSection(
+                                    NowPlayingSeekControlSection(
                                         trackId = track.mediaStoreId,
                                         positionMsFlow = positionMsFlow,
                                         durationMs = playbackState.durationMs,
@@ -623,16 +676,18 @@ private fun FocusModeContent(
                                         isVisible = isControlsVisible,
                                         manualSeekTick = manualSeekTick,
                                         onSeekTo = handleSeekTo,
+                                        controlsSize = ControlsSize.COMPACT,
                                     )
 
                                     Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
 
-                                    FocusTransportControls(
+                                    NowPlayingTransportRow(
                                         isPlaying = playbackState.isPlaying,
                                         playButtonScale = playButtonScale,
                                         onSkipPrevious = onSkipPrevious,
                                         onTogglePlayPause = onTogglePlayPause,
                                         onSkipNext = onSkipNext,
+                                        controlsSize = ControlsSize.COMPACT,
                                     )
 
                                     Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
@@ -666,7 +721,10 @@ private fun FocusModeContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FocusClockLabel(clockDisplay = clockDisplay)
+                        FocusClockAndBatteryRow(
+                            clockDisplay = clockDisplay,
+                            batteryState = batteryState,
+                        )
 
                         PlayerTopBarCircleButton(
                             icon = VayuIcons.Stopwatch,
@@ -769,48 +827,6 @@ private fun FocusTrackMetadata(track: Track) {
 }
 
 @Composable
-private fun FocusTransportControls(
-    isPlaying: Boolean,
-    playButtonScale: Float,
-    onSkipPrevious: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
-) {
-    val prevCd = stringResource(R.string.now_playing_previous)
-    val nextCd = stringResource(R.string.now_playing_next)
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlayerTransportIconButton(
-            icon = VayuIcons.Previous,
-            contentDescription = prevCd,
-            onClick = onSkipPrevious,
-            iconSize = 28.dp,
-            rippleColor = Color.White,
-        )
-
-        PlayerPlayPauseButton(
-            isPlaying = isPlaying,
-            playButtonScale = playButtonScale,
-            onTogglePlayPause = onTogglePlayPause,
-            buttonSize = FOCUS_PLAY_BUTTON_SIZE_DP,
-            iconSize = 28.dp,
-            rippleColor = Color.White,
-        )
-
-        PlayerTransportIconButton(
-            icon = VayuIcons.Next,
-            contentDescription = nextCd,
-            onClick = onSkipNext,
-            iconSize = 28.dp,
-            rippleColor = Color.White,
-        )
-    }
-}
-
-@Composable
 private fun FocusLyricsPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -873,6 +889,62 @@ private fun FocusLyricsPill(
 }
 
 @Composable
+private fun FocusClockAndBatteryRow(
+    clockDisplay: BedsideClockDisplay,
+    batteryState: FocusBatteryState?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FocusClockLabel(clockDisplay = clockDisplay)
+        if (batteryState != null) {
+            Spacer(modifier = Modifier.width(10.dp))
+            val batteryIcon = when {
+                batteryState.isCharging -> VayuIcons.Battery
+                batteryState.percent < 15 -> VayuIcons.BatteryEmpty
+                batteryState.percent < 40 -> VayuIcons.BatteryLow
+                batteryState.percent < 75 -> VayuIcons.BatteryMedium
+                else -> VayuIcons.BatteryFull
+            }
+            val isLowUnplugged = batteryState.percent < 15 && !batteryState.isCharging
+            val batteryCd = if (batteryState.isCharging) {
+                "Battery ${batteryState.percent} percent, charging"
+            } else {
+                "Battery ${batteryState.percent} percent"
+            }
+            Row(
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = batteryCd
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                VayuTintedIcon(
+                    imageVector = batteryIcon,
+                    contentDescription = null,
+                    tint = { if (isLowUnplugged) colors.error else colors.secondaryText },
+                    modifier = Modifier.size(16.dp),
+                )
+                VayuColorText(
+                    text = "${batteryState.percent}%",
+                    color = { colors.secondaryText },
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun FocusClockLabel(
     clockDisplay: BedsideClockDisplay,
     modifier: Modifier = Modifier,
@@ -916,7 +988,6 @@ private val FOCUS_COVER_MAX_COMPACT_DP = 344.dp
 private val FOCUS_COVER_MAX_LARGE_DP = 420.dp
 private val FOCUS_PORTRAIT_MAX_CONTENT_WIDTH_DP = 480.dp
 private val FOCUS_TWO_PANE_MAX_WIDTH_DP = 1120.dp
-private val FOCUS_PLAY_BUTTON_SIZE_DP = 68.dp
 private val FOCUS_PORTRAIT_CONTROLS_RESERVE_DP = 328.dp
 private val FOCUS_PORTRAIT_MIN_COVER_DP = 160.dp
 private val FOCUS_TIGHT_HEIGHT_THRESHOLD_DP = 560.dp

@@ -92,3 +92,4 @@ val LocalCoverShape = staticCompositionLocalOf { CoverShape.DEFAULT }
 val LocalDockLabelsMode = staticCompositionLocalOf { DockLabelsMode.DEFAULT }
 val LocalProgressBarStyle = staticCompositionLocalOf { ProgressBarStyle.DEFAULT }
 val LocalLyricsTextSize = staticCompositionLocalOf { LyricsTextSize.DEFAULT }
+val LocalShowFormatBadge = staticCompositionLocalOf { true }

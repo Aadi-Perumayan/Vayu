@@ -25,6 +25,7 @@ data class PlaylistEntity(
     val customCoverPath: String? = null,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    val pinnedAt: Long? = null,
 )
 
 @Entity(
@@ -133,6 +134,7 @@ fun PlaylistWithTracks.toDomainPlaylist(): Playlist {
         coverTracks = domainTracks.take(16),
         createdAtMs = playlist.createdAtMs,
         updatedAtMs = playlist.updatedAtMs,
+        pinnedAt = playlist.pinnedAt,
     )
 }
 

@@ -229,44 +229,27 @@ fun PlaylistEditorDialog(
 }
 
 @Composable
-fun SingleDuplicateDialog(
-    trackTitle: String,
-    onDismiss: () -> Unit,
-    onAddAnyway: () -> Unit,
-) {
-    VayuDialog(
-        title = "Already in this playlist",
-        body = "\"$trackTitle\" is already in this playlist.",
-        confirmLabel = "Add anyway",
-        dismissLabel = "Skip",
-        onDismissRequest = onDismiss,
-        onConfirm = onAddAnyway,
-    )
-}
-
-@Composable
-fun MultiDuplicateDialog(
+fun AlreadyInPlaylistDialog(
     duplicateCount: Int,
     totalCount: Int,
     onDismiss: () -> Unit,
-    onAddAll: () -> Unit,
+    onAddAnyway: () -> Unit,
     onSkipDuplicates: () -> Unit,
 ) {
-    val summaryText = if (duplicateCount == totalCount) {
-        if (totalCount == 1) "1 track is already in this playlist." else "All $totalCount selected tracks are already in this playlist."
+    val bodyText = if (totalCount == 1) {
+        "This song is already in this playlist"
     } else {
-        "$duplicateCount of $totalCount tracks are already in this playlist."
+        "$duplicateCount of $totalCount songs are already in this playlist"
     }
 
     VayuDialog(
         title = "Already in this playlist",
-        body = summaryText,
-        confirmLabel = "Add all",
-        secondaryActionLabel = "Skip duplicates",
-        onSecondaryAction = onSkipDuplicates,
-        dismissLabel = stringResource(R.string.action_cancel),
+        body = bodyText,
+        confirmLabel = "Add anyway",
+        onConfirm = onAddAnyway,
+        dismissLabel = "Skip those",
+        onDismissAction = onSkipDuplicates,
         onDismissRequest = onDismiss,
-        onConfirm = onAddAll,
     )
 }
 

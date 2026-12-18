@@ -1,5 +1,6 @@
 package com.example.vayu.core.backup
 
+import com.example.vayu.data.repository.BackupRestoreRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -235,6 +236,96 @@ class BackupRestoreTest {
         assertEquals(key1, key2)
         assertTrue(key1 != key3)
         assertTrue(key1 != key4)
+    }
+
+    @Test
+    fun playlistPinnedAt_roundTripsWithAndWithoutFieldAndSkipsUnknownKeys() = runBlocking {
+        val sb = StringBuilder()
+        val playlists = listOf(
+            BackupPlaylist(
+                name = "Pinned Mix",
+                pinnedAt = 1_700_000_123L,
+                tracks = emptyList(),
+            ),
+            BackupPlaylist(
+                name = "Unpinned Mix",
+                pinnedAt = null,
+                tracks = emptyList(),
+            ),
+        )
+        BackupJsonCodec.writeBackup(
+            writer = TestStreamingJsonWriter(sb),
+            header = BackupHeader(formatVersion = 1, appVersionName = "1.0", createdAtEpochMs = 100L),
+            playlists = playlists.asSequence(),
+            favourites = emptySequence(),
+            history = emptySequence(),
+            settings = emptySequence(),
+        )
+        val json = sb.toString()
+        assertTrue(json.contains("\"pinnedAt\":1700000123"))
+
+        val restored = mutableListOf<BackupPlaylist>()
+        BackupJsonCodec.streamRestore(
+            reader = TestStreamingJsonReader(json),
+            onPlaylist = { restored += it },
+            onFavourite = {},
+            onHistoryRow = {},
+            onSetting = {},
+        )
+        assertEquals(2, restored.size)
+        assertEquals(1_700_000_123L, restored[0].pinnedAt)
+        assertNull(restored[1].pinnedAt)
+
+        // Old backup without pinnedAt + unknown key still loads
+        val legacyJson = """
+            {"formatVersion":1,"appVersionName":"0.9","createdAtEpochMs":50,"playlists":[{"name":"Legacy","futureField":42,"tracks":[]}],"favourites":[],"history":[],"settings":[]}
+        """.trimIndent()
+        val legacyRestored = mutableListOf<BackupPlaylist>()
+        BackupJsonCodec.streamRestore(
+            reader = TestStreamingJsonReader(legacyJson),
+            onPlaylist = { legacyRestored += it },
+            onFavourite = {},
+            onHistoryRow = {},
+            onSetting = {},
+        )
+        assertEquals(1, legacyRestored.size)
+        assertEquals("Legacy", legacyRestored[0].name)
+        assertNull(legacyRestored[0].pinnedAt)
+    }
+
+    @Test
+    fun mergeVsReplace_pinRulesPreserveExistingOnMergeAndApplyFileOnReplace() {
+        assertEquals(
+            500L,
+            BackupRestoreRepository.resolveRestoredPlaylistPinnedAt(
+                existingPinnedAt = null,
+                backupPinnedAt = 500L,
+                mode = BackupRestoreMode.MERGE,
+            ),
+        )
+        assertEquals(
+            999L,
+            BackupRestoreRepository.resolveRestoredPlaylistPinnedAt(
+                existingPinnedAt = 999L,
+                backupPinnedAt = 500L,
+                mode = BackupRestoreMode.MERGE,
+            ),
+        )
+        assertEquals(
+            500L,
+            BackupRestoreRepository.resolveRestoredPlaylistPinnedAt(
+                existingPinnedAt = 999L,
+                backupPinnedAt = 500L,
+                mode = BackupRestoreMode.REPLACE,
+            ),
+        )
+        assertNull(
+            BackupRestoreRepository.resolveRestoredPlaylistPinnedAt(
+                existingPinnedAt = 999L,
+                backupPinnedAt = null,
+                mode = BackupRestoreMode.REPLACE,
+            ),
+        )
     }
 }
 

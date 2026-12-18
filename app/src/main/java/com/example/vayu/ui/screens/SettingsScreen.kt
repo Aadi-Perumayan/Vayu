@@ -201,6 +201,7 @@ private enum class SettingsEntryKey {
     APPEARANCE_LIST_DENSITY,
     APPEARANCE_CARD_ROUNDNESS,
     APPEARANCE_COVER_SHAPE,
+    APPEARANCE_SHOW_FORMAT_BADGE,
     APPEARANCE_DOCK_LABELS,
     APPEARANCE_PROGRESS_BAR_STYLE,
     APPEARANCE_LYRICS_TEXT_SIZE,
@@ -407,6 +408,7 @@ fun SettingsScreen(
         onSelectListDensity = viewModel::setListDensity,
         onSelectCardRoundness = viewModel::setCardRoundness,
         onSelectCoverShape = viewModel::setCoverShape,
+        onSetShowFormatBadge = viewModel::setShowFormatBadge,
         onSelectDockLabelsMode = viewModel::setDockLabelsMode,
         onSelectProgressBarStyle = viewModel::setProgressBarStyle,
         onSelectLyricsTextSize = viewModel::setLyricsTextSize,
@@ -982,6 +984,7 @@ private fun buildSettingsSectionSpecs(
     onSelectListDensity: (ListDensity) -> Unit,
     onSelectCardRoundness: (CardRoundness) -> Unit,
     onSelectCoverShape: (CoverShape) -> Unit,
+    onSetShowFormatBadge: (Boolean) -> Unit,
     onSelectDockLabelsMode: (DockLabelsMode) -> Unit,
     onSelectProgressBarStyle: (ProgressBarStyle) -> Unit,
     onSelectLyricsTextSize: (LyricsTextSize) -> Unit,
@@ -1441,6 +1444,22 @@ private fun buildSettingsSectionSpecs(
                         },
                     )
                 },
+            )
+        },
+        SettingsRowEntry(
+            id = SettingsEntryKey.APPEARANCE_SHOW_FORMAT_BADGE,
+            title = "Show format badge",
+            subtitle = "Shows FLAC, MP3 and bit depth on track rows",
+            keywords = listOf("format", "badge", "flac", "bit depth", "quality"),
+        ) { title, subtitle ->
+            SettingsRow(
+                icon = VayuIcons.Info,
+                title = title,
+                description = subtitle,
+                trailing = SettingsRowTrailing.Switch(
+                    checked = uiState.showFormatBadge,
+                    onCheckedChange = onSetShowFormatBadge,
+                ),
             )
         },
         SettingsRowEntry(

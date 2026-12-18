@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
+import com.example.vayu.core.designsystem.LocalShowFormatBadge
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -90,6 +91,7 @@ import com.example.vayu.ui.components.RegisterJumpToCurrentTrackTarget
 import com.example.vayu.ui.components.SelectionActionBar
 import com.example.vayu.ui.components.SelectionTopBar
 import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.components.TrackFormatBadge
 import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import java.text.DateFormat
@@ -840,22 +842,13 @@ private fun QueueRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (isAvailable && showFlacBadge) {
+                val showFormatBadge = LocalShowFormatBadge.current
+                if (isAvailable && showFormatBadge) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(shapes.pill)
-                            .drawBehind { drawRect(colors.selectedFill) }
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    ) {
-                        VayuColorText(
-                            text = "FLAC",
-                            style = badgeStyle,
-                            color = { colors.accentText },
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    TrackFormatBadge(
+                        track = track,
+                        badgeStyle = badgeStyle,
+                    )
                 }
             }
         }

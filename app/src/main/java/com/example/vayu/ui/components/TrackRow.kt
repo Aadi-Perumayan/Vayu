@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.example.vayu.core.designsystem.LocalShowFormatBadge
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMeshBackground
@@ -54,7 +55,9 @@ import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.resolveCoverShape
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.model.AudioFormat
+import com.example.vayu.core.model.AudioInfoFormatter
 import com.example.vayu.core.model.ThemeMode
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverAppearance
@@ -108,7 +111,7 @@ fun TrackRow(
     isPlaying: Boolean = false,
     onTogglePlayPause: (() -> Unit)? = null,
     showDuration: Boolean = true,
-    showFormatBadge: Boolean = true,
+    showFormatBadge: Boolean = LocalShowFormatBadge.current,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -122,7 +125,6 @@ fun TrackRow(
 
     val fallbackSeed = remember(track.album, track.artist) { track.album + track.artist }
     val durationText = remember(track.durationMs) { formatTime(track.durationMs) }
-    val showFlacBadge = showFormatBadge && shouldShowFlacBadge(track)
 
     val titleStyle = remember(typography.trackTitle) {
         typography.trackTitle.copy(
@@ -277,10 +279,11 @@ fun TrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (isLargeFontScale && (showFlacBadge || showDuration)) {
+            if (isLargeFontScale && (showFormatBadge || showDuration)) {
                 Spacer(modifier = Modifier.size(spacing.iconGap))
                 TrackMetadataEndCluster(
-                    showFlacBadge = showFlacBadge,
+                    track = track,
+                    showFormatBadge = showFormatBadge,
                     showDuration = showDuration,
                     durationText = durationText,
                     badgeStyle = badgeStyle,
@@ -289,10 +292,11 @@ fun TrackRow(
             }
         }
 
-        if (!isLargeFontScale && (showFlacBadge || showDuration)) {
+        if (!isLargeFontScale && (showFormatBadge || showDuration)) {
             Spacer(modifier = Modifier.width(spacing.compact))
             TrackMetadataEndCluster(
-                showFlacBadge = showFlacBadge,
+                track = track,
+                showFormatBadge = showFormatBadge,
                 showDuration = showDuration,
                 durationText = durationText,
                 badgeStyle = badgeStyle,
@@ -384,7 +388,8 @@ fun TrackRow(
 
 @Composable
 private fun TrackMetadataEndCluster(
-    showFlacBadge: Boolean,
+    track: Track,
+    showFormatBadge: Boolean,
     showDuration: Boolean,
     durationText: String,
     badgeStyle: androidx.compose.ui.text.TextStyle,
@@ -397,22 +402,11 @@ private fun TrackMetadataEndCluster(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.compact),
     ) {
-        if (showFlacBadge) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .drawBehind { drawRect(colors.selectedFill) }
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                VayuColorText(
-                    text = "FLAC",
-                    style = badgeStyle,
-                    color = { colors.accentText },
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+        if (showFormatBadge) {
+            TrackFormatBadge(
+                track = track,
+                badgeStyle = badgeStyle,
+            )
         }
         if (showDuration) {
             VayuColorText(
@@ -423,6 +417,41 @@ private fun TrackMetadataEndCluster(
                 softWrap = false,
             )
         }
+    }
+}
+
+@Composable
+fun TrackFormatBadge(
+    track: Track,
+    modifier: Modifier = Modifier,
+    badgeStyle: androidx.compose.ui.text.TextStyle = VayuThemeTokens.typography.supportingLabel.copy(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.05.em,
+    ),
+) {
+    val colors = VayuThemeTokens.colors
+    val badgeText = AudioInfoFormatter.formatTrackRowBadge(track.format, track.bitDepth)
+    val isHiRes = AudioInfoFormatter.isHiRes(track.format, track.bitDepth, track.sampleRateHz)
+    Box(
+        modifier = modifier
+            .vayuSurface(
+                shape = CircleShape,
+                isSelected = isHiRes,
+                selectedBorder = false,
+                showBorder = !isHiRes,
+            )
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        VayuColorText(
+            text = badgeText,
+            style = badgeStyle,
+            color = { if (isHiRes) colors.accentText else colors.secondaryText },
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

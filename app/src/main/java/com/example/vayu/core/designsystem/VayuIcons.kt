@@ -1085,6 +1085,68 @@ object VayuIcons {
         }
     }
 
+    val BatteryEmpty: ImageVector by lazy {
+        vayuIcon(name = "BatteryEmpty") {
+            batteryOutlinePaths()
+        }
+    }
+
+    val BatteryLow: ImageVector by lazy {
+        vayuIcon(name = "BatteryLow") {
+            batteryOutlinePaths()
+            filledPath {
+                moveTo(5.2f, 9.2f)
+                lineTo(8.8f, 9.2f)
+                lineTo(8.8f, 14.8f)
+                lineTo(5.2f, 14.8f)
+                close()
+            }
+        }
+    }
+
+    val BatteryMedium: ImageVector by lazy {
+        vayuIcon(name = "BatteryMedium") {
+            batteryOutlinePaths()
+            filledPath {
+                moveTo(5.2f, 9.2f)
+                lineTo(12.8f, 9.2f)
+                lineTo(12.8f, 14.8f)
+                lineTo(5.2f, 14.8f)
+                close()
+            }
+        }
+    }
+
+    val BatteryFull: ImageVector by lazy {
+        vayuIcon(name = "BatteryFull") {
+            batteryOutlinePaths()
+            filledPath {
+                moveTo(5.2f, 9.2f)
+                lineTo(17.8f, 9.2f)
+                lineTo(17.8f, 14.8f)
+                lineTo(5.2f, 14.8f)
+                close()
+            }
+        }
+    }
+
+    private fun ImageVector.Builder.batteryOutlinePaths() {
+        outlinePath {
+            moveTo(5.5f, 7.5f)
+            lineTo(17.5f, 7.5f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 19.5f, 9.5f)
+            lineTo(19.5f, 14.5f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 17.5f, 16.5f)
+            lineTo(5.5f, 16.5f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 3.5f, 14.5f)
+            lineTo(3.5f, 9.5f)
+            arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 5.5f, 7.5f)
+            close()
+            moveTo(21f, 10.5f)
+            lineTo(21f, 13.5f)
+        }
+    }
+
     val Shield: ImageVector by lazy {
         vayuIcon(name = "Shield") {
             outlinePath {
@@ -1189,6 +1251,23 @@ object VayuIcons {
             }
             filledPath {
                 dotAt(12f, 12f, radius = 2f)
+            }
+        }
+    }
+
+    val Pin: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        vayuIcon("Pin") {
+            outlinePath {
+                moveTo(9f, 4f)
+                lineTo(15f, 4f)
+                moveTo(10f, 4f)
+                lineTo(9.5f, 10f)
+                lineTo(6.5f, 13.5f)
+                lineTo(17.5f, 13.5f)
+                lineTo(14.5f, 10f)
+                lineTo(14f, 4f)
+                moveTo(12f, 13.5f)
+                lineTo(12f, 20.5f)
             }
         }
     }

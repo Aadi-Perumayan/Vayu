@@ -19,6 +19,12 @@ abstract class PlayHistoryDao {
     @Query("SELECT COUNT(*) FROM play_history WHERE counted = 1")
     abstract fun observeCountedPlayCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM play_history WHERE trackId = :trackId AND counted = 1")
+    abstract fun observeCountedPlayCountForTrack(trackId: Long): Flow<Int>
+
+    @Query("SELECT MAX(startedAt) FROM play_history WHERE trackId = :trackId AND counted = 1")
+    abstract fun observeLastPlayedAtForTrack(trackId: Long): Flow<Long?>
+
     @Query(
         """
         SELECT trackId, title, artist, genre, trackAddedAt, startedAt, utcOffsetMinutes, listenedMs, endReason, counted
