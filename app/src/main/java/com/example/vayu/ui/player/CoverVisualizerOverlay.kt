@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -32,11 +33,17 @@ import kotlin.math.min
 import kotlin.math.sin
 
 private const val VISUALIZER_FRAME_INTERVAL_NS = 33_333_333L // ~30 fps
-private const val VISUALIZER_RING_COUNT = VisualizerAudioAnalyzer.BAND_COUNT
-private const val VISUALIZER_WAVE_POINTS = VisualizerAudioAnalyzer.WAVEFORM_POINTS
+private const val VISUALIZER_RING_COUNT = CoverVisualizerMath.RING_COUNT
+private const val VISUALIZER_RAW_WAVE_POINTS = VisualizerAudioAnalyzer.WAVEFORM_POINTS
+private const val VISUALIZER_WAVE_POINTS = CoverVisualizerMath.WAVE_POINT_COUNT
+private const val WAVE_PHASE_STEP_PRIMARY = 0.11f
+private const val WAVE_PHASE_STEP_SECONDARY = -0.15f
 
-private val RingBaseFractions = floatArrayOf(0.14f, 0.21f, 0.28f, 0.35f, 0.42f)
-private val RingAlphas = floatArrayOf(0.86f, 0.70f, 0.56f, 0.42f, 0.30f)
+internal data class VisualizerResolvedPalette(
+    val ringColors: List<Color>,
+    val wavePrimaryColor: Color,
+    val waveSecondaryColor: Color,
+)
 
 internal fun resolveVisualizerColors(
     coverColorSample: CoverColorSample?,
@@ -48,6 +55,31 @@ internal fun resolveVisualizerColors(
     return List(VISUALIZER_RING_COUNT + 1) { idx ->
         Color(zones[idx % zones.size].argb)
     }
+}
+
+internal fun resolveVisualizerPalette(
+    coverColorSample: CoverColorSample?,
+): VisualizerResolvedPalette {
+    val ringColors = resolveVisualizerColors(coverColorSample)
+    if (coverColorSample == null || coverColorSample.isNeutral || coverColorSample.zoneColors.isEmpty()) {
+        return VisualizerResolvedPalette(
+            ringColors = ringColors,
+            wavePrimaryColor = Color.White.copy(alpha = 0.90f),
+            waveSecondaryColor = Color.White.copy(alpha = 0.55f),
+        )
+    }
+    val zones = coverColorSample.zoneColors
+    val primary = Color(zones[0].argb)
+    val secondary = if (zones.size > 1) {
+        Color(zones[1].argb)
+    } else {
+        lerp(primary, Color.White, 0.28f)
+    }
+    return VisualizerResolvedPalette(
+        ringColors = ringColors,
+        wavePrimaryColor = primary.copy(alpha = 0.90f),
+        waveSecondaryColor = secondary.copy(alpha = 0.72f),
+    )
 }
 
 @Composable
@@ -77,11 +109,18 @@ internal fun CoverVisualizerOverlay(
         }
     }
 
-    val palette = remember(coverColorSample) { resolveVisualizerColors(coverColorSample) }
+    val palette = remember(coverColorSample) { resolveVisualizerPalette(coverColorSample) }
     val targetBands = remember { FloatArray(VISUALIZER_RING_COUNT) }
-    val displayBands = remember { FloatArray(VISUALIZER_RING_COUNT) }
+    val bassHistory = remember { CoverVisualizerMath.BassHistoryBuffer() }
+    val rawWave = remember { FloatArray(VISUALIZER_RAW_WAVE_POINTS) }
     val targetWave = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
     val displayWave = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val waveScratch = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val ringRadiiScratch = remember { FloatArray(VISUALIZER_RING_COUNT) }
+    val primaryWaveYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val secondaryWaveYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val phaseState = remember { FloatArray(2) } // [0] = primaryPhase, [1] = secondaryPhase
+    val overallLevelState = remember { FloatArray(2) } // [0] = smoothedBass, [1] = overallLevel
     var frameTick by remember { mutableLongStateOf(0L) }
 
     val shouldAnimate = isVisible && isPlaying && isResumed == 1L && !reducedMotion
@@ -89,9 +128,12 @@ internal fun CoverVisualizerOverlay(
     LaunchedEffect(shouldAnimate) {
         if (!shouldAnimate) {
             targetBands.fill(0f)
-            displayBands.fill(0f)
+            bassHistory.clear()
+            rawWave.fill(0f)
             targetWave.fill(0f)
             displayWave.fill(0f)
+            overallLevelState[0] = 0f
+            overallLevelState[1] = 0f
             frameTick++
             return@LaunchedEffect
         }
@@ -100,13 +142,30 @@ internal fun CoverVisualizerOverlay(
             withFrameNanos { frameTimeNs ->
                 if (lastSampleNs == 0L || frameTimeNs - lastSampleNs >= VISUALIZER_FRAME_INTERVAL_NS) {
                     lastSampleNs = frameTimeNs
-                    onSampleFrame(targetBands, targetWave, true)
+                    onSampleFrame(targetBands, rawWave, true)
+
+                    val shapedBass = CoverVisualizerMath.shapeBassLevel(targetBands)
+                    val nextBass = CoverVisualizerMath.smoothBassLevel(overallLevelState[0], shapedBass)
+                    overallLevelState[0] = nextBass
+                    bassHistory.push(nextBass)
+
+                    var bandSum = 0f
                     for (i in 0 until VISUALIZER_RING_COUNT) {
-                        displayBands[i] += (targetBands[i] - displayBands[i]) * 0.55f
+                        bandSum += targetBands[i]
                     }
+                    val targetOverall = (bandSum / VISUALIZER_RING_COUNT.toFloat()).coerceIn(0f, 1f)
+                    overallLevelState[1] += (targetOverall - overallLevelState[1]) * 0.40f
+
+                    CoverVisualizerMath.decimateAndLowPassWaveform(
+                        rawWaveform = rawWave,
+                        outPoints = targetWave,
+                        scratch = waveScratch,
+                    )
                     for (i in 0 until VISUALIZER_WAVE_POINTS) {
-                        displayWave[i] += (targetWave[i] - displayWave[i]) * 0.6f
+                        displayWave[i] += (targetWave[i] - displayWave[i]) * 0.45f
                     }
+                    phaseState[0] = (phaseState[0] + WAVE_PHASE_STEP_PRIMARY) % (2f * PI.toFloat())
+                    phaseState[1] = (phaseState[1] + WAVE_PHASE_STEP_SECONDARY) % (2f * PI.toFloat())
                     frameTick++
                 }
             }
@@ -120,17 +179,16 @@ internal fun CoverVisualizerOverlay(
             .drawWithCache {
                 val ringStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                 val waveStroke = Stroke(
-                    width = 2.5.dp.toPx(),
+                    width = 2.75.dp.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 )
-                val upperWavePath = Path()
-                val lowerWavePath = Path()
+                val primaryWavePath = Path()
+                val secondaryWavePath = Path()
                 val edgeEnvelope = FloatArray(VISUALIZER_WAVE_POINTS) { i ->
                     val t = i.toFloat() / (VISUALIZER_WAVE_POINTS - 1).coerceAtLeast(1)
-                    sin(PI * t).toFloat()
+                    CoverVisualizerMath.waveEdgeEnvelope(t)
                 }
-                val waveColor = palette[VISUALIZER_RING_COUNT].copy(alpha = 0.90f)
 
                 onDrawBehind {
                     // Read frameTick so Compose invalidates draw phase on each ~30fps step
@@ -142,43 +200,77 @@ internal fun CoverVisualizerOverlay(
                     val minDim = min(w, h)
                     if (minDim <= 0f) return@onDrawBehind
 
+                    val isRest = reducedMotion || !isPlaying
                     val center = Offset(w * 0.5f, h * 0.5f)
-                    val maxRingAmp = minDim * 0.030f
+                    CoverVisualizerMath.computeRingRadii(
+                        minDim = minDim,
+                        bassHistory = bassHistory,
+                        isRest = isRest,
+                        outRadii = ringRadiiScratch,
+                    )
 
                     for (i in 0 until VISUALIZER_RING_COUNT) {
-                        val level = if (reducedMotion || !isPlaying) 0f else displayBands[i]
-                        val radius = minDim * RingBaseFractions[i] + level * maxRingAmp
                         drawCircle(
-                            color = palette[i].copy(alpha = RingAlphas[i]),
-                            radius = radius,
+                            color = palette.ringColors[i].copy(alpha = CoverVisualizerMath.RING_ALPHAS[i]),
+                            radius = ringRadiiScratch[i],
                             center = center,
                             style = ringStroke,
                         )
                     }
 
                     val centerY = h * 0.5f
-                    val maxWaveAmp = minDim * 0.14f
+                    val maxWaveAmp = h * 0.26f
                     val stepX = w / (VISUALIZER_WAVE_POINTS - 1).coerceAtLeast(1)
+                    val overallLevel = if (isRest) 0f else overallLevelState[1]
+                    val phase1 = phaseState[0]
+                    val phase2 = phaseState[1]
 
-                    upperWavePath.rewind()
-                    lowerWavePath.rewind()
                     for (i in 0 until VISUALIZER_WAVE_POINTS) {
-                        val x = i * stepX
-                        val sample = if (reducedMotion || !isPlaying) 0f else displayWave[i]
-                        val dy = sample * maxWaveAmp * edgeEnvelope[i]
-                        val yUpper = centerY - dy
-                        val yLower = centerY + dy
-                        if (i == 0) {
-                            upperWavePath.moveTo(x, yUpper)
-                            lowerWavePath.moveTo(x, yLower)
+                        if (isRest) {
+                            primaryWaveYs[i] = centerY
+                            secondaryWaveYs[i] = centerY
                         } else {
-                            upperWavePath.lineTo(x, yUpper)
-                            lowerWavePath.lineTo(x, yLower)
+                            val t = i.toFloat() / (VISUALIZER_WAVE_POINTS - 1).coerceAtLeast(1)
+                            val sample = displayWave[i]
+                            val env = edgeEnvelope[i]
+                            val carrier1 = sin(t * 2f * PI.toFloat() * 1.75f + phase1)
+                            val carrier2 = sin(t * 2f * PI.toFloat() * 2.35f + phase2)
+                            val disp1 = (sample * 0.55f + overallLevel * 0.45f * carrier1) * maxWaveAmp * env
+                            val disp2 = (-sample * 0.45f + overallLevel * 0.55f * carrier2) * (maxWaveAmp * 0.85f) * env
+                            primaryWaveYs[i] = centerY - disp1
+                            secondaryWaveYs[i] = centerY + disp2
                         }
                     }
-                    drawPath(path = upperWavePath, color = waveColor, style = waveStroke)
-                    drawPath(path = lowerWavePath, color = waveColor.copy(alpha = 0.55f), style = waveStroke)
+
+                    buildSmoothWavePath(primaryWavePath, primaryWaveYs, stepX)
+                    buildSmoothWavePath(secondaryWavePath, secondaryWaveYs, stepX)
+
+                    drawPath(path = secondaryWavePath, color = palette.waveSecondaryColor, style = waveStroke)
+                    drawPath(path = primaryWavePath, color = palette.wavePrimaryColor, style = waveStroke)
                 }
             },
     )
+}
+
+private fun buildSmoothWavePath(
+    path: Path,
+    ys: FloatArray,
+    stepX: Float,
+) {
+    path.rewind()
+    val count = ys.size
+    if (count == 0) return
+    path.moveTo(0f, ys[0])
+    if (count == 1) return
+    for (i in 1 until count) {
+        val prevX = (i - 1) * stepX
+        val prevY = ys[i - 1]
+        val currX = i * stepX
+        val currY = ys[i]
+        val midX = (prevX + currX) * 0.5f
+        val midY = (prevY + currY) * 0.5f
+        path.quadraticTo(prevX, prevY, midX, midY)
+    }
+    val lastX = (count - 1) * stepX
+    path.lineTo(lastX, ys[count - 1])
 }

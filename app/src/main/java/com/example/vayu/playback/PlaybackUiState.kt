@@ -18,6 +18,7 @@ data class PlaybackUiState(
     val isPlaying: Boolean = false,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
+    val shuffledUpNextIndices: List<Int> = emptyList(),
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val currentTrackAudioInfo: TechnicalAudioInfo? = null,
     val quietMessage: String? = null,

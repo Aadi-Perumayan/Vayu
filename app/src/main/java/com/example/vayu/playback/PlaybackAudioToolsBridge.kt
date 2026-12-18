@@ -105,6 +105,7 @@ class PlaybackAudioToolsBridge @Inject constructor() {
         const val ACTION_CANCEL_SLEEP_TIMER = "com.example.vayu.action.CANCEL_SLEEP_TIMER"
         const val ACTION_SET_SLEEP_TIMER_FADE = "com.example.vayu.action.SET_SLEEP_TIMER_FADE"
         const val ACTION_SYNC_EQUALIZER = "com.example.vayu.action.SYNC_EQUALIZER"
+        const val ACTION_RESHUFFLE_QUEUE = "com.example.vayu.action.RESHUFFLE_QUEUE"
 
         const val EXTRA_DURATION_MS = "duration_ms"
         const val EXTRA_ADD_MS = "add_ms"

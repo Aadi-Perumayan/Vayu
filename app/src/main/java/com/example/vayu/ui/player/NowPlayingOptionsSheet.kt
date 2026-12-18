@@ -112,6 +112,10 @@ fun NowPlayingOptionsSheet(
                 onCycleRepeat()
             },
         )
+        VisualizerOptionSwitchRow(
+            checked = visualizerEnabled,
+            onCheckedChange = onToggleVisualizer,
+        )
 
         ActionGroupDivider()
 
@@ -176,16 +180,6 @@ fun NowPlayingOptionsSheet(
 
         ActionGroupDivider()
 
-        SpeedAndPitchSection(
-            speed = playbackSpeed,
-            pitchSemitones = playbackPitchSemitones,
-            onSpeedChange = onPlaybackSpeedChange,
-            onPitchChange = onPlaybackPitchChange,
-            onReset = onResetSpeedPitch,
-        )
-
-        ActionGroupDivider()
-
         ActionRow(
             icon = VayuIcons.Moon,
             label = "Sleep timer",
@@ -228,20 +222,6 @@ fun NowPlayingOptionsSheet(
                 onOpenBedsideMode()
             },
         )
-        VisualizerOptionSwitchRow(
-            checked = visualizerEnabled,
-            onCheckedChange = onToggleVisualizer,
-        )
-
-        ActionGroupDivider()
-
-        SpeedAndPitchSection(
-            speed = playbackSpeed,
-            pitchSemitones = playbackPitchSemitones,
-            onSpeedChange = onPlaybackSpeedChange,
-            onPitchChange = onPlaybackPitchChange,
-            onReset = onResetSpeedPitch,
-        )
 
         ActionGroupDivider()
 
@@ -266,7 +246,12 @@ private fun VisualizerOptionSwitchRow(
     val spacing = VayuThemeTokens.spacing
     val typography = VayuThemeTokens.typography
     val label = stringResource(R.string.visualizer_label)
-    val stateText = if (checked) "On" else "Off"
+    val helper = stringResource(R.string.visualizer_helper)
+    val stateText = if (checked) {
+        stringResource(R.string.switch_state_on)
+    } else {
+        stringResource(R.string.switch_state_off)
+    }
 
     Row(
         modifier = Modifier
@@ -276,7 +261,7 @@ private fun VisualizerOptionSwitchRow(
                 onClick = { onCheckedChange(!checked) },
             )
             .semantics(mergeDescendants = true) {
-                contentDescription = label
+                contentDescription = "$label, $helper"
                 stateDescription = stateText
             }
             .padding(horizontal = spacing.section, vertical = 8.dp),
@@ -289,12 +274,21 @@ private fun VisualizerOptionSwitchRow(
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = label,
-            style = typography.body,
-            color = colors.primaryText,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = typography.body,
+                color = colors.primaryText,
+            )
+            Text(
+                text = helper,
+                style = typography.artistMetadata,
+                color = colors.secondaryText,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
             onCheckedChange = null,

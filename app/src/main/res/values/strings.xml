@@ -67,6 +67,7 @@
     <string name="focus_show_lyrics_on_cover">Show lyrics on cover</string>
     <string name="focus_hide_lyrics">Hide lyrics</string>
     <string name="visualizer_label">Visualizer</string>
+    <string name="visualizer_helper">Blurred cover with moving rings and waves.</string>
     <string name="focus_show_visualizer_on_cover">Show visualizer on cover</string>
     <string name="focus_hide_visualizer">Hide visualizer</string>
     <string name="bedside_exit">Exit Bedside mode</string>
@@ -107,6 +108,9 @@
     <string name="queue_title_up_next">Up next</string>
     <string name="queue_count_one">1 track</string>
     <string name="queue_count_many">%1$d tracks</string>
+    <string name="queue_shuffle_on">Shuffle on</string>
+    <string name="queue_reshuffle">Reshuffle</string>
+    <string name="queue_reshuffle_cd">Reshuffle upcoming songs</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_search_hint">Search settings</string>

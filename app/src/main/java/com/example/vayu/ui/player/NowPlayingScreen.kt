@@ -263,6 +263,7 @@ fun NowPlayingScreen(
     onSetFavorites: (List<Track>, Boolean) -> Unit = { _, _ -> },
     onMoveQueueTrack: (Int, Int) -> Unit = { _, _ -> },
     onClearQueue: () -> Unit = {},
+    onReshuffleQueue: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
     onOpenPlaybackSettings: () -> Unit = {},
@@ -433,6 +434,7 @@ fun NowPlayingScreen(
                     activeDockPanel = resolveDockPanelOnNavigateAway()
                     onClearQueue()
                 },
+                onReshuffleQueue = onReshuffleQueue,
                 onOpenSleepTimer = onOpenSleepTimer,
                 onOpenEqualizer = onOpenEqualizer,
                 onOpenPlaybackSettings = onOpenPlaybackSettings,
@@ -551,6 +553,7 @@ private fun NowPlayingScreenContent(
     onSetFavorites: (List<Track>, Boolean) -> Unit,
     onMoveQueueTrack: (Int, Int) -> Unit,
     onClearQueue: () -> Unit,
+    onReshuffleQueue: () -> Unit = {},
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenPlaybackSettings: () -> Unit,
@@ -1271,6 +1274,7 @@ private fun NowPlayingScreenContent(
                     onDeleteTracks = onDeleteTracks,
                     onMoveTrack = onMoveQueueTrack,
                     onClearQueue = onClearQueue,
+                    onReshuffle = onReshuffleQueue,
                     onSelectionActiveChanged = { isQueueSelectionActive = it },
                 )
             },

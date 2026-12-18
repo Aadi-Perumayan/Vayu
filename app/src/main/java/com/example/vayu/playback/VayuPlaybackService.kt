@@ -578,6 +578,7 @@ class VayuPlaybackService : MediaSessionService() {
                 .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
                 .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_SET_SLEEP_TIMER_FADE, Bundle.EMPTY))
                 .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_SYNC_EQUALIZER, Bundle.EMPTY))
+                .add(SessionCommand(PlaybackAudioToolsBridge.ACTION_RESHUFFLE_QUEUE, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
@@ -631,9 +632,37 @@ class VayuPlaybackService : MediaSessionService() {
                 PlaybackAudioToolsBridge.ACTION_SYNC_EQUALIZER -> {
                     (player as? ExoPlayer)?.let { syncEqualizerEffects(it) }
                 }
+                PlaybackAudioToolsBridge.ACTION_RESHUFFLE_QUEUE -> {
+                    (player as? ExoPlayer)?.let { reshuffleUpcoming(it) }
+                }
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun reshuffleUpcoming(player: ExoPlayer) {
+        val count = player.mediaItemCount
+        if (!player.shuffleModeEnabled || count <= 1) return
+        val currentIdx = player.currentMediaItemIndex.coerceIn(0, count - 1)
+        val previousUpcoming = ShuffleQueueOrder.buildUpNextIndices(
+            timeline = player.currentTimeline,
+            itemCount = count,
+            currentIndex = currentIdx,
+            shuffleEnabled = true,
+            repeatMode = RepeatMode.ALL,
+        )
+        val newOrder = ShuffleQueueOrder.buildCurrentFirstShuffleOrder(
+            itemCount = count,
+            currentIndex = currentIdx,
+            previousUpcoming = previousUpcoming,
+        )
+        player.setShuffleOrder(
+            androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(
+                newOrder,
+                System.nanoTime(),
+            ),
+        )
     }
 
     private fun startTimedSleepTimer(

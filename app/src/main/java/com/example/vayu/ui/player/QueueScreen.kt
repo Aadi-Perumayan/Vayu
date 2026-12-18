@@ -57,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -108,6 +109,57 @@ internal data class QueueSections(
     val upNext: List<QueueEntry>,
 )
 
+internal data class IndexedQueueEntry(
+    val queueIndex: Int,
+    val entry: QueueEntry,
+)
+
+internal data class IndexedQueueSections(
+    val previouslyPlayed: List<IndexedQueueEntry>,
+    val current: IndexedQueueEntry?,
+    val upNext: List<IndexedQueueEntry>,
+)
+
+internal fun splitQueueSectionsWithShuffle(
+    queue: List<QueueEntry>,
+    currentIndex: Int,
+    shuffleEnabled: Boolean,
+    shuffledUpNextIndices: List<Int>,
+): IndexedQueueSections {
+    if (queue.isEmpty() || currentIndex !in queue.indices) {
+        return IndexedQueueSections(
+            previouslyPlayed = emptyList(),
+            current = null,
+            upNext = emptyList(),
+        )
+    }
+    if (!shuffleEnabled) {
+        val prev = List(currentIndex) { idx -> IndexedQueueEntry(idx, queue[idx]) }
+        val curr = IndexedQueueEntry(currentIndex, queue[currentIndex])
+        val nextCount = (queue.size - 1 - currentIndex).coerceAtLeast(0)
+        val next = List(nextCount) { offset ->
+            val idx = currentIndex + 1 + offset
+            IndexedQueueEntry(idx, queue[idx])
+        }
+        return IndexedQueueSections(
+            previouslyPlayed = prev,
+            current = curr,
+            upNext = next,
+        )
+    }
+    val curr = IndexedQueueEntry(currentIndex, queue[currentIndex])
+    val next = ArrayList<IndexedQueueEntry>(shuffledUpNextIndices.size)
+    for (idx in shuffledUpNextIndices) {
+        val item = queue.getOrNull(idx) ?: continue
+        next.add(IndexedQueueEntry(idx, item))
+    }
+    return IndexedQueueSections(
+        previouslyPlayed = emptyList(),
+        current = curr,
+        upNext = next,
+    )
+}
+
 internal fun splitQueueSections(
     queue: List<QueueEntry>,
     currentIndex: Int,
@@ -157,6 +209,7 @@ fun QueueSheet(
     onDeleteTracks: (List<Track>) -> Unit = {},
     onMoveTrack: (Int, Int) -> Unit,
     onClearQueue: () -> Unit,
+    onReshuffle: () -> Unit = {},
 ) {
     val sheetTitle = stringResource(R.string.queue_title_up_next)
     var isSelectionActive by remember { mutableStateOf(false) }
@@ -184,6 +237,7 @@ fun QueueSheet(
             onDeleteTracks = onDeleteTracks,
             onMoveTrack = onMoveTrack,
             onClearQueue = onClearQueue,
+            onReshuffle = onReshuffle,
             onSelectionActiveChanged = { isSelectionActive = it },
         )
     }
@@ -211,6 +265,7 @@ internal fun QueuePanelContent(
     onDeleteTracks: (List<Track>) -> Unit = {},
     onMoveTrack: (Int, Int) -> Unit,
     onClearQueue: () -> Unit,
+    onReshuffle: () -> Unit = {},
     onSelectionActiveChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -348,13 +403,78 @@ internal fun QueuePanelContent(
             }
         } else {
             val currentIdx = playbackState.currentIndex
-            val sections = remember(playbackState.queue, currentIdx) {
-                splitQueueSections(playbackState.queue, currentIdx)
+            val sections = remember(
+                playbackState.queue,
+                currentIdx,
+                playbackState.shuffleEnabled,
+                playbackState.shuffledUpNextIndices,
+            ) {
+                splitQueueSectionsWithShuffle(
+                    queue = playbackState.queue,
+                    currentIndex = currentIdx,
+                    shuffleEnabled = playbackState.shuffleEnabled,
+                    shuffledUpNextIndices = playbackState.shuffledUpNextIndices,
+                )
             }
             val currentEntry = sections.current
             val upNextEntries = sections.upNext
             val earlierEntries = sections.previouslyPlayed
             var previouslyPlayedExpanded by rememberSaveable { mutableStateOf(false) }
+
+            if (playbackState.shuffleEnabled) {
+                val shuffleLabel = stringResource(R.string.queue_shuffle_on)
+                val reshuffleLabel = stringResource(R.string.queue_reshuffle)
+                val reshuffleCd = stringResource(R.string.queue_reshuffle_cd)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = spacing.screenHorizontal,
+                            end = spacing.compact,
+                            bottom = spacing.compact,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = shuffleLabel
+                        },
+                    ) {
+                        Icon(
+                            imageVector = VayuIcons.Shuffle,
+                            contentDescription = null,
+                            tint = colors.accentText,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = shuffleLabel,
+                            style = typography.supportingLabel,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accentText,
+                        )
+                    }
+                    if (upNextEntries.isNotEmpty()) {
+                        TextButton(
+                            onClick = onReshuffle,
+                            modifier = Modifier
+                                .heightIn(min = spacing.minTouchTarget)
+                                .semantics {
+                                    contentDescription = reshuffleCd
+                                },
+                        ) {
+                            Text(
+                                text = reshuffleLabel,
+                                style = typography.supportingLabel,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.accentText,
+                            )
+                        }
+                    }
+                }
+            }
             val listState = rememberLazyListState()
             val currentRowLazyIndex = remember(currentEntry, earlierEntries.size, previouslyPlayedExpanded) {
                 when {
@@ -429,9 +549,11 @@ internal fun QueuePanelContent(
                     if (previouslyPlayedExpanded) {
                         itemsIndexed(
                             items = earlierEntries,
-                            key = { _, entry -> "prev_${entry.queueUid}" },
+                            key = { _, item -> "prev_${item.entry.queueUid}" },
                             contentType = { _, _ -> "queue_row" },
-                        ) { index, entry ->
+                        ) { _, item ->
+                            val entry = item.entry
+                            val queueIndex = item.queueIndex
                             val animateItems = !motion.reducedMotion && !listState.isScrollInProgress
                             val isAvailable = LibraryScopeFilter.isTrackVisible(
                                 relativePath = entry.track.relativePath,
@@ -458,13 +580,13 @@ internal fun QueuePanelContent(
                                     if (selection.isActive) {
                                         selection.toggle(entry.queueUid)
                                     } else if (isAvailable) {
-                                        onTapTrack(index)
+                                        onTapTrack(queueIndex)
                                     } else {
                                         onUnavailableTap()
                                     }
                                 },
                                 onLongClick = { selection.enter(entry.queueUid) },
-                                onRemove = { onRemoveTrack(index) },
+                                onRemove = { onRemoveTrack(queueIndex) },
                                 onDragStart = {},
                                 onDragDelta = {},
                                 onDragEnd = {},
@@ -487,6 +609,8 @@ internal fun QueuePanelContent(
                 }
 
                 if (currentEntry != null) {
+                    val currentQueueEntry = currentEntry.entry
+                    val currentQueueIndex = currentEntry.queueIndex
                     item(
                         key = "header_current",
                         contentType = "section_header",
@@ -494,33 +618,33 @@ internal fun QueuePanelContent(
                         QueueSectionHeader(title = "Currently playing")
                     }
                     item(
-                        key = "current_${currentEntry.queueUid}",
+                        key = "current_${currentQueueEntry.queueUid}",
                         contentType = "queue_row",
                     ) {
                         val isCurrentAvailable = LibraryScopeFilter.isTrackVisible(
-                            relativePath = currentEntry.track.relativePath,
-                            displayName = currentEntry.track.displayName,
+                            relativePath = currentQueueEntry.track.relativePath,
+                            displayName = currentQueueEntry.track.displayName,
                             config = scopeConfig,
                         )
                         QueueRow(
-                            entry = currentEntry,
+                            entry = currentQueueEntry,
                             isCurrent = true,
                             isAvailable = isCurrentAvailable,
                             selectionMode = selection.isActive,
-                            isSelected = selection.isSelected(currentEntry.queueUid),
+                            isSelected = selection.isSelected(currentQueueEntry.queueUid),
                             dragTranslationY = 0f,
                             showDragHandle = false,
                             onTap = {
                                 if (selection.isActive) {
-                                    selection.toggle(currentEntry.queueUid)
+                                    selection.toggle(currentQueueEntry.queueUid)
                                 } else if (isCurrentAvailable) {
-                                    onTapTrack(currentIdx)
+                                    onTapTrack(currentQueueIndex)
                                 } else {
                                     onUnavailableTap()
                                 }
                             },
-                            onLongClick = { selection.enter(currentEntry.queueUid) },
-                            onRemove = { onRemoveTrack(currentIdx) },
+                            onLongClick = { selection.enter(currentQueueEntry.queueUid) },
+                            onRemove = { onRemoveTrack(currentQueueIndex) },
                             onDragStart = {},
                             onDragDelta = {},
                             onDragEnd = {},
@@ -537,10 +661,11 @@ internal fun QueuePanelContent(
                     }
                     itemsIndexed(
                         items = upNextEntries,
-                        key = { _, entry -> "upnext_${entry.queueUid}" },
+                        key = { _, item -> "upnext_${item.entry.queueUid}" },
                         contentType = { _, _ -> "queue_row" },
-                    ) { offset, entry ->
-                        val actualIndex = currentIdx + 1 + offset
+                    ) { _, item ->
+                        val entry = item.entry
+                        val actualIndex = item.queueIndex
                         val isDragging = draggingUid == entry.queueUid
                         val animateItems = !motion.reducedMotion && !listState.isScrollInProgress
                         val isAvailable = LibraryScopeFilter.isTrackVisible(
@@ -562,7 +687,7 @@ internal fun QueuePanelContent(
                             selectionMode = selection.isActive,
                             isSelected = selection.isSelected(entry.queueUid),
                             dragTranslationY = if (isDragging) dragOffsetY else 0f,
-                            showDragHandle = !selection.isActive,
+                            showDragHandle = !selection.isActive && !playbackState.shuffleEnabled,
                             onTap = {
                                 if (selection.isActive) {
                                     selection.toggle(entry.queueUid)

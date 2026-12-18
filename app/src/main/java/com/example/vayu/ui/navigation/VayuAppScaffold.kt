@@ -1552,6 +1552,7 @@ fun VayuAppScaffold(
                     },
                     onSetFavorites = onSetFavorites,
                     onMoveQueueTrack = playbackController::moveQueueItem,
+                    onReshuffleQueue = playbackController::reshuffleQueue,
                     onClearQueue = {
                         playbackController.clearQueue()
                         isFocusModeOpen = false

@@ -71,6 +71,8 @@ class PlaybackController @Inject constructor(
     private var messageClearJob: Job? = null
     private var pendingMessageAction: (() -> Unit)? = null
     private var audioInfoJob: Job? = null
+    private var queueDeriveJob: Job? = null
+    private var syncGeneration: Long = 0L
     private var lastAudioInfoKey: String? = null
 
     private val _uiState = MutableStateFlow(PlaybackUiState())
@@ -587,6 +589,18 @@ class PlaybackController @Inject constructor(
         }
     }
 
+    fun reshuffleQueue() {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            if (!controller.shuffleModeEnabled || controller.mediaItemCount <= 1) return@launch
+            controller.sendCustomCommand(
+                SessionCommand(PlaybackAudioToolsBridge.ACTION_RESHUFFLE_QUEUE, android.os.Bundle.EMPTY),
+                android.os.Bundle.EMPTY,
+            ).awaitOnMain(context)
+            syncFromController(controller)
+        }
+    }
+
     fun cycleRepeatMode() {
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
@@ -1077,17 +1091,56 @@ class PlaybackController @Inject constructor(
         val trackChanged = _uiState.value.currentTrack?.mediaStoreId != currentTrack?.mediaStoreId ||
             _uiState.value.currentTrack?.contentUri != currentTrack?.contentUri
 
+        val shuffleEnabled = controller.shuffleModeEnabled
+        val repeatMode = controller.repeatMode.toDomainRepeatMode()
+        val timeline = controller.currentTimeline
+        val generation = ++syncGeneration
+
         _positionMs.value = positionMs
-        _uiState.update { state ->
-            state.copy(
-                queue = entries,
-                currentIndex = currentIdx,
-                isPlaying = controller.isPlaying,
-                durationMs = durationMs,
-                shuffleEnabled = controller.shuffleModeEnabled,
-                repeatMode = controller.repeatMode.toDomainRepeatMode(),
-                currentTrackAudioInfo = if (trackChanged) null else state.currentTrackAudioInfo,
-            )
+        if (!shuffleEnabled || entries.size <= 1) {
+            queueDeriveJob?.cancel()
+            _uiState.update { state ->
+                state.copy(
+                    queue = entries,
+                    currentIndex = currentIdx,
+                    isPlaying = controller.isPlaying,
+                    durationMs = durationMs,
+                    shuffleEnabled = shuffleEnabled,
+                    shuffledUpNextIndices = emptyList(),
+                    repeatMode = repeatMode,
+                    currentTrackAudioInfo = if (trackChanged) null else state.currentTrackAudioInfo,
+                )
+            }
+        } else {
+            _uiState.update { state ->
+                state.copy(
+                    queue = entries,
+                    currentIndex = currentIdx,
+                    isPlaying = controller.isPlaying,
+                    durationMs = durationMs,
+                    shuffleEnabled = shuffleEnabled,
+                    shuffledUpNextIndices = state.shuffledUpNextIndices.filter { it in entries.indices && it != currentIdx },
+                    repeatMode = repeatMode,
+                    currentTrackAudioInfo = if (trackChanged) null else state.currentTrackAudioInfo,
+                )
+            }
+            queueDeriveJob?.cancel()
+            queueDeriveJob = scope.launch {
+                val derivedIndices = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    ShuffleQueueOrder.buildUpNextIndices(
+                        timeline = timeline,
+                        itemCount = entries.size,
+                        currentIndex = currentIdx,
+                        shuffleEnabled = true,
+                        repeatMode = repeatMode,
+                    )
+                }
+                if (generation == syncGeneration) {
+                    _uiState.update { state ->
+                        state.copy(shuffledUpNextIndices = derivedIndices)
+                    }
+                }
+            }
         }
 
         if (currentTrack != null) {
