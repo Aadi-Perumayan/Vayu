@@ -1,6 +1,7 @@
 package com.example.vayu.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -8,13 +9,13 @@ import kotlin.math.abs
 class CoverVisualizerMathTest {
 
     @Test
-    fun shapeBassLevel_combinesLowBandsWithSqrtCurve() {
+    fun shapeBassLevel_combinesLowBandsWithGainAndSqrtCurve() {
         assertEquals(0f, CoverVisualizerMath.shapeBassLevel(floatArrayOf(0f, 0f, 1f)), 0.0001f)
         assertEquals(1f, CoverVisualizerMath.shapeBassLevel(floatArrayOf(1f, 1f, 0f)), 0.0001f)
 
         val moderate = CoverVisualizerMath.shapeBassLevel(floatArrayOf(0.25f, 0f, 0f))
-        // sqrt(0.85 * 0.25) = sqrt(0.2125) ~= 0.461 > 0.25
-        assertTrue(moderate > 0.40f && moderate < 0.50f)
+        // sqrt(0.85 * 0.25 * 1.45) = sqrt(0.308125) ~= 0.555 > 0.25
+        assertTrue(moderate > 0.50f && moderate < 0.62f)
 
         val smoothedAttack = CoverVisualizerMath.smoothBassLevel(current = 0f, target = 1f)
         val smoothedRelease = CoverVisualizerMath.smoothBassLevel(current = 1f, target = 0f)
@@ -91,5 +92,83 @@ class CoverVisualizerMathTest {
         for (v in out) {
             assertEquals(0.6f, v, 0.01f)
         }
+    }
+
+    @Test
+    fun stepActivity_easesInAndRelaxesMonotonicallyWithoutOvershoot() {
+        val dtMs = 1000f / CoverVisualizerMath.TARGET_FPS.toFloat()
+
+        // Ease-in: 0 -> 1 over ~350..450 ms, monotonic, no overshoot
+        var activity = 0f
+        var prev = activity
+        var reachedFrame = -1
+        for (frame in 1..60) {
+            activity = CoverVisualizerMath.stepActivity(activity, target = 1f, dtMs = dtMs)
+            assertTrue("Ease-in must be monotonic", activity >= prev)
+            assertTrue("Ease-in must not overshoot 1f", activity <= 1f)
+            if (reachedFrame == -1 && activity >= 0.985f) {
+                reachedFrame = frame
+            }
+            prev = activity
+        }
+        val easeInMs = reachedFrame * dtMs
+        assertTrue("Ease-in should reach ~1 in 350..450 ms, took $easeInMs ms", easeInMs in 350f..450f)
+        assertEquals(1f, activity, 0.0001f)
+
+        // Relax: 1 -> 0 over ~700..900 ms, monotonic, no undershoot
+        activity = 1f
+        prev = activity
+        var restFrame = -1
+        for (frame in 1..100) {
+            activity = CoverVisualizerMath.stepActivity(activity, target = 0f, dtMs = dtMs)
+            assertTrue("Relax must be monotonic", activity <= prev)
+            assertTrue("Relax must not undershoot 0f", activity >= 0f)
+            if (restFrame == -1 && activity <= 0.015f) {
+                restFrame = frame
+            }
+            prev = activity
+        }
+        val relaxMs = restFrame * dtMs
+        assertTrue("Relax should reach ~rest in 700..900 ms, took $relaxMs ms", relaxMs in 700f..900f)
+        assertEquals(0f, activity, 0.0001f)
+    }
+
+    @Test
+    fun smoothBassLevel_twoCloselySpacedPulsesProduceTwoRisesAndFallWithoutOvershoot() {
+        // 60 fps (~16.67 ms/frame): pulse 1 at frame 0, 5 frames (~83 ms) of 0, pulse 2 at frame 6
+        val targets = floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f)
+        var bass = 0f
+        val trace = FloatArray(targets.size)
+        for (i in targets.indices) {
+            bass = CoverVisualizerMath.smoothBassLevel(bass, targets[i])
+            assertTrue("Bass must not overshoot 1f", bass <= 1f)
+            assertTrue("Bass must not undershoot 0f", bass >= 0f)
+            trace[i] = bass
+        }
+        val peak1 = trace[0]
+        val trough = trace[5]
+        val peak2 = trace[6]
+        assertTrue("First pulse should rise > 0.7, got $peak1", peak1 > 0.7f)
+        assertTrue("Trough at 83 ms should drop below 0.25, got $trough", trough < 0.25f)
+        assertTrue("Second pulse should rise > 0.7, got $peak2", peak2 > 0.7f)
+        assertTrue("Two distinct swells around trough", peak1 > trough && peak2 > trough)
+
+        // Silence stays at zero without false pulses
+        var silentBass = 0f
+        repeat(10) {
+            silentBass = CoverVisualizerMath.smoothBassLevel(silentBass, 0f)
+            assertEquals(0f, silentBass, 0.0001f)
+        }
+    }
+
+    @Test
+    fun shouldStopVisualizerLoop_stopsOnlyWhenInactiveAndAllLevelsAtRest() {
+        val eps = CoverVisualizerMath.ACTIVITY_REST_EPSILON
+        assertFalse(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = true, activity = 0f, smoothedBass = 0f, overallLevel = 0f))
+        assertFalse(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = eps * 2f, smoothedBass = 0f, overallLevel = 0f))
+        assertFalse(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = 0f, smoothedBass = eps * 2f, overallLevel = 0f))
+        assertFalse(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = 0f, smoothedBass = 0f, overallLevel = eps * 2f))
+        assertTrue(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = eps, smoothedBass = eps, overallLevel = eps))
+        assertTrue(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = 0f, smoothedBass = 0f, overallLevel = 0f))
     }
 }

@@ -32,12 +32,10 @@ import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 
-private const val VISUALIZER_FRAME_INTERVAL_NS = 33_333_333L // ~30 fps
+private const val VISUALIZER_FRAME_INTERVAL_NS = CoverVisualizerMath.FRAME_INTERVAL_NS
 private const val VISUALIZER_RING_COUNT = CoverVisualizerMath.RING_COUNT
 private const val VISUALIZER_RAW_WAVE_POINTS = VisualizerAudioAnalyzer.WAVEFORM_POINTS
 private const val VISUALIZER_WAVE_POINTS = CoverVisualizerMath.WAVE_POINT_COUNT
-private const val WAVE_PHASE_STEP_PRIMARY = 0.11f
-private const val WAVE_PHASE_STEP_SECONDARY = -0.15f
 
 internal data class VisualizerResolvedPalette(
     val ringColors: List<Color>,
@@ -120,13 +118,13 @@ internal fun CoverVisualizerOverlay(
     val primaryWaveYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
     val secondaryWaveYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
     val phaseState = remember { FloatArray(2) } // [0] = primaryPhase, [1] = secondaryPhase
-    val overallLevelState = remember { FloatArray(2) } // [0] = smoothedBass, [1] = overallLevel
+    val overallLevelState = remember { FloatArray(3) } // [0] = smoothedBass, [1] = overallLevel, [2] = activity
     var frameTick by remember { mutableLongStateOf(0L) }
 
-    val shouldAnimate = isVisible && isPlaying && isResumed == 1L && !reducedMotion
+    val targetActive = isVisible && isPlaying && isResumed == 1L && !reducedMotion
 
-    LaunchedEffect(shouldAnimate) {
-        if (!shouldAnimate) {
+    LaunchedEffect(targetActive, reducedMotion) {
+        if (reducedMotion) {
             targetBands.fill(0f)
             bassHistory.clear()
             rawWave.fill(0f)
@@ -134,15 +132,59 @@ internal fun CoverVisualizerOverlay(
             displayWave.fill(0f)
             overallLevelState[0] = 0f
             overallLevelState[1] = 0f
+            overallLevelState[2] = 0f
+            frameTick++
+            return@LaunchedEffect
+        }
+        if (CoverVisualizerMath.shouldStopVisualizerLoop(
+                targetActive = targetActive,
+                activity = overallLevelState[2],
+                smoothedBass = overallLevelState[0],
+                overallLevel = overallLevelState[1],
+            )
+        ) {
+            targetBands.fill(0f)
+            bassHistory.clear()
+            rawWave.fill(0f)
+            targetWave.fill(0f)
+            displayWave.fill(0f)
+            overallLevelState[0] = 0f
+            overallLevelState[1] = 0f
+            overallLevelState[2] = 0f
             frameTick++
             return@LaunchedEffect
         }
         var lastSampleNs = 0L
+        val targetActivity = if (targetActive) 1f else 0f
+        val defaultDtMs = 1000f / CoverVisualizerMath.TARGET_FPS.toFloat()
         while (true) {
+            var shouldBreak = false
             withFrameNanos { frameTimeNs ->
                 if (lastSampleNs == 0L || frameTimeNs - lastSampleNs >= VISUALIZER_FRAME_INTERVAL_NS) {
+                    val dtMs = if (lastSampleNs == 0L) {
+                        defaultDtMs
+                    } else {
+                        ((frameTimeNs - lastSampleNs) / 1_000_000f).coerceIn(1f, 100f)
+                    }
                     lastSampleNs = frameTimeNs
-                    onSampleFrame(targetBands, rawWave, true)
+
+                    val nextActivity = CoverVisualizerMath.stepActivity(
+                        current = overallLevelState[2],
+                        target = targetActivity,
+                        dtMs = dtMs,
+                    )
+                    overallLevelState[2] = nextActivity
+
+                    if (targetActive) {
+                        onSampleFrame(targetBands, rawWave, true)
+                    } else {
+                        for (i in 0 until VISUALIZER_RING_COUNT) {
+                            targetBands[i] *= CoverVisualizerMath.RELAX_SIGNAL_DECAY_FACTOR
+                        }
+                        for (i in 0 until VISUALIZER_RAW_WAVE_POINTS) {
+                            rawWave[i] *= CoverVisualizerMath.RELAX_SIGNAL_DECAY_FACTOR
+                        }
+                    }
 
                     val shapedBass = CoverVisualizerMath.shapeBassLevel(targetBands)
                     val nextBass = CoverVisualizerMath.smoothBassLevel(overallLevelState[0], shapedBass)
@@ -154,7 +196,7 @@ internal fun CoverVisualizerOverlay(
                         bandSum += targetBands[i]
                     }
                     val targetOverall = (bandSum / VISUALIZER_RING_COUNT.toFloat()).coerceIn(0f, 1f)
-                    overallLevelState[1] += (targetOverall - overallLevelState[1]) * 0.40f
+                    overallLevelState[1] += (targetOverall - overallLevelState[1]) * CoverVisualizerMath.WAVE_LEVEL_LERP_ALPHA
 
                     CoverVisualizerMath.decimateAndLowPassWaveform(
                         rawWaveform = rawWave,
@@ -162,13 +204,38 @@ internal fun CoverVisualizerOverlay(
                         scratch = waveScratch,
                     )
                     for (i in 0 until VISUALIZER_WAVE_POINTS) {
-                        displayWave[i] += (targetWave[i] - displayWave[i]) * 0.45f
+                        displayWave[i] += (targetWave[i] - displayWave[i]) * CoverVisualizerMath.WAVE_SAMPLE_LERP_ALPHA
                     }
-                    phaseState[0] = (phaseState[0] + WAVE_PHASE_STEP_PRIMARY) % (2f * PI.toFloat())
-                    phaseState[1] = (phaseState[1] + WAVE_PHASE_STEP_SECONDARY) % (2f * PI.toFloat())
+
+                    val speedFactor = (overallLevelState[1] * nextActivity).coerceIn(0f, 1f)
+                    val phaseStep1 = CoverVisualizerMath.WAVE_PHASE_STEP_PRIMARY_BASE +
+                        CoverVisualizerMath.WAVE_PHASE_STEP_PRIMARY_BOOST * speedFactor
+                    val phaseStep2 = CoverVisualizerMath.WAVE_PHASE_STEP_SECONDARY_BASE +
+                        CoverVisualizerMath.WAVE_PHASE_STEP_SECONDARY_BOOST * speedFactor
+                    phaseState[0] = (phaseState[0] + phaseStep1) % (2f * PI.toFloat())
+                    phaseState[1] = (phaseState[1] + phaseStep2) % (2f * PI.toFloat())
+
+                    if (CoverVisualizerMath.shouldStopVisualizerLoop(
+                            targetActive = targetActive,
+                            activity = overallLevelState[2],
+                            smoothedBass = overallLevelState[0],
+                            overallLevel = overallLevelState[1],
+                        )
+                    ) {
+                        targetBands.fill(0f)
+                        bassHistory.clear()
+                        rawWave.fill(0f)
+                        targetWave.fill(0f)
+                        displayWave.fill(0f)
+                        overallLevelState[0] = 0f
+                        overallLevelState[1] = 0f
+                        overallLevelState[2] = 0f
+                        shouldBreak = true
+                    }
                     frameTick++
                 }
             }
+            if (shouldBreak) break
         }
     }
 
@@ -200,18 +267,26 @@ internal fun CoverVisualizerOverlay(
                     val minDim = min(w, h)
                     if (minDim <= 0f) return@onDrawBehind
 
-                    val isRest = reducedMotion || !isPlaying
+                    val activity = if (reducedMotion) 0f else overallLevelState[2].coerceIn(0f, 1f)
+                    val isRest = reducedMotion || activity <= 0f
                     val center = Offset(w * 0.5f, h * 0.5f)
                     CoverVisualizerMath.computeRingRadii(
                         minDim = minDim,
                         bassHistory = bassHistory,
                         isRest = isRest,
                         outRadii = ringRadiiScratch,
+                        activity = activity,
                     )
 
                     for (i in 0 until VISUALIZER_RING_COUNT) {
+                        val ringAlpha = CoverVisualizerMath.computeRingAlpha(
+                            ringIndex = i,
+                            bassHistory = bassHistory,
+                            isRest = isRest,
+                            activity = activity,
+                        )
                         drawCircle(
-                            color = palette.ringColors[i].copy(alpha = CoverVisualizerMath.RING_ALPHAS[i]),
+                            color = palette.ringColors[i].copy(alpha = ringAlpha),
                             radius = ringRadiiScratch[i],
                             center = center,
                             style = ringStroke,
@@ -219,7 +294,7 @@ internal fun CoverVisualizerOverlay(
                     }
 
                     val centerY = h * 0.5f
-                    val maxWaveAmp = h * 0.26f
+                    val maxWaveAmp = h * 0.26f * activity
                     val stepX = w / (VISUALIZER_WAVE_POINTS - 1).coerceAtLeast(1)
                     val overallLevel = if (isRest) 0f else overallLevelState[1]
                     val phase1 = phaseState[0]

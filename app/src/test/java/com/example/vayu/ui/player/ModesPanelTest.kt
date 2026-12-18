@@ -93,18 +93,25 @@ class ModesPanelTest {
     }
 
     @Test
+    fun formatModesShuffleStatus_returnsExpectedLabels() {
+        assertEquals("Off", formatModesShuffleStatus(false))
+        assertEquals("On", formatModesShuffleStatus(true))
+    }
+
+    @Test
     fun buildModesPanelRowModels_matchesSpecOrderAndGrouping() {
         val rows = buildModesPanelRowModels()
         assertEquals(
             listOf(
                 ModesPanelItemId.FOCUS,
                 ModesPanelItemId.BEDSIDE,
+                ModesPanelItemId.VISUALIZER,
                 ModesPanelItemId.SLEEP_TIMER,
-                ModesPanelItemId.REPEAT,
+                ModesPanelItemId.REPEAT_AND_SHUFFLE,
             ),
             rows.map { it.id },
         )
-        assertEquals(listOf(0, 0, 1, 1), rows.map { it.group })
-        assertFalse(rows.any { it.id.name.contains("EQUALIZER") || it.id.name.contains("SHUFFLE") })
+        assertEquals(listOf(0, 0, 0, 1, 1), rows.map { it.group })
+        assertFalse(rows.any { it.id.name.contains("EQUALIZER") })
     }
 }

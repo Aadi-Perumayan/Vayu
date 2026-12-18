@@ -2310,13 +2310,10 @@ private fun PlaylistInfoBlock(
     val lengthText = remember(infoState.totalDurationMs) {
         formatPlaylistDuration(infoState.totalDurationMs)
     }
-    val hiResText = if (infoState.isScanningAudioInfo) "Scanning\u2026" else infoState.hiResCount.toString()
-    val formatsText = if (infoState.isScanningAudioInfo) "Scanning\u2026" else infoState.formatsSummary
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .height(IntrinsicSize.Max)
             .padding(horizontal = spacing.screenHorizontal),
         horizontalArrangement = Arrangement.spacedBy(spacing.compact),
@@ -2325,27 +2322,19 @@ private fun PlaylistInfoBlock(
             label = "Songs",
             value = infoState.songCount.toString(),
             shape = shapes.smallCard,
+            modifier = Modifier.weight(1f),
         )
         PlaylistInfoStatCard(
             label = "Length",
             value = lengthText,
             shape = shapes.smallCard,
+            modifier = Modifier.weight(1f),
         )
         PlaylistInfoStatCard(
             label = "Size",
             value = sizeText,
             shape = shapes.smallCard,
-        )
-        PlaylistInfoStatCard(
-            label = "Hi-res",
-            value = hiResText,
-            highlightAccent = !infoState.isScanningAudioInfo && infoState.hiResCount > 0,
-            shape = shapes.smallCard,
-        )
-        PlaylistInfoStatCard(
-            label = "Formats",
-            value = formatsText,
-            shape = shapes.smallCard,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -2355,6 +2344,7 @@ private fun PlaylistInfoStatCard(
     label: String,
     value: String,
     shape: androidx.compose.ui.graphics.Shape,
+    modifier: Modifier = Modifier,
     highlightAccent: Boolean = false,
 ) {
     val colors = VayuThemeTokens.colors
@@ -2362,7 +2352,7 @@ private fun PlaylistInfoStatCard(
     val spacing = VayuThemeTokens.spacing
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxHeight()
             .vayuSurface(shape = shape)
             .semantics(mergeDescendants = true) {

@@ -11,6 +11,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import android.util.LruCache
 import androidx.core.content.ContextCompat
 import com.example.vayu.R
 import com.example.vayu.core.model.AudioFormat
@@ -45,6 +46,58 @@ class WidgetCoverCache @Inject constructor(
         get() = File(context.cacheDir, "widget_covers").apply {
             if (!exists()) mkdirs()
         }
+
+    private val progressBarCache = LruCache<ProgressBarCacheKey, Bitmap>(PROGRESS_BAR_CACHE_SIZE)
+
+    fun getOrCreateProgressBarBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        progressPercent: Int,
+        trackArgb: Int,
+        fillArgb: Int,
+    ): Bitmap {
+        val safeWidth = widthPx.coerceAtLeast(8)
+        val safeHeight = heightPx.coerceAtLeast(2)
+        val safePercent = progressPercent.coerceIn(0, 100)
+        val key = ProgressBarCacheKey(
+            widthPx = safeWidth,
+            heightPx = safeHeight,
+            progressPercent = safePercent,
+            trackArgb = trackArgb,
+            fillArgb = fillArgb,
+        )
+        progressBarCache.get(key)?.let { return it }
+
+        val bitmap = Bitmap.createBitmap(safeWidth, safeHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val radius = safeHeight * 0.5f
+        val trackRect = RectF(0f, 0f, safeWidth.toFloat(), safeHeight.toFloat())
+        val clipPath = Path().apply {
+            addRoundRect(trackRect, radius, radius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        paint.color = trackArgb
+        canvas.drawRect(trackRect, paint)
+
+        if (safePercent > 0) {
+            val fillWidth = (safeWidth * (safePercent / 100f)).coerceIn(0f, safeWidth.toFloat())
+            paint.color = fillArgb
+            canvas.drawRoundRect(
+                RectF(0f, 0f, fillWidth, safeHeight.toFloat()),
+                radius,
+                radius,
+                paint,
+            )
+        }
+        canvas.restore()
+        progressBarCache.put(key, bitmap)
+        return bitmap
+    }
 
     suspend fun prepareCover(
         trackId: Long?,
@@ -395,5 +448,14 @@ class WidgetCoverCache @Inject constructor(
         private const val BLUR_SAMPLE_PX: Int = 56
         private const val STANDARD_OVERLAY_ARGB: Int = 0x9E000000.toInt()
         private const val AMOLED_OVERLAY_ARGB: Int = 0xE3000000.toInt()
+        private const val PROGRESS_BAR_CACHE_SIZE: Int = 64
     }
+
+    private data class ProgressBarCacheKey(
+        val widthPx: Int,
+        val heightPx: Int,
+        val progressPercent: Int,
+        val trackArgb: Int,
+        val fillArgb: Int,
+    )
 }

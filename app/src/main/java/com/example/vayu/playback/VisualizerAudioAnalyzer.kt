@@ -160,16 +160,18 @@ class VisualizerAudioAnalyzer(
     companion object {
         const val DEFAULT_RING_CAPACITY = 32768
         const val DEFAULT_SAMPLE_RATE_HZ = 44100
-        const val DEFAULT_OUTPUT_DELAY_MS = 140
+        const val DEFAULT_OUTPUT_DELAY_MS = 75
         const val FFT_SIZE = 1024
+        const val FFT_HOP_SAMPLES = 384
         const val BAND_COUNT = 5
         const val WAVEFORM_POINTS = 64
 
-        internal const val MIN_PEAK_FLOOR = 0.04f
-        private const val PEAK_RISE_ALPHA = 0.35f
-        private const val PEAK_DECAY_FACTOR = 0.992f
-        private const val ATTACK_ALPHA = 0.55f
-        private const val RELEASE_ALPHA = 0.14f
+        internal const val MIN_PEAK_FLOOR = 0.015f
+        internal const val NOISE_GATE_RMS = 0.002f
+        internal const val PEAK_RISE_ALPHA = 0.42f
+        internal const val PEAK_DECAY_FACTOR = 0.965f
+        internal const val ATTACK_ALPHA = 0.85f
+        internal const val RELEASE_ALPHA = 0.32f
 
         val BAND_RANGES_HZ: Array<Pair<Float, Float>> = arrayOf(
             40f to 120f,
@@ -229,8 +231,9 @@ class VisualizerAudioAnalyzer(
                     count++
                 }
                 val rms = if (count > 0) sqrt(sumSq / count).toFloat() else 0f
+                val gatedRms = if (rms <= NOISE_GATE_RMS) 0f else (rms - NOISE_GATE_RMS)
                 // Mild log-like compression via sqrt so quiet upper bands remain expressive
-                outBands[b] = sqrt(rms.coerceAtLeast(0f))
+                outBands[b] = sqrt(gatedRms.coerceAtLeast(0f))
             }
         }
 

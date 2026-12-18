@@ -70,6 +70,67 @@ class VisualizerAudioAnalyzerTest {
         val attackDelta = attacked - 0f
         val releaseDelta = 1f - released
         assertTrue(attackDelta > releaseDelta)
+        // At 60 fps (16.67 ms/frame): very fast attack (>= 0.75) and crisp release (0.25..0.45) for consecutive kicks
+        assertTrue(VisualizerAudioAnalyzer.ATTACK_ALPHA in 0.75f..0.95f)
+        assertTrue(VisualizerAudioAnalyzer.RELEASE_ALPHA in 0.25f..0.45f)
+    }
+
+    @Test
+    fun `two bass pulses 100 ms apart produce two distinct peaks with a trough between them`() {
+        val analyzer = VisualizerAudioAnalyzer(ringCapacity = 32768)
+        val sampleRate = 44100
+        analyzer.setSampleRate(sampleRate)
+        val samplesPerFrame = sampleRate / 60 // ~735 samples (~16.67 ms)
+        val bands = FloatArray(VisualizerAudioAnalyzer.BAND_COUNT)
+        val wave = FloatArray(VisualizerAudioAnalyzer.WAVEFORM_POINTS)
+
+        // Pre-fill 100 ms of silence so delayed read window is populated
+        repeat(6 * samplesPerFrame) { analyzer.writeMonoSample(0f) }
+
+        val bassTrace = mutableListOf<Float>()
+        var sampleIdx = 0
+        // 20 frames (~333 ms) to account for the 75 ms (~4.5 frame) output delay window:
+        // pulse 1 at frames 0..1, silence 2..5 (~67 ms), pulse 2 at frames 6..7, silence 8..19
+        for (frame in 0 until 20) {
+            val isKick = frame in 0..1 || frame in 6..7
+            repeat(samplesPerFrame) {
+                val sample = if (isKick) {
+                    (0.9f * sin((2.0 * PI * 80.0 * sampleIdx) / sampleRate)).toFloat()
+                } else {
+                    0f
+                }
+                analyzer.writeMonoSample(sample)
+                sampleIdx++
+            }
+            analyzer.sampleFrame(bands, wave, isPlaying = true)
+            bassTrace.add(bands[0])
+        }
+
+        // Peak 1 (around frames 5..7), trough between kicks, Peak 2 (around frames 11..13)
+        val peak1 = bassTrace.subList(0, 10).max()
+        val peak1Idx = bassTrace.indexOf(peak1)
+        val peak2 = bassTrace.subList(peak1Idx + 2, bassTrace.size).max()
+        val peak2Idx = peak1Idx + 2 + bassTrace.subList(peak1Idx + 2, bassTrace.size).indexOf(peak2)
+        val trough = bassTrace.subList(peak1Idx + 1, peak2Idx).min()
+
+        assertTrue("First kick should rise strongly, got $peak1", peak1 > 0.6f)
+        assertTrue("Second kick should rise strongly, got $peak2", peak2 > 0.6f)
+        assertTrue("Trough ($trough) should drop noticeably below both peaks ($peak1, $peak2)", trough < peak1 * 0.7f && trough < peak2 * 0.7f)
+    }
+
+    @Test
+    fun `silence produces zero bass and no false pulses`() {
+        val analyzer = VisualizerAudioAnalyzer(ringCapacity = 32768)
+        analyzer.setSampleRate(44100)
+        val samplesPerFrame = 44100 / 60
+        val bands = FloatArray(VisualizerAudioAnalyzer.BAND_COUNT)
+        val wave = FloatArray(VisualizerAudioAnalyzer.WAVEFORM_POINTS)
+
+        repeat(12) {
+            repeat(samplesPerFrame) { analyzer.writeMonoSample(0f) }
+            analyzer.sampleFrame(bands, wave, isPlaying = true)
+            assertEquals(0f, bands[0], 0.0001f)
+        }
     }
 
     private fun computeBandsForSine(freqHz: Float, sampleRate: Int): FloatArray {

@@ -147,6 +147,7 @@ import com.example.vayu.ui.navigation.TabId
 import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.ui.components.SettingsCard
 import com.example.vayu.ui.components.SettingsCollapsibleSectionHeader
+import com.example.vayu.ui.components.SettingsCollapsibleSubSectionHeader
 import com.example.vayu.ui.components.SettingsRow
 import com.example.vayu.ui.components.SettingsRowDivider
 import com.example.vayu.ui.components.SettingsRowTrailing
@@ -155,6 +156,7 @@ import com.example.vayu.ui.components.SettingsSectionHeader
 import com.example.vayu.ui.components.SettingsSectionId
 import com.example.vayu.ui.components.SettingsSectionSpec
 import com.example.vayu.ui.components.SettingsSubBlockHeader
+import com.example.vayu.ui.components.SettingsSubGroupSpec
 import com.example.vayu.ui.components.VayuDialog
 import com.example.vayu.ui.components.VayuFilterChoiceChip
 import com.example.vayu.ui.components.VayuSearchPill
@@ -165,6 +167,7 @@ import com.example.vayu.ui.components.filterSettingsSections
 import com.example.vayu.ui.components.formatAppVersionDisplay
 import com.example.vayu.ui.components.normalizeGitHubRemoteUrl
 import com.example.vayu.ui.components.resolveEffectiveExpandedSections
+import com.example.vayu.ui.components.resolveEffectiveExpandedSubGroups
 import com.example.vayu.ui.components.resolveRuntimeVersionName
 import com.example.vayu.ui.components.resolveSegmentedSelectedTextColor
 import kotlin.math.roundToInt
@@ -316,6 +319,10 @@ fun SettingsScreen(
         userExpandedSectionNames.mapNotNull { name ->
             SettingsSectionId.entries.firstOrNull { it.name == name }
         }.toSet()
+    }
+    var userExpandedSubGroupIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val userExpandedSubGroups = remember(userExpandedSubGroupIds) {
+        userExpandedSubGroupIds.toSet()
     }
     var isReorderingHomeLayout by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<SettingsSheetState?>(null) }
@@ -508,6 +515,9 @@ fun SettingsScreen(
     val effectiveExpandedSections = remember(userExpandedSections, visibleSections, searchQuery) {
         resolveEffectiveExpandedSections(userExpandedSections, visibleSections, searchQuery)
     }
+    val effectiveExpandedSubGroups = remember(userExpandedSubGroups, visibleSections, searchQuery) {
+        resolveEffectiveExpandedSubGroups(userExpandedSubGroups, visibleSections, searchQuery)
+    }
     val isSearching = searchQuery.isNotBlank()
 
     LaunchedEffect(focusLibrary, visibleSections) {
@@ -667,9 +677,38 @@ fun SettingsScreen(
                                         enter = sectionExpandEnter,
                                         exit = sectionExpandExit,
                                     ) {
-                                        Column {
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            SettingsSectionCardContent(items = section.items)
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Spacer(modifier = Modifier.height(0.dp))
+                                            if (section.subGroups.isNotEmpty()) {
+                                                section.subGroups.forEach { subGroup ->
+                                                    key(subGroup.id) {
+                                                        val isSubExpanded = effectiveExpandedSubGroups.contains(subGroup.id)
+                                                        SettingsCollapsibleSubSectionHeader(
+                                                            title = subGroup.title,
+                                                            expanded = isSubExpanded,
+                                                            onToggle = {
+                                                                if (!isSearching) {
+                                                                    userExpandedSubGroupIds = if (subGroup.id in userExpandedSubGroupIds) {
+                                                                        userExpandedSubGroupIds - subGroup.id
+                                                                    } else {
+                                                                        userExpandedSubGroupIds + subGroup.id
+                                                                    }
+                                                                }
+                                                            },
+                                                        )
+                                                        AnimatedVisibility(
+                                                            visible = isSubExpanded,
+                                                            enter = sectionExpandEnter,
+                                                            exit = sectionExpandExit,
+                                                        ) {
+                                                            SettingsSectionCardContent(items = subGroup.items)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (section.items.isNotEmpty()) {
+                                                SettingsSectionCardContent(items = section.items)
+                                            }
                                         }
                                     }
                                 }
@@ -1653,7 +1692,6 @@ private fun buildSettingsSectionSpecs(
             title = stringResource(R.string.settings_tab_home),
             subtitle = stringResource(R.string.settings_tab_always_shown),
             keywords = listOf("tabs", "hide", "show", "navigation", "dock", "home"),
-            subHeading = stringResource(R.string.settings_section_tabs),
         ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Home,
@@ -2523,7 +2561,6 @@ private fun buildSettingsSectionSpecs(
             title = stringResource(R.string.settings_preview_monthly_recap_title),
             subtitle = stringResource(R.string.settings_preview_monthly_recap_desc),
             keywords = listOf("experimental", "recap", "monthly", "preview", "stats"),
-            subHeading = stringResource(R.string.settings_section_experimental),
         ) { title, subtitle ->
             SettingsRow(
                 icon = VayuIcons.Stats,
@@ -2597,14 +2634,169 @@ private fun buildSettingsSectionSpecs(
         },
     )
 
+    val appearanceColoursKeys = setOf(
+        SettingsEntryKey.APPEARANCE_COLOR_THEME,
+        SettingsEntryKey.APPEARANCE_TINT_COVERS_WITH_THEME,
+        SettingsEntryKey.APPEARANCE_THEME_MODE,
+        SettingsEntryKey.APPEARANCE_AMOLED_BLACK,
+        SettingsEntryKey.APPEARANCE_SURFACE_STYLE,
+        SettingsEntryKey.APPEARANCE_ARTWORK,
+        SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
+        SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
+        SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH,
+    )
+    val appearanceLayoutKeys = setOf(
+        SettingsEntryKey.APPEARANCE_LIST_DENSITY,
+        SettingsEntryKey.APPEARANCE_CARD_ROUNDNESS,
+        SettingsEntryKey.APPEARANCE_COVER_SHAPE,
+        SettingsEntryKey.APPEARANCE_SHOW_FORMAT_BADGE,
+        SettingsEntryKey.APPEARANCE_DOCK_LABELS,
+        SettingsEntryKey.APPEARANCE_PROGRESS_BAR_STYLE,
+        SettingsEntryKey.APPEARANCE_LYRICS_TEXT_SIZE,
+        SettingsEntryKey.HOME_LAYOUT_EDITOR,
+    )
+    val appearanceTabsKeys = setOf(
+        SettingsEntryKey.APPEARANCE_TAB_HOME,
+        SettingsEntryKey.APPEARANCE_TAB_TRACKS,
+        SettingsEntryKey.APPEARANCE_TAB_ALBUMS,
+        SettingsEntryKey.APPEARANCE_TAB_ARTISTS,
+        SettingsEntryKey.APPEARANCE_TAB_STATS,
+        SettingsEntryKey.APPEARANCE_TAB_PLAYLISTS,
+    )
+    val appearanceSubGroups = listOf(
+        SettingsSubGroupSpec(
+            id = "APPEARANCE_COLOURS_AND_SURFACES",
+            title = stringResource(R.string.settings_subsection_colours_surfaces),
+            keywords = listOf("colours", "colors", "surfaces", "theme", "amoled", "glass", "flat", "artwork", "gradient"),
+            items = appearanceItems.filter { it.id in appearanceColoursKeys },
+        ),
+        SettingsSubGroupSpec(
+            id = "APPEARANCE_LAYOUT_AND_COVERS",
+            title = stringResource(R.string.settings_subsection_layout_covers),
+            keywords = listOf("layout", "covers", "density", "roundness", "shape", "dock", "progress", "home"),
+            items = appearanceItems.filter { it.id in appearanceLayoutKeys },
+        ),
+        SettingsSubGroupSpec(
+            id = "APPEARANCE_TABS",
+            title = stringResource(R.string.settings_section_tabs),
+            keywords = listOf("tabs", "navigation", "dock", "albums", "artists", "stats", "playlists"),
+            items = appearanceItems.filter { it.id in appearanceTabsKeys },
+        ),
+    )
+
+    val libraryFoldersKeys = setOf(
+        SettingsEntryKey.LIBRARY_FOLDERS,
+        SettingsEntryKey.LIBRARY_SCOPE,
+        SettingsEntryKey.LIBRARY_FILTER_BANNER,
+        SettingsEntryKey.LIBRARY_EXCLUSIONS,
+    )
+    val libraryScanKeys = setOf(
+        SettingsEntryKey.LIBRARY_RESCAN,
+        SettingsEntryKey.LIBRARY_AUDIO_PERMISSION,
+        SettingsEntryKey.LIBRARY_BACKUP_RESTORE,
+    )
+    val librarySubGroups = listOf(
+        SettingsSubGroupSpec(
+            id = "LIBRARY_FOLDERS_AND_SCOPE",
+            title = stringResource(R.string.settings_subsection_folders_scope),
+            keywords = listOf("folders", "scope", "exclusions", "filter"),
+            items = libraryItems.filter { it.id in libraryFoldersKeys },
+        ),
+        SettingsSubGroupSpec(
+            id = "LIBRARY_SCANNING_AND_BACKUP",
+            title = stringResource(R.string.settings_subsection_scanning_backup),
+            keywords = listOf("rescan", "scan", "permission", "backup", "restore"),
+            items = libraryItems.filter { it.id in libraryScanKeys },
+        ),
+    )
+
+    val playbackSoundKeys = setOf(
+        SettingsEntryKey.PLAYBACK_REPLAYGAIN,
+        SettingsEntryKey.PLAYBACK_SKIP_SILENCE,
+        SettingsEntryKey.PLAYBACK_EQUALIZER,
+    )
+    val playbackQueueKeys = setOf(
+        SettingsEntryKey.PLAYBACK_AUTO_RESUME,
+        SettingsEntryKey.PLAYBACK_RESUME,
+        SettingsEntryKey.PLAYBACK_SHEET,
+        SettingsEntryKey.PLAYBACK_SAVED_QUEUE,
+    )
+    val playbackTimerBedsideKeys = setOf(
+        SettingsEntryKey.PLAYBACK_SLEEP_TIMER,
+        SettingsEntryKey.PLAYBACK_DEFAULT_TIMER,
+        SettingsEntryKey.PLAYBACK_FADE_OUT,
+        SettingsEntryKey.PLAYBACK_FADE_DURATION,
+        SettingsEntryKey.PLAYBACK_KEEP_SCREEN_ON,
+        SettingsEntryKey.PLAYBACK_BEDSIDE_TIMER,
+        SettingsEntryKey.PLAYBACK_BEDSIDE_BRIGHTNESS,
+        SettingsEntryKey.PLAYBACK_BEDSIDE_CLOCK,
+    )
+    val playbackDeviceKeys = setOf(
+        SettingsEntryKey.PLAYBACK_BATTERY_TIP,
+        SettingsEntryKey.PLAYBACK_NOTIFICATIONS_PERMISSION,
+        SettingsEntryKey.PLAYBACK_RECAP_NOTIFICATION,
+    )
+    val playbackSubGroups = listOf(
+        SettingsSubGroupSpec(
+            id = "PLAYBACK_SOUND",
+            title = stringResource(R.string.settings_subsection_sound),
+            keywords = listOf("sound", "audio", "replaygain", "skip silence", "equalizer", "eq"),
+            items = playbackItems.filter { it.id in playbackSoundKeys },
+        ),
+        SettingsSubGroupSpec(
+            id = "PLAYBACK_QUEUE_AND_RESUME",
+            title = stringResource(R.string.settings_subsection_queue_resume),
+            keywords = listOf("queue", "resume", "bluetooth", "headphones", "saved"),
+            items = playbackItems.filter { it.id in playbackQueueKeys },
+        ),
+        SettingsSubGroupSpec(
+            id = "PLAYBACK_TIMER_BEDSIDE_FOCUS",
+            title = stringResource(R.string.settings_subsection_timer_bedside_focus),
+            keywords = listOf("timer", "sleep", "bedside", "focus", "fade", "clock", "brightness"),
+            items = playbackItems.filter { it.id in playbackTimerBedsideKeys },
+        ),
+        SettingsSubGroupSpec(
+            id = "PLAYBACK_DEVICE_AND_NOTIFICATIONS",
+            title = stringResource(R.string.settings_subsection_device_notifications),
+            keywords = listOf("battery", "notifications", "permission", "recap"),
+            items = playbackItems.filter { it.id in playbackDeviceKeys },
+        ),
+    )
+
+    val dangerLibraryCacheKeys = setOf(
+        SettingsEntryKey.DANGER_REBUILD,
+        SettingsEntryKey.DANGER_RESTORE,
+        SettingsEntryKey.DANGER_CLEAR_QUEUE,
+        SettingsEntryKey.DANGER_CLEAR_ARTWORK,
+        SettingsEntryKey.DANGER_CLEAR_LYRICS,
+    )
+    val dangerExperimentalKeys = setOf(
+        SettingsEntryKey.EXPERIMENTAL_PREVIEW_MONTHLY_RECAP,
+        SettingsEntryKey.EXPERIMENTAL_PREVIEW_YEARLY_RECAP,
+    )
+    val dangerSubGroups = listOf(
+        SettingsSubGroupSpec(
+            id = "DANGER_LIBRARY_AND_CACHE",
+            title = stringResource(R.string.settings_subsection_library_cache),
+            keywords = listOf("rebuild", "restore", "clear", "cache", "queue", "artwork", "lyrics"),
+            items = dangerItems.filter { it.id in dangerLibraryCacheKeys },
+        ),
+        SettingsSubGroupSpec(
+            id = "DANGER_EXPERIMENTAL",
+            title = stringResource(R.string.settings_section_experimental),
+            keywords = listOf("experimental", "recap", "preview", "monthly", "yearly"),
+            items = dangerItems.filter { it.id in dangerExperimentalKeys },
+        ),
+    )
+
     return listOf(
-        SettingsSectionSpec(id = SettingsSectionId.APPEARANCE, items = appearanceItems),
-        SettingsSectionSpec(id = SettingsSectionId.PLAYBACK, items = playbackItems),
-        SettingsSectionSpec(id = SettingsSectionId.LIBRARY, items = libraryItems),
+        SettingsSectionSpec(id = SettingsSectionId.APPEARANCE, subGroups = appearanceSubGroups),
+        SettingsSectionSpec(id = SettingsSectionId.PLAYBACK, subGroups = playbackSubGroups),
+        SettingsSectionSpec(id = SettingsSectionId.LIBRARY, subGroups = librarySubGroups),
         SettingsSectionSpec(id = SettingsSectionId.LYRICS, items = lyricsItems),
         SettingsSectionSpec(id = SettingsSectionId.OTHER, items = emptyList()),
         SettingsSectionSpec(id = SettingsSectionId.LISTENING_HISTORY, items = listeningHistoryItems),
-        SettingsSectionSpec(id = SettingsSectionId.DANGER_ZONE, items = dangerItems),
+        SettingsSectionSpec(id = SettingsSectionId.DANGER_ZONE, subGroups = dangerSubGroups),
         SettingsSectionSpec(id = SettingsSectionId.ABOUT, items = aboutItems),
     )
 }

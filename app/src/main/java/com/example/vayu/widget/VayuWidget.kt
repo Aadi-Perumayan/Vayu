@@ -24,7 +24,6 @@ import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
@@ -137,6 +136,8 @@ class VayuWidget : GlanceAppWidget() {
                 state = state,
                 coverBitmap = coverBitmap,
                 bgBitmap = bgBitmap,
+                coverCache = entryPoint.widgetCoverCache(),
+                density = density,
                 colors = colors,
                 size = size,
                 layoutConfig = layoutConfig,
@@ -190,6 +191,8 @@ private fun VayuWidgetContent(
     state: WidgetDisplayState,
     coverBitmap: Bitmap?,
     bgBitmap: Bitmap?,
+    coverCache: WidgetCoverCache,
+    density: Float,
     colors: WidgetColors,
     size: DpSize,
     layoutConfig: WidgetLayoutConfig,
@@ -236,10 +239,10 @@ private fun VayuWidgetContent(
     } else {
         ColorProvider(Color(colors.disabledIconArgb))
     }
-    val trackColor = if (hasBlurredBg) {
-        ColorProvider(Color(0x40FFFFFF))
+    val trackColorArgb = if (hasBlurredBg) {
+        0x40FFFFFF
     } else {
-        ColorProvider(Color(colors.primaryTextArgb).copy(alpha = 0.22f))
+        Color(colors.primaryTextArgb).copy(alpha = 0.22f).toArgb()
     }
     val playFillColor = ColorProvider(Color(playFillArgb))
     val playIconColor = ColorProvider(Color(playIconArgb))
@@ -249,12 +252,50 @@ private fun VayuWidgetContent(
     val fullGapDp = 12.dp
     val availableWidthDp = (size.width - fullPaddingDp * 2).coerceAtLeast(120.dp)
     val availableHeightDp = (size.height - fullPaddingDp * 2).coerceAtLeast(36.dp)
-    val controlsWidthDp = if (layoutConfig.showPrevious) 132.dp else 92.dp
+    val fullPlayButtonSizeDp = when {
+        availableHeightDp < 80.dp -> 36.dp
+        availableHeightDp < 100.dp -> 42.dp
+        else -> 48.dp
+    }
+    val fullSideButtonSizeDp = when {
+        availableHeightDp < 80.dp -> 32.dp
+        availableHeightDp < 100.dp -> 36.dp
+        else -> 40.dp
+    }
+    val controlsWidthDp = if (layoutConfig.showPrevious) {
+        fullPlayButtonSizeDp + fullSideButtonSizeDp * 2 + 8.dp
+    } else {
+        fullPlayButtonSizeDp + fullSideButtonSizeDp + 4.dp
+    }
     val maxCoverForWidth = (availableWidthDp - fullGapDp - controlsWidthDp).coerceAtLeast(48.dp)
     val fullCoverSizeDp = minOf(availableHeightDp, maxCoverForWidth).coerceIn(48.dp, 126.dp)
-    val stripCoverSizeDp = minOf(38.dp, (size.height - 16.dp).coerceAtLeast(30.dp))
-    val titleMaxLines = if (availableHeightDp >= 88.dp) 2 else 1
+    val stripHorizontalPaddingDp = 12.dp
+    val stripTopPaddingDp = 5.dp
+    val stripBottomPaddingDp = 7.dp
+    val stripCoverSizeDp = minOf(34.dp, (size.height - 22.dp).coerceAtLeast(26.dp))
+    val titleMaxLines = if (availableHeightDp >= 96.dp) 2 else 1
     val progressPercent = if (hasTrack) state.progressPercent else null
+    val progressBarHeightDp = 4.dp
+    val progressBarWidthDp = if (isFull) {
+        (availableWidthDp - fullCoverSizeDp - fullGapDp).coerceAtLeast(48.dp)
+    } else {
+        (size.width - stripHorizontalPaddingDp * 2).coerceAtLeast(48.dp)
+    }
+    val progressBarBitmap = if (progressPercent != null) {
+        val barWidthPx = (progressBarWidthDp.value * density).roundToInt().coerceAtLeast(16)
+        val barHeightPx = (progressBarHeightDp.value * density).roundToInt().coerceAtLeast(4)
+        remember(progressPercent, barWidthPx, barHeightPx, trackColorArgb, playFillArgb) {
+            coverCache.getOrCreateProgressBarBitmap(
+                widthPx = barWidthPx,
+                heightPx = barHeightPx,
+                progressPercent = progressPercent,
+                trackArgb = trackColorArgb,
+                fillArgb = playFillArgb,
+            )
+        }
+    } else {
+        null
+    }
 
     val rootModifier = if (hasBlurredBg) {
         GlanceModifier.fillMaxSize()
@@ -325,7 +366,7 @@ private fun VayuWidgetContent(
                             )
                         }
                     }
-                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    Spacer(modifier = GlanceModifier.height(if (availableHeightDp < 80.dp) 2.dp else 4.dp))
                     WidgetControlsRow(
                         context = context,
                         isPlaying = state.isPlaying,
@@ -335,33 +376,37 @@ private fun VayuWidgetContent(
                         disabledColor = controlDisabledColor,
                         playFillColor = playFillColor,
                         playIconColor = playIconColor,
-                        playButtonSizeDp = 48.dp,
-                        sideButtonSizeDp = 40.dp,
+                        playButtonSizeDp = fullPlayButtonSizeDp,
+                        sideButtonSizeDp = fullSideButtonSizeDp,
                     )
-                    if (progressPercent != null) {
-                        Spacer(modifier = GlanceModifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = progressPercent / 100f,
+                    if (progressPercent != null && progressBarBitmap != null) {
+                        Spacer(modifier = GlanceModifier.height(if (availableHeightDp >= 100.dp) 6.dp else 4.dp))
+                        Image(
+                            provider = ImageProvider(progressBarBitmap),
+                            contentDescription = "Progress, $progressPercent percent",
+                            contentScale = ContentScale.FillBounds,
                             modifier = GlanceModifier
                                 .fillMaxWidth()
-                                .height(4.dp)
-                                .cornerRadius(2.dp)
-                                .semantics {
-                                    contentDescription = "Progress, $progressPercent percent"
-                                },
-                            color = playFillColor,
-                            backgroundColor = trackColor,
+                                .height(progressBarHeightDp),
                         )
                     }
                 }
             }
         } else {
-            Column(modifier = GlanceModifier.fillMaxSize()) {
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(
+                        start = stripHorizontalPaddingDp,
+                        end = stripHorizontalPaddingDp,
+                        top = stripTopPaddingDp,
+                        bottom = stripBottomPaddingDp,
+                    ),
+            ) {
                 Row(
                     modifier = GlanceModifier
                         .fillMaxWidth()
-                        .defaultWeight()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .defaultWeight(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     WidgetCoverArt(
@@ -400,21 +445,19 @@ private fun VayuWidgetContent(
                         disabledColor = controlDisabledColor,
                         playFillColor = playFillColor,
                         playIconColor = playIconColor,
-                        playButtonSizeDp = 40.dp,
-                        sideButtonSizeDp = 36.dp,
+                        playButtonSizeDp = 34.dp,
+                        sideButtonSizeDp = 30.dp,
                     )
                 }
-                if (progressPercent != null) {
-                    LinearProgressIndicator(
-                        progress = progressPercent / 100f,
+                if (progressPercent != null && progressBarBitmap != null) {
+                    Spacer(modifier = GlanceModifier.height(3.dp))
+                    Image(
+                        provider = ImageProvider(progressBarBitmap),
+                        contentDescription = "Progress, $progressPercent percent",
+                        contentScale = ContentScale.FillBounds,
                         modifier = GlanceModifier
                             .fillMaxWidth()
-                            .height(3.dp)
-                            .semantics {
-                                contentDescription = "Progress, $progressPercent percent"
-                            },
-                        color = playFillColor,
-                        backgroundColor = trackColor,
+                            .height(progressBarHeightDp),
                     )
                 }
             }

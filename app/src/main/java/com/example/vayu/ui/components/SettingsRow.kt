@@ -72,10 +72,21 @@ enum class SettingsSectionId {
     ABOUT,
 }
 
-data class SettingsSectionSpec<T>(
-    val id: SettingsSectionId,
+data class SettingsSubGroupSpec<T>(
+    val id: String,
+    val title: String,
+    val keywords: List<String> = emptyList(),
     val items: List<T>,
 )
+
+data class SettingsSectionSpec<T>(
+    val id: SettingsSectionId,
+    val items: List<T> = emptyList(),
+    val subGroups: List<SettingsSubGroupSpec<T>> = emptyList(),
+) {
+    val allItems: List<T>
+        get() = if (subGroups.isEmpty()) items else subGroups.flatMap { it.items } + items
+}
 
 interface SettingsSearchable {
     val title: String
@@ -94,9 +105,20 @@ internal fun matchesSettingsQuery(
     return entry.keywords.any { it.contains(needle, ignoreCase = true) }
 }
 
+internal fun matchesSubGroupQuery(
+    subGroup: SettingsSubGroupSpec<*>,
+    query: String,
+): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    if (subGroup.title.contains(needle, ignoreCase = true)) return true
+    return subGroup.keywords.any { it.contains(needle, ignoreCase = true) }
+}
+
 /**
- * Filters sections by [query] across row title, subtitle, and keywords while preserving
- * the fixed [SettingsSectionId] order and hiding empty sections.
+ * Filters sections and nested sub-groups by [query] across row title, subtitle, keywords,
+ * and sub-group title/keywords while preserving the fixed [SettingsSectionId] order and
+ * hiding empty sections or sub-groups.
  */
 internal fun <T : SettingsSearchable> filterSettingsSections(
     sections: List<SettingsSectionSpec<T>>,
@@ -105,8 +127,20 @@ internal fun <T : SettingsSearchable> filterSettingsSections(
     val visible = buildVisibleSettingsSections(sections)
     if (query.isBlank()) return visible
     return visible.mapNotNull { section ->
-        val matched = section.items.filter { matchesSettingsQuery(it, query) }
-        if (matched.isEmpty()) null else section.copy(items = matched)
+        val matchedFlatItems = section.items.filter { matchesSettingsQuery(it, query) }
+        val matchedSubGroups = section.subGroups.mapNotNull { subGroup ->
+            if (matchesSubGroupQuery(subGroup, query)) {
+                subGroup.takeIf { it.items.isNotEmpty() }
+            } else {
+                val matchedItems = subGroup.items.filter { matchesSettingsQuery(it, query) }
+                if (matchedItems.isEmpty()) null else subGroup.copy(items = matchedItems)
+            }
+        }
+        if (matchedFlatItems.isEmpty() && matchedSubGroups.isEmpty()) {
+            null
+        } else {
+            section.copy(items = matchedFlatItems, subGroups = matchedSubGroups)
+        }
     }
 }
 
@@ -125,15 +159,52 @@ internal fun resolveEffectiveExpandedSections(
 }
 
 /**
- * Filters out empty sections and returns visible sections in the fixed [SettingsSectionId] order.
+ * Resolves which sub-groups should render open. While [query] is non-blank, all matching
+ * sub-groups render open without mutating [userExpandedSubGroups].
+ */
+internal fun resolveEffectiveExpandedSubGroups(
+    userExpandedSubGroups: Set<String>,
+    visibleSections: List<SettingsSectionSpec<*>>,
+    query: String,
+): Set<String> = if (query.isNotBlank()) {
+    visibleSections.flatMapTo(mutableSetOf()) { section ->
+        section.subGroups.map { it.id }
+    }
+} else {
+    userExpandedSubGroups
+}
+
+/**
+ * Opens both the parent [sectionId] and optional [subGroupId] when selecting a search result.
+ */
+internal fun expandPathForSearchResult(
+    userExpandedSections: Set<SettingsSectionId>,
+    userExpandedSubGroups: Set<String>,
+    sectionId: SettingsSectionId,
+    subGroupId: String?,
+): Pair<Set<SettingsSectionId>, Set<String>> {
+    val nextSections = userExpandedSections + sectionId
+    val nextSubGroups = if (subGroupId != null) {
+        userExpandedSubGroups + subGroupId
+    } else {
+        userExpandedSubGroups
+    }
+    return nextSections to nextSubGroups
+}
+
+/**
+ * Filters out empty sections and empty sub-groups, returning visible sections in the fixed
+ * [SettingsSectionId] order.
  */
 internal fun <T> buildVisibleSettingsSections(
     sections: List<SettingsSectionSpec<T>>,
 ): List<SettingsSectionSpec<T>> {
     val byId = sections.associateBy { it.id }
     return SettingsSectionId.entries.mapNotNull { id ->
-        val spec = byId[id]
-        if (spec != null && spec.items.isNotEmpty()) spec else null
+        val spec = byId[id] ?: return@mapNotNull null
+        val nonEmptySubGroups = spec.subGroups.filter { it.items.isNotEmpty() }
+        val cleaned = spec.copy(subGroups = nonEmptySubGroups)
+        if (cleaned.allItems.isNotEmpty()) cleaned else null
     }
 }
 
@@ -649,6 +720,100 @@ fun SettingsCollapsibleSectionHeader(
             tint = { colors.secondaryText },
             modifier = Modifier
                 .size(20.dp)
+                .graphicsLayer { rotationZ = chevronRotation },
+        )
+    }
+}
+
+@Composable
+fun SettingsCollapsibleSubSectionHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val motion = VayuThemeTokens.motion
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    val expandedStateLabel = stringResource(R.string.settings_section_state_expanded)
+    val collapsedStateLabel = stringResource(R.string.settings_section_state_collapsed)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.floatSpring(),
+        label = "settings_subsection_chevron",
+    )
+
+    val titleStyle = remember(typography.trackTitle) {
+        TextStyle(
+            fontFamily = typography.trackTitle.fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 16.dp)
+            .pressScale(interactionSource = interactionSource)
+            .heightIn(min = 48.dp)
+            .clip(SettingsSectionPillShape)
+            .drawWithCache {
+                val strokePx = max(1f, 1.dp.toPx())
+                val halfStroke = strokePx * 0.5f
+                val cornerRadiusPx = size.height * 0.5f
+                val innerRadiusPx = (cornerRadiusPx - halfStroke).coerceAtLeast(0f)
+                val borderCorner = CornerRadius(innerRadiusPx, innerRadiusPx)
+                val borderTopLeft = Offset(halfStroke, halfStroke)
+                val borderSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawBehind {
+                    drawRect(colors.glassSurface)
+                    drawRoundRect(
+                        color = colors.border,
+                        topLeft = borderTopLeft,
+                        size = borderSize,
+                        cornerRadius = borderCorner,
+                        style = stroke,
+                    )
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onToggle,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = title
+                stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+            }
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        VayuColorText(
+            text = title,
+            style = titleStyle,
+            color = { colors.primaryText },
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+
+        VayuTintedIcon(
+            imageVector = VayuIcons.ChevronDown,
+            contentDescription = null,
+            tint = { colors.secondaryText },
+            modifier = Modifier
+                .size(18.dp)
                 .graphicsLayer { rotationZ = chevronRotation },
         )
     }

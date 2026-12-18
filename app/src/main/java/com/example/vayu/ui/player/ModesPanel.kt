@@ -4,16 +4,24 @@ import android.os.SystemClock
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -38,16 +46,26 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.R
+import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.glassClipReveal
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.SleepTimerMath
@@ -66,8 +84,9 @@ import kotlin.math.roundToInt
 internal enum class ModesPanelItemId {
     FOCUS,
     BEDSIDE,
+    VISUALIZER,
     SLEEP_TIMER,
-    REPEAT,
+    REPEAT_AND_SHUFFLE,
 }
 
 internal data class ModesPanelRowModel(
@@ -78,8 +97,9 @@ internal data class ModesPanelRowModel(
 internal fun buildModesPanelRowModels(): List<ModesPanelRowModel> = listOf(
     ModesPanelRowModel(id = ModesPanelItemId.FOCUS, group = 0),
     ModesPanelRowModel(id = ModesPanelItemId.BEDSIDE, group = 0),
+    ModesPanelRowModel(id = ModesPanelItemId.VISUALIZER, group = 0),
     ModesPanelRowModel(id = ModesPanelItemId.SLEEP_TIMER, group = 1),
-    ModesPanelRowModel(id = ModesPanelItemId.REPEAT, group = 1),
+    ModesPanelRowModel(id = ModesPanelItemId.REPEAT_AND_SHUFFLE, group = 1),
 )
 
 internal fun formatModesRepeatStatus(repeatMode: RepeatMode): String = when (repeatMode) {
@@ -87,6 +107,9 @@ internal fun formatModesRepeatStatus(repeatMode: RepeatMode): String = when (rep
     RepeatMode.ALL -> "All"
     RepeatMode.ONE -> "One"
 }
+
+internal fun formatModesShuffleStatus(shuffleEnabled: Boolean): String =
+    if (shuffleEnabled) "On" else "Off"
 
 internal fun formatModesSleepTimerStatus(
     sleepTimerState: SleepTimerState,
@@ -112,12 +135,16 @@ fun NowPlayingModesOverlay(
     dockBoundsInOverlay: Rect?,
     sleepTimerState: SleepTimerState,
     repeatMode: RepeatMode,
+    shuffleEnabled: Boolean = false,
+    visualizerEnabled: Boolean = false,
     modesButtonFocusRequester: FocusRequester,
     onDismiss: () -> Unit,
     onOpenFocusMode: () -> Unit,
     onOpenBedsideMode: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onToggleVisualizer: (Boolean) -> Unit = {},
     onCycleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -278,11 +305,15 @@ fun NowPlayingModesOverlay(
                 visible = visible,
                 sleepTimerState = sleepTimerState,
                 repeatMode = repeatMode,
+                shuffleEnabled = shuffleEnabled,
+                visualizerEnabled = visualizerEnabled,
                 onDismiss = onDismiss,
                 onOpenFocusMode = onOpenFocusMode,
                 onOpenBedsideMode = onOpenBedsideMode,
                 onOpenSleepTimer = onOpenSleepTimer,
+                onToggleVisualizer = onToggleVisualizer,
                 onCycleRepeat = onCycleRepeat,
+                onToggleShuffle = onToggleShuffle,
                 modifier = Modifier.graphicsLayer {
                     val p = revealProgress.value.coerceIn(0f, 1f)
                     alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f)
@@ -297,11 +328,15 @@ internal fun ModesPanelContent(
     visible: Boolean,
     sleepTimerState: SleepTimerState,
     repeatMode: RepeatMode,
+    shuffleEnabled: Boolean = false,
+    visualizerEnabled: Boolean = false,
     onDismiss: () -> Unit,
     onOpenFocusMode: () -> Unit,
     onOpenBedsideMode: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onToggleVisualizer: (Boolean) -> Unit = {},
     onCycleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var nowElapsedMs by remember(visible) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -354,6 +389,24 @@ internal fun ModesPanelContent(
                     },
                 )
 
+                ModesPanelItemId.VISUALIZER -> {
+                    val visualizerLabel = stringResource(R.string.visualizer_label)
+                    val visualizerState = if (visualizerEnabled) "On" else "Off"
+                    ActionRow(
+                        icon = VayuIcons.Visualizer,
+                        label = visualizerLabel,
+                        trailingText = visualizerState,
+                        accentHighlight = visualizerEnabled,
+                        selected = visualizerEnabled,
+                        onClick = { onToggleVisualizer(!visualizerEnabled) },
+                        modifier = Modifier
+                            .testTag("modes_visualizer_button")
+                            .semantics {
+                                stateDescription = visualizerState
+                            },
+                    )
+                }
+
                 ModesPanelItemId.SLEEP_TIMER -> {
                     val timerStatus = formatModesSleepTimerStatus(
                         sleepTimerState = sleepTimerState,
@@ -371,21 +424,142 @@ internal fun ModesPanelContent(
                     )
                 }
 
-                ModesPanelItemId.REPEAT -> {
-                    val repeatStatus = formatModesRepeatStatus(repeatMode)
-                    ActionRow(
-                        icon = if (repeatMode == RepeatMode.ONE) {
-                            VayuIcons.RepeatOne
-                        } else {
-                            VayuIcons.Repeat
-                        },
-                        label = stringResource(R.string.modes_repeat_label),
-                        trailingText = repeatStatus,
-                        accentHighlight = repeatMode != RepeatMode.OFF,
-                        onClick = onCycleRepeat,
+                ModesPanelItemId.REPEAT_AND_SHUFFLE -> {
+                    ModesSplitRepeatShuffleRow(
+                        repeatMode = repeatMode,
+                        shuffleEnabled = shuffleEnabled,
+                        onCycleRepeat = onCycleRepeat,
+                        onToggleShuffle = onToggleShuffle,
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModesSplitRepeatShuffleRow(
+    repeatMode: RepeatMode,
+    shuffleEnabled: Boolean,
+    onCycleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val repeatLabel = stringResource(R.string.modes_repeat_label)
+    val repeatStatus = formatModesRepeatStatus(repeatMode)
+    val shuffleLabel = "Shuffle"
+    val shuffleStatus = formatModesShuffleStatus(shuffleEnabled)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        ModesHalfActionCell(
+            icon = if (repeatMode == RepeatMode.ONE) VayuIcons.RepeatOne else VayuIcons.Repeat,
+            label = repeatLabel,
+            status = repeatStatus,
+            active = repeatMode != RepeatMode.OFF,
+            onClick = onCycleRepeat,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .testTag("modes_repeat_button"),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(vertical = 10.dp)
+                .width(1.dp)
+                .background(colors.border),
+        )
+        ModesHalfActionCell(
+            icon = VayuIcons.Shuffle,
+            label = shuffleLabel,
+            status = shuffleStatus,
+            active = shuffleEnabled,
+            onClick = onToggleShuffle,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .testTag("modes_shuffle_button"),
+        )
+    }
+}
+
+@Composable
+private fun ModesHalfActionCell(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    status: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = androidx.compose.foundation.LocalIndication.current
+    val labelStyle = remember(typography.trackTitle) {
+        TextStyle(
+            fontFamily = typography.trackTitle.fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+    val statusStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = status
+                if (active) {
+                    selected = true
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        VayuTintedIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = { if (active) colors.accentText else colors.primaryText },
+            modifier = Modifier.size(22.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            VayuColorText(
+                text = label,
+                style = labelStyle,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = { if (active) colors.accentText else colors.primaryText },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            VayuColorText(
+                text = status,
+                style = statusStyle,
+                color = { if (active) colors.accentText else colors.secondaryText },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

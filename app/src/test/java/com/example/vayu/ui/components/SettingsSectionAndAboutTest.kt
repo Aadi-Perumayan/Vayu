@@ -180,4 +180,70 @@ class SettingsSectionAndAboutTest {
         )
         assertEquals(userExpanded, afterClear)
     }
+
+    @Test
+    fun nestedSubGroups_searchMatchesRowsAndSubGroupNamesAndExpandsBothLevels() {
+        val sections = listOf(
+            SettingsSectionSpec(
+                id = SettingsSectionId.APPEARANCE,
+                subGroups = listOf(
+                    SettingsSubGroupSpec(
+                        id = "APPEARANCE_COLOURS_AND_SURFACES",
+                        title = "Colours & surfaces",
+                        keywords = listOf("theme", "amoled"),
+                        items = listOf(
+                            FakeSearchEntry("AMOLED black", "True black background"),
+                            FakeSearchEntry("Surface style", "Glass or flat"),
+                        ),
+                    ),
+                    SettingsSubGroupSpec(
+                        id = "APPEARANCE_TABS",
+                        title = "Tabs",
+                        items = listOf(
+                            FakeSearchEntry("Albums", "Show Albums tab"),
+                        ),
+                    ),
+                    SettingsSubGroupSpec(
+                        id = "APPEARANCE_EMPTY",
+                        title = "Empty",
+                        items = emptyList(),
+                    ),
+                ),
+            ),
+        )
+
+        // Empty sub-group is stripped
+        val visible = buildVisibleSettingsSections(sections)
+        assertEquals(listOf("APPEARANCE_COLOURS_AND_SURFACES", "APPEARANCE_TABS"), visible.single().subGroups.map { it.id })
+
+        // Row search filters to the matching sub-group and row, and opens both section + sub-group
+        val rowMatch = filterSettingsSections(sections, "amoled black")
+        assertEquals(listOf("APPEARANCE_COLOURS_AND_SURFACES"), rowMatch.single().subGroups.map { it.id })
+        assertEquals(listOf("AMOLED black"), rowMatch.single().subGroups.single().items.map { it.title })
+        assertEquals(
+            setOf(SettingsSectionId.APPEARANCE),
+            resolveEffectiveExpandedSections(emptySet(), rowMatch, "amoled black"),
+        )
+        assertEquals(
+            setOf("APPEARANCE_COLOURS_AND_SURFACES"),
+            resolveEffectiveExpandedSubGroups(emptySet(), rowMatch, "amoled black"),
+        )
+
+        // Searching a sub-pill name exposes all rows inside that sub-pill
+        val subGroupMatch = filterSettingsSections(sections, "Colours & surfaces")
+        assertEquals(
+            listOf("AMOLED black", "Surface style"),
+            subGroupMatch.single().subGroups.single().items.map { it.title },
+        )
+
+        // Selecting a search result opens both parent main pill and sub-pill
+        val (expandedSections, expandedSubGroups) = expandPathForSearchResult(
+            userExpandedSections = emptySet(),
+            userExpandedSubGroups = emptySet(),
+            sectionId = SettingsSectionId.APPEARANCE,
+            subGroupId = "APPEARANCE_COLOURS_AND_SURFACES",
+        )
+        assertEquals(setOf(SettingsSectionId.APPEARANCE), expandedSections)
+        assertEquals(setOf("APPEARANCE_COLOURS_AND_SURFACES"), expandedSubGroups)
+    }
 }

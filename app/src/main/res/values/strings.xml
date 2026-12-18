@@ -120,6 +120,15 @@
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_home_layout">Home layout</string>
     <string name="settings_section_tabs">Tabs</string>
+    <string name="settings_subsection_colours_surfaces">Colours &amp; surfaces</string>
+    <string name="settings_subsection_layout_covers">Layout &amp; covers</string>
+    <string name="settings_subsection_folders_scope">Folders &amp; scope</string>
+    <string name="settings_subsection_scanning_backup">Scanning &amp; backup</string>
+    <string name="settings_subsection_sound">Sound</string>
+    <string name="settings_subsection_queue_resume">Queue &amp; resume</string>
+    <string name="settings_subsection_timer_bedside_focus">Timer, Bedside &amp; Focus</string>
+    <string name="settings_subsection_device_notifications">Device &amp; notifications</string>
+    <string name="settings_subsection_library_cache">Library &amp; cache</string>
     <string name="settings_tab_always_shown">Always shown</string>
     <string name="settings_tab_home">Home</string>
     <string name="settings_tab_tracks">Tracks</string>
