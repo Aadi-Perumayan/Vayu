@@ -79,6 +79,7 @@ interface PreferencesRepository {
     val sleepTimerFadeEnabled: Flow<Boolean>
     val sleepTimerFadeDurationSec: Flow<Int>
     val equalizerSettings: Flow<EqualizerSettingsState>
+    val introSeen: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     val hasSeenWelcome: Flow<Boolean>
     val hasPromptedNotificationPermission: Flow<Boolean>
     val replayGainEnabled: Flow<Boolean>
@@ -134,6 +135,7 @@ interface PreferencesRepository {
     suspend fun setEqualizerBassBoostStrength(strength: Int)
     suspend fun setEqualizerVirtualizerStrength(strength: Int)
     suspend fun setEqualizerState(state: EqualizerSettingsState)
+    suspend fun setIntroSeen(seen: Boolean) {}
     suspend fun setHasSeenWelcome(seen: Boolean)
     suspend fun setHasPromptedNotificationPermission(prompted: Boolean)
     suspend fun setReplayGainEnabled(enabled: Boolean)
@@ -198,6 +200,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val sleepTimerFadeEnabled: Flow<Boolean> = dataStore.sleepTimerFadeEnabled
     override val sleepTimerFadeDurationSec: Flow<Int> = dataStore.sleepTimerFadeDurationSec
     override val equalizerSettings: Flow<EqualizerSettingsState> = dataStore.equalizerSettings
+    override val introSeen: Flow<Boolean> = dataStore.introSeen
     override val hasSeenWelcome: Flow<Boolean> = dataStore.hasSeenWelcome
     override val hasPromptedNotificationPermission: Flow<Boolean> = dataStore.hasPromptedNotificationPermission
     override val replayGainEnabled: Flow<Boolean> = dataStore.replayGainEnabled
@@ -381,6 +384,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setEqualizerState(state: EqualizerSettingsState) {
         dataStore.setEqualizerState(state)
+    }
+
+    override suspend fun setIntroSeen(seen: Boolean) {
+        dataStore.setIntroSeen(seen)
     }
 
     override suspend fun setHasSeenWelcome(seen: Boolean) {

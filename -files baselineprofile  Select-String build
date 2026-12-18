@@ -1,0 +1,94 @@
+[33m211c9bf[m[33m ([m[1;33mtag: [m[1;33mstage-5[m[33m, [m[1;32mstage-5-performance[m[33m)[m Stage 5: performance, leaks, accessibility, baseline profile
+ app/build.gradle.kts                               |   18 [32m+[m[31m-[m
+ app/src/main/AndroidManifest.xml                   |    1 [31m-[m
+ app/src/main/java/com/example/vayu/MainActivity.kt |   11 [32m+[m[31m-[m
+ .../vayu/playback/AudioTechnicalInfoReader.kt      |    3 [32m+[m
+ .../example/vayu/playback/PlaybackController.kt    |   20 [32m+[m[31m-[m
+ .../com/example/vayu/playback/PlaybackUiState.kt   |    8 [31m-[m
+ .../vayu/playback/SessionAudioEffectsController.kt |    3 [32m+[m
+ .../example/vayu/playback/VayuPlaybackService.kt   |    1 [32m+[m
+ .../com/example/vayu/ui/components/MiniPlayer.kt   |   36 [32m+[m[31m-[m
+ .../example/vayu/ui/navigation/VayuAppScaffold.kt  |    2 [32m+[m
+ .../vayu/ui/player/NowPlayingLyricsPanel.kt        |    8 [32m+[m[31m-[m
+ .../com/example/vayu/ui/player/NowPlayingScreen.kt |  107 [32m+[m[31m-[m
+ .../java/com/example/vayu/ui/screens/HomeScreen.kt |   10 [32m+[m[31m-[m
+ .../com/example/vayu/ui/screens/HomeViewModel.kt   |   23 [32m+[m[31m-[m
+ .../com/example/vayu/ui/screens/TracksViewModel.kt |   15 [32m+[m[31m-[m
+ app/src/main/keepRules/rules.keep                  |   47 [32m+[m[31m-[m
+ app/src/main/res/values/colors.xml                 |   10 [32m+[m[31m-[m
+ .../vayu/core/model/LargeLibraryPerformanceTest.kt |   68 [32m+[m
+ baselineprofile/build.gradle.kts                   |   34 [32m+[m
+ .../mapBenchmarkReleaseSourceSetPaths/file-map.txt |    8 [32m+[m
+ .../annotationProcessors.json                      |    1 [32m+[m
+ .../redirect.txt                                   |    2 [32m+[m
+ .../mergeBenchmarkReleaseAssets/arm64-v8a/shell    |  Bin [31m0[m -> [32m15112[m bytes
+ .../mergeBenchmarkReleaseAssets/armeabi-v7a/shell  |  Bin [31m0[m -> [32m12944[m bytes
+ .../trace_processor_shell_aarch64                  |  Bin [31m0[m -> [32m12823856[m bytes
+ .../trace_processor_shell_arm                      |  Bin [31m0[m -> [32m10079324[m bytes
+ .../trace_processor_shell_x86                      |  Bin [31m0[m -> [32m14498900[m bytes
+ .../trace_processor_shell_x86_64                   |  Bin [31m0[m -> [32m13415352[m bytes
+ .../mergeBenchmarkReleaseAssets/tracebox_aarch64   |  Bin [31m0[m -> [32m2805528[m bytes
+ .../mergeBenchmarkReleaseAssets/tracebox_arm       |  Bin [31m0[m -> [32m1811904[m bytes
+ .../mergeBenchmarkReleaseAssets/tracebox_x86       |  Bin [31m0[m -> [32m3102304[m bytes
+ .../mergeBenchmarkReleaseAssets/tracebox_x86_64    |  Bin [31m0[m -> [32m2866712[m bytes
+ .../mergeBenchmarkReleaseAssets/x86/shell          |  Bin [31m0[m -> [32m11804[m bytes
+ .../mergeBenchmarkReleaseAssets/x86_64/shell       |  Bin [31m0[m -> [32m13984[m bytes
+ .../classes/META-INF/baselineprofile.kotlin_module |  Bin [31m0[m -> [32m24[m bytes
+ .../BaselineProfileGenerator$Companion.class       |  Bin [31m0[m -> [32m946[m bytes
+ .../baselineprofile/BaselineProfileGenerator.class |  Bin [31m0[m -> [32m6585[m bytes
+ .../StartupBenchmark$Companion.class               |  Bin [31m0[m -> [32m914[m bytes
+ .../vayu/baselineprofile/StartupBenchmark.class    |  Bin [31m0[m -> [32m4220[m bytes
+ .../TracksScrollBenchmark$Companion.class          |  Bin [31m0[m -> [32m934[m bytes
+ .../baselineprofile/TracksScrollBenchmark.class    |  Bin [31m0[m -> [32m5491[m bytes
+ .../processBenchmarkReleaseResources/R.jar         |  Bin [31m0[m -> [32m26214[m bytes
+ .../generateBenchmarkReleaseRFile/R.jar            |  Bin [31m0[m -> [32m327[m bytes
+ .../generateBenchmarkReleaseRFile/R.txt            |    0
+ .../out/assets/arm64-v8a/shell.jar                 |  Bin [31m0[m -> [32m5934[m bytes
+ .../out/assets/armeabi-v7a/shell.jar               |  Bin [31m0[m -> [32m5656[m bytes
+ .../out/assets/trace_processor_shell_aarch64.jar   |  Bin [31m0[m -> [32m5124911[m bytes
+ .../out/assets/trace_processor_shell_arm.jar       |  Bin [31m0[m -> [32m4729982[m bytes
+ .../out/assets/trace_processor_shell_x86.jar       |  Bin [31m0[m -> [32m6033357[m bytes
+ .../out/assets/trace_processor_shell_x86_64.jar    |  Bin [31m0[m -> [32m5374319[m bytes
+ .../out/assets/tracebox_aarch64.jar                |  Bin [31m0[m -> [32m1194332[m bytes
+ .../out/assets/tracebox_arm.jar                    |  Bin [31m0[m -> [32m996253[m bytes
+ .../out/assets/tracebox_x86.jar                    |  Bin [31m0[m -> [32m1389872[m bytes
+ .../out/assets/tracebox_x86_64.jar                 |  Bin [31m0[m -> [32m1243117[m bytes
+ .../out/assets/x86/shell.jar                       |  Bin [31m0[m -> [32m5548[m bytes
+ .../out/assets/x86_64/shell.jar                    |  Bin [31m0[m -> [32m5736[m bytes
+ .../out/currentProject/dirs_bucket_0/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../out/currentProject/dirs_bucket_1/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../out/currentProject/dirs_bucket_2/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../out/currentProject/dirs_bucket_3/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../out/currentProject/dirs_bucket_4/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../out/currentProject/dirs_bucket_5/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../out/currentProject/dirs_bucket_6/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../out/currentProject/dirs_bucket_7/graph.bin     |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../graph.bin                                      |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_0/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_1/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_2/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_3/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_4/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_5/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_6/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/externalLibs/dirs_bucket_7/graph.bin       |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_0/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_1/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_2/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_3/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_4/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_5/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_6/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/mixedScopes/dirs_bucket_7/graph.bin        |  Bin [31m0[m -> [32m235[m bytes
+ .../out/otherProjects/dirs_bucket_0/graph.bin      |  Bin [31m0[m -> [32m235[m bytes
+ .../out/otherProjects/dirs_bucket_1/graph.bin      |  Bin [31m0[m -> [32m235[m bytes
+ .../out/otherProjects/dirs_bucket_2/graph.bin      |  Bin [31m0[m -> [32m235[m bytes
+ .../out/otherProjects/dirs_bucket_3/graph.bin      |  Bin [31m0[m -> [32m235[m bytes
+ .../out/otherProjects/dirs_bucket_4/graph.bin      |  B

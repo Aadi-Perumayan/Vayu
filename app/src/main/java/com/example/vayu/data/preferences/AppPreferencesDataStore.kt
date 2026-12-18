@@ -258,6 +258,10 @@ class AppPreferencesDataStore internal constructor(
         )
     }
 
+    val introSeen: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_INTRO_SEEN] ?: false
+    }
+
     val hasSeenWelcome: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_HAS_SEEN_WELCOME] ?: false
     }
@@ -649,6 +653,12 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    suspend fun setIntroSeen(seen: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_INTRO_SEEN] = seen
+        }
+    }
+
     suspend fun setHasSeenWelcome(seen: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_HAS_SEEN_WELCOME] = seen
@@ -958,6 +968,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_EQ_CUSTOM_PRESETS = stringPreferencesKey("eq_custom_presets")
         val KEY_EQ_BASS_BOOST_STRENGTH = intPreferencesKey("eq_bass_boost_strength")
         val KEY_EQ_VIRTUALIZER_STRENGTH = intPreferencesKey("eq_virtualizer_strength")
+        val KEY_INTRO_SEEN = booleanPreferencesKey("intro_seen")
         val KEY_HAS_SEEN_WELCOME = booleanPreferencesKey("has_seen_welcome")
         val KEY_HAS_PROMPTED_NOTIFICATIONS = booleanPreferencesKey("has_prompted_notifications")
         val KEY_QUEUE_INDEX = intPreferencesKey("queue_current_index")

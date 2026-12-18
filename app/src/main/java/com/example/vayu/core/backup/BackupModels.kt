@@ -4,7 +4,7 @@ const val BACKUP_FORMAT_VERSION: Int = 1
 
 /**
  * Preference keys excluded from backup export and restore:
- * - Onboarding and first-run flags (`has_seen_welcome`, `has_prompted_notifications`,
+ * - Onboarding and first-run flags (`intro_seen`, `has_seen_welcome`, `has_prompted_notifications`,
  *   `has_seen_scope_explanation`) so a restored device still respects local permissions/prompts.
  * - Transient playback position (`queue_current_index`, `queue_position_ms`) which refers to a
  *   device-local queue state.
@@ -12,6 +12,7 @@ const val BACKUP_FORMAT_VERSION: Int = 1
  * - Any future keys holding a content URI or persisted URI permission should also be added here.
  */
 val EXCLUDED_BACKUP_PREFERENCE_KEYS: Set<String> = setOf(
+    "intro_seen",
     "has_seen_welcome",
     "has_prompted_notifications",
     "has_seen_scope_explanation",

@@ -201,6 +201,7 @@ Playlists tab
     Playlist detail: cover, name, count, Play All, Shuffle, Add Tracks, drag-to-reorder, remove tracks. Changes persist locally.
 
 States required in Stage 0: first launch, permission denied or revoked, empty library, scanning in progress, no artwork, no search results, empty queue, empty playlist, corrupt file, missing file, unsupported format.
+First-run intro: 4-page walkthrough shown before permissions when `intro_seen` is false (`intro_seen` excluded from backup/restore), and replayable from Settings -> About.
 Stage 1: Audio fidelity and information
 
     Audio Info badge on Now Playing: codec/container plus bit depth and sample rate when known. Tapping opens an Audio Information sheet (codec, bit depth, sample rate, channels, bitrate if known, file size) with a clear note on source quality versus device output (section 2).

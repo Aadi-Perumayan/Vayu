@@ -251,6 +251,7 @@ private enum class SettingsEntryKey {
     ABOUT_VERSION,
     ABOUT_GITHUB,
     ABOUT_LICENSES,
+    ABOUT_SHOW_INTRO,
     DANGER_REBUILD,
     DANGER_RESTORE,
     DANGER_CLEAR_QUEUE,
@@ -280,6 +281,7 @@ fun SettingsScreen(
     onOpenFolders: () -> Unit = {},
     onPreviewMonthlyRecap: () -> Unit = {},
     onPreviewYearlyRecap: () -> Unit = {},
+    onShowIntro: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -507,6 +509,7 @@ fun SettingsScreen(
         },
         onPreviewMonthlyRecap = onPreviewMonthlyRecap,
         onPreviewYearlyRecap = onPreviewYearlyRecap,
+        onShowIntro = onShowIntro,
     )
 
     val visibleSections = remember(allSections, searchQuery) {
@@ -1113,6 +1116,7 @@ private fun buildSettingsSectionSpecs(
     onToggleRecapNotification: (Boolean) -> Unit,
     onPreviewMonthlyRecap: () -> Unit,
     onPreviewYearlyRecap: () -> Unit,
+    onShowIntro: () -> Unit,
 ): List<SettingsSectionSpec<SettingsRowEntry>> {
     val appearanceItems = listOf(
         SettingsRowEntry(
@@ -2451,6 +2455,22 @@ private fun buildSettingsSectionSpecs(
                     description = subtitle,
                     trailing = SettingsRowTrailing.Chevron(),
                     onClick = { onOpenSheet(SettingsSheetState.Licenses) },
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.ABOUT_SHOW_INTRO,
+                title = stringResource(R.string.settings_about_show_intro_title),
+                subtitle = stringResource(R.string.settings_about_show_intro_desc),
+                keywords = listOf("intro", "tutorial", "welcome", "help"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Info,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Chevron(),
+                    onClick = onShowIntro,
                 )
             },
         )

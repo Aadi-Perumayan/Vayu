@@ -127,6 +127,7 @@ import com.example.vayu.ui.components.LocalJumpToCurrentTrackHost
 import com.example.vayu.ui.components.MiniPlayer
 import com.example.vayu.ui.components.PlaybackSettingsSheet
 import com.example.vayu.ui.components.RecapOverlayHost
+import com.example.vayu.ui.onboarding.IntroScreen
 import com.example.vayu.ui.components.SleepTimerSheet
 import com.example.vayu.ui.components.SplashLogoHandoverCoordinator
 import com.example.vayu.ui.components.TrackOptionsSheet
@@ -288,6 +289,7 @@ fun VayuAppScaffold(
     var showPasteLyrics by remember { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
+    var showIntroReplay by rememberSaveable { mutableStateOf(false) }
     var showPlaybackSettingsSheet by remember { mutableStateOf(false) }
     var isNowPlayingLyricsVisible by remember { mutableStateOf(false) }
     var isFocusLyricsVisible by remember { mutableStateOf(false) }
@@ -892,6 +894,7 @@ fun VayuAppScaffold(
                                 )
                             }
                         },
+                        onShowIntro = { showIntroReplay = true },
                     )
                 }
             }
@@ -1677,6 +1680,12 @@ fun VayuAppScaffold(
             onDismissBanner = recapViewModel::dismissBanner,
             onCloseRecap = recapViewModel::closeRecap,
         )
+
+        if (showIntroReplay) {
+            IntroScreen(
+                onFinish = { showIntroReplay = false },
+            )
+        }
 
         AnimatedVisibility(
             visible = playbackState.quietMessage != null,

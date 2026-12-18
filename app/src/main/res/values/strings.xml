@@ -652,4 +652,19 @@
     <string name="widget_cd_play">Play</string>
     <string name="widget_cd_pause">Pause</string>
     <string name="widget_cd_next">Next</string>
+
+    <string name="intro_skip">Skip</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_done">Done</string>
+    <string name="intro_page_indicator_cd">Page %1$d of %2$d</string>
+    <string name="intro_page_1_title">Welcome to Vayu</string>
+    <string name="intro_page_1_body">A music player for the songs already on your phone. No accounts, no tracking, no cloud. Only lyrics use the internet, when a song plays.</string>
+    <string name="intro_page_2_title">Find your music</string>
+    <string name="intro_page_2_body">Vayu needs All files access to find music in any folder, and notification permission for the player controls. You\&#39;ll be asked next. Nothing is uploaded.</string>
+    <string name="intro_page_3_title">Controls</string>
+    <string name="intro_page_3_body">Use the dock to switch tabs. Tap the mini player to open Now Playing. Its Options pill holds Focus, Bedside, Sleep timer, Repeat, Shuffle and Visualizer.</string>
+    <string name="intro_page_4_title">Lyrics and extras</string>
+    <string name="intro_page_4_body">Lyrics are fetched when a song plays and then saved on your phone. Back up your playlists in Settings, Backup and restore. Add a Vayu widget from your home screen.</string>
+    <string name="settings_about_show_intro_title">Show intro again</string>
+    <string name="settings_about_show_intro_desc">Replay the first-run walkthrough</string>
 </resources>

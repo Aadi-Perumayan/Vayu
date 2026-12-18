@@ -15,12 +15,25 @@ class PermissionViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
 
+    val introSeen: StateFlow<Boolean?> = preferencesRepository.introSeen
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
     val hasSeenWelcome: StateFlow<Boolean?> = preferencesRepository.hasSeenWelcome
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = null,
         )
+
+    fun markIntroSeen() {
+        viewModelScope.launch {
+            preferencesRepository.setIntroSeen(true)
+        }
+    }
 
     fun markWelcomeSeen() {
         viewModelScope.launch {

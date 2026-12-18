@@ -56,8 +56,10 @@ import com.example.vayu.ui.components.SplashRectPx
 import com.example.vayu.ui.components.isLauncherIntent
 import com.example.vayu.ui.components.shouldPlayOpeningLogoTransition
 import com.example.vayu.ui.navigation.VayuAppScaffold
+import com.example.vayu.ui.onboarding.IntroScreen
 import com.example.vayu.ui.onboarding.PermissionViewModel
 import com.example.vayu.ui.onboarding.WelcomePermissionScreen
+import com.example.vayu.ui.onboarding.shouldShowIntro
 import com.example.vayu.ui.theme.rememberActiveCoverPalette
 import com.example.vayu.widget.WidgetNavigation
 import dagger.hilt.android.AndroidEntryPoint
@@ -151,6 +153,7 @@ class MainActivity : ComponentActivity() {
             val bedsideTimerMinutes by mainViewModel.bedsideTimerMinutes.collectAsStateWithLifecycle()
             val bedsideBrightness by mainViewModel.bedsideBrightness.collectAsStateWithLifecycle()
             val bedsideClockFormat by mainViewModel.bedsideClockFormat.collectAsStateWithLifecycle()
+            val introSeen by permissionViewModel.introSeen.collectAsStateWithLifecycle()
             val hasSeenWelcome by permissionViewModel.hasSeenWelcome.collectAsStateWithLifecycle()
             val playbackState by mainViewModel.playbackState.collectAsStateWithLifecycle()
             val hasPromptedNotification by mainViewModel.hasPromptedNotificationPermission.collectAsStateWithLifecycle()
@@ -280,6 +283,14 @@ class MainActivity : ComponentActivity() {
                 ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                 when {
+                    introSeen == null -> {
+                        // Brief wait while DataStore emits initial intro flag.
+                    }
+                    shouldShowIntro(introSeen) -> {
+                        IntroScreen(
+                            onFinish = permissionViewModel::markIntroSeen,
+                        )
+                    }
                     hasAudioPermission -> {
                         var activeDarkSurfaceContext by remember { mutableStateOf(DarkSurfaceContext()) }
 
