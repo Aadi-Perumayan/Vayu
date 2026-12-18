@@ -4,6 +4,7 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import com.example.vayu.BuildConfig
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.glance.GlanceId
@@ -32,7 +33,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 object WidgetNavigation {
-    const val EXTRA_OPEN_NOW_PLAYING: String = "com.example.vayu.EXTRA_OPEN_NOW_PLAYING"
+    val EXTRA_OPEN_NOW_PLAYING: String = "${BuildConfig.APPLICATION_ID}.EXTRA_OPEN_NOW_PLAYING"
 
     fun openNowPlayingIntent(context: Context): Intent =
         Intent(context, MainActivity::class.java).apply {

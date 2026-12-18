@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.vayu.BuildConfig
 import com.example.vayu.core.model.computeNextRecapNotificationTimeMs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
@@ -44,7 +45,7 @@ class RecapNotificationScheduler @Inject constructor(
 
     companion object {
         const val UNIQUE_WORK_NAME = "vayu_monthly_recap_notification"
-        const val EXTRA_OPEN_RECAP = "com.example.vayu.EXTRA_OPEN_RECAP"
+        val EXTRA_OPEN_RECAP = "${BuildConfig.APPLICATION_ID}.EXTRA_OPEN_RECAP"
         const val CHANNEL_ID = "recap_monthly_channel"
         private const val PREFS_NAME = "vayu_recap_work_state"
         private const val KEY_SCHEDULED_TARGET_MS = "scheduled_target_epoch_ms"

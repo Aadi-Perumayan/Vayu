@@ -152,12 +152,14 @@ import com.example.vayu.ui.screens.PlaylistDetailScreen
 import com.example.vayu.ui.screens.PlaylistsScreen
 import com.example.vayu.ui.screens.RecapViewModel
 import com.example.vayu.ui.screens.SettingsScreen
+import com.example.vayu.ui.screens.OpenSourceLicensesScreen
 import com.example.vayu.ui.screens.StatisticsScreen
 import com.example.vayu.ui.screens.TracksScreen
 
 private const val ROUTE_SETTINGS = "settings?focusLibrary={focusLibrary}"
 private const val ROUTE_SETTINGS_DEFAULT = "settings?focusLibrary=false"
 private const val ROUTE_SETTINGS_LIBRARY = "settings?focusLibrary=true"
+private const val ROUTE_OPEN_SOURCE_LICENSES = "settings/licenses"
 private const val ROUTE_FAVORITES = "favorites"
 private const val ROUTE_HISTORY = "history"
 private const val ROUTE_FOLDERS = "folders"
@@ -895,6 +897,21 @@ fun VayuAppScaffold(
                             }
                         },
                         onShowIntro = { showIntroReplay = true },
+                        onOpenLicenses = { navController.navigate(ROUTE_OPEN_SOURCE_LICENSES) },
+                    )
+                }
+            }
+            composable(
+                route = ROUTE_OPEN_SOURCE_LICENSES,
+                enterTransition = { detailSlideSpec.enter },
+                exitTransition = { detailSlideSpec.exit },
+                popEnterTransition = { detailSlideSpec.popEnter },
+                popExitTransition = { detailSlideSpec.popExit },
+            ) {
+                CenteredMaxWidthContainer {
+                    OpenSourceLicensesScreen(
+                        contentPadding = detailDockClearancePadding,
+                        onNavigateBack = { navController.popBackStack() },
                     )
                 }
             }

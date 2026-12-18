@@ -144,6 +144,6 @@ class BaselineProfileGenerator {
     }
 
     private companion object {
-        const val TARGET_PACKAGE = "com.example.vayu"
+        const val TARGET_PACKAGE = "io.github.aadiperumayan.vayu"
     }
 }

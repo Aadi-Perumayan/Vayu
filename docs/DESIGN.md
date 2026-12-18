@@ -27,6 +27,7 @@ All core functionality (playback, library, playlists, queue, settings) works ful
 2. Technical foundation
 
    Test device: Samsung Galaxy A35 (Android 14/15, One UI). Test on the physical device, not only an emulator. Use only standard AndroidX and platform APIs so the app runs on any Android 13+ device.
+   App ID & release signing: `applicationId` `io.github.aadiperumayan.vayu` (`.debug` suffix for debug), version `1.0.0` (`versionCode = 1`); release builds read `keystore.properties` (not committed) and build unsigned when absent.
    Language/UI: Kotlin, Jetpack Compose, stable Material 3 APIs (including `material3-window-size-class` in Stage 6). Use experimental "Expressive" components only if stable, otherwise build custom equivalents.
    SDK: minSdk 33, compile and target the latest stable SDK.
    Architecture: single module, MVVM, unidirectional data flow, StateFlow with lifecycle-aware collection, repository layer, Hilt (or Koin if lighter).

@@ -370,9 +370,17 @@
     <string name="settings_about_github_cd">Project on GitHub, opens in the browser</string>
     <string name="settings_about_github_url">https://github.com/Aadi-Perumayan/Vayu</string>
     <string name="settings_about_github_no_browser">No browser app found</string>
-    <string name="settings_about_licenses_title">Open-source licenses</string>
+    <string name="settings_about_licenses_title">Open-source licences</string>
     <string name="settings_about_licenses_desc">Libraries used in Vayu</string>
+    <string name="settings_about_licenses_cd">Open-source licences, opens list of libraries</string>
+    <string name="settings_about_licenses_gpl_note">Vayu is free software under the GNU GPLv3.</string>
     <string name="settings_about_licenses_intro">Vayu is built with the following open-source libraries:</string>
+    <string name="settings_about_lyrics_sources_title">Lyrics sources</string>
+    <string name="settings_about_lyrics_sources_desc">Lyrics are fetched from LRCLIB, NetEase Cloud Music and lyrics.ovh when a song plays, using only the title, artist and duration. These are third-party services; Vayu is not affiliated with them and availability is not guaranteed.</string>
+    <string name="settings_about_diagnostic_title">Copy diagnostic info</string>
+    <string name="settings_about_diagnostic_desc">App, device, permission status and track count</string>
+    <string name="settings_about_diagnostic_cd">Copy diagnostic info to clipboard</string>
+    <string name="settings_about_diagnostic_copied">Copied</string>
 
     <string name="settings_rebuild_title">Rebuild library</string>
     <string name="settings_rebuild_desc">Clear cached track index and re-read from MediaStore</string>

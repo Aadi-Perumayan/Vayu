@@ -1,6 +1,7 @@
 package com.example.vayu.playback
 
 import android.os.Bundle
+import com.example.vayu.BuildConfig
 import com.example.vayu.core.model.EqualizerDeviceCapabilities
 import com.example.vayu.core.model.SleepTimerState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,13 +100,13 @@ class PlaybackAudioToolsBridge @Inject constructor() {
     }
 
     companion object {
-        const val ACTION_START_TIMED_SLEEP_TIMER = "com.example.vayu.action.START_TIMED_SLEEP_TIMER"
-        const val ACTION_START_END_OF_TRACK_SLEEP_TIMER = "com.example.vayu.action.START_END_OF_TRACK_SLEEP_TIMER"
-        const val ACTION_EXTEND_SLEEP_TIMER = "com.example.vayu.action.EXTEND_SLEEP_TIMER"
-        const val ACTION_CANCEL_SLEEP_TIMER = "com.example.vayu.action.CANCEL_SLEEP_TIMER"
-        const val ACTION_SET_SLEEP_TIMER_FADE = "com.example.vayu.action.SET_SLEEP_TIMER_FADE"
-        const val ACTION_SYNC_EQUALIZER = "com.example.vayu.action.SYNC_EQUALIZER"
-        const val ACTION_RESHUFFLE_QUEUE = "com.example.vayu.action.RESHUFFLE_QUEUE"
+        val ACTION_START_TIMED_SLEEP_TIMER = "${BuildConfig.APPLICATION_ID}.action.START_TIMED_SLEEP_TIMER"
+        val ACTION_START_END_OF_TRACK_SLEEP_TIMER = "${BuildConfig.APPLICATION_ID}.action.START_END_OF_TRACK_SLEEP_TIMER"
+        val ACTION_EXTEND_SLEEP_TIMER = "${BuildConfig.APPLICATION_ID}.action.EXTEND_SLEEP_TIMER"
+        val ACTION_CANCEL_SLEEP_TIMER = "${BuildConfig.APPLICATION_ID}.action.CANCEL_SLEEP_TIMER"
+        val ACTION_SET_SLEEP_TIMER_FADE = "${BuildConfig.APPLICATION_ID}.action.SET_SLEEP_TIMER_FADE"
+        val ACTION_SYNC_EQUALIZER = "${BuildConfig.APPLICATION_ID}.action.SYNC_EQUALIZER"
+        val ACTION_RESHUFFLE_QUEUE = "${BuildConfig.APPLICATION_ID}.action.RESHUFFLE_QUEUE"
 
         const val EXTRA_DURATION_MS = "duration_ms"
         const val EXTRA_ADD_MS = "add_ms"

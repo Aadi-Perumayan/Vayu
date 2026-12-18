@@ -3,11 +3,14 @@ package com.example.vayu.ui.screens
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.text.format.Formatter
@@ -182,7 +185,6 @@ private sealed interface SettingsSheetState {
     data object BedsideBrightnessPicker : SettingsSheetState
     data object BedsideClock : SettingsSheetState
     data object LyricsSources : SettingsSheetState
-    data object Licenses : SettingsSheetState
     data object BackupAndRestore : SettingsSheetState
 }
 
@@ -251,6 +253,8 @@ private enum class SettingsEntryKey {
     ABOUT_VERSION,
     ABOUT_GITHUB,
     ABOUT_LICENSES,
+    ABOUT_LYRICS_SOURCES,
+    ABOUT_DIAGNOSTIC_INFO,
     ABOUT_SHOW_INTRO,
     DANGER_REBUILD,
     DANGER_RESTORE,
@@ -282,6 +286,7 @@ fun SettingsScreen(
     onPreviewMonthlyRecap: () -> Unit = {},
     onPreviewYearlyRecap: () -> Unit = {},
     onShowIntro: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -431,6 +436,32 @@ fun SettingsScreen(
         }
     }
 
+    val copiedMessage = stringResource(R.string.settings_about_diagnostic_copied)
+    val copyDiagnosticInfo: () -> Unit = {
+        val pkgInfo = runCatching {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(0),
+            )
+        }.getOrNull()
+        val versionName = pkgInfo?.versionName ?: com.example.vayu.BuildConfig.VERSION_NAME
+        val versionCode = pkgInfo?.longVersionCode ?: com.example.vayu.BuildConfig.VERSION_CODE.toLong()
+        val diagnosticText = buildString {
+            appendLine("App: Vayu $versionName ($versionCode)")
+            appendLine("Build type: ${com.example.vayu.BuildConfig.BUILD_TYPE}")
+            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("All files access: ${if (hasAllFilesAccess) "granted" else "denied"}")
+            appendLine("Notifications: ${if (hasNotificationPermission) "granted" else "denied"}")
+            append("Tracks: ${uiState.totalTrackCount}")
+        }
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Vayu diagnostic info", diagnosticText))
+        snackbarScope.launch {
+            snackbarHostState.showSnackbar(copiedMessage)
+        }
+    }
+
     val allSections = buildSettingsSectionSpecs(
         uiState = uiState,
         amoledBlack = amoledBlack,
@@ -510,6 +541,8 @@ fun SettingsScreen(
         onPreviewMonthlyRecap = onPreviewMonthlyRecap,
         onPreviewYearlyRecap = onPreviewYearlyRecap,
         onShowIntro = onShowIntro,
+        onOpenLicenses = onOpenLicenses,
+        onCopyDiagnosticInfo = copyDiagnosticInfo,
     )
 
     val visibleSections = remember(allSections, searchQuery) {
@@ -818,9 +851,6 @@ fun SettingsScreen(
                 onDismiss = { activeSheet = null },
             )
         }
-        SettingsSheetState.Licenses -> {
-            OpenSourceLicensesSheet(onDismiss = { activeSheet = null })
-        }
         SettingsSheetState.BackupAndRestore -> {
             BackupAndRestoreSheet(
                 state = backupState,
@@ -1117,6 +1147,8 @@ private fun buildSettingsSectionSpecs(
     onPreviewMonthlyRecap: () -> Unit,
     onPreviewYearlyRecap: () -> Unit,
     onShowIntro: () -> Unit,
+    onOpenLicenses: () -> Unit,
+    onCopyDiagnosticInfo: () -> Unit,
 ): List<SettingsSectionSpec<SettingsRowEntry>> {
     val appearanceItems = listOf(
         SettingsRowEntry(
@@ -2414,7 +2446,7 @@ private fun buildSettingsSectionSpecs(
                     versionLabel,
                     codecsLabel,
                 ),
-                keywords = listOf("version", "about", "codecs", "flac", "vayu"),
+                keywords = listOf("version", "about", "codecs", "flac", "vayu", "debug"),
             ) { title, subtitle ->
                 SettingsRow(
                     icon = VayuIcons.Info,
@@ -2447,14 +2479,46 @@ private fun buildSettingsSectionSpecs(
                 id = SettingsEntryKey.ABOUT_LICENSES,
                 title = stringResource(R.string.settings_about_licenses_title),
                 subtitle = stringResource(R.string.settings_about_licenses_desc),
-                keywords = listOf("licenses", "open source", "legal"),
+                keywords = listOf("licence", "license", "licences", "licenses", "open source", "libraries", "legal"),
             ) { title, subtitle ->
                 SettingsRow(
                     icon = VayuIcons.Document,
                     title = title,
                     description = subtitle,
                     trailing = SettingsRowTrailing.Chevron(),
-                    onClick = { onOpenSheet(SettingsSheetState.Licenses) },
+                    onClick = onOpenLicenses,
+                    actionContentDescription = stringResource(R.string.settings_about_licenses_cd),
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.ABOUT_LYRICS_SOURCES,
+                title = stringResource(R.string.settings_about_lyrics_sources_title),
+                subtitle = stringResource(R.string.settings_about_lyrics_sources_desc),
+                keywords = listOf("lyrics", "sources", "privacy", "lrclib", "netease"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Lyrics,
+                    title = title,
+                    description = subtitle,
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.ABOUT_DIAGNOSTIC_INFO,
+                title = stringResource(R.string.settings_about_diagnostic_title),
+                subtitle = stringResource(R.string.settings_about_diagnostic_desc),
+                keywords = listOf("diagnostic", "debug", "version", "privacy"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Info,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Chevron(),
+                    onClick = onCopyDiagnosticInfo,
+                    actionContentDescription = stringResource(R.string.settings_about_diagnostic_cd),
                 )
             },
         )
@@ -3561,73 +3625,6 @@ private fun LyricsProviderSheetRow(
             checked = provider.isEnabled,
             onCheckedChange = onToggle,
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OpenSourceLicensesSheet(
-    onDismiss: () -> Unit,
-) {
-    val colors = VayuThemeTokens.colors
-    val typography = VayuThemeTokens.typography
-    val spacing = VayuThemeTokens.spacing
-    val title = stringResource(R.string.settings_about_licenses_title)
-
-    val libraries = remember {
-        listOf(
-            "Kotlin Standard Library & Coroutines" to "JetBrains · Apache License 2.0",
-            "Jetpack Compose & Material 3" to "Google AndroidX · Apache License 2.0",
-            "AndroidX Core, Lifecycle, Navigation, Room, DataStore, Palette" to "Google AndroidX · Apache License 2.0",
-            "AndroidX Media3 (ExoPlayer & MediaSession)" to "Google AndroidX · Apache License 2.0",
-            "Dagger Hilt" to "Google · Apache License 2.0",
-            "Coil (Image Loading)" to "Coil Contributors · Apache License 2.0",
-            "OkHttp" to "Square · Apache License 2.0",
-        )
-    }
-
-    VayuSheet(
-        onDismissRequest = onDismiss,
-        paneTitle = title,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.compact),
-        ) {
-            Text(
-                text = title,
-                style = typography.sectionHeading,
-                color = colors.primaryText,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(modifier = Modifier.height(spacing.compact))
-            Text(
-                text = stringResource(R.string.settings_about_licenses_intro),
-                style = typography.artistMetadata,
-                color = colors.secondaryText,
-            )
-            Spacer(modifier = Modifier.height(spacing.component))
-
-            libraries.forEachIndexed { index, (name, license) ->
-                if (index > 0) {
-                    HorizontalDivider(color = colors.border)
-                }
-                Column(modifier = Modifier.padding(vertical = spacing.standard)) {
-                    Text(
-                        text = name,
-                        style = typography.trackTitle,
-                        color = colors.primaryText,
-                    )
-                    Text(
-                        text = license,
-                        style = typography.artistMetadata,
-                        color = colors.secondaryText,
-                    )
-                }
-            }
-        }
     }
 }
 
