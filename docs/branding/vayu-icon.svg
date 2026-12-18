@@ -1,7 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title id="title">Vayu</title>
-  <rect width="64" height="64" rx="16" fill="#0C1834" />
-  <path d="M17 20 30 48Q32 52 34 48L48 17" fill="none" stroke="#F5EAD7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M17 20C22 15 26 15 31 20S41 23 48 17" fill="none" stroke="#F5EAD7" stroke-width="3.4" stroke-linecap="round" />
-  <path d="M23 18v14m4-14v23m5-20v27m5-26v19m5-20v10" fill="none" stroke="#E2BD78" stroke-width="1.35" stroke-linecap="round" />
-</svg>
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M28,4H80A24,24 0 0 1 104,28V80A24,24 0 0 1 80,104H28A24,24 0 0 1 4,80V28A24,24 0 0 1 28,4Z" android:strokeColor="#17FFFFFF" android:strokeWidth="1">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="41.04" android:gradientRadius="71.28">
+                <item android:offset="0" android:color="#FF221F26"/>
+                <item android:offset="0.55" android:color="#FF141318"/>
+                <item android:offset="1" android:color="#FF0B0A0D"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M32.4,34.2L32.4,52.2" android:strokeColor="#FFF5F3EF" android:strokeWidth="5.58" android:strokeLineCap="round"/>
+    <path android:pathData="M43.2,44.1L43.2,63.9" android:strokeColor="#FFF5F3EF" android:strokeWidth="5.58" android:strokeLineCap="round"/>
+    <path android:pathData="M54,53.1L54,73.8" android:strokeColor="#FFE4BE86" android:strokeWidth="5.58" android:strokeLineCap="round"/>
+    <path android:pathData="M64.8,44.1L64.8,63.9" android:strokeColor="#FFF5F3EF" android:strokeWidth="5.58" android:strokeLineCap="round"/>
+    <path android:pathData="M75.6,34.2L75.6,52.2" android:strokeColor="#FFF5F3EF" android:strokeWidth="5.58" android:strokeLineCap="round"/>
+</vector>
