@@ -805,6 +805,9 @@ private fun LyricsScreenContent(
                 }
             }
 
+            val isCoverFill = selectLyricsBackgroundMode(nowPlayingBackground) == LyricsBackgroundMode.COVER_FILL
+            val isSyncedWithLines = lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty()
+
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -814,14 +817,12 @@ private fun LyricsScreenContent(
             ) {
                 LyricsTopBar(
                     track = track,
-                    isCoverFill = selectLyricsBackgroundMode(nowPlayingBackground) == LyricsBackgroundMode.COVER_FILL,
-                    isSynced = lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty(),
+                    isCoverFill = isCoverFill,
                     toolsMenuExpanded = toolsMenuExpanded,
                     menuColors = menuColors,
                     onCollapse = onCollapse,
                     onOpenMenu = { toolsMenuExpanded = true },
                     onDismissMenu = { toolsMenuExpanded = false },
-                    onOpenTiming = { timingSheetOpen = true },
                     onRetry = onRetryLyrics,
                     onChooseAnotherResult = onChooseAnotherResult,
                     onImportLrc = onImportLrc,
@@ -839,19 +840,33 @@ private fun LyricsScreenContent(
                     .padding(bottom = BOTTOM_CONTROLS_BOTTOM_PADDING_DP),
                 contentAlignment = Alignment.Center,
             ) {
-                LyricsFloatingGlassPill(
-                    isPlaying = playbackState.isPlaying,
-                    durationMs = safeDurationMs,
-                    progressFractionProvider = { progressAnimatable.value },
-                    displayedSecondMsState = displayedSecondMsState,
-                    onSkipPrevious = onSkipPrevious,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSkipNext = onSkipNext,
+                Column(
                     modifier = Modifier
                         .widthIn(max = LYRICS_MAX_CONTENT_WIDTH_DP)
                         .fillMaxWidth()
                         .onSizeChanged { bottomPillHeightPx = it.height },
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isSyncedWithLines) {
+                        LyricsHeaderCircleButton(
+                            icon = VayuIcons.Stopwatch,
+                            contentDescription = "Lyrics timing",
+                            isCoverFill = isCoverFill,
+                            onClick = { timingSheetOpen = true },
+                            modifier = Modifier.align(Alignment.End),
+                        )
+                    }
+                    LyricsFloatingGlassPill(
+                        isPlaying = playbackState.isPlaying,
+                        durationMs = safeDurationMs,
+                        progressFractionProvider = { progressAnimatable.value },
+                        displayedSecondMsState = displayedSecondMsState,
+                        onSkipPrevious = onSkipPrevious,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onSkipNext = onSkipNext,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -1008,13 +1023,11 @@ private fun LyricsTimingNudgeSheet(
 private fun LyricsTopBar(
     track: Track,
     isCoverFill: Boolean,
-    isSynced: Boolean,
     toolsMenuExpanded: Boolean,
     menuColors: VayuColors,
     onCollapse: () -> Unit,
     onOpenMenu: () -> Unit,
     onDismissMenu: () -> Unit,
-    onOpenTiming: () -> Unit,
     onRetry: () -> Unit,
     onChooseAnotherResult: () -> Unit,
     onImportLrc: () -> Unit,
@@ -1091,17 +1104,6 @@ private fun LyricsTopBar(
             onDismissRequest = onDismissMenu,
             paneTitle = moreCd,
         ) {
-            if (isSynced) {
-                ActionRow(
-                    icon = VayuIcons.Stopwatch,
-                    label = "Timing",
-                    onClick = {
-                        onDismissMenu()
-                        onOpenTiming()
-                    },
-                )
-                ActionGroupDivider()
-            }
             ActionRow(
                 icon = VayuIcons.Refresh,
                 label = stringResource(R.string.lyrics_menu_retry),

@@ -42,6 +42,7 @@ import com.example.vayu.core.model.LyricsTextSize
 import com.example.vayu.ui.navigation.TabId
 import com.example.vayu.ui.navigation.TabVisibilityConfig
 import com.example.vayu.core.model.NowPlayingBackground
+import com.example.vayu.core.model.PlaybackSpeedPitch
 import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
@@ -181,6 +182,20 @@ class AppPreferencesDataStore internal constructor(
 
     val autoResumeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_AUTO_RESUME_ENABLED] ?: false
+    }
+
+    val playbackSpeed: Flow<Float> = dataStore.data.map { prefs ->
+        PlaybackSpeedPitch.clampSpeed(prefs[KEY_PLAYBACK_SPEED] ?: PlaybackSpeedPitch.DEFAULT_SPEED)
+    }
+
+    val playbackPitchSemitones: Flow<Float> = dataStore.data.map { prefs ->
+        PlaybackSpeedPitch.clampPitchSemitones(
+            prefs[KEY_PLAYBACK_PITCH_SEMITONES] ?: PlaybackSpeedPitch.DEFAULT_PITCH_SEMITONES,
+        )
+    }
+
+    val skipSilenceEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SKIP_SILENCE_ENABLED] ?: false
     }
 
     val recordListeningHistory: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -578,6 +593,31 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    suspend fun setPlaybackSpeed(speed: Float) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PLAYBACK_SPEED] = PlaybackSpeedPitch.snapSpeed(speed)
+        }
+    }
+
+    suspend fun setPlaybackPitchSemitones(semitones: Float) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PLAYBACK_PITCH_SEMITONES] = PlaybackSpeedPitch.snapPitchSemitones(semitones)
+        }
+    }
+
+    suspend fun resetPlaybackSpeedAndPitch() {
+        dataStore.edit { prefs ->
+            prefs[KEY_PLAYBACK_SPEED] = PlaybackSpeedPitch.DEFAULT_SPEED
+            prefs[KEY_PLAYBACK_PITCH_SEMITONES] = PlaybackSpeedPitch.DEFAULT_PITCH_SEMITONES
+        }
+    }
+
+    suspend fun setSkipSilenceEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SKIP_SILENCE_ENABLED] = enabled
+        }
+    }
+
     suspend fun setEqualizerState(state: EqualizerSettingsState) {
         dataStore.edit { prefs ->
             prefs[KEY_EQ_ENABLED] = state.enabled
@@ -916,6 +956,9 @@ class AppPreferencesDataStore internal constructor(
         val KEY_REPEAT_MODE = stringPreferencesKey("repeat_mode")
         val KEY_REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")
         val KEY_REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
+        val KEY_PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+        val KEY_PLAYBACK_PITCH_SEMITONES = floatPreferencesKey("playback_pitch_semitones")
+        val KEY_SKIP_SILENCE_ENABLED = booleanPreferencesKey("skip_silence_enabled")
         val KEY_LIBRARY_SCOPE_MODE = stringPreferencesKey("library_scope_mode")
         val KEY_WHITELIST_FOLDERS = stringPreferencesKey("library_whitelist_folders")
         val KEY_BLACKLIST_FOLDERS = stringPreferencesKey("library_blacklist_folders")

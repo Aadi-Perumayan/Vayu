@@ -274,6 +274,15 @@ Stage 15e-1: Playback behaviour
     Lyrics timing nudge (`lyrics_offsets` Room table, version 10): ±5.0 s in 0.1 s steps from the Lyrics top-bar `"Timing"` action (synced lyrics only); `+` shows lyrics later and `−` shows them earlier (`effectivePosition = playerPosition - offsetMs`).
     Backup (formatVersion 1): optional `"savedPositions"` and `"lyricsOffsets"` sections matched via `BackupTrackMatcher`.
 
+Stage 15e-2: Playback engine
+
+    Lyrics timing button: moved from the Lyrics top-bar menu to a small round surface button right-aligned just above the bottom play controls (shown only for time-synced lyrics, `"Lyrics timing"` content description).
+    Speed and pitch (`playback_speed` default `1.0`, `playback_pitch_semitones` default `0.0`): independent sliders in Now Playing Options (`0.5x–2.0x` in `0.05` steps, `-6..+6 st` in `0.5` steps converted via `2^(st/12)`) + Reset, applied via `PlaybackParameters` in `VayuPlaybackService`, with a dot badge and TalkBack state on the Options button.
+    Playback pill rows: ReplayGain (single switch, `replay_gain_enabled`), Skip silence (`skip_silence_enabled`, default `false`, applied immediately and at service start), followed by auto-resume.
+    ReplayGain: always uses track gain (`REPLAYGAIN_TRACK_GAIN` / `R128_TRACK_GAIN` / ID3 `TXXX` / MP4 `----` freeform) with clipping protection (`gain × peak <= 1.0`, positive gain capped at `0 dB` when peak is missing); applied in `DefaultAudioSink` via `ReplayGainAudioProcessor` with a 15 ms ramp for click-free transitions.
+    Gapless: always on; single `ExoPlayer` and `DefaultAudioSink` instance with preloading and extractor encoder delay/padding (MP3, M4A, FLAC, OGG, OPUS, WAV) preserved across track boundaries.
+    Crossfade: dropped cleanly (Media3 has no built-in crossfade, and a dual-player facade would risk breaking single-session EQ, shuffle order, and single-record play history).
+
 6. Bottom sheets
 
 Modal bottom sheets for small actions instead of new screens: track options, add to playlist, sort and filter, audio info, sleep timer, equalizer, folder settings, playback settings. Style: 28-32dp top corners, drag handle, spring entrance, dimmed background, swipe-down dismiss, scrollable content, consistent typography and buttons.

@@ -19,6 +19,7 @@ import com.example.vayu.core.model.EqualizerMapper
 import com.example.vayu.core.model.EqualizerPresetSelection
 import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.EqualizerSettingsState
+import com.example.vayu.core.model.PlaybackSpeedPitch
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
 import com.example.vayu.core.model.SavedPositionPolicy
@@ -145,6 +146,20 @@ class PlaybackController @Inject constructor(
             scope = scope,
             started = SharingStarted.Eagerly,
             initialValue = true,
+        )
+
+    val playbackSpeed: StateFlow<Float> =
+        preferencesRepository.playbackSpeed.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = PlaybackSpeedPitch.DEFAULT_SPEED,
+        )
+
+    val playbackPitchSemitones: StateFlow<Float> =
+        preferencesRepository.playbackPitchSemitones.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = PlaybackSpeedPitch.DEFAULT_PITCH_SEMITONES,
         )
 
     init {
@@ -872,6 +887,24 @@ class PlaybackController @Inject constructor(
     fun setResumePlaybackEnabled(enabled: Boolean) {
         scope.launch {
             preferencesRepository.setResumePlaybackEnabled(enabled)
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        scope.launch {
+            preferencesRepository.setPlaybackSpeed(speed)
+        }
+    }
+
+    fun setPlaybackPitchSemitones(semitones: Float) {
+        scope.launch {
+            preferencesRepository.setPlaybackPitchSemitones(semitones)
+        }
+    }
+
+    fun resetPlaybackSpeedAndPitch() {
+        scope.launch {
+            preferencesRepository.resetPlaybackSpeedAndPitch()
         }
     }
 

@@ -37,7 +37,7 @@ class ReplayGainReader @Inject constructor(
                     AudioFormat.OGG, AudioFormat.OPUS -> OggReplayGainParser.parse(stream)
                     AudioFormat.MP3 -> Id3ReplayGainParser.parse(stream)
                     AudioFormat.WAV -> WavId3ReplayGainParser.parse(stream)
-                    AudioFormat.M4A -> null
+                    AudioFormat.M4A -> Mp4ReplayGainParser.parse(stream)
                 }
             }
         }.getOrNull() ?: ReplayGainTags()
@@ -83,6 +83,7 @@ internal object VorbisReplayGainParser {
 
             when (key) {
                 "REPLAYGAIN_TRACK_GAIN" -> if (trackGain == null) trackGain = ReplayGainParser.parseGainDb(value)
+                "R128_TRACK_GAIN" -> if (trackGain == null) trackGain = ReplayGainParser.parseR128GainDb(value)
                 "REPLAYGAIN_TRACK_PEAK" -> if (trackPeak == null) trackPeak = ReplayGainParser.parsePeak(value)
                 "REPLAYGAIN_ALBUM_GAIN" -> if (albumGain == null) albumGain = ReplayGainParser.parseGainDb(value)
                 "REPLAYGAIN_ALBUM_PEAK" -> if (albumPeak == null) albumPeak = ReplayGainParser.parsePeak(value)
@@ -506,6 +507,130 @@ internal object WavId3ReplayGainParser {
             if (paddedSize > 0L && !skipExact(stream, paddedSize)) break
         }
         return null
+    }
+}
+
+internal object Mp4ReplayGainParser {
+    private const val MAX_BOXES = 256
+    private const val MAX_META_BYTES = 2 * 1024 * 1024
+
+    fun parse(stream: InputStream): ReplayGainTags? {
+        return walkContainers(stream, Long.MAX_VALUE, depth = 0)
+    }
+
+    private fun walkContainers(stream: InputStream, limitBytes: Long, depth: Int): ReplayGainTags? {
+        if (depth > 6) return null
+        var remaining = limitBytes
+        val header = ByteArray(8)
+        for (i in 0 until MAX_BOXES) {
+            if (remaining < 8L) break
+            if (!readExact(stream, header)) break
+            val size32 = ByteBuffer.wrap(header, 0, 4).order(ByteOrder.BIG_ENDIAN).int.toLong() and 0xFFFFFFFFL
+            val type = String(header, 4, 4, Charsets.ISO_8859_1)
+
+            var headerSize = 8L
+            val totalSize = when (size32) {
+                0L -> remaining
+                1L -> {
+                    if (remaining < 16L) break
+                    val ext = ByteArray(8)
+                    if (!readExact(stream, ext)) break
+                    headerSize = 16L
+                    ByteBuffer.wrap(ext).order(ByteOrder.BIG_ENDIAN).long
+                }
+                else -> size32
+            }
+            if (totalSize < headerSize || totalSize > remaining) break
+            val payloadSize = totalSize - headerSize
+            remaining -= totalSize
+
+            when (type) {
+                "moov", "udta" -> {
+                    val found = walkContainers(stream, payloadSize, depth + 1)
+                    if (found != null) return found
+                }
+                "meta" -> {
+                    if (payloadSize >= 4L) {
+                        val versionFlags = ByteArray(4)
+                        if (!readExact(stream, versionFlags)) return null
+                        val found = walkContainers(stream, payloadSize - 4L, depth + 1)
+                        if (found != null) return found
+                    }
+                }
+                "ilst" -> {
+                    if (payloadSize <= 0L || payloadSize > MAX_META_BYTES) {
+                        if (payloadSize > 0L && !skipExact(stream, payloadSize)) return null
+                    } else {
+                        val ilstBytes = ByteArray(payloadSize.toInt())
+                        if (!readExact(stream, ilstBytes)) return null
+                        return parseIlst(ilstBytes)
+                    }
+                }
+                else -> {
+                    if (payloadSize > 0L && !skipExact(stream, payloadSize)) break
+                }
+            }
+        }
+        return null
+    }
+
+    private fun parseIlst(ilstBytes: ByteArray): ReplayGainTags? {
+        var offset = 0
+        var trackGain: Float? = null
+        var trackPeak: Float? = null
+
+        while (offset + 8 <= ilstBytes.size) {
+            val boxSize = ByteBuffer.wrap(ilstBytes, offset, 4).order(ByteOrder.BIG_ENDIAN).int
+            val boxType = String(ilstBytes, offset + 4, 4, Charsets.ISO_8859_1)
+            if (boxSize < 8 || offset + boxSize > ilstBytes.size) break
+            if (boxType == "----") {
+                val (name, value) = parseFreeformBox(ilstBytes, offset + 8, offset + boxSize) ?: Pair("", "")
+                when (name.trim().uppercase()) {
+                    "REPLAYGAIN_TRACK_GAIN" -> if (trackGain == null) trackGain = ReplayGainParser.parseGainDb(value)
+                    "REPLAYGAIN_TRACK_PEAK" -> if (trackPeak == null) trackPeak = ReplayGainParser.parsePeak(value)
+                }
+            }
+            offset += boxSize
+        }
+
+        return if (trackGain == null && trackPeak == null) {
+            null
+        } else {
+            ReplayGainTags(trackGainDb = trackGain, trackPeak = trackPeak)
+        }
+    }
+
+    private fun parseFreeformBox(bytes: ByteArray, start: Int, end: Int): Pair<String, String>? {
+        var pos = start
+        var mean = ""
+        var name = ""
+        var value = ""
+
+        while (pos + 8 <= end) {
+            val size = ByteBuffer.wrap(bytes, pos, 4).order(ByteOrder.BIG_ENDIAN).int
+            val type = String(bytes, pos + 4, 4, Charsets.ISO_8859_1)
+            if (size < 8 || pos + size > end) break
+            val bodyStart = pos + 8
+            val bodyEnd = pos + size
+            when (type) {
+                "mean" -> if (bodyStart + 4 <= bodyEnd) {
+                    mean = String(bytes, bodyStart + 4, bodyEnd - (bodyStart + 4), Charsets.UTF_8)
+                }
+                "name" -> if (bodyStart + 4 <= bodyEnd) {
+                    name = String(bytes, bodyStart + 4, bodyEnd - (bodyStart + 4), Charsets.UTF_8)
+                }
+                "data" -> if (bodyStart + 8 <= bodyEnd) {
+                    val dataType = ByteBuffer.wrap(bytes, bodyStart, 4).order(ByteOrder.BIG_ENDIAN).int
+                    val charset = if (dataType == 2) Charsets.UTF_16BE else Charsets.UTF_8
+                    value = String(bytes, bodyStart + 8, bodyEnd - (bodyStart + 8), charset)
+                }
+            }
+            pos += size
+        }
+
+        if (name.isEmpty() || value.isEmpty()) return null
+        if (mean.isNotEmpty() && !mean.equals("com.apple.iTunes", ignoreCase = true)) return null
+        return name to value
     }
 }
 

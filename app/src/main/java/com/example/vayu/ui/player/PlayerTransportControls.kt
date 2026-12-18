@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.vayu.R
@@ -80,6 +82,8 @@ internal fun PlayerTopBarCircleButton(
     iconSize: Dp = 20.dp,
     backgroundColorProvider: (() -> Color)? = null,
     enabled: Boolean = true,
+    showBadgeDot: Boolean = false,
+    stateDescriptionText: String? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val surfaceStyle = LocalSurfaceStyle.current
@@ -98,7 +102,12 @@ internal fun PlayerTopBarCircleButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .semantics { this.contentDescription = contentDescription },
+            .semantics {
+                this.contentDescription = contentDescription
+                if (stateDescriptionText != null) {
+                    this.stateDescription = stateDescriptionText
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -129,6 +138,17 @@ internal fun PlayerTopBarCircleButton(
                 contentDescription = null,
                 tint = tintProvider,
                 modifier = iconModifier.size(iconSize),
+            )
+        }
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .size(7.dp)
+                    .drawBehind {
+                        drawCircle(color = colors.accent)
+                    },
             )
         }
     }

@@ -83,6 +83,9 @@ interface PreferencesRepository {
     val hasPromptedNotificationPermission: Flow<Boolean>
     val replayGainEnabled: Flow<Boolean>
     val replayGainMode: Flow<ReplayGainMode>
+    val playbackSpeed: Flow<Float> get() = kotlinx.coroutines.flow.flowOf(1.0f)
+    val playbackPitchSemitones: Flow<Float> get() = kotlinx.coroutines.flow.flowOf(0.0f)
+    val skipSilenceEnabled: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     val libraryScopeConfig: Flow<LibraryScopeConfig>
     val hasSeenScopeExplanation: Flow<Boolean>
     val libraryBannerState: Flow<LibraryFilterBannerState>
@@ -134,6 +137,10 @@ interface PreferencesRepository {
     suspend fun setHasPromptedNotificationPermission(prompted: Boolean)
     suspend fun setReplayGainEnabled(enabled: Boolean)
     suspend fun setReplayGainMode(mode: ReplayGainMode)
+    suspend fun setPlaybackSpeed(speed: Float) {}
+    suspend fun setPlaybackPitchSemitones(semitones: Float) {}
+    suspend fun resetPlaybackSpeedAndPitch() {}
+    suspend fun setSkipSilenceEnabled(enabled: Boolean) {}
     suspend fun getLibraryScopeConfig(): LibraryScopeConfig
     suspend fun setLibraryScopeMode(mode: LibraryScopeMode)
     suspend fun setWhitelistFolders(rules: List<FolderScopeRule>)
@@ -193,6 +200,9 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val hasPromptedNotificationPermission: Flow<Boolean> = dataStore.hasPromptedNotificationPermission
     override val replayGainEnabled: Flow<Boolean> = dataStore.replayGainEnabled
     override val replayGainMode: Flow<ReplayGainMode> = dataStore.replayGainMode
+    override val playbackSpeed: Flow<Float> = dataStore.playbackSpeed
+    override val playbackPitchSemitones: Flow<Float> = dataStore.playbackPitchSemitones
+    override val skipSilenceEnabled: Flow<Boolean> = dataStore.skipSilenceEnabled
     override val libraryScopeConfig: Flow<LibraryScopeConfig> = dataStore.libraryScopeConfig
     override val hasSeenScopeExplanation: Flow<Boolean> = dataStore.hasSeenScopeExplanation
     override val libraryBannerState: Flow<LibraryFilterBannerState> = combine(
@@ -384,6 +394,22 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setReplayGainMode(mode: ReplayGainMode) {
         dataStore.setReplayGainMode(mode)
+    }
+
+    override suspend fun setPlaybackSpeed(speed: Float) {
+        dataStore.setPlaybackSpeed(speed)
+    }
+
+    override suspend fun setPlaybackPitchSemitones(semitones: Float) {
+        dataStore.setPlaybackPitchSemitones(semitones)
+    }
+
+    override suspend fun resetPlaybackSpeedAndPitch() {
+        dataStore.resetPlaybackSpeedAndPitch()
+    }
+
+    override suspend fun setSkipSilenceEnabled(enabled: Boolean) {
+        dataStore.setSkipSilenceEnabled(enabled)
     }
 
     override suspend fun getLibraryScopeConfig(): LibraryScopeConfig =

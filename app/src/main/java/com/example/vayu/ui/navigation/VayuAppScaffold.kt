@@ -372,6 +372,8 @@ fun VayuAppScaffold(
     val replayGainEnabled by playbackController.replayGainEnabled.collectAsStateWithLifecycle()
     val replayGainMode by playbackController.replayGainMode.collectAsStateWithLifecycle()
     val resumePlaybackEnabled by playbackController.resumePlaybackEnabled.collectAsStateWithLifecycle()
+    val playbackSpeed by playbackController.playbackSpeed.collectAsStateWithLifecycle()
+    val playbackPitchSemitones by playbackController.playbackPitchSemitones.collectAsStateWithLifecycle()
 
     val lrcFilePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -1470,6 +1472,8 @@ fun VayuAppScaffold(
                     positionMsFlow = playbackController.positionMs,
                     lyricsState = lyricsState,
                     sleepTimerState = sleepTimerState,
+                    playbackSpeed = playbackSpeed,
+                    playbackPitchSemitones = playbackPitchSemitones,
                     scopeConfig = scopeConfig,
                     favoriteIds = favoriteIds,
                     dynamicArtworkEnabled = dynamicArtworkEnabled,
@@ -1537,6 +1541,9 @@ fun VayuAppScaffold(
                 onSeekTo = playbackController::seekTo,
                 onToggleShuffle = playbackController::toggleShuffle,
                 onCycleRepeat = playbackController::cycleRepeatMode,
+                onPlaybackSpeedChange = playbackController::setPlaybackSpeed,
+                onPlaybackPitchChange = playbackController::setPlaybackPitchSemitones,
+                onResetSpeedPitch = playbackController::resetPlaybackSpeedAndPitch,
                 onToggleFavorite = onToggleFavorite,
                 onAddToQueue = { track ->
                     playbackController.addToQueue(track)
@@ -1851,11 +1858,7 @@ fun VayuAppScaffold(
 
     if (showPlaybackSettingsSheet) {
         PlaybackSettingsSheet(
-            replayGainEnabled = replayGainEnabled,
-            replayGainMode = replayGainMode,
             resumePlaybackEnabled = resumePlaybackEnabled,
-            onSetReplayGainEnabled = playbackController::setReplayGainEnabled,
-            onSetReplayGainMode = playbackController::setReplayGainMode,
             onSetResumePlaybackEnabled = playbackController::setResumePlaybackEnabled,
             onDismiss = { showPlaybackSettingsSheet = false },
         )

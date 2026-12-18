@@ -223,12 +223,12 @@ private enum class SettingsEntryKey {
     LIBRARY_RESCAN,
     LIBRARY_AUDIO_PERMISSION,
     LIBRARY_BACKUP_RESTORE,
+    PLAYBACK_REPLAYGAIN,
+    PLAYBACK_SKIP_SILENCE,
     PLAYBACK_RESUME,
     PLAYBACK_AUTO_RESUME,
     PLAYBACK_SHEET,
     PLAYBACK_EQUALIZER,
-    PLAYBACK_REPLAYGAIN,
-    PLAYBACK_REPLAYGAIN_MODE,
     PLAYBACK_SLEEP_TIMER,
     PLAYBACK_DEFAULT_TIMER,
     PLAYBACK_FADE_OUT,
@@ -481,6 +481,7 @@ fun SettingsScreen(
         onOpenPlaybackSettings = onOpenPlaybackSettings,
         onOpenEqualizer = onOpenEqualizer,
         onSetReplayGainEnabled = viewModel::setReplayGainEnabled,
+        onSetSkipSilenceEnabled = viewModel::setSkipSilenceEnabled,
         onOpenSleepTimer = onOpenSleepTimer,
         onSetSleepTimerFadeEnabled = viewModel::setSleepTimerFadeEnabled,
         onSetKeepScreenOnEnabled = viewModel::setKeepScreenOnEnabled,
@@ -1062,6 +1063,7 @@ private fun buildSettingsSectionSpecs(
         onOpenPlaybackSettings: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onSetReplayGainEnabled: (Boolean) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
     onOpenSleepTimer: () -> Unit,
     onSetSleepTimerFadeEnabled: (Boolean) -> Unit,
     onSetKeepScreenOnEnabled: (Boolean) -> Unit,
@@ -1910,6 +1912,42 @@ private fun buildSettingsSectionSpecs(
     val playbackItems = buildList {
         add(
             SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_REPLAYGAIN,
+                title = stringResource(R.string.settings_replaygain_title),
+                subtitle = stringResource(R.string.settings_replaygain_desc),
+                keywords = listOf("replaygain", "volume", "normalization", "gain", "loudness"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Volume,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = uiState.replayGainEnabled,
+                        onCheckedChange = onSetReplayGainEnabled,
+                    ),
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_SKIP_SILENCE,
+                title = "Skip silence",
+                subtitle = "Skips quiet gaps inside tracks.",
+                keywords = listOf("skip", "silence", "quiet", "gaps", "gapless"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.Forward10,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = uiState.skipSilenceEnabled,
+                        onCheckedChange = onSetSkipSilenceEnabled,
+                    ),
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
                 id = SettingsEntryKey.PLAYBACK_AUTO_RESUME,
                 title = "Resume when headphones reconnect",
                 subtitle = "If music paused because headphones or Bluetooth disconnected, it resumes when the same kind of device reconnects within 5 minutes.",
@@ -1949,7 +1987,7 @@ private fun buildSettingsSectionSpecs(
                 id = SettingsEntryKey.PLAYBACK_SHEET,
                 title = stringResource(R.string.settings_playback_sheet_title),
                 subtitle = stringResource(R.string.settings_playback_sheet_desc),
-                keywords = listOf("playback", "gapless", "settings"),
+                keywords = listOf("playback", "gapless", "settings", "speed", "pitch"),
             ) { title, subtitle ->
                 SettingsRow(
                     icon = VayuIcons.Settings,
@@ -1976,49 +2014,6 @@ private fun buildSettingsSectionSpecs(
                 )
             },
         )
-        add(
-            SettingsRowEntry(
-                id = SettingsEntryKey.PLAYBACK_REPLAYGAIN,
-                title = stringResource(R.string.settings_replaygain_title),
-                subtitle = stringResource(R.string.settings_replaygain_desc),
-                keywords = listOf("replaygain", "volume", "normalization", "gain"),
-            ) { title, subtitle ->
-                SettingsRow(
-                    icon = VayuIcons.Volume,
-                    title = title,
-                    description = subtitle,
-                    trailing = SettingsRowTrailing.Switch(
-                        checked = uiState.replayGainEnabled,
-                        onCheckedChange = onSetReplayGainEnabled,
-                    ),
-                )
-            },
-        )
-        if (uiState.replayGainEnabled) {
-            add(
-                SettingsRowEntry(
-                    id = SettingsEntryKey.PLAYBACK_REPLAYGAIN_MODE,
-                    title = stringResource(R.string.settings_replaygain_mode_title),
-                    subtitle = stringResource(R.string.settings_replaygain_mode_desc),
-                    keywords = listOf("replaygain", "track", "album", "gain"),
-                ) { title, subtitle ->
-                    val modeLabel = stringResource(
-                        if (uiState.replayGainMode == ReplayGainMode.TRACK) {
-                            R.string.settings_replaygain_track
-                        } else {
-                            R.string.settings_replaygain_album
-                        },
-                    )
-                    SettingsRow(
-                        icon = VayuIcons.Volume,
-                        title = title,
-                        description = subtitle,
-                        trailing = SettingsRowTrailing.Value(value = modeLabel),
-                        onClick = { onOpenSheet(SettingsSheetState.ReplayGainModePicker) },
-                    )
-                },
-            )
-        }
         add(
             SettingsRowEntry(
                 id = SettingsEntryKey.PLAYBACK_SLEEP_TIMER,

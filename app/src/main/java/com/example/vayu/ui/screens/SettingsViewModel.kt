@@ -87,6 +87,7 @@ data class SettingsUiState(
     val autoResumeEnabled: Boolean = false,
     val replayGainEnabled: Boolean = false,
     val replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
+    val skipSilenceEnabled: Boolean = false,
     val equalizerSettings: EqualizerSettingsState = EqualizerSettingsState(),
     val equalizerCapabilities: EqualizerDeviceCapabilities = EqualizerDeviceCapabilities(),
     val sleepTimerState: SleepTimerState = SleepTimerState(),
@@ -135,6 +136,7 @@ private data class BaseSettingsSnapshot(
     val autoResumeEnabled: Boolean,
     val replayGainEnabled: Boolean,
     val replayGainMode: ReplayGainMode,
+    val skipSilenceEnabled: Boolean,
 )
 
 private data class LibraryCountsSnapshot(
@@ -271,8 +273,8 @@ class SettingsViewModel @Inject constructor(
             preferencesRepository.autoResumeEnabled,
         ) { resumePlayback, autoResume -> resumePlayback to autoResume },
         preferencesRepository.replayGainEnabled,
-        preferencesRepository.replayGainMode,
-    ) { appearance, dynamicArtwork, resumePair, replayGainEnabled, replayGainMode ->
+        preferencesRepository.skipSilenceEnabled,
+    ) { appearance, dynamicArtwork, resumePair, replayGainEnabled, skipSilence ->
         BaseSettingsSnapshot(
             themeMode = appearance.themeMode,
             colorTheme = appearance.colorTheme,
@@ -282,7 +284,8 @@ class SettingsViewModel @Inject constructor(
             resumePlaybackEnabled = resumePair.first,
             autoResumeEnabled = resumePair.second,
             replayGainEnabled = replayGainEnabled,
-            replayGainMode = replayGainMode,
+            replayGainMode = ReplayGainMode.TRACK,
+            skipSilenceEnabled = skipSilence,
         )
     }
 
@@ -478,6 +481,7 @@ class SettingsViewModel @Inject constructor(
             autoResumeEnabled = base.autoResumeEnabled,
             replayGainEnabled = base.replayGainEnabled,
             replayGainMode = base.replayGainMode,
+            skipSilenceEnabled = base.skipSilenceEnabled,
             equalizerSettings = audioTools.equalizerSettings,
             equalizerCapabilities = audioTools.equalizerCapabilities,
             sleepTimerState = audioTools.sleepTimerState,
@@ -682,6 +686,12 @@ class SettingsViewModel @Inject constructor(
     fun setReplayGainMode(mode: ReplayGainMode) {
         viewModelScope.launch {
             preferencesRepository.setReplayGainMode(mode)
+        }
+    }
+
+    fun setSkipSilenceEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setSkipSilenceEnabled(enabled)
         }
     }
 

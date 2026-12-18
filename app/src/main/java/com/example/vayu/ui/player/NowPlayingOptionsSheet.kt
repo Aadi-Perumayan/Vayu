@@ -1,11 +1,31 @@
 package com.example.vayu.ui.player
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuIcons
+import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.model.PlaybackSpeedPitch
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
@@ -21,10 +41,15 @@ fun NowPlayingOptionsSheet(
     trackTitle: String,
     playbackState: PlaybackUiState,
     sleepTimerState: SleepTimerState,
+    playbackSpeed: Float = PlaybackSpeedPitch.DEFAULT_SPEED,
+    playbackPitchSemitones: Float = PlaybackSpeedPitch.DEFAULT_PITCH_SEMITONES,
     returnFocusRequester: FocusRequester? = null,
     onDismiss: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onPlaybackSpeedChange: (Float) -> Unit = {},
+    onPlaybackPitchChange: (Float) -> Unit = {},
+    onResetSpeedPitch: () -> Unit = {},
     onAddToPlaylist: () -> Unit,
     onAddToQueue: () -> Unit,
     onGoToAlbum: () -> Unit,
@@ -82,6 +107,16 @@ fun NowPlayingOptionsSheet(
 
         ActionGroupDivider()
 
+        SpeedAndPitchSection(
+            speed = playbackSpeed,
+            pitchSemitones = playbackPitchSemitones,
+            onSpeedChange = onPlaybackSpeedChange,
+            onPitchChange = onPlaybackPitchChange,
+            onReset = onResetSpeedPitch,
+        )
+
+        ActionGroupDivider()
+
         ActionRow(
             icon = VayuIcons.PlaylistAdd,
             label = "Add to playlist",
@@ -133,6 +168,16 @@ fun NowPlayingOptionsSheet(
 
         ActionGroupDivider()
 
+        SpeedAndPitchSection(
+            speed = playbackSpeed,
+            pitchSemitones = playbackPitchSemitones,
+            onSpeedChange = onPlaybackSpeedChange,
+            onPitchChange = onPlaybackPitchChange,
+            onReset = onResetSpeedPitch,
+        )
+
+        ActionGroupDivider()
+
         ActionRow(
             icon = VayuIcons.Moon,
             label = "Sleep timer",
@@ -178,6 +223,16 @@ fun NowPlayingOptionsSheet(
 
         ActionGroupDivider()
 
+        SpeedAndPitchSection(
+            speed = playbackSpeed,
+            pitchSemitones = playbackPitchSemitones,
+            onSpeedChange = onPlaybackSpeedChange,
+            onPitchChange = onPlaybackPitchChange,
+            onReset = onResetSpeedPitch,
+        )
+
+        ActionGroupDivider()
+
         ActionRow(
             icon = VayuIcons.Delete,
             label = "Delete from device",
@@ -185,6 +240,118 @@ fun NowPlayingOptionsSheet(
             onClick = {
                 onDismiss()
                 onDeleteTrack()
+            },
+        )
+    }
+}
+
+@Composable
+private fun SpeedAndPitchSection(
+    speed: Float,
+    pitchSemitones: Float,
+    onSpeedChange: (Float) -> Unit,
+    onPitchChange: (Float) -> Unit,
+    onReset: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val isModified = PlaybackSpeedPitch.isModified(speed, pitchSemitones)
+    val speedLabel = PlaybackSpeedPitch.formatSpeed(speed)
+    val pitchLabel = PlaybackSpeedPitch.formatPitchSemitones(pitchSemitones)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.section, vertical = spacing.compact),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Speed & pitch",
+                style = typography.artistMetadata,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.secondaryText,
+            )
+            TextButton(
+                onClick = onReset,
+                enabled = isModified,
+            ) {
+                Text(
+                    text = "Reset",
+                    style = typography.artistMetadata,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isModified) colors.accentText else colors.secondaryText.copy(alpha = 0.5f),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Speed",
+                style = typography.trackTitle,
+                color = colors.primaryText,
+            )
+            Text(
+                text = speedLabel,
+                style = typography.trackTitle.copy(fontFeatureSettings = "tnum"),
+                color = colors.accentText,
+            )
+        }
+        Slider(
+            value = PlaybackSpeedPitch.clampSpeed(speed),
+            onValueChange = { onSpeedChange(PlaybackSpeedPitch.snapSpeed(it)) },
+            valueRange = PlaybackSpeedPitch.MIN_SPEED..PlaybackSpeedPitch.MAX_SPEED,
+            steps = 29,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
+                inactiveTrackColor = colors.rail,
+            ),
+            modifier = Modifier.semantics {
+                contentDescription = "Playback speed"
+                stateDescription = speedLabel
+            },
+        )
+
+        Spacer(modifier = Modifier.height(spacing.compact))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Pitch",
+                style = typography.trackTitle,
+                color = colors.primaryText,
+            )
+            Text(
+                text = pitchLabel,
+                style = typography.trackTitle.copy(fontFeatureSettings = "tnum"),
+                color = colors.accentText,
+            )
+        }
+        Slider(
+            value = PlaybackSpeedPitch.clampPitchSemitones(pitchSemitones),
+            onValueChange = { onPitchChange(PlaybackSpeedPitch.snapPitchSemitones(it)) },
+            valueRange = PlaybackSpeedPitch.MIN_PITCH_SEMITONES..PlaybackSpeedPitch.MAX_PITCH_SEMITONES,
+            steps = 23,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
+                inactiveTrackColor = colors.rail,
+            ),
+            modifier = Modifier.semantics {
+                contentDescription = "Playback pitch"
+                stateDescription = pitchLabel
             },
         )
     }

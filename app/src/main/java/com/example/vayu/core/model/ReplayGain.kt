@@ -20,6 +20,7 @@ data class ReplayGainAdjustment(
     val volumeMultiplier: Float = 1f,
     val loudnessGainMillibels: Int = 0,
     val effectiveGainDb: Float = 0f,
+    val linearGain: Float = 1f,
 )
 
 object ReplayGainParser {
@@ -51,37 +52,32 @@ object ReplayGainParser {
         if (!value.isFinite() || value <= 0f || value > MAX_REASONABLE_PEAK) return null
         return value
     }
+
+    /**
+     * Parses Opus R128_TRACK_GAIN (signed Q7.8 fixed-point integer relative to -23 LUFS)
+     * and converts it to the ReplayGain -18 LUFS reference (+5.0 dB).
+     */
+    fun parseR128GainDb(raw: String?): Float? {
+        val cleaned = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val q78 = cleaned.toIntOrNull() ?: return null
+        val gainDb = (q78 / 256.0f) + 5.0f
+        if (!gainDb.isFinite() || gainDb < MIN_REASONABLE_DB || gainDb > MAX_REASONABLE_DB) return null
+        return gainDb
+    }
 }
 
 object ReplayGainCalculator {
-    private const val MAX_POSITIVE_GAIN_DB_WITHOUT_PEAK = 12.0
-
     fun calculate(
         tags: ReplayGainTags?,
-        mode: ReplayGainMode,
+        @Suppress("UNUSED_PARAMETER") mode: ReplayGainMode = ReplayGainMode.TRACK,
         enabled: Boolean,
     ): ReplayGainAdjustment {
         if (!enabled || tags == null || tags.opusHeaderGainApplied) {
             return ReplayGainAdjustment()
         }
 
-        val (selectedGainDb, selectedPeak) = when (mode) {
-            ReplayGainMode.ALBUM -> {
-                if (tags.albumGainDb != null) {
-                    tags.albumGainDb to tags.albumPeak
-                } else {
-                    tags.trackGainDb to tags.trackPeak
-                }
-            }
-
-            ReplayGainMode.TRACK -> {
-                if (tags.trackGainDb != null) {
-                    tags.trackGainDb to tags.trackPeak
-                } else {
-                    tags.albumGainDb to tags.albumPeak
-                }
-            }
-        }
+        val selectedGainDb = tags.trackGainDb
+        val selectedPeak = tags.trackPeak
 
         if (selectedGainDb == null || !selectedGainDb.isFinite()) {
             return ReplayGainAdjustment()
@@ -91,9 +87,11 @@ object ReplayGainCalculator {
         val effectiveLinear = if (selectedPeak != null && selectedPeak > 0f && selectedPeak.isFinite()) {
             val maxSafeLinear = 1.0 / selectedPeak.toDouble()
             min(desiredLinear, maxSafeLinear)
+        } else if (selectedGainDb > 0f) {
+            // Cap positive gain at 0 dB when there is no peak tag to prevent clipping.
+            1.0
         } else {
-            val maxLinearWithoutPeak = 10.0.pow(MAX_POSITIVE_GAIN_DB_WITHOUT_PEAK / 20.0)
-            min(desiredLinear, maxLinearWithoutPeak)
+            desiredLinear
         }
 
         if (effectiveLinear <= 0.0 || !effectiveLinear.isFinite()) {
@@ -101,19 +99,11 @@ object ReplayGainCalculator {
         }
 
         val effectiveDb = 20.0 * log10(effectiveLinear)
-        return if (effectiveDb <= 0.0) {
-            ReplayGainAdjustment(
-                volumeMultiplier = effectiveLinear.toFloat().coerceIn(0f, 1f),
-                loudnessGainMillibels = 0,
-                effectiveGainDb = effectiveDb.toFloat(),
-            )
-        } else {
-            val millibels = (effectiveDb * 100.0).roundToInt().coerceIn(0, 1200)
-            ReplayGainAdjustment(
-                volumeMultiplier = 1f,
-                loudnessGainMillibels = millibels,
-                effectiveGainDb = effectiveDb.toFloat(),
-            )
-        }
+        return ReplayGainAdjustment(
+            volumeMultiplier = 1f,
+            loudnessGainMillibels = 0,
+            effectiveGainDb = effectiveDb.toFloat(),
+            linearGain = effectiveLinear.toFloat(),
+        )
     }
 }

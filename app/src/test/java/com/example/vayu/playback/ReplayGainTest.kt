@@ -18,11 +18,17 @@ import java.nio.ByteOrder
 class ReplayGainTest {
 
     @Test
-    fun parseGainAndPeak_handlesStandardCommaAndMalformedValues() {
+    fun parseGainAndPeak_handlesStandardCommaOddSpacingAndR128() {
         assertEquals(-6.42f, ReplayGainParser.parseGainDb("-6.42 dB")!!, 0.001f)
-        assertEquals(2.10f, ReplayGainParser.parseGainDb("+2.10 dB")!!, 0.001f)
-        assertEquals(-4.5f, ReplayGainParser.parseGainDb("-4,50dB")!!, 0.001f)
+        assertEquals(2.10f, ReplayGainParser.parseGainDb("+2.10   DB")!!, 0.001f)
+        assertEquals(-4.5f, ReplayGainParser.parseGainDb("  -4,50dB  ")!!, 0.001f)
         assertEquals(0f, ReplayGainParser.parseGainDb(" 0 ")!!, 0.001f)
+
+        // Opus R128_TRACK_GAIN (Q7.8 relative to -23 LUFS -> +5.0 dB for -18 LUFS)
+        assertEquals(0.0f, ReplayGainParser.parseR128GainDb("-1280")!!, 0.001f)
+        assertEquals(-5.0f, ReplayGainParser.parseR128GainDb(" -2560 ")!!, 0.001f)
+        assertEquals(6.0f, ReplayGainParser.parseR128GainDb("+256")!!, 0.001f)
+        assertNull(ReplayGainParser.parseR128GainDb("not_an_int"))
 
         assertNull(ReplayGainParser.parseGainDb(null))
         assertNull(ReplayGainParser.parseGainDb(""))
@@ -38,7 +44,7 @@ class ReplayGainTest {
     }
 
     @Test
-    fun calculate_negativeGainUsesVolumeAndDisablesEnhancer() {
+    fun calculate_negativeGainAppliesLinearAttenuation() {
         val tags = ReplayGainTags(
             trackGainDb = -6.02f,
             trackPeak = 0.95f,
@@ -47,23 +53,36 @@ class ReplayGainTest {
         )
         val adj = ReplayGainCalculator.calculate(tags, ReplayGainMode.TRACK, enabled = true)
 
-        assertEquals(0.5f, adj.volumeMultiplier, 0.01f)
-        assertEquals(0, adj.loudnessGainMillibels)
-        assertTrue(adj.effectiveGainDb < 0f)
+        assertEquals(0.5f, adj.linearGain, 0.01f)
+        assertEquals(-6.02f, adj.effectiveGainDb, 0.05f)
     }
 
     @Test
-    fun calculate_albumModePrefersAlbumAndFallsBackToTrack() {
+    fun calculate_alwaysUsesTrackGainNeverAlbumGain() {
         val withBoth = ReplayGainTags(
             trackGainDb = -3.0f,
             albumGainDb = -9.0f,
         )
-        val albumAdj = ReplayGainCalculator.calculate(withBoth, ReplayGainMode.ALBUM, enabled = true)
-        assertEquals(-9.0f, albumAdj.effectiveGainDb, 0.01f)
+        val albumModeAdj = ReplayGainCalculator.calculate(withBoth, ReplayGainMode.ALBUM, enabled = true)
+        assertEquals(-3.0f, albumModeAdj.effectiveGainDb, 0.01f)
 
-        val trackOnly = ReplayGainTags(trackGainDb = -4.0f)
-        val fallbackAdj = ReplayGainCalculator.calculate(trackOnly, ReplayGainMode.ALBUM, enabled = true)
-        assertEquals(-4.0f, fallbackAdj.effectiveGainDb, 0.01f)
+        val albumOnly = ReplayGainTags(albumGainDb = -9.0f)
+        val noTrackAdj = ReplayGainCalculator.calculate(albumOnly, ReplayGainMode.TRACK, enabled = true)
+        assertEquals(0.0f, noTrackAdj.effectiveGainDb, 0.001f)
+        assertEquals(1.0f, noTrackAdj.linearGain, 0.001f)
+    }
+
+    @Test
+    fun calculate_missingPeakCapsPositiveGainAtZeroDbAndAllowsNegativeGain() {
+        val positiveNoPeak = ReplayGainTags(trackGainDb = 4.5f, trackPeak = null)
+        val cappedAdj = ReplayGainCalculator.calculate(positiveNoPeak, ReplayGainMode.TRACK, enabled = true)
+        assertEquals(0.0f, cappedAdj.effectiveGainDb, 0.001f)
+        assertEquals(1.0f, cappedAdj.linearGain, 0.001f)
+
+        val negativeNoPeak = ReplayGainTags(trackGainDb = -4.5f, trackPeak = null)
+        val negAdj = ReplayGainCalculator.calculate(negativeNoPeak, ReplayGainMode.TRACK, enabled = true)
+        assertEquals(-4.5f, negAdj.effectiveGainDb, 0.01f)
+        assertTrue(negAdj.linearGain < 1.0f)
     }
 
     @Test
@@ -75,8 +94,8 @@ class ReplayGainTest {
         )
         val adj = ReplayGainCalculator.calculate(tags, ReplayGainMode.TRACK, enabled = true)
 
-        assertEquals(1.0f, adj.volumeMultiplier, 0.001f)
-        assertTrue(adj.loudnessGainMillibels in 190..198)
+        assertEquals(1.25f, adj.linearGain, 0.005f)
+        assertTrue(adj.linearGain * 0.80f <= 1.0001f)
 
         // +2 dB with peak 1.12 -> must attenuate to <= 1/1.12 (~0.893) so no clipping
         val hotTags = ReplayGainTags(
@@ -84,8 +103,8 @@ class ReplayGainTest {
             trackPeak = 1.12f,
         )
         val hotAdj = ReplayGainCalculator.calculate(hotTags, ReplayGainMode.TRACK, enabled = true)
-        assertEquals(1f / 1.12f, hotAdj.volumeMultiplier, 0.005f)
-        assertEquals(0, hotAdj.loudnessGainMillibels)
+        assertEquals(1f / 1.12f, hotAdj.linearGain, 0.005f)
+        assertTrue(hotAdj.effectiveGainDb < 0f)
     }
 
     @Test
@@ -163,6 +182,45 @@ class ReplayGainTest {
         val parsedNonZero = OggReplayGainParser.parse(nonZeroGainStream)
         assertNotNull(parsedNonZero)
         assertTrue(parsedNonZero!!.opusHeaderGainApplied)
+
+        val r128Payload = buildVorbisCommentPayload(listOf("R128_TRACK_GAIN=-2560"))
+        val r128Tags = "OpusTags".toByteArray(Charsets.US_ASCII) + r128Payload
+        val r128Parsed = OggReplayGainParser.parse(buildOggStream(listOf(opusHeadZero, r128Tags)))
+        assertNotNull(r128Parsed)
+        assertEquals(-5.0f, r128Parsed!!.trackGainDb!!, 0.001f)
+    }
+
+    @Test
+    fun mp4ReplayGainParser_readsFreeformTrackGainAndPeak() {
+        val gainAtom = buildMp4FreeformAtom("com.apple.iTunes", "REPLAYGAIN_TRACK_GAIN", "-3.25 dB")
+        val peakAtom = buildMp4FreeformAtom("com.apple.iTunes", "REPLAYGAIN_TRACK_PEAK", "0.875")
+        val ilst = buildMp4Box("ilst", gainAtom + peakAtom)
+        val meta = buildMp4Box("meta", ByteArray(4) + ilst)
+        val udta = buildMp4Box("udta", meta)
+        val moov = buildMp4Box("moov", udta)
+
+        val parsed = Mp4ReplayGainParser.parse(ByteArrayInputStream(moov))
+        assertNotNull(parsed)
+        assertEquals(-3.25f, parsed!!.trackGainDb!!, 0.001f)
+        assertEquals(0.875f, parsed.trackPeak!!, 0.0001f)
+    }
+
+    private fun buildMp4Box(type: String, payload: ByteArray): ByteArray {
+        val size = 8 + payload.size
+        return ByteBuffer.allocate(size)
+            .order(ByteOrder.BIG_ENDIAN)
+            .putInt(size)
+            .put(type.toByteArray(Charsets.ISO_8859_1))
+            .put(payload)
+            .array()
+    }
+
+    private fun buildMp4FreeformAtom(mean: String, name: String, value: String): ByteArray {
+        val meanBox = buildMp4Box("mean", ByteArray(4) + mean.toByteArray(Charsets.UTF_8))
+        val nameBox = buildMp4Box("name", ByteArray(4) + name.toByteArray(Charsets.UTF_8))
+        val dataHeader = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN).putInt(1).putInt(0).array()
+        val dataBox = buildMp4Box("data", dataHeader + value.toByteArray(Charsets.UTF_8))
+        return buildMp4Box("----", meanBox + nameBox + dataBox)
     }
 
     @Test

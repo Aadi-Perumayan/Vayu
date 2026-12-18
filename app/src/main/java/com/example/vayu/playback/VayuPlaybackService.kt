@@ -1,11 +1,11 @@
 package com.example.vayu.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.media.audiofx.LoudnessEnhancer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -18,7 +18,10 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
@@ -32,6 +35,7 @@ import com.example.vayu.core.model.EndOfTrackTransitionReason
 import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.PendingAutoResumeState
 import com.example.vayu.core.model.RepeatMode
+import com.example.vayu.core.model.PlaybackSpeedPitch
 import com.example.vayu.core.model.ReplayGainAdjustment
 import com.example.vayu.core.model.ReplayGainCalculator
 import com.example.vayu.core.model.ReplayGainMode
@@ -92,10 +96,9 @@ class VayuPlaybackService : MediaSessionService() {
     private var replayGainEnabled = false
     private var replayGainMode = ReplayGainMode.TRACK
     private var currentAdjustment = ReplayGainAdjustment()
+    private val replayGainAudioProcessor = ReplayGainAudioProcessor()
     private var sleepFadeMultiplier = 1f
     private var sleepTimerState = SleepTimerState()
-    private var loudnessEnhancer: LoudnessEnhancer? = null
-    private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var latestEqSettings = EqualizerSettingsState()
     private lateinit var sessionAudioEffectsController: SessionAudioEffectsController
     // Auto-resume on audio device reconnect works only while the app process is alive.
@@ -129,7 +132,21 @@ class VayuPlaybackService : MediaSessionService() {
         // MP4 edit lists / iTunSMPB (AAC), and Ogg/Opus pre-skip by default.
         // Keep silence skipping disabled and audio offload disabled for gapless accuracy.
         val mediaSourceFactory = DefaultMediaSourceFactory(this, DefaultExtractorsFactory())
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(replayGainAudioProcessor))
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
+                    .build()
+            }
+        }
         val player = ExoPlayer.Builder(this)
+            .setRenderersFactory(renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -158,6 +175,8 @@ class VayuPlaybackService : MediaSessionService() {
 
         restoreSavedStateAndQueue(player)
         observeReplayGainPreferences(player)
+        observeSkipSilencePreference(player)
+        observePlaybackParametersPreferences(player)
         observeEqualizerPreferences(player)
         observeListeningHistoryPreference(player)
         observeAutoResumePreference()
@@ -188,7 +207,6 @@ class VayuPlaybackService : MediaSessionService() {
         unregisterAudioDeviceCallback()
         clearPendingAutoResume()
         sessionAudioEffectsController.release()
-        releaseLoudnessEnhancer()
         mediaSession?.player?.let { player ->
             val index = player.currentMediaItemIndex
             val pos = player.currentPosition.coerceAtLeast(0L)
@@ -259,6 +277,33 @@ class VayuPlaybackService : MediaSessionService() {
                     replayGainMode = mode
                     updateReplayGainForCurrentItem(player)
                 }
+        }
+    }
+
+    private fun observeSkipSilencePreference(player: ExoPlayer) {
+        serviceScope.launch {
+            preferencesRepository.skipSilenceEnabled.collect { enabled ->
+                if (player.skipSilenceEnabled != enabled) {
+                    player.skipSilenceEnabled = enabled
+                }
+            }
+        }
+    }
+
+    private fun observePlaybackParametersPreferences(player: ExoPlayer) {
+        serviceScope.launch {
+            combine(
+                preferencesRepository.playbackSpeed,
+                preferencesRepository.playbackPitchSemitones,
+            ) { speed, pitchSemitones ->
+                val clampedSpeed = PlaybackSpeedPitch.clampSpeed(speed)
+                val pitchRatio = PlaybackSpeedPitch.semitonesToPitchRatio(pitchSemitones)
+                PlaybackParameters(clampedSpeed, pitchRatio)
+            }.collect { params ->
+                if (player.playbackParameters != params) {
+                    player.playbackParameters = params
+                }
+            }
         }
     }
 
@@ -431,24 +476,8 @@ class VayuPlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     private fun applyReplayGainAdjustment(player: Player, adjustment: ReplayGainAdjustment) {
         currentAdjustment = adjustment
+        replayGainAudioProcessor.setTargetLinearGain(adjustment.linearGain)
         applyEffectiveVolume(player)
-
-        val exoPlayer = player as? ExoPlayer ?: return
-        val sessionId = exoPlayer.audioSessionId
-        if (loudnessEnhancerSessionId != C.AUDIO_SESSION_ID_UNSET && loudnessEnhancerSessionId != sessionId) {
-            releaseLoudnessEnhancer()
-        }
-        if (adjustment.loudnessGainMillibels > 0 && sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0) {
-            runCatching {
-                val enhancer = ensureLoudnessEnhancer(sessionId)
-                enhancer?.setTargetGain(adjustment.loudnessGainMillibels)
-                enhancer?.enabled = true
-            }
-        } else {
-            runCatching {
-                loudnessEnhancer?.enabled = false
-            }
-        }
     }
 
     private fun applyEffectiveVolume(player: Player) {
@@ -456,28 +485,6 @@ class VayuPlaybackService : MediaSessionService() {
             replayGainMultiplier = currentAdjustment.volumeMultiplier,
             sleepFadeMultiplier = sleepFadeMultiplier,
         )
-    }
-
-    private fun ensureLoudnessEnhancer(sessionId: Int): LoudnessEnhancer? {
-        if (loudnessEnhancer != null && loudnessEnhancerSessionId == sessionId) {
-            return loudnessEnhancer
-        }
-        releaseLoudnessEnhancer()
-        return runCatching {
-            LoudnessEnhancer(sessionId).also { enhancer ->
-                loudnessEnhancer = enhancer
-                loudnessEnhancerSessionId = sessionId
-            }
-        }.getOrNull()
-    }
-
-    private fun releaseLoudnessEnhancer() {
-        runCatching {
-            loudnessEnhancer?.enabled = false
-            loudnessEnhancer?.release()
-        }
-        loudnessEnhancer = null
-        loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
     @OptIn(UnstableApi::class)
@@ -946,12 +953,6 @@ class VayuPlaybackService : MediaSessionService() {
         @OptIn(UnstableApi::class)
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             val player = mediaSession?.player ?: return
-            if (loudnessEnhancerSessionId != C.AUDIO_SESSION_ID_UNSET && loudnessEnhancerSessionId != audioSessionId) {
-                releaseLoudnessEnhancer()
-            }
-            if (currentAdjustment.loudnessGainMillibels > 0) {
-                applyReplayGainAdjustment(player, currentAdjustment)
-            }
             (player as? ExoPlayer)?.let { syncEqualizerEffects(it) }
         }
 

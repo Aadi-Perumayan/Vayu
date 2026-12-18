@@ -143,6 +143,7 @@ import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.LibraryScopeConfig
 import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
+import com.example.vayu.core.model.PlaybackSpeedPitch
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
@@ -235,6 +236,8 @@ fun NowPlayingScreen(
     positionMsFlow: StateFlow<Long>,
     lyricsState: LyricsUiState,
     sleepTimerState: SleepTimerState = SleepTimerState(),
+    playbackSpeed: Float = PlaybackSpeedPitch.DEFAULT_SPEED,
+    playbackPitchSemitones: Float = PlaybackSpeedPitch.DEFAULT_PITCH_SEMITONES,
     scopeConfig: LibraryScopeConfig = LibraryScopeConfig(),
     favoriteIds: Set<Long> = emptySet(),
     queuePulseTick: Int,
@@ -264,6 +267,9 @@ fun NowPlayingScreen(
     onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onPlaybackSpeedChange: (Float) -> Unit = {},
+    onPlaybackPitchChange: (Float) -> Unit = {},
+    onResetSpeedPitch: () -> Unit = {},
     onToggleFavorite: (Track) -> Unit = {},
     onAddToQueue: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
@@ -369,6 +375,8 @@ fun NowPlayingScreen(
                 positionMsFlow = positionMsFlow,
                 lyricsState = lyricsState,
                 sleepTimerState = sleepTimerState,
+                playbackSpeed = playbackSpeed,
+                playbackPitchSemitones = playbackPitchSemitones,
                 scopeConfig = scopeConfig,
                 favoriteIds = favoriteIds,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
@@ -425,6 +433,9 @@ fun NowPlayingScreen(
                 onSeekTo = onSeekTo,
                 onToggleShuffle = onToggleShuffle,
                 onCycleRepeat = onCycleRepeat,
+                onPlaybackSpeedChange = onPlaybackSpeedChange,
+                onPlaybackPitchChange = onPlaybackPitchChange,
+                onResetSpeedPitch = onResetSpeedPitch,
                 onToggleFavorite = onToggleFavorite,
                 onAddToQueue = onAddToQueue,
                 onAddToPlaylist = onAddToPlaylist,
@@ -491,6 +502,8 @@ private fun NowPlayingScreenContent(
     positionMsFlow: StateFlow<Long>,
     lyricsState: LyricsUiState,
     sleepTimerState: SleepTimerState,
+    playbackSpeed: Float,
+    playbackPitchSemitones: Float,
     scopeConfig: LibraryScopeConfig,
     favoriteIds: Set<Long>,
     dynamicArtworkEnabled: Boolean,
@@ -534,6 +547,9 @@ private fun NowPlayingScreenContent(
     onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onPlaybackSpeedChange: (Float) -> Unit = {},
+    onPlaybackPitchChange: (Float) -> Unit = {},
+    onResetSpeedPitch: () -> Unit = {},
     onToggleFavorite: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
@@ -754,6 +770,11 @@ private fun NowPlayingScreenContent(
                     playbackState = playbackState,
                     positionMsFlow = positionMsFlow,
                     sleepTimerState = sleepTimerState,
+                    showSpeedPitchBadge = PlaybackSpeedPitch.isModified(playbackSpeed, playbackPitchSemitones),
+                    optionsStateDescription = PlaybackSpeedPitch.formatOptionsButtonStateDescription(
+                        playbackSpeed,
+                        playbackPitchSemitones,
+                    ),
                     isFavorite = isFavorite,
                     showLyrics = showLyrics,
                     isControlsVisible = isControlsVisible,
@@ -803,6 +824,11 @@ private fun NowPlayingScreenContent(
                     positionMsFlow = positionMsFlow,
                     sleepTimerState = sleepTimerState,
                     isExpanded = isExpanded,
+                    showSpeedPitchBadge = PlaybackSpeedPitch.isModified(playbackSpeed, playbackPitchSemitones),
+                    optionsStateDescription = PlaybackSpeedPitch.formatOptionsButtonStateDescription(
+                        playbackSpeed,
+                        playbackPitchSemitones,
+                    ),
                     isFavorite = isFavorite,
                     showLyrics = showLyrics,
                     isControlsVisible = isControlsVisible,
@@ -861,6 +887,11 @@ private fun NowPlayingScreenContent(
                         NowPlayingTopBar(
                             isCoverFill = false,
                             isFavorite = isFavorite,
+                            showSpeedPitchBadge = PlaybackSpeedPitch.isModified(playbackSpeed, playbackPitchSemitones),
+                            optionsStateDescription = PlaybackSpeedPitch.formatOptionsButtonStateDescription(
+                                playbackSpeed,
+                                playbackPitchSemitones,
+                            ),
                             moreButtonFocusRequester = moreButtonFocusRequester,
                             onCollapse = onCollapse,
                             onToggleFavorite = { onToggleFavorite(track) },
@@ -1071,6 +1102,11 @@ private fun NowPlayingScreenContent(
                                 NowPlayingTopBar(
                                     isCoverFill = false,
                                     isFavorite = isFavorite,
+                                    showSpeedPitchBadge = PlaybackSpeedPitch.isModified(playbackSpeed, playbackPitchSemitones),
+                                    optionsStateDescription = PlaybackSpeedPitch.formatOptionsButtonStateDescription(
+                                        playbackSpeed,
+                                        playbackPitchSemitones,
+                                    ),
                                     moreButtonFocusRequester = moreButtonFocusRequester,
                                     onCollapse = onCollapse,
                                     onToggleFavorite = { onToggleFavorite(track) },
@@ -1220,10 +1256,15 @@ private fun NowPlayingScreenContent(
             trackTitle = track.title,
             playbackState = playbackState,
             sleepTimerState = sleepTimerState,
+            playbackSpeed = playbackSpeed,
+            playbackPitchSemitones = playbackPitchSemitones,
             returnFocusRequester = moreButtonFocusRequester,
             onDismiss = { onShowMoreOptionsChange(false) },
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
+            onPlaybackSpeedChange = onPlaybackSpeedChange,
+            onPlaybackPitchChange = onPlaybackPitchChange,
+            onResetSpeedPitch = onResetSpeedPitch,
             onAddToPlaylist = { onAddToPlaylist(track) },
             onAddToQueue = { onAddToQueue(track) },
             onGoToAlbum = { onGoToAlbum(track) },
@@ -1254,6 +1295,8 @@ private fun CoverFillPortraitLayout(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
     sleepTimerState: SleepTimerState,
+    showSpeedPitchBadge: Boolean,
+    optionsStateDescription: String?,
     isFavorite: Boolean,
     showLyrics: Boolean,
     isControlsVisible: Boolean,
@@ -1447,6 +1490,8 @@ private fun CoverFillPortraitLayout(
 
         CoverFillPinnedTopOverlay(
             isFavorite = isFavorite,
+            showSpeedPitchBadge = showSpeedPitchBadge,
+            optionsStateDescription = optionsStateDescription,
             sleepTimerState = sleepTimerState,
             moreButtonFocusRequester = moreButtonFocusRequester,
             swipeDownDismissModifier = swipeDownDismissModifier,
@@ -1466,6 +1511,8 @@ private fun CoverFillTwoPaneLayout(
     positionMsFlow: StateFlow<Long>,
     sleepTimerState: SleepTimerState,
     isExpanded: Boolean,
+    showSpeedPitchBadge: Boolean,
+    optionsStateDescription: String?,
     isFavorite: Boolean,
     showLyrics: Boolean,
     isControlsVisible: Boolean,
@@ -1669,6 +1716,8 @@ private fun CoverFillTwoPaneLayout(
 
         CoverFillPinnedTopOverlay(
             isFavorite = isFavorite,
+            showSpeedPitchBadge = showSpeedPitchBadge,
+            optionsStateDescription = optionsStateDescription,
             sleepTimerState = sleepTimerState,
             moreButtonFocusRequester = moreButtonFocusRequester,
             swipeDownDismissModifier = swipeDownDismissModifier,
@@ -1683,6 +1732,8 @@ private fun CoverFillTwoPaneLayout(
 @Composable
 private fun CoverFillPinnedTopOverlay(
     isFavorite: Boolean,
+    showSpeedPitchBadge: Boolean,
+    optionsStateDescription: String?,
     sleepTimerState: SleepTimerState,
     moreButtonFocusRequester: FocusRequester,
     swipeDownDismissModifier: Modifier,
@@ -1717,6 +1768,8 @@ private fun CoverFillPinnedTopOverlay(
             NowPlayingTopBar(
                 isCoverFill = true,
                 isFavorite = isFavorite,
+                showSpeedPitchBadge = showSpeedPitchBadge,
+                optionsStateDescription = optionsStateDescription,
                 moreButtonFocusRequester = moreButtonFocusRequester,
                 onCollapse = onCollapse,
                 onToggleFavorite = onToggleFavorite,
@@ -2170,6 +2223,8 @@ private fun CoverStepSeekFlashOverlay(
 private fun NowPlayingTopBar(
     isCoverFill: Boolean,
     isFavorite: Boolean,
+    showSpeedPitchBadge: Boolean = false,
+    optionsStateDescription: String? = null,
     moreButtonFocusRequester: FocusRequester,
     onCollapse: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -2329,6 +2384,8 @@ private fun NowPlayingTopBar(
                 tintProvider = { NowPlayingPrimaryWhite },
                 backgroundColorProvider = circleBgProvider,
                 onClick = onOpenMore,
+                showBadgeDot = showSpeedPitchBadge,
+                stateDescriptionText = optionsStateDescription,
                 modifier = Modifier.focusRequester(moreButtonFocusRequester),
             )
         }
