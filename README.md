@@ -1,78 +1,20 @@
-
-<p align="center">
-
-  <img src="docs/branding/vayu_icon_h_full.svg" width="120" alt="Vayu logo">
-
-</p>
+<p align="center"><img src="docs/branding/vayu-icon.svg" width="120" alt="Vayu logo"></p>
 
 <h1 align="center">Vayu</h1>
 
 <p align="center">A lightweight, offline-first music player for Android.<br>No accounts, no ads, no tracking.</p>
 
-<table>
+| Home | Now Playing | Synced lyrics |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.jpg" width="260" alt="Home"> | <img src="docs/screenshots/now-playing.jpg" width="260" alt="Now Playing"> | <img src="docs/screenshots/lyrics.jpg" width="260" alt="Synced lyrics"> |
 
-  <tr>
+| Visualizer | Focus | Bedside |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/visualizer.jpg" width="260" alt="Visualizer"> | <img src="docs/screenshots/focus.jpg" width="260" alt="Focus"> | <img src="docs/screenshots/bedside.jpg" width="260" alt="Bedside"> |
 
-    <td><img src="docs/screenshots/home.jpg" alt="Home"></td>
-
-    <td><img src="docs/screenshots/now-playing.jpg" alt="Now Playing"></td>
-
-    <td><img src="docs/screenshots/lyrics.jpg" alt="Synced lyrics"></td>
-
-  </tr>
-
-  <tr>
-
-    <td align="center">Home</td>
-
-    <td align="center">Now Playing</td>
-
-    <td align="center">Synced lyrics</td>
-
-  </tr>
-
-  <tr>
-
-    <td><img src="docs/screenshots/visualizer.jpg" alt="Visualizer"></td>
-
-    <td><img src="docs/screenshots/focus.jpg" alt="Focus"></td>
-
-    <td><img src="docs/screenshots/bedside.jpg" alt="Bedside"></td>
-
-  </tr>
-
-  <tr>
-
-    <td align="center">Visualizer</td>
-
-    <td align="center">Focus</td>
-
-    <td align="center">Bedside</td>
-
-  </tr>
-
-  <tr>
-
-    <td><img src="docs/screenshots/stats.jpg" alt="Stats"></td>
-
-    <td><img src="docs/screenshots/stats-flat.jpg" alt="Stats, flat style"></td>
-
-    <td><img src="docs/screenshots/playlists.jpg" alt="Playlists"></td>
-
-  </tr>
-
-  <tr>
-
-    <td align="center">Stats</td>
-
-    <td align="center">Stats, flat style</td>
-
-    <td align="center">Playlists</td>
-
-  </tr>
-
-</table>
-
+| Stats | Stats, flat style | Playlists |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/stats.jpg" width="260" alt="Stats"> | <img src="docs/screenshots/stats-flat.jpg" width="260" alt="Stats, flat style"> | <img src="docs/screenshots/playlists.jpg" width="260" alt="Playlists"> |
 ## What is Vayu?
 
 Vayu plays the music already on your phone. It scans your library, plays it with Media3 ExoPlayer, and keeps everything on your device. The only network use is fetching lyrics for the song you are playing.
@@ -166,4 +108,5 @@ Bug reports and focused pull requests are welcome. Please open an issue first fo
 ## Licence
 
 Vayu is free software under the [GNU GPLv3](LICENSE).
+
 
