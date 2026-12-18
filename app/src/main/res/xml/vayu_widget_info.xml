@@ -6,7 +6,7 @@
     android:minHeight="110dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="56dp"
-    android:previewImage="@drawable/widget_preview_vayu"
+    android:previewImage="@drawable/ic_logo_tile"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="5"
     android:targetCellHeight="2"

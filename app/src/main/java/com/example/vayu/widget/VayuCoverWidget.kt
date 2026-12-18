@@ -115,7 +115,7 @@ private fun VayuCoverWidgetContent(
         val provider = if (maskedBitmap != null) {
             ImageProvider(maskedBitmap)
         } else {
-            ImageProvider(R.drawable.ic_widget_logo)
+            ImageProvider(R.drawable.ic_logo_tile)
         }
         Image(
             provider = provider,

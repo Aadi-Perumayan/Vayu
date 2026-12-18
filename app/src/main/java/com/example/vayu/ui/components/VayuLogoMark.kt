@@ -3,7 +3,7 @@ package com.example.vayu.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -366,12 +367,6 @@ fun VayuLogoMark(
         colorState.updateFrom(colors)
     }
 
-    val paths = remember { VayuLogoGeometry.buildComposePaths() }
-    val semanticsModifier = if (contentDescription != null) {
-        Modifier.semantics { this.contentDescription = contentDescription }
-    } else {
-        Modifier
-    }
     if (isSplashTarget) {
         DisposableEffect(Unit) {
             onDispose {
@@ -401,64 +396,11 @@ fun VayuLogoMark(
         Modifier
     }
 
-    Canvas(
+    Image(
+        painter = painterResource(R.drawable.ic_logo_tile),
+        contentDescription = contentDescription,
         modifier = modifier
             .size(size)
-            .then(splashModifier)
-            .then(semanticsModifier),
-    ) {
-        val boxSide = this.size.minDimension
-        val cornerRadiusPx = boxSide * VayuLogoGeometry.CORNER_RADIUS_FRACTION
-        drawRoundRect(
-            color = colorState.background,
-            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-        )
-
-        val svgScale = boxSide / VayuLogoGeometry.SVG_VIEWBOX_SIZE
-        val glyphColor = colorState.glyph
-        val barColor = colorState.bar
-        withTransform({
-            scale(scaleX = svgScale, scaleY = svgScale, pivot = Offset.Zero)
-        }) {
-            drawPath(
-                path = paths.vPath,
-                color = glyphColor,
-                style = Stroke(
-                    width = VayuLogoGeometry.V_STROKE_WIDTH,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
-            )
-            drawPath(
-                path = paths.wavePath,
-                color = glyphColor,
-                style = Stroke(
-                    width = VayuLogoGeometry.WAVE_STROKE_WIDTH,
-                    cap = StrokeCap.Round,
-                ),
-            )
-            drawPath(
-                path = paths.barsPath,
-                color = barColor,
-                style = Stroke(
-                    width = VayuLogoGeometry.BARS_STROKE_WIDTH,
-                    cap = StrokeCap.Round,
-                ),
-            )
-        }
-
-        val borderColor = colorState.border
-        if (borderColor.alpha > 0f) {
-            val strokePx = 1.dp.toPx()
-            val halfStroke = strokePx * 0.5f
-            val innerCorner = (cornerRadiusPx - halfStroke).coerceAtLeast(0f)
-            drawRoundRect(
-                color = borderColor,
-                topLeft = Offset(halfStroke, halfStroke),
-                size = Size(this.size.width - strokePx, this.size.height - strokePx),
-                cornerRadius = CornerRadius(innerCorner, innerCorner),
-                style = Stroke(width = strokePx),
-            )
-        }
-    }
+            .then(splashModifier),
+    )
 }

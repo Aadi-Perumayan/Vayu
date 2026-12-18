@@ -380,7 +380,7 @@ class WidgetCoverCache @Inject constructor(
     }
 
     private fun renderLogoBitmap(): Bitmap {
-        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_widget_logo)
+        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_logo_tile)
         val bitmap = Bitmap.createBitmap(MAX_COVER_PX, MAX_COVER_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         drawable?.setBounds(0, 0, MAX_COVER_PX, MAX_COVER_PX)

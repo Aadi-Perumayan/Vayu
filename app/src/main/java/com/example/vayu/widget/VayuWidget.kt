@@ -482,7 +482,7 @@ private fun WidgetCoverArt(
     val provider = if (coverBitmap != null) {
         ImageProvider(coverBitmap)
     } else {
-        ImageProvider(R.drawable.ic_widget_logo)
+        ImageProvider(R.drawable.ic_logo_tile)
     }
     Box(
         modifier = GlanceModifier

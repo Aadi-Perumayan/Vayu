@@ -4,7 +4,7 @@
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="110dp"
     android:minHeight="110dp"
-    android:previewImage="@drawable/widget_preview_cover"
+    android:previewImage="@drawable/ic_logo_tile"
     android:resizeMode="none"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
