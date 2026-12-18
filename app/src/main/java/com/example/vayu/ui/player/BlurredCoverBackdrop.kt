@@ -465,7 +465,7 @@ internal fun buildNowPlayingMeshGlowSpec(
     )
 }
 
-private data class BlurredBackdropState(
+internal data class BlurredBackdropState(
     val coverKey: String?,
     val entry: BlurredCoverEntry?,
 )

@@ -64,8 +64,11 @@
     <string name="focus_stopwatch_start">Start stopwatch</string>
     <string name="focus_stopwatch_pause">Pause stopwatch</string>
     <string name="focus_stopwatch_reset">Reset stopwatch</string>
+    <string name="focus_show_lyrics_on_cover">Show lyrics on cover</string>
+    <string name="focus_hide_lyrics">Hide lyrics</string>
     <string name="bedside_exit">Exit Bedside mode</string>
     <string name="bedside_sleep_timer">Sleep timer settings</string>
+    <string name="bedside_double_tap_to_activate">Double tap to activate</string>
     <string name="switch_state_on">On</string>
     <string name="switch_state_off">Off</string>
     <string name="sheet_drag_handle_dismiss">Dismiss sheet</string>

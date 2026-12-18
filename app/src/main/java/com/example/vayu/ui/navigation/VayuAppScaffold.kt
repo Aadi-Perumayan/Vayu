@@ -1568,6 +1568,7 @@ fun VayuAppScaffold(
                 lyricsState = lyricsState,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 nowPlayingBackground = nowPlayingBackground,
+                lyricsStyle = lyricsStyle,
                 darkCoverPalette = nowPlayingDarkPalette,
                 keepScreenOnEnabled = keepScreenOnEnabled,
                 onExit = { isFocusModeOpen = false },

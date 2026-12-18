@@ -2,6 +2,8 @@ package com.example.vayu.core.designsystem
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
@@ -39,8 +41,26 @@ internal fun isPressScaleActive(
     reducedMotion: Boolean,
 ): Boolean = enabled && !reducedMotion
 
-internal fun resolvePressScaleSpec(isPressed: Boolean): FiniteAnimationSpec<Float> =
-    if (isPressed) VayuMotion.PressInTween else VayuMotion.SpringFloat
+private val QuickPressSpringIn: FiniteAnimationSpec<Float> = spring(
+    dampingRatio = VayuMotion.QUICK_PRESS_DAMPING_RATIO,
+    stiffness = VayuMotion.QUICK_PRESS_STIFFNESS,
+)
+
+private val QuickPressSpringOut: FiniteAnimationSpec<Float> = spring(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = VayuMotion.QUICK_PRESS_STIFFNESS,
+)
+
+internal fun resolvePressScaleSpec(
+    isPressed: Boolean,
+    useQuickPressSpring: Boolean = false,
+): FiniteAnimationSpec<Float> = if (useQuickPressSpring) {
+    if (isPressed) QuickPressSpringIn else QuickPressSpringOut
+} else if (isPressed) {
+    VayuMotion.PressInTween
+} else {
+    VayuMotion.SpringFloat
+}
 
 /**
  * Applies tactile press-scale feedback (0.96f on press in ~105ms, shared spring back on release)
@@ -50,21 +70,25 @@ fun Modifier.pressScale(
     interactionSource: InteractionSource,
     enabled: Boolean = true,
     pressedScale: Float = VayuMotion.PRESS_SCALE,
+    useQuickPressSpring: Boolean = false,
 ): Modifier = this then PressScaleElement(
     interactionSource = interactionSource,
     enabled = enabled,
     pressedScale = pressedScale,
+    useQuickPressSpring = useQuickPressSpring,
 )
 
 private data class PressScaleElement(
     private val interactionSource: InteractionSource,
     private val enabled: Boolean,
     private val pressedScale: Float,
+    private val useQuickPressSpring: Boolean,
 ) : ModifierNodeElement<PressScaleNode>() {
     override fun create(): PressScaleNode = PressScaleNode(
         interactionSource = interactionSource,
         enabled = enabled,
         pressedScale = pressedScale,
+        useQuickPressSpring = useQuickPressSpring,
     )
 
     override fun update(node: PressScaleNode) {
@@ -72,6 +96,7 @@ private data class PressScaleElement(
             interactionSource = interactionSource,
             enabled = enabled,
             pressedScale = pressedScale,
+            useQuickPressSpring = useQuickPressSpring,
         )
     }
 
@@ -80,6 +105,7 @@ private data class PressScaleElement(
         properties["interactionSource"] = interactionSource
         properties["enabled"] = enabled
         properties["pressedScale"] = pressedScale
+        properties["useQuickPressSpring"] = useQuickPressSpring
     }
 }
 
@@ -87,6 +113,7 @@ private class PressScaleNode(
     private var interactionSource: InteractionSource,
     private var enabled: Boolean,
     private var pressedScale: Float,
+    private var useQuickPressSpring: Boolean,
 ) : Modifier.Node(),
     LayoutModifierNode,
     CompositionLocalConsumerModifierNode,
@@ -123,13 +150,16 @@ private class PressScaleNode(
         interactionSource: InteractionSource,
         enabled: Boolean,
         pressedScale: Float,
+        useQuickPressSpring: Boolean,
     ) {
         val changed = this.interactionSource != interactionSource ||
             this.enabled != enabled ||
-            this.pressedScale != pressedScale
+            this.pressedScale != pressedScale ||
+            this.useQuickPressSpring != useQuickPressSpring
         this.interactionSource = interactionSource
         this.enabled = enabled
         this.pressedScale = pressedScale
+        this.useQuickPressSpring = useQuickPressSpring
         if (changed && isAttached) {
             restartCollection()
         }
@@ -177,7 +207,10 @@ private class PressScaleNode(
                     animationJob = launch {
                         scaleAnimatable.animateTo(
                             targetValue = target,
-                            animationSpec = resolvePressScaleSpec(isPressed = isPressed),
+                            animationSpec = resolvePressScaleSpec(
+                                isPressed = isPressed,
+                                useQuickPressSpring = useQuickPressSpring,
+                            ),
                         )
                     }
                 }

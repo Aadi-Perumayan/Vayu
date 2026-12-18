@@ -1,11 +1,19 @@
 package com.example.vayu.ui.player
 
+import android.content.Context
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,16 +49,23 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -75,6 +91,7 @@ import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockDisplay
 import com.example.vayu.core.model.BedsideClockFormat
@@ -144,6 +161,66 @@ internal object BedsidePalette {
         meshBottomRight = Background,
         isDynamicPalette = false,
     )
+}
+
+internal const val BEDSIDE_DOUBLE_TAP_WINDOW_MS = 400L
+
+internal enum class BedsideTransportControl {
+    PREVIOUS,
+    PLAY_PAUSE,
+    NEXT,
+}
+
+internal enum class BedsideTapDecision {
+    WAKE_ONLY,
+    PERFORM_ACTION,
+}
+
+internal fun decideBedsideControlTap(
+    isDim: Boolean,
+    lastWakeTapControl: BedsideTransportControl?,
+    lastWakeTapTime: Long,
+    tappedControl: BedsideTransportControl,
+    now: Long,
+    accessibilityEnabled: Boolean = false,
+): BedsideTapDecision {
+    if (accessibilityEnabled) return BedsideTapDecision.PERFORM_ACTION
+    if (!isDim) return BedsideTapDecision.PERFORM_ACTION
+    val elapsed = now - lastWakeTapTime
+    return if (
+        lastWakeTapControl == tappedControl &&
+        elapsed in 0L..BEDSIDE_DOUBLE_TAP_WINDOW_MS
+    ) {
+        BedsideTapDecision.PERFORM_ACTION
+    } else {
+        BedsideTapDecision.WAKE_ONLY
+    }
+}
+
+@Composable
+private fun rememberAccessibilityEnabled(): Boolean {
+    val context = LocalContext.current
+    val accessibilityManager = remember(context) {
+        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    }
+    var enabled by remember(accessibilityManager) {
+        mutableStateOf(accessibilityManager?.isEnabled == true)
+    }
+    DisposableEffect(accessibilityManager) {
+        if (accessibilityManager == null) {
+            onDispose {}
+        } else {
+            enabled = accessibilityManager.isEnabled
+            val listener = AccessibilityManager.AccessibilityStateChangeListener { isNowEnabled ->
+                enabled = isNowEnabled
+            }
+            accessibilityManager.addAccessibilityStateChangeListener(listener)
+            onDispose {
+                accessibilityManager.removeAccessibilityStateChangeListener(listener)
+            }
+        }
+    }
+    return enabled
 }
 
 internal enum class BedsideLayoutMode {
@@ -276,10 +353,14 @@ fun BedsideScreen(
 
     var controlsVisible by remember { mutableStateOf(true) }
     var controlInteractionTick by remember { mutableIntStateOf(0) }
+    var lastWakeTapControl by remember { mutableStateOf<BedsideTransportControl?>(null) }
+    var lastWakeTapTime by remember { mutableLongStateOf(0L) }
     LaunchedEffect(controlsVisible, controlInteractionTick) {
         if (controlsVisible) {
             delay(CONTROLS_AUTO_HIDE_MS)
             controlsVisible = false
+            lastWakeTapControl = null
+            lastWakeTapTime = 0L
         }
     }
 
@@ -295,6 +376,37 @@ fun BedsideScreen(
 
     val passiveTimerLabel = bedsideTimerLabel(sleepTimerState, elapsedSnapshotMs)
     val playButtonScale = rememberPlayButtonBounceScale(playbackState.isPlaying)
+    val accessibilityEnabled = rememberAccessibilityEnabled()
+    val wakeControls: () -> Unit = remember {
+        {
+            controlsVisible = true
+            controlInteractionTick++
+        }
+    }
+    val handleControlTap: (BedsideTransportControl, () -> Unit) -> Unit = { control, action ->
+        val now = SystemClock.elapsedRealtime()
+        val decision = decideBedsideControlTap(
+            isDim = !controlsVisible,
+            lastWakeTapControl = lastWakeTapControl,
+            lastWakeTapTime = lastWakeTapTime,
+            tappedControl = control,
+            now = now,
+            accessibilityEnabled = accessibilityEnabled,
+        )
+        when (decision) {
+            BedsideTapDecision.WAKE_ONLY -> {
+                lastWakeTapControl = control
+                lastWakeTapTime = now
+                wakeControls()
+            }
+            BedsideTapDecision.PERFORM_ACTION -> {
+                lastWakeTapControl = null
+                lastWakeTapTime = 0L
+                wakeControls()
+                action()
+            }
+        }
+    }
     val rootInteraction = remember { MutableInteractionSource() }
     val bedsideColors = remember { BedsidePalette.toVayuColors() }
     val density = LocalDensity.current
@@ -328,8 +440,13 @@ fun BedsideScreen(
                         interactionSource = rootInteraction,
                         indication = null,
                     ) {
-                        controlsVisible = !controlsVisible
-                        controlInteractionTick++
+                        if (!controlsVisible) {
+                            wakeControls()
+                        } else {
+                            controlsVisible = false
+                            lastWakeTapControl = null
+                            lastWakeTapTime = 0L
+                        }
                     },
             ) {
                 // Reserve the max burn-in shift inside system/cutout insets so translation never clips or enters bars.
@@ -442,19 +559,18 @@ fun BedsideScreen(
                                             durationMs = playbackState.durationMs,
                                             isPlaying = playbackState.isPlaying,
                                             isForeground = isForeground,
-                                            controlsVisible = controlsVisible,
+                                            isAwake = controlsVisible,
+                                            accessibilityEnabled = accessibilityEnabled,
                                             playButtonScale = playButtonScale,
-                                            onSkipPrevious = {
-                                                controlInteractionTick++
-                                                onSkipPrevious()
-                                            },
-                                            onTogglePlayPause = {
-                                                controlInteractionTick++
-                                                onTogglePlayPause()
-                                            },
-                                            onSkipNext = {
-                                                controlInteractionTick++
-                                                onSkipNext()
+                                            onControlTap = { control ->
+                                                when (control) {
+                                                    BedsideTransportControl.PREVIOUS ->
+                                                        handleControlTap(control, onSkipPrevious)
+                                                    BedsideTransportControl.PLAY_PAUSE ->
+                                                        handleControlTap(control, onTogglePlayPause)
+                                                    BedsideTransportControl.NEXT ->
+                                                        handleControlTap(control, onSkipNext)
+                                                }
                                             },
                                         )
                                     }
@@ -536,19 +652,18 @@ fun BedsideScreen(
                                                 durationMs = playbackState.durationMs,
                                                 isPlaying = playbackState.isPlaying,
                                                 isForeground = isForeground,
-                                                controlsVisible = controlsVisible,
+                                                isAwake = controlsVisible,
+                                                accessibilityEnabled = accessibilityEnabled,
                                                 playButtonScale = playButtonScale,
-                                                onSkipPrevious = {
-                                                    controlInteractionTick++
-                                                    onSkipPrevious()
-                                                },
-                                                onTogglePlayPause = {
-                                                    controlInteractionTick++
-                                                    onTogglePlayPause()
-                                                },
-                                                onSkipNext = {
-                                                    controlInteractionTick++
-                                                    onSkipNext()
+                                                onControlTap = { control ->
+                                                    when (control) {
+                                                        BedsideTransportControl.PREVIOUS ->
+                                                            handleControlTap(control, onSkipPrevious)
+                                                        BedsideTransportControl.PLAY_PAUSE ->
+                                                            handleControlTap(control, onTogglePlayPause)
+                                                        BedsideTransportControl.NEXT ->
+                                                            handleControlTap(control, onSkipNext)
+                                                    }
                                                 },
                                             )
                                         }
@@ -735,14 +850,18 @@ private fun BedsideTrackAndControls(
     durationMs: Long,
     isPlaying: Boolean,
     isForeground: Boolean,
-    controlsVisible: Boolean,
+    isAwake: Boolean,
+    accessibilityEnabled: Boolean,
     playButtonScale: Float,
-    onSkipPrevious: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
+    onControlTap: (BedsideTransportControl) -> Unit,
 ) {
     val spacing = VayuThemeTokens.spacing
     val motion = VayuThemeTokens.motion
+    val controlsDimAlpha by animateFloatAsState(
+        targetValue = if (isAwake) 1f else BEDSIDE_CONTROLS_DIM_ALPHA,
+        animationSpec = if (motion.reducedMotion) snap() else motion.shortTween(220),
+        label = "bedsideControlsDimAlpha",
+    )
 
     val titleStyle = remember {
         TextStyle(
@@ -802,55 +921,134 @@ private fun BedsideTrackAndControls(
 
         val prevCd = stringResource(R.string.now_playing_previous)
         val nextCd = stringResource(R.string.now_playing_next)
+        val playPauseCd = stringResource(
+            if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play,
+        )
+        val doubleTapSuffix = stringResource(R.string.bedside_double_tap_to_activate)
+        val needsDoubleTapHint = !isAwake && !accessibilityEnabled
 
         Row(
+            modifier = Modifier.graphicsLayer { alpha = controlsDimAlpha },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
         ) {
-            AnimatedVisibility(
-                visible = controlsVisible,
-                enter = fadeIn(motion.shortTween(180)),
-                exit = fadeOut(motion.shortTween(240)),
-            ) {
-                PlayerTransportIconButton(
-                    icon = VayuIcons.Previous,
-                    contentDescription = prevCd,
-                    onClick = onSkipPrevious,
-                    iconSize = 28.dp,
-                    tintProvider = { BedsidePalette.GlyphAndOutline },
-                    rippleColor = BedsidePalette.Cream,
-                    enabled = controlsVisible,
-                )
-            }
-
-            PlayerPlayPauseButton(
-                isPlaying = isPlaying,
-                playButtonScale = playButtonScale,
-                onTogglePlayPause = onTogglePlayPause,
-                buttonSize = 64.dp,
-                iconSize = 28.dp,
-                containerColorProvider = { Color.Transparent },
-                borderWidth = 1.5.dp,
-                borderColorProvider = { BedsidePalette.GlyphAndOutline },
-                glyphTintProvider = { BedsidePalette.GlyphAndOutline },
-                rippleColor = BedsidePalette.Cream,
+            BedsideTransportIconButton(
+                icon = VayuIcons.Previous,
+                contentDescription = if (needsDoubleTapHint) "$prevCd, $doubleTapSuffix" else prevCd,
+                onClick = { onControlTap(BedsideTransportControl.PREVIOUS) },
             )
 
-            AnimatedVisibility(
-                visible = controlsVisible,
-                enter = fadeIn(motion.shortTween(180)),
-                exit = fadeOut(motion.shortTween(240)),
-            ) {
-                PlayerTransportIconButton(
-                    icon = VayuIcons.Next,
-                    contentDescription = nextCd,
-                    onClick = onSkipNext,
-                    iconSize = 28.dp,
-                    tintProvider = { BedsidePalette.GlyphAndOutline },
-                    rippleColor = BedsidePalette.Cream,
-                    enabled = controlsVisible,
-                )
+            BedsidePlayPauseButton(
+                isPlaying = isPlaying,
+                playButtonScale = playButtonScale,
+                contentDescription = if (needsDoubleTapHint) "$playPauseCd, $doubleTapSuffix" else playPauseCd,
+                onClick = { onControlTap(BedsideTransportControl.PLAY_PAUSE) },
+            )
+
+            BedsideTransportIconButton(
+                icon = VayuIcons.Next,
+                contentDescription = if (needsDoubleTapHint) "$nextCd, $doubleTapSuffix" else nextCd,
+                onClick = { onControlTap(BedsideTransportControl.NEXT) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BedsideTransportIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = VayuThemeTokens.spacing
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .size(spacing.minTouchTarget)
+            .pressScale(interactionSource, enabled = true)
+            .clip(CircleShape)
+            .clickable(
+                enabled = true,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = { BedsidePalette.GlyphAndOutline },
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+@Composable
+private fun BedsidePlayPauseButton(
+    isPlaying: Boolean,
+    playButtonScale: Float,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = VayuThemeTokens.motion
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .size(64.dp)
+            .scale(playButtonScale)
+            .pressScale(interactionSource, enabled = true)
+            .clip(CircleShape)
+            .drawBehind {
+                val strokePx = 1.5.dp.toPx()
+                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
+                if (radius > 0f) {
+                    drawCircle(
+                        color = BedsidePalette.GlyphAndOutline,
+                        radius = radius,
+                        style = Stroke(width = strokePx),
+                    )
+                }
             }
+            .clickable(
+                enabled = true,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = isPlaying,
+            transitionSpec = {
+                if (motion.reducedMotion) {
+                    fadeIn(motion.shortFade()) togetherWith fadeOut(motion.shortFade())
+                } else {
+                    (fadeIn(motion.shortFade()) + scaleIn(
+                        initialScale = 0.85f,
+                        animationSpec = motion.quickPressSpring(),
+                    )) togetherWith (fadeOut(motion.shortFade()) + scaleOut(
+                        targetScale = 0.85f,
+                        animationSpec = motion.shortFade(),
+                    ))
+                }
+            },
+            label = "bedsidePlayPauseIcon",
+        ) { playing ->
+            VayuTintedIcon(
+                imageVector = if (playing) VayuIcons.Pause else VayuIcons.Play,
+                contentDescription = null,
+                tint = { BedsidePalette.GlyphAndOutline },
+                modifier = Modifier.size(28.dp),
+            )
         }
     }
 }
@@ -992,6 +1190,7 @@ private fun BedsideWindowBrightnessEffect(
 }
 
 private const val CONTROLS_AUTO_HIDE_MS = 4_000L
+private const val BEDSIDE_CONTROLS_DIM_ALPHA = 0.55f
 private val BEDSIDE_CORNER_INNER_PADDING_DP = 6.dp
 private val BEDSIDE_HORIZONTAL_PADDING_DP = 20.dp
 private val BEDSIDE_PORTRAIT_MAX_CONTENT_WIDTH_DP = 480.dp

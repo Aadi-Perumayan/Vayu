@@ -706,6 +706,8 @@ private fun NowPlayingScreenContent(
             darkBackgroundToken = appColors.background,
         )
     }
+    val surfaceStyle = LocalSurfaceStyle.current
+    val rippleState = rememberPlayerRippleState()
 
     val updateDockBounds: (Offset, Int, Int) -> Unit = { pos, width, height ->
         dockBoundsInOverlay = Rect(
@@ -732,6 +734,13 @@ private fun NowPlayingScreenContent(
             dynamicArtworkEnabled = dynamicArtworkEnabled,
             colorSample = coverColorSample,
             modifier = Modifier.fillMaxSize(),
+        )
+
+        PlayerScreenRippleOverlay(
+            rippleState = rippleState,
+            rippleColorProvider = {
+                if (surfaceStyle == SurfaceStyle.FLAT) appColors.primaryText else appColors.accent
+            },
         )
 
         when (layoutVariant) {
@@ -774,6 +783,7 @@ private fun NowPlayingScreenContent(
                     onSkipPrevious = onSkipPrevious,
                     onTogglePlayPause = onTogglePlayPause,
                     onSkipNext = onSkipNext,
+                    onTransportActivated = rippleState::trigger,
                     onSelectDockPanel = onSelectDockPanel,
                     onDockBoundsChanged = updateDockBounds,
                     onControlsBottomChanged = updateControlsBottom,
@@ -822,6 +832,7 @@ private fun NowPlayingScreenContent(
                     onSkipPrevious = onSkipPrevious,
                     onTogglePlayPause = onTogglePlayPause,
                     onSkipNext = onSkipNext,
+                    onTransportActivated = rippleState::trigger,
                     onSelectDockPanel = onSelectDockPanel,
                     onDockBoundsChanged = updateDockBounds,
                     onControlsBottomChanged = updateControlsBottom,
@@ -945,6 +956,8 @@ private fun NowPlayingScreenContent(
                                     onSkipPrevious = onSkipPrevious,
                                     onTogglePlayPause = onTogglePlayPause,
                                     onSkipNext = onSkipNext,
+                                    useDeepQuickPress = true,
+                                    onButtonActivated = rippleState::trigger,
                                 )
                             }
 
@@ -1106,6 +1119,8 @@ private fun NowPlayingScreenContent(
                                         onSkipPrevious = onSkipPrevious,
                                         onTogglePlayPause = onTogglePlayPause,
                                         onSkipNext = onSkipNext,
+                                        useDeepQuickPress = true,
+                                        onButtonActivated = rippleState::trigger,
                                     )
                                 }
 
@@ -1265,6 +1280,7 @@ private fun CoverFillPortraitLayout(
     onSkipPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
+    onTransportActivated: (Offset) -> Unit,
     onSelectDockPanel: (DockPanel) -> Unit,
     onDockBoundsChanged: (Offset, Int, Int) -> Unit,
     onControlsBottomChanged: (Offset, Int) -> Unit,
@@ -1392,6 +1408,8 @@ private fun CoverFillPortraitLayout(
                                 onSkipPrevious = onSkipPrevious,
                                 onTogglePlayPause = onTogglePlayPause,
                                 onSkipNext = onSkipNext,
+                                useDeepQuickPress = true,
+                                onButtonActivated = onTransportActivated,
                             )
                         }
                     }
@@ -1474,6 +1492,7 @@ private fun CoverFillTwoPaneLayout(
     onSkipPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
+    onTransportActivated: (Offset) -> Unit,
     onSelectDockPanel: (DockPanel) -> Unit,
     onDockBoundsChanged: (Offset, Int, Int) -> Unit,
     onControlsBottomChanged: (Offset, Int) -> Unit,
@@ -1617,6 +1636,8 @@ private fun CoverFillTwoPaneLayout(
                                 onSkipPrevious = onSkipPrevious,
                                 onTogglePlayPause = onTogglePlayPause,
                                 onSkipNext = onSkipNext,
+                                useDeepQuickPress = true,
+                                onButtonActivated = onTransportActivated,
                             )
                         }
 

@@ -46,9 +46,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -95,6 +98,7 @@ import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.model.BedsideClockDisplay
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideMath
+import com.example.vayu.core.model.LyricsStyle
 import com.example.vayu.core.model.NowPlayingBackground
 import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
@@ -114,9 +118,9 @@ import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import com.example.vayu.ui.navigation.selectTransitionKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import java.util.Calendar
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal data class FocusBatteryState(
@@ -192,6 +196,7 @@ fun FocusModeScreen(
     lyricsState: LyricsUiState = LyricsUiState(),
     dynamicArtworkEnabled: Boolean = true,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
+    lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     darkCoverPalette: CoverPalette? = null,
     onRetryLyrics: () -> Unit = {},
     onChooseLyricsResult: () -> Unit = {},
@@ -355,6 +360,7 @@ fun FocusModeScreen(
                 track = track,
                 playbackState = playbackState,
                 lyricsState = lyricsState,
+                lyricsStyle = lyricsStyle,
                 positionMsFlow = positionMsFlow,
                 dynamicArtworkEnabled = dynamicArtworkEnabled,
                 hasDarkPalette = darkCoverPalette != null,
@@ -404,6 +410,7 @@ private fun FocusModeContent(
     track: Track,
     playbackState: PlaybackUiState,
     lyricsState: LyricsUiState,
+    lyricsStyle: LyricsStyle,
     positionMsFlow: StateFlow<Long>,
     dynamicArtworkEnabled: Boolean,
     hasDarkPalette: Boolean,
@@ -443,6 +450,8 @@ private fun FocusModeContent(
     val exitCd = stringResource(R.string.focus_exit)
     val stopwatchCd = stringResource(R.string.focus_stopwatch)
     val motion = VayuThemeTokens.motion
+    val surfaceStyle = LocalSurfaceStyle.current
+    val rippleState = rememberPlayerRippleState()
 
     Box(modifier = modifier.fillMaxSize()) {
         VayuMeshBackground(
@@ -450,6 +459,13 @@ private fun FocusModeContent(
             isDarkAppearance = true,
             dynamicArtworkEnabled = dynamicArtworkEnabled,
             isBedsideVisible = false,
+        )
+
+        PlayerScreenRippleOverlay(
+            rippleState = rippleState,
+            rippleColorProvider = {
+                if (surfaceStyle == SurfaceStyle.FLAT) colors.primaryText else colors.accent
+            },
         )
 
         if (layoutMode == FocusLayoutMode.PORTRAIT) {
@@ -548,6 +564,11 @@ private fun FocusModeContent(
                             FocusArtworkCard(
                                 track = track,
                                 coverSizeDp = coverSize,
+                                activeOverlay = activeOverlay,
+                                lyricsState = lyricsState,
+                                lyricsStyle = lyricsStyle,
+                                positionMsFlow = positionMsFlow,
+                                isForeground = isForeground,
                                 modifier = Modifier.size(coverSize),
                             )
 
@@ -577,11 +598,16 @@ private fun FocusModeContent(
                                 onTogglePlayPause = onTogglePlayPause,
                                 onSkipNext = onSkipNext,
                                 controlsSize = ControlsSize.COMPACT,
+                                useDeepQuickPress = true,
+                                onButtonActivated = rippleState::trigger,
                             )
 
                             Spacer(modifier = Modifier.height(sectionGap))
 
-                            FocusLyricsPill(onClick = onOpenLyrics)
+                            FocusLyricsPill(
+                                isSelected = activeOverlay == FocusOverlay.LYRICS,
+                                onClick = onToggleLyricsOverlay,
+                            )
                         }
                     }
                 }
@@ -623,6 +649,11 @@ private fun FocusModeContent(
                         FocusArtworkCard(
                             track = track,
                             coverSizeDp = artSize,
+                            activeOverlay = activeOverlay,
+                            lyricsState = lyricsState,
+                            lyricsStyle = lyricsStyle,
+                            positionMsFlow = positionMsFlow,
+                            isForeground = isForeground,
                             modifier = Modifier.size(artSize),
                         )
                     }
@@ -688,11 +719,16 @@ private fun FocusModeContent(
                                         onTogglePlayPause = onTogglePlayPause,
                                         onSkipNext = onSkipNext,
                                         controlsSize = ControlsSize.COMPACT,
+                                        useDeepQuickPress = true,
+                                        onButtonActivated = rippleState::trigger,
                                     )
 
                                     Spacer(modifier = Modifier.height(if (isExpanded) 20.dp else 12.dp))
 
-                                    FocusLyricsPill(onClick = onOpenLyrics)
+                                    FocusLyricsPill(
+                                        isSelected = activeOverlay == FocusOverlay.LYRICS,
+                                        onClick = onToggleLyricsOverlay,
+                                    )
                                 }
                             }
                         }
@@ -748,6 +784,11 @@ private fun FocusModeContent(
 private fun FocusArtworkCard(
     track: Track,
     coverSizeDp: Dp,
+    activeOverlay: FocusOverlay,
+    lyricsState: LyricsUiState,
+    lyricsStyle: LyricsStyle,
+    positionMsFlow: StateFlow<Long>,
+    isForeground: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -757,8 +798,11 @@ private fun FocusArtworkCard(
             coverSizeDp.roundToPx().coerceIn(512, TrackArtworkRequest.FULL_ART_DIM_PX)
         }
     }
+    val showLyricsOverlay = activeOverlay == FocusOverlay.LYRICS
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.clip(FocusCoverShape),
+    ) {
         AnimatedContent(
             targetState = track,
             contentKey = { it.mediaStoreId },
@@ -777,6 +821,439 @@ private fun FocusArtworkCard(
                 maxDimensionPx = coverMaxPx,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+
+        AnimatedVisibility(
+            visible = showLyricsOverlay,
+            enter = fadeIn(motion.mediumFade()),
+            exit = fadeOut(motion.mediumFade()),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            FocusCoverLyricsOverlay(
+                track = track,
+                lyricsState = lyricsState,
+                lyricsStyle = lyricsStyle,
+                positionMsFlow = positionMsFlow,
+                isVisible = showLyricsOverlay && isForeground,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusCoverLyricsOverlay(
+    track: Track,
+    lyricsState: LyricsUiState,
+    lyricsStyle: LyricsStyle,
+    positionMsFlow: StateFlow<Long>,
+    isVisible: Boolean,
+) {
+    val blurredState = rememberBlurredCoverState(track = track)
+    val entry = blurredState.entry
+    val scrimAlpha = remember(entry?.p90Luminance) {
+        if (entry != null) {
+            computeRequiredDarkScrimAlpha(backgroundLuminance = entry.p90Luminance)
+        } else {
+            0.85f
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(FocusCoverShape),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (entry != null) {
+                val imageBitmap = entry.bitmap.asImageBitmap()
+                drawImage(
+                    image = imageBitmap,
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = FilterQuality.Medium,
+                )
+            } else {
+                drawRect(color = NOW_PLAYING_FALLBACK_BG)
+            }
+            drawRect(color = NOW_PLAYING_FALLBACK_BG.copy(alpha = scrimAlpha))
+        }
+
+        FocusCoverLyricsBody(
+            trackId = track.mediaStoreId,
+            lyricsState = lyricsState,
+            lyricsStyle = lyricsStyle,
+            positionMsFlow = positionMsFlow,
+            isVisible = isVisible,
+        )
+    }
+}
+
+@Composable
+private fun FocusCoverLyricsBody(
+    trackId: Long,
+    lyricsState: LyricsUiState,
+    lyricsStyle: LyricsStyle,
+    positionMsFlow: StateFlow<Long>,
+    isVisible: Boolean,
+) {
+    when (lyricsState.status) {
+        LyricsDisplayStatus.LOADING -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = NowPlayingPrimaryWhite,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    VayuColorText(
+                        text = stringResource(R.string.lyrics_loading_message),
+                        color = { NowPlayingSecondaryWhite },
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+
+        LyricsDisplayStatus.LOADED -> {
+            if (lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty()) {
+                FocusCoverSyncedLyricsList(
+                    trackId = trackId,
+                    lines = lyricsState.syncedLines,
+                    lyricsStyle = lyricsStyle,
+                    positionMsFlow = positionMsFlow,
+                    isVisible = isVisible,
+                )
+            } else if (lyricsState.plainLines.isNotEmpty()) {
+                FocusCoverPlainLyricsList(
+                    lines = lyricsState.plainLines,
+                )
+            } else {
+                FocusCoverLyricsMessage(
+                    title = stringResource(R.string.lyrics_state_not_found_title),
+                    subtitle = stringResource(R.string.lyrics_state_not_found_subtitle),
+                )
+            }
+        }
+
+        LyricsDisplayStatus.INSTRUMENTAL -> {
+            FocusCoverLyricsMessage(
+                title = stringResource(R.string.lyrics_state_instrumental_title),
+                subtitle = stringResource(R.string.lyrics_state_instrumental_subtitle),
+            )
+        }
+
+        LyricsDisplayStatus.OFFLINE -> {
+            FocusCoverLyricsMessage(
+                title = stringResource(R.string.lyrics_state_offline_title),
+                subtitle = stringResource(R.string.lyrics_state_offline_subtitle),
+            )
+        }
+
+        LyricsDisplayStatus.NOT_FOUND -> {
+            FocusCoverLyricsMessage(
+                title = stringResource(R.string.lyrics_state_not_found_title),
+                subtitle = stringResource(R.string.lyrics_state_not_found_subtitle),
+            )
+        }
+
+        LyricsDisplayStatus.IDLE -> {
+            FocusCoverLyricsMessage(
+                title = stringResource(R.string.lyrics_state_idle_title),
+                subtitle = stringResource(R.string.lyrics_state_idle_subtitle),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusCoverSyncedLyricsList(
+    trackId: Long,
+    lines: List<LyricsLine>,
+    lyricsStyle: LyricsStyle,
+    positionMsFlow: StateFlow<Long>,
+    isVisible: Boolean,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val motion = VayuThemeTokens.motion
+    val textSizeScale = VayuThemeTokens.lyricsTextSize.multiplier
+    val isFancy = lyricsStyle == LyricsStyle.FANCY
+    val listState = rememberLazyListState()
+    val observedPositionMsState = remember(trackId) {
+        mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
+    }
+
+    LaunchedEffect(positionMsFlow, lifecycleOwner, isVisible, trackId) {
+        if (!isVisible) return@LaunchedEffect
+        observedPositionMsState.longValue = positionMsFlow.value.coerceAtLeast(0L)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            positionMsFlow.collect { positionMs ->
+                observedPositionMsState.longValue = positionMs.coerceAtLeast(0L)
+            }
+        }
+    }
+
+    val activeIndex by remember(lines) {
+        derivedStateOf {
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+        }
+    }
+
+    var lastComposedTrackId by remember { mutableLongStateOf(-1L) }
+    var lastComposedActiveIndex by remember { mutableStateOf<Int?>(null) }
+    val isTrackResetForComposition = lastComposedTrackId != trackId
+    val itemTransitionMode = decideLyricScrollMode(
+        reducedMotion = motion.reducedMotion,
+        targetIndex = activeIndex.coerceAtLeast(0),
+        currentAnchorIndex = lastComposedActiveIndex,
+        isInitialOrTrackReset = isTrackResetForComposition,
+        largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
+    )
+    SideEffect {
+        lastComposedTrackId = trackId
+        lastComposedActiveIndex = activeIndex.coerceAtLeast(0)
+    }
+
+    val expansionByIndex = remember(trackId) { mutableStateMapOf<Int, Float>() }
+    val currentLineLabel = stringResource(R.string.lyrics_current_line)
+    val instrumentalGapLabel = stringResource(R.string.lyrics_instrumental_gap)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val viewportHeightPx = with(density) { maxHeight.roundToPx() }
+        val cardScale = (maxWidth.value / 300f).coerceIn(0.72f, 1f)
+        val activeFontSp = if (isFancy) {
+            FANCY_LYRICS_FULLSCREEN_ACTIVE_FONT_SIZE_SP * textSizeScale * cardScale
+        } else {
+            20f * textSizeScale * cardScale
+        }
+        val activeLineHeightSp = if (isFancy) {
+            FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP * textSizeScale * cardScale
+        } else {
+            26f * textSizeScale * cardScale
+        }
+        val lineTextStyle = remember(activeFontSp, activeLineHeightSp) {
+            TextStyle(
+                fontSize = activeFontSp.sp,
+                lineHeight = activeLineHeightSp.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+        val inactiveScale = if (isFancy) FANCY_LYRICS_FULLSCREEN_INACTIVE_SCALE else 1f
+        val lineVerticalPadding = if (isFancy) 8.dp else 6.dp
+        // Slightly above vertical midpoint so ~1 line before and ~2 lines after fit comfortably.
+        val targetCenterY = (viewportHeightPx * 0.40f).roundToInt()
+        val topPaddingDp = (maxHeight * 0.36f).coerceAtLeast(16.dp)
+        val bottomPaddingDp = (maxHeight * 0.44f).coerceAtLeast(24.dp)
+        val topFadeDp = (maxHeight * 0.18f).coerceAtLeast(16.dp)
+        val bottomFadeDp = (maxHeight * 0.22f).coerceAtLeast(20.dp)
+
+        var previousHandledTrackId by remember { mutableLongStateOf(-1L) }
+        var previousHandledActiveIndex by remember { mutableStateOf<Int?>(null) }
+        var previousHandledVisible by remember { mutableStateOf(false) }
+
+        LaunchedEffect(
+            activeIndex,
+            trackId,
+            lines,
+            isVisible,
+            motion.reducedMotion,
+            targetCenterY,
+            activeLineHeightSp,
+        ) {
+            val isTrackReset = previousHandledTrackId != trackId
+            val becameVisible = isVisible && !previousHandledVisible
+            previousHandledVisible = isVisible
+            if (isTrackReset) {
+                previousHandledTrackId = trackId
+                previousHandledActiveIndex = null
+            }
+            if (!isVisible) return@LaunchedEffect
+
+            val targetIdx = activeIndex.coerceAtLeast(0)
+            if (targetIdx !in lines.indices) return@LaunchedEffect
+            val scrollMode = decideLyricScrollMode(
+                reducedMotion = motion.reducedMotion,
+                targetIndex = targetIdx,
+                currentAnchorIndex = previousHandledActiveIndex,
+                isInitialOrTrackReset = isTrackReset || becameVisible,
+                largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
+            )
+            previousHandledActiveIndex = targetIdx
+
+            scrollToFancyLyricLine(
+                listState = listState,
+                targetIndex = targetIdx,
+                targetCenterY = targetCenterY,
+                scrollMode = scrollMode,
+                durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
+                defaultHalfHeightPx = with(density) {
+                    ((activeLineHeightSp.sp.toPx() + lineVerticalPadding.toPx() * 2f) * 0.5f).roundToInt()
+                },
+            )
+        }
+
+        LazyColumn(
+            state = listState,
+            userScrollEnabled = false,
+            modifier = Modifier
+                .fillMaxSize()
+                .lyricsVerticalEdgeFade(topFadeDp = topFadeDp, bottomFadeDp = bottomFadeDp),
+            contentPadding = PaddingValues(
+                start = 18.dp,
+                end = 18.dp,
+                top = topPaddingDp,
+                bottom = bottomPaddingDp,
+            ),
+        ) {
+            itemsIndexed(
+                items = lines,
+                key = { index, line -> "focus_synced_${trackId}_${index}_${line.timeMs}" },
+                contentType = { _, _ -> "focus_synced_lyric_line" },
+            ) { index, line ->
+                val isActive = index == activeIndex
+                val distance = abs(index - activeIndex)
+                val baseAlpha = if (isFancy) {
+                    resolveFancyLyricAlphaByDistance(
+                        index = index,
+                        activeIndex = activeIndex,
+                        maxRadius = FOCUS_LYRICS_SYNCED_RADIUS,
+                        isBrowseMode = false,
+                    )
+                } else {
+                    when {
+                        isActive -> LYRICS_ACTIVE_LINE_ALPHA
+                        distance <= FOCUS_LYRICS_SYNCED_RADIUS -> LYRICS_INACTIVE_LINE_ALPHA
+                        else -> 0f
+                    }
+                }
+                val isPlaceholder = line.text.isBlank()
+                val targetAlpha = if (isPlaceholder && baseAlpha > 0f) {
+                    minOf(baseAlpha, FANCY_LYRICS_PLACEHOLDER_MAX_ALPHA)
+                } else {
+                    baseAlpha
+                }
+                val targetScale = if (isFancy && isActive) {
+                    FANCY_LYRICS_ACTIVE_SCALE
+                } else {
+                    inactiveScale
+                }
+
+                FancySyncedLyricLineItem(
+                    trackId = trackId,
+                    index = index,
+                    line = line,
+                    isActive = isActive,
+                    targetAlpha = targetAlpha,
+                    targetScale = targetScale,
+                    inactiveScale = inactiveScale,
+                    isInstantTransition = itemTransitionMode == LyricScrollMode.INSTANT,
+                    expansionByIndex = expansionByIndex,
+                    textStyle = lineTextStyle,
+                    verticalPadding = lineVerticalPadding,
+                    currentLineLabel = currentLineLabel,
+                    seekToLineLabel = "",
+                    instrumentalGapLabel = instrumentalGapLabel,
+                    onClick = null,
+                    minTouchHeight = 0.dp,
+                    centerAligned = true,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusCoverPlainLyricsList(
+    lines: List<String>,
+) {
+    val textSizeScale = VayuThemeTokens.lyricsTextSize.multiplier
+    val excerptLines = remember(lines) {
+        lines.filter { it.isNotBlank() }.take(FOCUS_PLAIN_LYRICS_EXCERPT_LINES)
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val cardScale = (maxWidth.value / 300f).coerceIn(0.75f, 1f)
+        val lineStyle = remember(textSizeScale, cardScale) {
+            TextStyle(
+                fontSize = (16f * textSizeScale * cardScale).sp,
+                lineHeight = (22f * textSizeScale * cardScale).sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        val fadeDp = (maxHeight * 0.16f).coerceAtLeast(12.dp)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .lyricsVerticalEdgeFade(topFadeDp = fadeDp, bottomFadeDp = fadeDp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        ) {
+            excerptLines.forEach { line ->
+                VayuColorText(
+                    text = line,
+                    color = { NowPlayingPrimaryWhite.copy(alpha = 0.90f) },
+                    style = lineStyle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusCoverLyricsMessage(
+    title: String,
+    subtitle: String,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            VayuColorText(
+                text = title,
+                color = { NowPlayingPrimaryWhite },
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                textAlign = TextAlign.Center,
+            )
+            if (subtitle.isNotBlank()) {
+                VayuColorText(
+                    text = subtitle,
+                    color = { NowPlayingSecondaryWhite },
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
@@ -828,6 +1305,7 @@ private fun FocusTrackMetadata(track: Track) {
 
 @Composable
 private fun FocusLyricsPill(
+    isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -837,6 +1315,9 @@ private fun FocusLyricsPill(
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
     val label = stringResource(R.string.now_playing_action_lyrics)
+    val lyricsCd = stringResource(
+        if (isSelected) R.string.focus_hide_lyrics else R.string.focus_show_lyrics_on_cover,
+    )
     val surfaceStyle = LocalSurfaceStyle.current
 
     val labelStyle = remember {
@@ -856,7 +1337,9 @@ private fun FocusLyricsPill(
                 immersiveDark = true,
                 isFloatingOrControl = true,
                 showBorder = surfaceStyle == SurfaceStyle.FLAT,
-                fillProvider = { colors.primaryText.copy(alpha = 0.10f) },
+                fillProvider = {
+                    if (isSelected) colors.selectedFill else colors.primaryText.copy(alpha = 0.10f)
+                },
             )
             .indication(interactionSource, indication)
             .clickable(
@@ -866,7 +1349,10 @@ private fun FocusLyricsPill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .semantics(mergeDescendants = true) {}
+            .semantics(mergeDescendants = true) {
+                contentDescription = lyricsCd
+                selected = isSelected
+            }
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -874,14 +1360,14 @@ private fun FocusLyricsPill(
         VayuTintedIcon(
             imageVector = VayuIcons.Lyrics,
             contentDescription = null,
-            tint = { colors.primaryText },
+            tint = { if (isSelected) colors.accentText else colors.primaryText },
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(spacing.compact))
         VayuColorText(
             text = label,
             style = labelStyle,
-            color = { colors.primaryText },
+            color = { if (isSelected) colors.accentText else colors.primaryText },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -991,4 +1477,6 @@ private val FOCUS_TWO_PANE_MAX_WIDTH_DP = 1120.dp
 private val FOCUS_PORTRAIT_CONTROLS_RESERVE_DP = 328.dp
 private val FOCUS_PORTRAIT_MIN_COVER_DP = 160.dp
 private val FOCUS_TIGHT_HEIGHT_THRESHOLD_DP = 560.dp
+private const val FOCUS_LYRICS_SYNCED_RADIUS = 2
+private const val FOCUS_PLAIN_LYRICS_EXCERPT_LINES = 5
 private val FocusCoverShape = RoundedCornerShape(24.dp)

@@ -2,11 +2,14 @@ package com.example.vayu.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -15,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -27,7 +31,9 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,9 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,11 +57,13 @@ import androidx.compose.ui.unit.dp
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuIcons
+import com.example.vayu.core.designsystem.VayuMotion
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.resolveControlSurfaceFill
 import com.example.vayu.core.model.SurfaceStyle
+import kotlin.math.hypot
 
 /**
  * Shared 44dp visual / 48dp touch-target flat translucent circular button used in
@@ -128,6 +139,83 @@ internal enum class ControlsSize {
     COMPACT,
 }
 
+internal const val FOCUS_BEDSIDE_PRESS_SCALE = 0.90f
+private const val ACTION_RIPPLE_DURATION_MS = 500
+private const val ACTION_RIPPLE_MAX_ALPHA = 0.10f
+
+@Stable
+internal class PlayerRippleState {
+    var originInRoot by mutableStateOf<Offset?>(null)
+        private set
+    var triggerCount by mutableIntStateOf(0)
+        private set
+
+    fun trigger(centerInRoot: Offset) {
+        originInRoot = centerInRoot
+        triggerCount++
+    }
+}
+
+@Composable
+internal fun rememberPlayerRippleState(): PlayerRippleState = remember { PlayerRippleState() }
+
+@Composable
+internal fun PlayerScreenRippleOverlay(
+    rippleState: PlayerRippleState,
+    rippleColorProvider: () -> Color,
+    modifier: Modifier = Modifier,
+) {
+    val motion = VayuThemeTokens.motion
+    if (motion.reducedMotion) return
+    val triggerCount = rippleState.triggerCount
+    val originInRoot = rippleState.originInRoot
+    if (triggerCount == 0 || originInRoot == null) return
+
+    val progress = remember { Animatable(0f) }
+    var isRunning by remember { mutableStateOf(false) }
+
+    LaunchedEffect(triggerCount) {
+        isRunning = true
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = ACTION_RIPPLE_DURATION_MS,
+                easing = EaseOut,
+            ),
+        )
+        isRunning = false
+    }
+
+    if (!isRunning) return
+
+    var overlayOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                overlayOffsetInRoot = coords.positionInRoot()
+            },
+    ) {
+        val t = progress.value.coerceIn(0f, 1f)
+        if (t >= 1f) return@Canvas
+        val localCenter = originInRoot - overlayOffsetInRoot
+        val dx = maxOf(localCenter.x, size.width - localCenter.x).coerceAtLeast(0f)
+        val dy = maxOf(localCenter.y, size.height - localCenter.y).coerceAtLeast(0f)
+        val maxRadius = hypot(dx, dy).coerceAtLeast(1f)
+        val radius = maxRadius * t
+        val alpha = ACTION_RIPPLE_MAX_ALPHA * (1f - t)
+        if (alpha > 0f && radius > 0f) {
+            drawCircle(
+                color = rippleColorProvider().copy(alpha = alpha),
+                radius = radius,
+                center = localCenter,
+            )
+        }
+    }
+}
+
 /**
  * Shared transport row (Previous, Play/Pause, Next) used by Now Playing and Focus.
  */
@@ -140,6 +228,8 @@ internal fun NowPlayingTransportRow(
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
     controlsSize: ControlsSize = ControlsSize.REGULAR,
+    useDeepQuickPress: Boolean = false,
+    onButtonActivated: ((Offset) -> Unit)? = null,
 ) {
     val prevCd = stringResource(R.string.now_playing_previous)
     val nextCd = stringResource(R.string.now_playing_next)
@@ -164,6 +254,7 @@ internal fun NowPlayingTransportRow(
         ControlsSize.REGULAR -> TRANSPORT_PLAY_ICON_SIZE_DP
         ControlsSize.COMPACT -> COMPACT_TRANSPORT_PLAY_ICON_SIZE_DP
     }
+    val pressedScale = if (useDeepQuickPress) FOCUS_BEDSIDE_PRESS_SCALE else VayuMotion.PRESS_SCALE
 
     Row(
         modifier = modifier
@@ -180,6 +271,9 @@ internal fun NowPlayingTransportRow(
             iconSize = skipIconSize,
             tintProvider = { NowPlayingPrimaryWhite },
             rippleColor = NowPlayingPrimaryWhite,
+            pressedScale = pressedScale,
+            useQuickPressSpring = useDeepQuickPress,
+            onActivatedAt = onButtonActivated,
         )
 
         PlayerPlayPauseButton(
@@ -191,6 +285,9 @@ internal fun NowPlayingTransportRow(
             containerColorProvider = { Color.Transparent },
             glyphTintProvider = { NowPlayingPrimaryWhite },
             rippleColor = NowPlayingPrimaryWhite,
+            pressedScale = pressedScale,
+            useQuickPressSpring = useDeepQuickPress,
+            onActivatedAt = onButtonActivated,
         )
 
         PlayerTransportIconButton(
@@ -201,6 +298,9 @@ internal fun NowPlayingTransportRow(
             iconSize = skipIconSize,
             tintProvider = { NowPlayingPrimaryWhite },
             rippleColor = NowPlayingPrimaryWhite,
+            pressedScale = pressedScale,
+            useQuickPressSpring = useDeepQuickPress,
+            onActivatedAt = onButtonActivated,
         )
     }
 }
@@ -264,25 +364,41 @@ internal fun PlayerTransportIconButton(
     rippleColor: Color? = null,
     rippleAlpha: Float = TRANSPORT_RIPPLE_ALPHA,
     enabled: Boolean = true,
+    pressedScale: Float = VayuMotion.PRESS_SCALE,
+    useQuickPressSpring: Boolean = false,
+    onActivatedAt: ((Offset) -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val surfaceStyle = LocalSurfaceStyle.current
     val spacing = VayuThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val resolvedTouchSize = touchSize ?: spacing.minTouchTarget
+    var centerInRoot by remember { mutableStateOf(Offset.Zero) }
 
     WithTransportRipple(rippleColor = rippleColor, rippleAlpha = rippleAlpha) { indication ->
         Box(
             modifier = modifier
                 .size(resolvedTouchSize)
-                .pressScale(interactionSource, enabled = enabled)
+                .onGloballyPositioned { coords ->
+                    val sz = coords.size
+                    centerInRoot = coords.positionInRoot() + Offset(sz.width * 0.5f, sz.height * 0.5f)
+                }
+                .pressScale(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    pressedScale = pressedScale,
+                    useQuickPressSpring = useQuickPressSpring,
+                )
                 .clip(CircleShape)
                 .clickable(
                     enabled = enabled,
                     interactionSource = interactionSource,
                     indication = indication,
                     role = Role.Button,
-                    onClick = onClick,
+                    onClick = {
+                        onActivatedAt?.invoke(centerInRoot)
+                        onClick()
+                    },
                 )
                 .semantics { this.contentDescription = contentDescription },
             contentAlignment = Alignment.Center,
@@ -314,10 +430,14 @@ internal fun PlayerPlayPauseButton(
     glyphTintProvider: (() -> Color)? = null,
     rippleColor: Color? = null,
     rippleAlpha: Float = TRANSPORT_RIPPLE_ALPHA,
+    pressedScale: Float = VayuMotion.PRESS_SCALE,
+    useQuickPressSpring: Boolean = false,
+    onActivatedAt: ((Offset) -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
     val playInteraction = remember { MutableInteractionSource() }
+    var centerInRoot by remember { mutableStateOf(Offset.Zero) }
     val contentDesc = stringResource(
         if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play,
     )
@@ -326,8 +446,17 @@ internal fun PlayerPlayPauseButton(
         Box(
             modifier = modifier
                 .size(buttonSize)
+                .onGloballyPositioned { coords ->
+                    val sz = coords.size
+                    centerInRoot = coords.positionInRoot() + Offset(sz.width * 0.5f, sz.height * 0.5f)
+                }
                 .scale(playButtonScale)
-                .pressScale(playInteraction, enabled = true)
+                .pressScale(
+                    interactionSource = playInteraction,
+                    enabled = true,
+                    pressedScale = pressedScale,
+                    useQuickPressSpring = useQuickPressSpring,
+                )
                 .clip(CircleShape)
                 .indication(playInteraction, playIndication)
                 .drawBehind {
@@ -352,7 +481,10 @@ internal fun PlayerPlayPauseButton(
                     interactionSource = playInteraction,
                     indication = null,
                     role = Role.Button,
-                    onClick = onTogglePlayPause,
+                    onClick = {
+                        onActivatedAt?.invoke(centerInRoot)
+                        onTogglePlayPause()
+                    },
                 )
                 .semantics {
                     contentDescription = contentDesc

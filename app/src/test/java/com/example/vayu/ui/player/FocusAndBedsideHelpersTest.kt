@@ -359,4 +359,117 @@ class FocusAndBedsideHelpersTest {
         )
         assertEquals(160.dp, veryTightHeightCover)
     }
+
+    @Test
+    fun decideBedsideControlTap_coversDimWakeWindowDifferentControlAfter400MsAndAccessibility() {
+        // Dim + first tap: wakes only
+        assertEquals(
+            BedsideTapDecision.WAKE_ONLY,
+            decideBedsideControlTap(
+                isDim = true,
+                lastWakeTapControl = null,
+                lastWakeTapTime = 0L,
+                tappedControl = BedsideTransportControl.PLAY_PAUSE,
+                now = 1_000L,
+            ),
+        )
+
+        // Dim + second tap on SAME control within 400ms (boundary inclusive): performs action
+        assertEquals(
+            BedsideTapDecision.PERFORM_ACTION,
+            decideBedsideControlTap(
+                isDim = true,
+                lastWakeTapControl = BedsideTransportControl.PLAY_PAUSE,
+                lastWakeTapTime = 1_000L,
+                tappedControl = BedsideTransportControl.PLAY_PAUSE,
+                now = 1_400L,
+            ),
+        )
+
+        // Awake + single tap: performs action immediately
+        assertEquals(
+            BedsideTapDecision.PERFORM_ACTION,
+            decideBedsideControlTap(
+                isDim = false,
+                lastWakeTapControl = null,
+                lastWakeTapTime = 0L,
+                tappedControl = BedsideTransportControl.PREVIOUS,
+                now = 1_000L,
+            ),
+        )
+
+        // Awake + second tap on different control or after 400ms: counts as normal awake tap
+        assertEquals(
+            BedsideTapDecision.PERFORM_ACTION,
+            decideBedsideControlTap(
+                isDim = false,
+                lastWakeTapControl = BedsideTransportControl.PREVIOUS,
+                lastWakeTapTime = 1_000L,
+                tappedControl = BedsideTransportControl.NEXT,
+                now = 1_200L,
+            ),
+        )
+        assertEquals(
+            BedsideTapDecision.PERFORM_ACTION,
+            decideBedsideControlTap(
+                isDim = false,
+                lastWakeTapControl = BedsideTransportControl.PREVIOUS,
+                lastWakeTapTime = 1_000L,
+                tappedControl = BedsideTransportControl.PREVIOUS,
+                now = 1_401L,
+            ),
+        )
+
+        // Dim + different control or after 400ms: does not trigger double-tap action, wakes only
+        assertEquals(
+            BedsideTapDecision.WAKE_ONLY,
+            decideBedsideControlTap(
+                isDim = true,
+                lastWakeTapControl = BedsideTransportControl.PREVIOUS,
+                lastWakeTapTime = 1_000L,
+                tappedControl = BedsideTransportControl.NEXT,
+                now = 1_200L,
+            ),
+        )
+        assertEquals(
+            BedsideTapDecision.WAKE_ONLY,
+            decideBedsideControlTap(
+                isDim = true,
+                lastWakeTapControl = BedsideTransportControl.PREVIOUS,
+                lastWakeTapTime = 1_000L,
+                tappedControl = BedsideTransportControl.PREVIOUS,
+                now = 1_401L,
+            ),
+        )
+
+        // TalkBack on: always single-activation regardless of dim state
+        assertEquals(
+            BedsideTapDecision.PERFORM_ACTION,
+            decideBedsideControlTap(
+                isDim = true,
+                lastWakeTapControl = null,
+                lastWakeTapTime = 0L,
+                tappedControl = BedsideTransportControl.PLAY_PAUSE,
+                now = 1_000L,
+                accessibilityEnabled = true,
+            ),
+        )
+        assertEquals(
+            BedsideTapDecision.PERFORM_ACTION,
+            decideBedsideControlTap(
+                isDim = false,
+                lastWakeTapControl = null,
+                lastWakeTapTime = 0L,
+                tappedControl = BedsideTransportControl.NEXT,
+                now = 1_000L,
+                accessibilityEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun toggleFocusOverlay_enforcesOneAtATimeAndTogglesOff() {
+        assertEquals(FocusOverlay.LYRICS, toggleFocusOverlay(FocusOverlay.NONE, FocusOverlay.LYRICS))
+        assertEquals(FocusOverlay.NONE, toggleFocusOverlay(FocusOverlay.LYRICS, FocusOverlay.LYRICS))
+    }
 }

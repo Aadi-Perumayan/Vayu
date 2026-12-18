@@ -1474,6 +1474,7 @@ internal fun FancySyncedLyricLineItem(
     instrumentalGapLabel: String,
     onClick: (() -> Unit)?,
     minTouchHeight: Dp = 48.dp,
+    centerAligned: Boolean = false,
 ) {
     val motion = VayuThemeTokens.motion
     val shapes = VayuThemeTokens.shapes
@@ -1562,6 +1563,9 @@ internal fun FancySyncedLyricLineItem(
         Modifier
     }
 
+    val lineAlignment = if (centerAligned) Alignment.Center else Alignment.CenterStart
+    val scaleTransformOrigin = if (centerAligned) TransformOrigin.Center else LeftCenterTransformOrigin
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1587,7 +1591,7 @@ internal fun FancySyncedLyricLineItem(
                     contentDescription = instrumentalGapLabel
                 }
             },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = lineAlignment,
     ) {
         if (isClickable) {
             Spacer(
@@ -1601,7 +1605,7 @@ internal fun FancySyncedLyricLineItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = verticalPadding),
-            contentAlignment = Alignment.CenterStart,
+            contentAlignment = lineAlignment,
         ) {
             VayuColorText(
                 text = displayText,
@@ -1625,7 +1629,7 @@ internal fun FancySyncedLyricLineItem(
                         alpha = alphaAnim.value
                         scaleX = s
                         scaleY = s
-                        transformOrigin = LeftCenterTransformOrigin
+                        transformOrigin = scaleTransformOrigin
                     },
             )
         }
@@ -2030,7 +2034,7 @@ private fun PlainLyricsBody(
     }
 }
 
-private fun Modifier.lyricsVerticalEdgeFade(
+internal fun Modifier.lyricsVerticalEdgeFade(
     topFadeDp: Dp = 16.dp,
     bottomFadeDp: Dp = 28.dp,
 ): Modifier = this
