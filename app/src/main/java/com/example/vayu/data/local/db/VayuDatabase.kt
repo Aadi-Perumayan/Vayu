@@ -18,8 +18,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistTrackEntity::class,
         LyricsContentEntity::class,
         TrackLyricsEntity::class,
+        SavedPositionEntity::class,
+        LyricsOffsetEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(PlayHistoryConverters::class)
@@ -32,6 +34,8 @@ abstract class VayuDatabase : RoomDatabase() {
     abstract fun playHistoryDao(): PlayHistoryDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun lyricsDao(): LyricsDao
+    abstract fun savedPositionDao(): SavedPositionDao
+    abstract fun lyricsOffsetDao(): LyricsOffsetDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -256,6 +260,39 @@ abstract class VayuDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `tracks` ADD COLUMN `bitDepth` INTEGER DEFAULT NULL")
                 db.execSQL("ALTER TABLE `tracks` ADD COLUMN `audioInfoChecked` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `playlists` ADD COLUMN `pinnedAt` INTEGER DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_positions` (
+                        `trackId` INTEGER NOT NULL,
+                        `positionMs` INTEGER NOT NULL,
+                        `savedAt` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_positions_savedAt` ON `saved_positions` (`savedAt`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lyrics_offsets` (
+                        `trackId` INTEGER NOT NULL,
+                        `offsetMs` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

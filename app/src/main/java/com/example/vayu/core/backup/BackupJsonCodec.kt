@@ -8,6 +8,8 @@ object BackupJsonCodec {
     private const val KEY_FAVOURITES = "favourites"
     private const val KEY_HISTORY = "history"
     private const val KEY_SETTINGS = "settings"
+    private const val KEY_SAVED_POSITIONS = "savedPositions"
+    private const val KEY_LYRICS_OFFSETS = "lyricsOffsets"
 
     fun writeBackup(
         writer: StreamingJsonWriter,
@@ -16,6 +18,8 @@ object BackupJsonCodec {
         favourites: Sequence<BackupTrackRef>,
         history: Sequence<BackupHistoryRow>,
         settings: Sequence<BackupPreferenceEntry>,
+        savedPositions: Sequence<BackupSavedPosition> = emptySequence(),
+        lyricsOffsets: Sequence<BackupLyricsOffset> = emptySequence(),
     ) {
         writer.beginObject()
         writer.name(KEY_FORMAT_VERSION).value(header.formatVersion.toLong())
@@ -45,6 +49,18 @@ object BackupJsonCodec {
             if (entry.key !in EXCLUDED_BACKUP_PREFERENCE_KEYS) {
                 writePreferenceEntry(writer, entry)
             }
+        }
+        writer.endArray()
+
+        writer.name(KEY_SAVED_POSITIONS).beginArray()
+        for (saved in savedPositions) {
+            writeSavedPosition(writer, saved)
+        }
+        writer.endArray()
+
+        writer.name(KEY_LYRICS_OFFSETS).beginArray()
+        for (offset in lyricsOffsets) {
+            writeLyricsOffset(writer, offset)
         }
         writer.endArray()
 
@@ -98,6 +114,8 @@ object BackupJsonCodec {
         onFavourite: suspend (BackupTrackRef) -> Unit,
         onHistoryRow: suspend (BackupHistoryRow) -> Unit,
         onSetting: suspend (BackupPreferenceEntry) -> Unit,
+        onSavedPosition: suspend (BackupSavedPosition) -> Unit = {},
+        onLyricsOffset: suspend (BackupLyricsOffset) -> Unit = {},
     ) {
         try {
             if (reader.peek() != StreamingJsonToken.BEGIN_OBJECT) {
@@ -199,6 +217,36 @@ object BackupJsonCodec {
                             }
                         }
                         reader.endArray()
+                    }
+                    KEY_SAVED_POSITIONS -> {
+                        if (formatVersion == null) {
+                            throw BackupInvalidFileException("formatVersion must precede sections")
+                        }
+                        emitHeaderIfReady()
+                        if (reader.peek() == StreamingJsonToken.BEGIN_ARRAY) {
+                            reader.beginArray()
+                            while (reader.hasNext()) {
+                                readSavedPositionOrNull(reader)?.let { onSavedPosition(it) }
+                            }
+                            reader.endArray()
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    KEY_LYRICS_OFFSETS -> {
+                        if (formatVersion == null) {
+                            throw BackupInvalidFileException("formatVersion must precede sections")
+                        }
+                        emitHeaderIfReady()
+                        if (reader.peek() == StreamingJsonToken.BEGIN_ARRAY) {
+                            reader.beginArray()
+                            while (reader.hasNext()) {
+                                readLyricsOffsetOrNull(reader)?.let { onLyricsOffset(it) }
+                            }
+                            reader.endArray()
+                        } else {
+                            reader.skipValue()
+                        }
                     }
                     else -> reader.skipValue()
                 }
@@ -452,6 +500,81 @@ object BackupJsonCodec {
             BackupPreferenceType.STRING_SET -> rawSet ?: return null
         }
         return BackupPreferenceEntry(key = k, type = type, value = typedValue)
+    }
+
+    private fun writeSavedPosition(writer: StreamingJsonWriter, saved: BackupSavedPosition) {
+        writer.beginObject()
+        writer.name("positionMs").value(saved.positionMs)
+        writer.name("savedAt").value(saved.savedAt)
+        writer.name("track")
+        writeTrackRef(writer, saved.track)
+        writer.endObject()
+    }
+
+    private fun readSavedPositionOrNull(reader: StreamingJsonReader): BackupSavedPosition? {
+        if (reader.peek() != StreamingJsonToken.BEGIN_OBJECT) {
+            reader.skipValue()
+            return null
+        }
+        return runCatching {
+            var positionMs: Long? = null
+            var savedAt = 0L
+            var track: BackupTrackRef? = null
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "positionMs" -> positionMs = readNullableLong(reader)
+                    "savedAt" -> savedAt = readLongOrZero(reader)
+                    "track" -> track = if (reader.peek() == StreamingJsonToken.BEGIN_OBJECT) {
+                        readTrackRef(reader)
+                    } else {
+                        reader.skipValue()
+                        null
+                    }
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+            val pos = positionMs ?: return@runCatching null
+            val ref = track ?: return@runCatching null
+            BackupSavedPosition(positionMs = pos, savedAt = savedAt, track = ref)
+        }.getOrNull()
+    }
+
+    private fun writeLyricsOffset(writer: StreamingJsonWriter, offset: BackupLyricsOffset) {
+        writer.beginObject()
+        writer.name("offsetMs").value(offset.offsetMs)
+        writer.name("track")
+        writeTrackRef(writer, offset.track)
+        writer.endObject()
+    }
+
+    private fun readLyricsOffsetOrNull(reader: StreamingJsonReader): BackupLyricsOffset? {
+        if (reader.peek() != StreamingJsonToken.BEGIN_OBJECT) {
+            reader.skipValue()
+            return null
+        }
+        return runCatching {
+            var offsetMs: Long? = null
+            var track: BackupTrackRef? = null
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "offsetMs" -> offsetMs = readNullableLong(reader)
+                    "track" -> track = if (reader.peek() == StreamingJsonToken.BEGIN_OBJECT) {
+                        readTrackRef(reader)
+                    } else {
+                        reader.skipValue()
+                        null
+                    }
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+            val off = offsetMs ?: return@runCatching null
+            val ref = track ?: return@runCatching null
+            BackupLyricsOffset(offsetMs = off, track = ref)
+        }.getOrNull()
     }
 
     private fun readNullableString(reader: StreamingJsonReader): String? =

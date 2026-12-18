@@ -13,21 +13,27 @@ import com.example.vayu.core.backup.BackupHeader
 import com.example.vayu.core.backup.BackupHistoryRow
 import com.example.vayu.core.backup.BackupInvalidFileException
 import com.example.vayu.core.backup.BackupJsonCodec
+import com.example.vayu.core.backup.BackupLyricsOffset
 import com.example.vayu.core.backup.BackupNewerVersionException
 import com.example.vayu.core.backup.BackupPlaylist
 import com.example.vayu.core.backup.BackupPreferenceEntry
 import com.example.vayu.core.backup.BackupRestoreMode
 import com.example.vayu.core.backup.BackupRestoreSummary
+import com.example.vayu.core.backup.BackupSavedPosition
 import com.example.vayu.core.backup.BackupTrackMatcher
 import com.example.vayu.core.backup.BackupTrackRef
 import com.example.vayu.core.backup.HistoryDedupKey
 import com.example.vayu.core.backup.MatchableTrack
 import com.example.vayu.core.backup.buildTrackFilePath
 import com.example.vayu.core.backup.historyDedupKey
+import com.example.vayu.core.model.LyricsTimingNudge
+import com.example.vayu.core.model.SavedPositionPolicy
 import com.example.vayu.data.local.db.FavoriteEntity
+import com.example.vayu.data.local.db.LyricsOffsetEntity
 import com.example.vayu.data.local.db.PlayHistoryEntity
 import com.example.vayu.data.local.db.PlaylistEntity
 import com.example.vayu.data.local.db.PlaylistTrackEntity
+import com.example.vayu.data.local.db.SavedPositionEntity
 import com.example.vayu.data.local.db.TrackEntity
 import com.example.vayu.data.local.db.VayuDatabase
 import com.example.vayu.data.local.db.toDomain
@@ -59,6 +65,8 @@ class BackupRestoreRepository @Inject constructor(
     private val playlistDao = database.playlistDao()
     private val favoriteDao = database.favoriteDao()
     private val playHistoryDao = database.playHistoryDao()
+    private val savedPositionDao = database.savedPositionDao()
+    private val lyricsOffsetDao = database.lyricsOffsetDao()
 
     suspend fun exportToUri(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -66,6 +74,8 @@ class BackupRestoreRepository @Inject constructor(
             val playlistsWithTracks = playlistDao.getAllPlaylistsWithTracksSync()
             val favorites = favoriteDao.getAllFavoritesSync()
             val historyRows = playHistoryDao.getAllHistorySync()
+            val savedPositions = savedPositionDao.getAllSync()
+            val lyricsOffsets = lyricsOffsetDao.getAllSync()
             val preferences = preferencesRepository.exportAllPreferences()
 
             val header = BackupHeader(
@@ -136,6 +146,37 @@ class BackupRestoreRepository @Inject constructor(
                 )
             }
 
+            val savedPositionSeq = savedPositions.asSequence().map { row ->
+                val live = tracksById[row.trackId]
+                val trackRef = live?.toBackupTrackRef() ?: BackupTrackRef(
+                    filePath = "",
+                    title = row.title,
+                    artist = row.artist,
+                    album = "",
+                    durationMs = row.durationMs,
+                )
+                BackupSavedPosition(
+                    positionMs = row.positionMs,
+                    savedAt = row.savedAt,
+                    track = trackRef,
+                )
+            }
+
+            val lyricsOffsetSeq = lyricsOffsets.asSequence().map { row ->
+                val live = tracksById[row.trackId]
+                val trackRef = live?.toBackupTrackRef() ?: BackupTrackRef(
+                    filePath = "",
+                    title = row.title,
+                    artist = row.artist,
+                    album = "",
+                    durationMs = row.durationMs,
+                )
+                BackupLyricsOffset(
+                    offsetMs = row.offsetMs,
+                    track = trackRef,
+                )
+            }
+
             val outputStream = context.contentResolver.openOutputStream(uri)
                 ?: throw IllegalStateException("Could not open destination file")
             outputStream.use { stream ->
@@ -147,6 +188,8 @@ class BackupRestoreRepository @Inject constructor(
                         favourites = favSeq,
                         history = historySeq,
                         settings = preferences.asSequence(),
+                        savedPositions = savedPositionSeq,
+                        lyricsOffsets = lyricsOffsetSeq,
                     )
                 }
             }
@@ -212,6 +255,8 @@ class BackupRestoreRepository @Inject constructor(
                     playlistDao.deleteAllPlaylists()
                     favoriteDao.deleteAll()
                     playHistoryDao.deleteAll()
+                    savedPositionDao.deleteAll()
+                    lyricsOffsetDao.deleteAll()
                     mutableMapOf()
                 } else {
                     playlistDao.getAllPlaylistsWithTracksSync()
@@ -233,8 +278,22 @@ class BackupRestoreRepository @Inject constructor(
                         .toMutableSet()
                 }
 
+                val existingSavedPositionIds: MutableSet<Long> = if (mode == BackupRestoreMode.REPLACE) {
+                    mutableSetOf()
+                } else {
+                    savedPositionDao.getAllSync().map { it.trackId }.toMutableSet()
+                }
+
+                val existingLyricsOffsetIds: MutableSet<Long> = if (mode == BackupRestoreMode.REPLACE) {
+                    mutableSetOf()
+                } else {
+                    lyricsOffsetDao.getAllSync().map { it.trackId }.toMutableSet()
+                }
+
                 val favoriteBatch = ArrayList<FavoriteEntity>(DB_BATCH_SIZE)
                 val historyBatch = ArrayList<PlayHistoryEntity>(DB_BATCH_SIZE)
+                val savedPositionBatch = ArrayList<SavedPositionEntity>(DB_BATCH_SIZE)
+                val lyricsOffsetBatch = ArrayList<LyricsOffsetEntity>(DB_BATCH_SIZE)
 
                 suspend fun flushFavorites() {
                     if (favoriteBatch.isNotEmpty()) {
@@ -378,12 +437,63 @@ class BackupRestoreRepository @Inject constructor(
                             onSetting = { entry ->
                                 settingsToApply += entry
                             },
+                            onSavedPosition = { saved ->
+                                val matched = matcher.match(saved.track)
+                                val entity = matched?.let { tracksById[it.mediaStoreId] }
+                                if (entity != null &&
+                                    SavedPositionPolicy.shouldSavePosition(entity.durationMs, saved.positionMs) &&
+                                    existingSavedPositionIds.add(entity.mediaStoreId)
+                                ) {
+                                    savedPositionBatch += SavedPositionEntity(
+                                        trackId = entity.mediaStoreId,
+                                        positionMs = saved.positionMs,
+                                        savedAt = saved.savedAt,
+                                        title = entity.title,
+                                        artist = entity.artist,
+                                        durationMs = entity.durationMs,
+                                    )
+                                    if (savedPositionBatch.size >= DB_BATCH_SIZE) {
+                                        savedPositionDao.insertAll(savedPositionBatch)
+                                        savedPositionBatch.clear()
+                                    }
+                                }
+                            },
+                            onLyricsOffset = { offset ->
+                                val matched = matcher.match(offset.track)
+                                val entity = matched?.let { tracksById[it.mediaStoreId] }
+                                val clampedOffset = LyricsTimingNudge.clampOffsetMs(offset.offsetMs)
+                                if (entity != null &&
+                                    clampedOffset != 0L &&
+                                    existingLyricsOffsetIds.add(entity.mediaStoreId)
+                                ) {
+                                    lyricsOffsetBatch += LyricsOffsetEntity(
+                                        trackId = entity.mediaStoreId,
+                                        offsetMs = clampedOffset,
+                                        title = entity.title,
+                                        artist = entity.artist,
+                                        durationMs = entity.durationMs,
+                                    )
+                                    if (lyricsOffsetBatch.size >= DB_BATCH_SIZE) {
+                                        lyricsOffsetDao.insertAll(lyricsOffsetBatch)
+                                        lyricsOffsetBatch.clear()
+                                    }
+                                }
+                            },
                         )
                     }
                 }
 
                 flushFavorites()
                 flushHistory()
+                if (savedPositionBatch.isNotEmpty()) {
+                    savedPositionDao.insertAll(savedPositionBatch)
+                    savedPositionBatch.clear()
+                }
+                savedPositionDao.trimOldestBeyond(SavedPositionPolicy.MAX_SAVED_POSITIONS)
+                if (lyricsOffsetBatch.isNotEmpty()) {
+                    lyricsOffsetDao.insertAll(lyricsOffsetBatch)
+                    lyricsOffsetBatch.clear()
+                }
             }
 
             preferencesRepository.applyBackupPreferences(

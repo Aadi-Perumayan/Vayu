@@ -1148,7 +1148,7 @@ private fun bedsideTimerLabel(
 ): String? {
     if (!sleepTimerState.isActive) return null
     return when (sleepTimerState.mode) {
-        SleepTimerMode.END_OF_TRACK -> "Sleep · End of track"
+        SleepTimerMode.END_OF_TRACK -> "Sleep · Stop after this track"
         SleepTimerMode.TIMED -> {
             val remainingMs = SleepTimerMath.remainingMs(sleepTimerState, nowElapsedMs)
             val remainingMins = ceil(remainingMs / 60_000.0).toInt().coerceAtLeast(1)

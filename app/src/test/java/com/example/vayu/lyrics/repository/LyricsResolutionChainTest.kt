@@ -446,6 +446,7 @@ class LyricsResolutionChainTest {
         override val bedsideBrightness: Flow<BedsideBrightness> = MutableStateFlow(BedsideBrightness.LOW)
         override val bedsideClockFormat: Flow<BedsideClockFormat> = MutableStateFlow(BedsideClockFormat.SYSTEM)
         override val resumePlaybackEnabled: Flow<Boolean> = MutableStateFlow(true)
+        override val autoResumeEnabled: Flow<Boolean> = MutableStateFlow(false)
         override val recordListeningHistory: Flow<Boolean> = MutableStateFlow(true)
         override val monthlyStatsEnabled: Flow<Boolean> = MutableStateFlow(false)
         override val sleepTimerDefaultMinutes: Flow<Int> = MutableStateFlow(30)
@@ -523,5 +524,6 @@ class LyricsResolutionChainTest {
         override suspend fun setHomeSectionOrder(order: List<String>) = Unit
         override suspend fun setHomeSectionHidden(sectionId: String, hidden: Boolean) = Unit
         override suspend fun resetHomeLayout() = Unit
+        override suspend fun setAutoResumeEnabled(enabled: Boolean) = Unit
     }
 }

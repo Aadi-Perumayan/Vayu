@@ -229,6 +229,7 @@ internal fun LyricsDockPanel(
                             trackId = targetTrackId,
                             isVisible = isVisible,
                             lines = lyricsState.syncedLines,
+                            offsetMs = lyricsState.offsetMs,
                             observedPositionMsState = observedPositionMsState,
                         )
                     } else {
@@ -236,6 +237,7 @@ internal fun LyricsDockPanel(
                             trackId = targetTrackId,
                             isVisible = isVisible,
                             lines = lyricsState.syncedLines,
+                            offsetMs = lyricsState.offsetMs,
                             observedPositionMsState = observedPositionMsState,
                         )
                     }
@@ -278,15 +280,16 @@ private fun FancySyncedLyricsPanelBody(
     trackId: Long,
     isVisible: Boolean,
     lines: List<LyricsLine>,
+    offsetMs: Long,
     observedPositionMsState: androidx.compose.runtime.MutableLongState,
 ) {
     val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
     val listState = rememberLazyListState()
 
-    val activeIndex by remember(lines) {
+    val activeIndex by remember(lines, offsetMs) {
         derivedStateOf {
-            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue, offsetMs)
         }
     }
 
@@ -446,15 +449,16 @@ private fun SyncedLyricsPanelBody(
     trackId: Long,
     isVisible: Boolean,
     lines: List<LyricsLine>,
+    offsetMs: Long,
     observedPositionMsState: androidx.compose.runtime.MutableLongState,
 ) {
     val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
     val listState = rememberLazyListState()
 
-    val activeIndex by remember(lines) {
+    val activeIndex by remember(lines, offsetMs) {
         derivedStateOf {
-            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue, offsetMs)
         }
     }
 

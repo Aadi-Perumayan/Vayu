@@ -266,6 +266,14 @@ Stage 7c-1: Shared list components
     Folder row (`ui/components/FolderRow.kt`): full-width pill (`RoundedCornerShape(32.dp)`, min 64dp), flat translucent `glassSurface` fill + 1px `border` in `drawWithCache`, 16sp bold folder name, 14sp muted track count, trailing chevron, and `pressScale`. Applied in `FoldersScreen` and `FolderDetailScreen`.
     Preview-ready library components (`ui/components/LibraryListComponents.kt`, for Stage 7c-2/7c-3): `AlbumPillRow` (64dp min pill, 52dp circular cover, flat `glassSurface` / `selectedFill`), `VayuSearchPill`, tool-row pills (`LibraryPlayPausePill`, `LibraryCircleIconButton`, `LibraryToolRow`), and `ActiveFiltersBannerPill`. No `GlassSurface` or blur per row.
 
+Stage 15e-1: Playback behaviour
+
+    Stop after this track: sleep timer mode at the top of the sleep timer sheet (`"Stop after this track"`), backed by `pauseAtEndOfMediaItems`, cancelled on manual track change or timer cancel, while still recording play history for the finished track.
+    Remembered positions (`saved_positions` Room table, version 10): saves positions for tracks >= 10 minutes (at least 15s in, cleared within last 15s or on finish, capped at 200 entries) and prompts `"Resume where you left off?"` before playback on explicit user picks.
+    Auto-resume on headphones/Bluetooth (`auto_resume_enabled`, default `false`, in Settings → Playback pill placed after Appearance): event-driven `AudioDeviceCallback` resumes within 5 minutes when the same device kind reconnects without user playback changes; requires `BLUETOOTH_CONNECT`.
+    Lyrics timing nudge (`lyrics_offsets` Room table, version 10): ±5.0 s in 0.1 s steps from the Lyrics top-bar `"Timing"` action (synced lyrics only); `+` shows lyrics later and `−` shows them earlier (`effectivePosition = playerPosition - offsetMs`).
+    Backup (formatVersion 1): optional `"savedPositions"` and `"lyricsOffsets"` sections matched via `BackupTrackMatcher`.
+
 6. Bottom sheets
 
 Modal bottom sheets for small actions instead of new screens: track options, add to playlist, sort and filter, audio info, sleep timer, equalizer, folder settings, playback settings. Style: 28-32dp top corners, drag handle, spring entrance, dimmed background, swipe-down dismiss, scrollable content, consistent typography and buttons.

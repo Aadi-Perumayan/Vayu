@@ -179,6 +179,10 @@ class AppPreferencesDataStore internal constructor(
         prefs[KEY_RESUME_PLAYBACK_ENABLED] ?: true
     }
 
+    val autoResumeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_AUTO_RESUME_ENABLED] ?: false
+    }
+
     val recordListeningHistory: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_RECORD_LISTENING_HISTORY] ?: true
     }
@@ -483,6 +487,12 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setResumePlaybackEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_RESUME_PLAYBACK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAutoResumeEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_RESUME_ENABLED] = enabled
         }
     }
 
@@ -881,6 +891,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_BEDSIDE_BRIGHTNESS = stringPreferencesKey("bedside_brightness")
         val KEY_BEDSIDE_CLOCK_FORMAT = stringPreferencesKey("bedside_clock_format")
         val KEY_RESUME_PLAYBACK_ENABLED = booleanPreferencesKey("resume_playback_enabled")
+        val KEY_AUTO_RESUME_ENABLED = booleanPreferencesKey("auto_resume_enabled")
         val KEY_RECORD_LISTENING_HISTORY = booleanPreferencesKey("record_listening_history")
         val KEY_MONTHLY_STATS_ENABLED = booleanPreferencesKey("monthly_stats_enabled")
         val KEY_RECAP_LAST_SHOWN_PERIOD = stringPreferencesKey("recap_last_shown_period")

@@ -21,6 +21,7 @@ import com.example.vayu.core.model.EqualizerPresetType
 import com.example.vayu.core.model.EqualizerSettingsState
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SavedPositionPolicy
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerState
 import com.example.vayu.core.model.TechnicalAudioInfo
@@ -76,6 +77,16 @@ class PlaybackController @Inject constructor(
 
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
+    data class PendingResumePrompt(
+        val tracks: List<Track>,
+        val startIndex: Int,
+        val shuffleEnabled: Boolean?,
+        val savedPositionMs: Long,
+    )
+
+    private val _pendingResumePrompt = MutableStateFlow<PendingResumePrompt?>(null)
+    val pendingResumePrompt: StateFlow<PendingResumePrompt?> = _pendingResumePrompt.asStateFlow()
 
     val sleepTimerState: StateFlow<SleepTimerState> = audioToolsBridge.sleepTimerState
     val equalizerCapabilities: StateFlow<EqualizerDeviceCapabilities> = audioToolsBridge.equalizerCapabilities
@@ -160,18 +171,90 @@ class PlaybackController @Inject constructor(
     ) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        val picked = tracks[safeIndex]
+        val isAlreadyCurrent = _uiState.value.currentTrack?.mediaStoreId == picked.mediaStoreId
         scope.launch {
-            val controller = getOrConnectController() ?: return@launch
-            val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
-            if (shuffleEnabled != null) {
-                controller.shuffleModeEnabled = shuffleEnabled
+            if (!isAlreadyCurrent && SavedPositionPolicy.isLongTrack(picked.durationMs)) {
+                val savedPositionMs = persistenceManager.getSavedPositionMs(picked.mediaStoreId)
+                if (SavedPositionPolicy.shouldPromptResume(
+                        savedPositionMs = savedPositionMs,
+                        durationMs = picked.durationMs,
+                        isExplicitUserPick = true,
+                        isAlreadyCurrentTrack = false,
+                    )
+                ) {
+                    _pendingResumePrompt.value = PendingResumePrompt(
+                        tracks = tracks,
+                        startIndex = safeIndex,
+                        shuffleEnabled = shuffleEnabled,
+                        savedPositionMs = savedPositionMs!!,
+                    )
+                    return@launch
+                }
             }
-            controller.setMediaItems(mediaItems, safeIndex, 0L)
-            controller.prepare()
-            controller.play()
-            syncFromController(controller)
-            persistQueueSnapshot(controller)
+            startTracksInternal(
+                tracks = tracks,
+                startIndex = safeIndex,
+                shuffleEnabled = shuffleEnabled,
+                startPositionMs = 0L,
+            )
         }
+    }
+
+    fun confirmResumePrompt(resume: Boolean) {
+        val prompt = _pendingResumePrompt.value ?: return
+        _pendingResumePrompt.value = null
+        val picked = prompt.tracks[prompt.startIndex]
+        scope.launch {
+            if (!resume) {
+                persistenceManager.clearSavedPosition(picked.mediaStoreId)
+            }
+            startTracksInternal(
+                tracks = prompt.tracks,
+                startIndex = prompt.startIndex,
+                shuffleEnabled = prompt.shuffleEnabled,
+                startPositionMs = if (resume) prompt.savedPositionMs else 0L,
+            )
+        }
+    }
+
+    fun dismissResumePrompt() {
+        _pendingResumePrompt.value = null
+    }
+
+    fun onAppBackgrounded() {
+        val current = _uiState.value.currentTrack ?: return
+        val controller = mediaController ?: return
+        val positionMs = controller.currentPosition.coerceAtLeast(0L)
+        val durationMs = controller.duration.takeIf { it > 0L } ?: current.durationMs
+        scope.launch {
+            persistenceManager.saveOrClearLongTrackPosition(
+                trackId = current.mediaStoreId,
+                title = current.title,
+                artist = current.artist,
+                durationMs = durationMs,
+                positionMs = positionMs,
+                ended = false,
+            )
+        }
+    }
+
+    private suspend fun startTracksInternal(
+        tracks: List<Track>,
+        startIndex: Int,
+        shuffleEnabled: Boolean?,
+        startPositionMs: Long,
+    ) {
+        val controller = getOrConnectController() ?: return
+        val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
+        if (shuffleEnabled != null) {
+            controller.shuffleModeEnabled = shuffleEnabled
+        }
+        controller.setMediaItems(mediaItems, startIndex, startPositionMs.coerceAtLeast(0L))
+        controller.prepare()
+        controller.play()
+        syncFromController(controller)
+        persistQueueSnapshot(controller)
     }
 
     fun playShuffled(tracks: List<Track>) {

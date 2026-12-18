@@ -50,6 +50,17 @@ data class BackupHistoryRow(
     val track: BackupTrackRef,
 )
 
+data class BackupSavedPosition(
+    val positionMs: Long,
+    val savedAt: Long,
+    val track: BackupTrackRef,
+)
+
+data class BackupLyricsOffset(
+    val offsetMs: Long,
+    val track: BackupTrackRef,
+)
+
 enum class BackupPreferenceType(val wireTag: String) {
     BOOLEAN("boolean"),
     INT("int"),

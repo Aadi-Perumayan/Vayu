@@ -9,6 +9,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,7 +51,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,9 +99,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -123,6 +130,7 @@ import com.example.vayu.core.designsystem.VayuColors
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.model.LyricsTimingNudge
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.resolveControlSurfaceFill
 import com.example.vayu.core.designsystem.vayuSurface
@@ -185,7 +193,11 @@ internal fun compositeLyricsCoverFillBackdrop(
 internal fun resolveActiveLyricLineIndex(
     lines: List<LyricsLine>,
     positionMs: Long,
-): Int = LrcParser.findActiveLineIndex(lines, positionMs)
+    offsetMs: Long = 0L,
+): Int = LrcParser.findActiveLineIndex(
+    lines,
+    LyricsTimingNudge.effectiveLyricsPositionMs(positionMs, offsetMs),
+)
 
 internal fun reduceLyricsFollowOnUserDrag(state: LyricsFollowState): LyricsFollowState =
     if (state.isFollowing) state.copy(isFollowing = false) else state
@@ -455,6 +467,8 @@ fun LyricsScreen(
     onImportLrc: () -> Unit,
     onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
+    onStepTimingOffset: (Int) -> Unit = {},
+    onResetTimingOffset: () -> Unit = {},
     isVisible: Boolean = true,
     keepScreenOnEnabled: Boolean = true,
     nowPlayingBackground: NowPlayingBackground = NowPlayingBackground.COVER_FILL,
@@ -493,6 +507,8 @@ fun LyricsScreen(
             onChooseAnotherResult = onChooseAnotherResult,
             onImportLrc = onImportLrc,
             onPasteLyrics = onPasteLyrics,
+            onStepTimingOffset = onStepTimingOffset,
+            onResetTimingOffset = onResetTimingOffset,
             modifier = modifier,
         )
     }
@@ -519,6 +535,8 @@ private fun LyricsScreenContent(
     onChooseAnotherResult: () -> Unit,
     onImportLrc: () -> Unit,
     onPasteLyrics: () -> Unit,
+    onStepTimingOffset: (Int) -> Unit,
+    onResetTimingOffset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -530,6 +548,7 @@ private fun LyricsScreenContent(
     val trackId = track.mediaStoreId
 
     var toolsMenuExpanded by remember { mutableStateOf(false) }
+    var timingSheetOpen by remember { mutableStateOf(false) }
     var manualSeekTick by remember { mutableLongStateOf(0L) }
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     var bottomPillHeightPx by remember { mutableIntStateOf(0) }
@@ -697,6 +716,7 @@ private fun LyricsScreenContent(
                                     trackId = trackId,
                                     isVisible = isVisible,
                                     lines = lyricsState.syncedLines,
+                                    offsetMs = lyricsState.offsetMs,
                                     observedPositionMsState = observedPositionMsState,
                                     topFadeDp = topFade,
                                     bottomFadeDp = bottomFade,
@@ -708,6 +728,7 @@ private fun LyricsScreenContent(
                                     trackId = trackId,
                                     isVisible = isVisible,
                                     lines = lyricsState.syncedLines,
+                                    offsetMs = lyricsState.offsetMs,
                                     observedPositionMsState = observedPositionMsState,
                                     topFadeDp = topFade,
                                     bottomFadeDp = bottomFade,
@@ -794,11 +815,13 @@ private fun LyricsScreenContent(
                 LyricsTopBar(
                     track = track,
                     isCoverFill = selectLyricsBackgroundMode(nowPlayingBackground) == LyricsBackgroundMode.COVER_FILL,
+                    isSynced = lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty(),
                     toolsMenuExpanded = toolsMenuExpanded,
                     menuColors = menuColors,
                     onCollapse = onCollapse,
                     onOpenMenu = { toolsMenuExpanded = true },
                     onDismissMenu = { toolsMenuExpanded = false },
+                    onOpenTiming = { timingSheetOpen = true },
                     onRetry = onRetryLyrics,
                     onChooseAnotherResult = onChooseAnotherResult,
                     onImportLrc = onImportLrc,
@@ -831,6 +854,153 @@ private fun LyricsScreenContent(
                 )
             }
         }
+
+        if (timingSheetOpen && lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty()) {
+            LyricsTimingNudgeSheet(
+                offsetMs = lyricsState.offsetMs,
+                onStep = onStepTimingOffset,
+                onReset = onResetTimingOffset,
+                onDismiss = { timingSheetOpen = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsTimingNudgeSheet(
+    offsetMs: Long,
+    onStep: (Int) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+    val formattedOffset = LyricsTimingNudge.formatOffsetSeconds(offsetMs)
+
+    val minusInteraction = remember { MutableInteractionSource() }
+    val plusInteraction = remember { MutableInteractionSource() }
+    val isMinusPressed by minusInteraction.collectIsPressedAsState()
+    val isPlusPressed by plusInteraction.collectIsPressedAsState()
+    var minusDidRepeat by remember { mutableStateOf(false) }
+    var plusDidRepeat by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isMinusPressed) {
+        if (isMinusPressed) {
+            minusDidRepeat = false
+            delay(350L)
+            minusDidRepeat = true
+            while (true) {
+                onStep(-1)
+                delay(90L)
+            }
+        }
+    }
+
+    LaunchedEffect(isPlusPressed) {
+        if (isPlusPressed) {
+            plusDidRepeat = false
+            delay(350L)
+            plusDidRepeat = true
+            while (true) {
+                onStep(+1)
+                delay(90L)
+            }
+        }
+    }
+
+    VayuSheet(
+        onDismissRequest = onDismiss,
+        paneTitle = "Lyrics timing",
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.screenHorizontal)
+                .padding(bottom = spacing.component),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Lyrics timing",
+                style = typography.sectionHeading,
+                color = colors.primaryText,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { heading() },
+            )
+            Spacer(modifier = Modifier.height(spacing.compact))
+            Text(
+                text = formattedOffset,
+                style = typography.screenTitle.copy(fontFeatureSettings = "tnum"),
+                color = if (offsetMs == 0L) colors.secondaryText else colors.accentText,
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = "Lyrics offset $formattedOffset"
+                },
+            )
+            Spacer(modifier = Modifier.height(spacing.component))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (minusDidRepeat) {
+                            minusDidRepeat = false
+                        } else {
+                            onStep(-1)
+                        }
+                    },
+                    enabled = offsetMs > LyricsTimingNudge.MIN_OFFSET_MS,
+                    interactionSource = minusInteraction,
+                    shape = shapes.pill,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = spacing.minTouchTarget)
+                        .semantics { contentDescription = "Show lyrics 0.1 seconds earlier" },
+                ) {
+                    Text("−0.1 s", color = colors.primaryText)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (plusDidRepeat) {
+                            plusDidRepeat = false
+                        } else {
+                            onStep(+1)
+                        }
+                    },
+                    enabled = offsetMs < LyricsTimingNudge.MAX_OFFSET_MS,
+                    interactionSource = plusInteraction,
+                    shape = shapes.pill,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = spacing.minTouchTarget)
+                        .semantics { contentDescription = "Show lyrics 0.1 seconds later" },
+                ) {
+                    Text("+0.1 s", color = colors.primaryText)
+                }
+            }
+            Spacer(modifier = Modifier.height(spacing.compact))
+            TextButton(
+                onClick = onReset,
+                enabled = offsetMs != 0L,
+                shape = shapes.pill,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = spacing.minTouchTarget)
+                    .semantics { contentDescription = "Reset lyrics timing" },
+            ) {
+                Text(
+                    text = "Reset",
+                    color = if (offsetMs != 0L) colors.accentText else colors.secondaryText,
+                )
+            }
+        }
     }
 }
 
@@ -838,11 +1008,13 @@ private fun LyricsScreenContent(
 private fun LyricsTopBar(
     track: Track,
     isCoverFill: Boolean,
+    isSynced: Boolean,
     toolsMenuExpanded: Boolean,
     menuColors: VayuColors,
     onCollapse: () -> Unit,
     onOpenMenu: () -> Unit,
     onDismissMenu: () -> Unit,
+    onOpenTiming: () -> Unit,
     onRetry: () -> Unit,
     onChooseAnotherResult: () -> Unit,
     onImportLrc: () -> Unit,
@@ -919,6 +1091,17 @@ private fun LyricsTopBar(
             onDismissRequest = onDismissMenu,
             paneTitle = moreCd,
         ) {
+            if (isSynced) {
+                ActionRow(
+                    icon = VayuIcons.Stopwatch,
+                    label = "Timing",
+                    onClick = {
+                        onDismissMenu()
+                        onOpenTiming()
+                    },
+                )
+                ActionGroupDivider()
+            }
             ActionRow(
                 icon = VayuIcons.Refresh,
                 label = stringResource(R.string.lyrics_menu_retry),
@@ -1025,6 +1208,7 @@ private fun FancySyncedLyricsBody(
     trackId: Long,
     isVisible: Boolean,
     lines: List<LyricsLine>,
+    offsetMs: Long,
     observedPositionMsState: MutableLongState,
     topFadeDp: Dp,
     bottomFadeDp: Dp,
@@ -1047,9 +1231,9 @@ private fun FancySyncedLyricsBody(
         optimisticState = OptimisticLyricIndexState(trackId = trackId)
     }
 
-    val resolvedActiveIndex by remember(lines) {
+    val resolvedActiveIndex by remember(lines, offsetMs) {
         derivedStateOf {
-            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue, offsetMs)
         }
     }
 
@@ -1641,6 +1825,7 @@ private fun SyncedLyricsBody(
     trackId: Long,
     isVisible: Boolean,
     lines: List<LyricsLine>,
+    offsetMs: Long,
     observedPositionMsState: MutableLongState,
     topFadeDp: Dp,
     bottomFadeDp: Dp,
@@ -1659,9 +1844,9 @@ private fun SyncedLyricsBody(
         followState = reduceLyricsFollowOnTrackChange(followState, trackId)
     }
 
-    val activeIndex by remember(lines) {
+    val activeIndex by remember(lines, offsetMs) {
         derivedStateOf {
-            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue, offsetMs)
         }
     }
 

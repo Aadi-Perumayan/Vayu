@@ -114,4 +114,5 @@ data class LyricsUiState(
     val isLoadingCandidates: Boolean = false,
     val candidates: List<LyricsCandidate> = emptyList(),
     val candidatesError: String? = null,
+    val offsetMs: Long = 0L,
 )

@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.vayu.core.model.SavedPositionPolicy
 import kotlinx.coroutines.delay
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -309,6 +310,10 @@ fun VayuAppScaffold(
         }
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        playbackController.onAppBackgrounded()
+    }
+
     LaunchedEffect(isColdStartWaitDone) {
         if (isColdStartWaitDone) {
             recapViewModel.checkPendingRecapOnStart(isBlockedByImmersiveMode)
@@ -361,6 +366,7 @@ fun VayuAppScaffold(
     val sleepTimerDefaultEndOfTrack by playbackController.sleepTimerDefaultEndOfTrack.collectAsStateWithLifecycle()
     val sleepTimerFadeEnabled by playbackController.sleepTimerFadeEnabled.collectAsStateWithLifecycle()
     val sleepTimerFadeDurationSec by playbackController.sleepTimerFadeDurationSec.collectAsStateWithLifecycle()
+    val pendingResumePrompt by playbackController.pendingResumePrompt.collectAsStateWithLifecycle()
     val equalizerSettings by playbackController.equalizerSettings.collectAsStateWithLifecycle()
     val equalizerCapabilities by playbackController.equalizerCapabilities.collectAsStateWithLifecycle()
     val replayGainEnabled by playbackController.replayGainEnabled.collectAsStateWithLifecycle()
@@ -1552,6 +1558,8 @@ fun VayuAppScaffold(
                     lrcFilePickerLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                 },
                 onPasteLyrics = { showPasteLyrics = true },
+                onStepTimingOffset = lyricsCoordinator::stepTimingOffset,
+                onResetTimingOffset = lyricsCoordinator::resetTimingOffset,
                 onLyricsVisibilityChanged = { isNowPlayingLyricsVisible = it },
                 )
             }
@@ -1850,6 +1858,20 @@ fun VayuAppScaffold(
             onSetReplayGainMode = playbackController::setReplayGainMode,
             onSetResumePlaybackEnabled = playbackController::setResumePlaybackEnabled,
             onDismiss = { showPlaybackSettingsSheet = false },
+        )
+    }
+
+    pendingResumePrompt?.let { prompt ->
+        val pickedTrack = prompt.tracks[prompt.startIndex]
+        val formattedTime = SavedPositionPolicy.formatResumePosition(prompt.savedPositionMs)
+        com.example.vayu.ui.components.VayuDialog(
+            title = "Resume where you left off?",
+            body = pickedTrack.title,
+            confirmLabel = "Resume at $formattedTime",
+            onConfirm = { playbackController.confirmResumePrompt(resume = true) },
+            dismissLabel = "Start over",
+            onDismissAction = { playbackController.confirmResumePrompt(resume = false) },
+            onDismissRequest = { playbackController.dismissResumePrompt() },
         )
     }
     }

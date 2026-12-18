@@ -93,7 +93,7 @@ internal fun formatModesSleepTimerStatus(
     nowElapsedMs: Long,
 ): String {
     if (!sleepTimerState.isActive) return "Off"
-    if (sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) return "End of track"
+    if (sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) return "Stop after this track"
     val remainingMs = SleepTimerMath.remainingMs(sleepTimerState, nowElapsedMs)
     if (remainingMs <= 0L) return "Off"
     if (remainingMs < 60_000L) return "Less than 1 min left"

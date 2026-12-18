@@ -70,6 +70,7 @@ interface PreferencesRepository {
     val bedsideBrightness: Flow<BedsideBrightness>
     val bedsideClockFormat: Flow<BedsideClockFormat>
     val resumePlaybackEnabled: Flow<Boolean>
+    val autoResumeEnabled: Flow<Boolean>
     val recordListeningHistory: Flow<Boolean>
     val monthlyStatsEnabled: Flow<Boolean>
     val recapNotificationEnabled: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
@@ -115,6 +116,7 @@ interface PreferencesRepository {
     suspend fun setBedsideBrightness(brightness: BedsideBrightness)
     suspend fun setBedsideClockFormat(format: BedsideClockFormat)
     suspend fun setResumePlaybackEnabled(enabled: Boolean)
+    suspend fun setAutoResumeEnabled(enabled: Boolean)
     suspend fun setRecordListeningHistory(enabled: Boolean)
     suspend fun setMonthlyStatsEnabled(enabled: Boolean)
     suspend fun isResumePlaybackEnabled(): Boolean
@@ -178,6 +180,7 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val bedsideBrightness: Flow<BedsideBrightness> = dataStore.bedsideBrightness
     override val bedsideClockFormat: Flow<BedsideClockFormat> = dataStore.bedsideClockFormat
     override val resumePlaybackEnabled: Flow<Boolean> = dataStore.resumePlaybackEnabled
+    override val autoResumeEnabled: Flow<Boolean> = dataStore.autoResumeEnabled
     override val recordListeningHistory: Flow<Boolean> = dataStore.recordListeningHistory
     override val monthlyStatsEnabled: Flow<Boolean> = dataStore.monthlyStatsEnabled
     override val recapNotificationEnabled: Flow<Boolean> = dataStore.recapNotificationEnabled
@@ -307,6 +310,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setResumePlaybackEnabled(enabled: Boolean) {
         dataStore.setResumePlaybackEnabled(enabled)
+    }
+
+    override suspend fun setAutoResumeEnabled(enabled: Boolean) {
+        dataStore.setAutoResumeEnabled(enabled)
     }
 
     override suspend fun setRecordListeningHistory(enabled: Boolean) {

@@ -174,18 +174,10 @@ object EndOfTrackTimerEvaluator {
         return when (reason) {
             EndOfTrackTransitionReason.AUTO,
             EndOfTrackTransitionReason.REPEAT -> EndOfTrackTransitionAction.FIRE_AND_PAUSE
-            EndOfTrackTransitionReason.SEEK -> {
-                if (newMediaId == null) {
-                    EndOfTrackTransitionAction.RESTORE_FADE_AND_CLEAR
-                } else {
-                    EndOfTrackTransitionAction.RESTORE_FADE_AND_KEEP_ARMED
-                }
-            }
+            EndOfTrackTransitionReason.SEEK -> EndOfTrackTransitionAction.RESTORE_FADE_AND_CLEAR
             EndOfTrackTransitionReason.PLAYLIST_CHANGED -> {
-                if (newMediaId == null) {
+                if (newMediaId == null || state.targetTrackMediaId != newMediaId) {
                     EndOfTrackTransitionAction.RESTORE_FADE_AND_CLEAR
-                } else if (state.targetTrackMediaId != null && state.targetTrackMediaId != newMediaId) {
-                    EndOfTrackTransitionAction.RESTORE_FADE_AND_KEEP_ARMED
                 } else {
                     EndOfTrackTransitionAction.NONE
                 }

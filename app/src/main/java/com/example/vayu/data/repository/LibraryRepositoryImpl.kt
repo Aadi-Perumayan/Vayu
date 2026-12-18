@@ -30,6 +30,7 @@ import com.example.vayu.data.local.db.PlaybackHistoryDao
 import com.example.vayu.data.local.db.PlaylistDao
 import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.local.db.RecentPlayDao
+import com.example.vayu.data.local.db.SavedPositionDao
 import com.example.vayu.data.local.db.TrackDao
 import com.example.vayu.data.local.db.TrackEntity
 import com.example.vayu.data.local.db.TrackQueryBuilder
@@ -74,6 +75,7 @@ class LibraryRepositoryImpl @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val queueDao: QueueDao,
     private val lyricsDao: LyricsDao,
+    private val savedPositionDao: SavedPositionDao,
     private val mediaStoreSource: MediaStoreAudioSource,
     private val flacTagReader: FlacTagReader,
     private val trackFileLocator: TrackFileLocator,
@@ -383,6 +385,7 @@ class LibraryRepositoryImpl @Inject constructor(
             favoriteDao.deleteByIds(chunk)
             recentPlayDao.deleteByIds(chunk)
             playbackHistoryDao.deleteByIds(chunk)
+            savedPositionDao.deleteByTrackIds(chunk)
             trackDao.deleteByIds(chunk)
         }
         playlistDao.removeTracksByMediaStoreIds(ids, now)

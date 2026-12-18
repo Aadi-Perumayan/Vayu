@@ -19,7 +19,7 @@ class ModesPanelTest {
             ),
         )
         assertEquals(
-            "End of track",
+            "Stop after this track",
             formatModesSleepTimerStatus(
                 sleepTimerState = SleepTimerState(
                     isActive = true,

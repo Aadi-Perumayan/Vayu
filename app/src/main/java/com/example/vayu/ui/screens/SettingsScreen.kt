@@ -1,8 +1,10 @@
 package com.example.vayu.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,6 +14,7 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
@@ -94,6 +97,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.example.vayu.R
 import com.example.vayu.core.backup.BackupRestoreMode
 import com.example.vayu.core.designsystem.CoverGradientBackground
@@ -220,6 +224,7 @@ private enum class SettingsEntryKey {
     LIBRARY_AUDIO_PERMISSION,
     LIBRARY_BACKUP_RESTORE,
     PLAYBACK_RESUME,
+    PLAYBACK_AUTO_RESUME,
     PLAYBACK_SHEET,
     PLAYBACK_EQUALIZER,
     PLAYBACK_REPLAYGAIN,
@@ -301,6 +306,8 @@ fun SettingsScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val motion = VayuThemeTokens.motion
+    val snackbarScope = androidx.compose.runtime.rememberCoroutineScope()
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
 
     val listState = rememberLazyListState()
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -335,10 +342,50 @@ fun SettingsScreen(
         }
     }
     var hasAllFilesAccess by remember { mutableStateOf(Environment.isExternalStorageManager()) }
+    var hasBluetoothConnectPermission by remember {
+        mutableStateOf(hasPermission(context, Manifest.permission.BLUETOOTH_CONNECT))
+    }
+
+    val openAppSettings: () -> Unit = {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        )
+        runCatching { context.startActivity(intent) }
+    }
+
+    val bluetoothConnectPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            hasBluetoothConnectPermission = true
+            viewModel.setAutoResumeEnabled(true)
+        } else {
+            hasBluetoothConnectPermission = false
+            viewModel.setAutoResumeEnabled(false)
+            val activity = context.findActivity()
+            val permanentlyDenied = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                )
+            snackbarScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "Bluetooth permission is needed to resume on reconnect.",
+                    actionLabel = if (permanentlyDenied) "Settings" else null,
+                    duration = androidx.compose.material3.SnackbarDuration.Long,
+                )
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    openAppSettings()
+                }
+            }
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         hasAudioPermission = hasPermission(context, Manifest.permission.READ_MEDIA_AUDIO)
         hasNotificationPermission = hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+        hasBluetoothConnectPermission = hasPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
         hasAllFilesAccess = Environment.isExternalStorageManager()
         viewModel.refreshCacheStats()
     }
@@ -349,14 +396,6 @@ fun SettingsScreen(
     }
     val runtimeVersionName = remember(context) {
         resolveRuntimeVersionName(context)
-    }
-
-    val openAppSettings: () -> Unit = {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null),
-        )
-        runCatching { context.startActivity(intent) }
     }
 
     val openAllFilesSettings: () -> Unit = {
@@ -430,6 +469,15 @@ fun SettingsScreen(
         onSetShowFilterBanner = viewModel::setShowFilterBanner,
         onRescanLibrary = viewModel::rescanLibrary,
         onSetResumePlayback = viewModel::setResumePlaybackEnabled,
+        onToggleAutoResume = { enabled ->
+            if (!enabled) {
+                viewModel.setAutoResumeEnabled(false)
+            } else if (hasBluetoothConnectPermission) {
+                viewModel.setAutoResumeEnabled(true)
+            } else {
+                bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        },
         onOpenPlaybackSettings = onOpenPlaybackSettings,
         onOpenEqualizer = onOpenEqualizer,
         onSetReplayGainEnabled = viewModel::setReplayGainEnabled,
@@ -630,6 +678,13 @@ fun SettingsScreen(
                 }
             }
         }
+
+        androidx.compose.material3.SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = listBottomPadding, start = 16.dp, end = 16.dp),
+        )
     }
 
     when (activeSheet) {
@@ -1002,8 +1057,9 @@ private fun buildSettingsSectionSpecs(
     onRemoveFolderRule: (LibraryScopeMode, String) -> Unit,
     onSetShowFilterBanner: (Boolean) -> Unit,
     onRescanLibrary: () -> Unit,
-    onSetResumePlayback: (Boolean) -> Unit,
-    onOpenPlaybackSettings: () -> Unit,
+        onSetResumePlayback: (Boolean) -> Unit,
+        onToggleAutoResume: (Boolean) -> Unit,
+        onOpenPlaybackSettings: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onSetReplayGainEnabled: (Boolean) -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1854,6 +1910,24 @@ private fun buildSettingsSectionSpecs(
     val playbackItems = buildList {
         add(
             SettingsRowEntry(
+                id = SettingsEntryKey.PLAYBACK_AUTO_RESUME,
+                title = "Resume when headphones reconnect",
+                subtitle = "If music paused because headphones or Bluetooth disconnected, it resumes when the same kind of device reconnects within 5 minutes.",
+                keywords = listOf("resume", "bluetooth", "headphones", "playback"),
+            ) { title, subtitle ->
+                SettingsRow(
+                    icon = VayuIcons.PlayCircle,
+                    title = title,
+                    description = subtitle,
+                    trailing = SettingsRowTrailing.Switch(
+                        checked = uiState.autoResumeEnabled,
+                        onCheckedChange = onToggleAutoResume,
+                    ),
+                )
+            },
+        )
+        add(
+            SettingsRowEntry(
                 id = SettingsEntryKey.PLAYBACK_RESUME,
                 title = stringResource(R.string.settings_resume_playback_title),
                 subtitle = stringResource(R.string.settings_resume_playback_desc),
@@ -2530,8 +2604,8 @@ private fun buildSettingsSectionSpecs(
 
     return listOf(
         SettingsSectionSpec(id = SettingsSectionId.APPEARANCE, items = appearanceItems),
-        SettingsSectionSpec(id = SettingsSectionId.LIBRARY, items = libraryItems),
         SettingsSectionSpec(id = SettingsSectionId.PLAYBACK, items = playbackItems),
+        SettingsSectionSpec(id = SettingsSectionId.LIBRARY, items = libraryItems),
         SettingsSectionSpec(id = SettingsSectionId.LYRICS, items = lyricsItems),
         SettingsSectionSpec(id = SettingsSectionId.OTHER, items = emptyList()),
         SettingsSectionSpec(id = SettingsSectionId.LISTENING_HISTORY, items = listeningHistoryItems),
@@ -3479,5 +3553,11 @@ private fun buildEqualizerSummary(uiState: SettingsUiState): String {
 
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private val SETTINGS_MAX_CONTENT_WIDTH = 640.dp

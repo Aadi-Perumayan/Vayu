@@ -179,7 +179,7 @@ fun SleepTimerSheet(
                             )
                         } else {
                             Text(
-                                text = "End of current track",
+                                text = "Stop after this track",
                                 style = typography.sectionHeading,
                                 color = colors.primaryText,
                             )
@@ -241,6 +241,53 @@ fun SleepTimerSheet(
                     }
                 }
             } else {
+                val endOfTrackInteraction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = onStartEndOfTrack,
+                    interactionSource = endOfTrackInteraction,
+                    shape = shapes.smallButton,
+                    color = if (defaultEndOfTrack) {
+                        colors.selectedFill
+                    } else {
+                        resolveChipUnselectedFill(colors, surfaceStyle)
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (defaultEndOfTrack) colors.accent.copy(alpha = 0.45f) else colors.border,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.minTouchTarget)
+                        .pressScale(endOfTrackInteraction, enabled = true),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.standard),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = VayuIcons.Tracks,
+                            contentDescription = null,
+                            tint = if (defaultEndOfTrack) colors.accentText else colors.secondaryText,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(spacing.compact))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Stop after this track",
+                                style = typography.trackTitle,
+                                color = if (defaultEndOfTrack) colors.accentText else colors.primaryText,
+                            )
+                            Text(
+                                text = "Pause automatically when this track finishes",
+                                style = typography.artistMetadata,
+                                color = colors.secondaryText,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(spacing.standard))
+
                 Text(
                     text = "Quick presets",
                     style = typography.supportingLabel,
@@ -307,53 +354,6 @@ fun SleepTimerSheet(
                                 style = typography.trackTitle,
                                 fontWeight = FontWeight.Medium,
                                 color = colors.primaryText,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(spacing.standard))
-
-                val endOfTrackInteraction = remember { MutableInteractionSource() }
-                Surface(
-                    onClick = onStartEndOfTrack,
-                    interactionSource = endOfTrackInteraction,
-                    shape = shapes.smallButton,
-                    color = if (defaultEndOfTrack) {
-                        colors.selectedFill
-                    } else {
-                        resolveChipUnselectedFill(colors, surfaceStyle)
-                    },
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (defaultEndOfTrack) colors.accent.copy(alpha = 0.45f) else colors.border,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = spacing.minTouchTarget)
-                        .pressScale(endOfTrackInteraction, enabled = true),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = spacing.component, vertical = spacing.standard),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = VayuIcons.Tracks,
-                            contentDescription = null,
-                            tint = if (defaultEndOfTrack) colors.accentText else colors.secondaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(spacing.compact))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "End of current track",
-                                style = typography.trackTitle,
-                                color = if (defaultEndOfTrack) colors.accentText else colors.primaryText,
-                            )
-                            Text(
-                                text = "Pause automatically when this track finishes",
-                                style = typography.artistMetadata,
-                                color = colors.secondaryText,
                             )
                         }
                     }

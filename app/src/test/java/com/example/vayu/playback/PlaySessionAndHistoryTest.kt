@@ -11,6 +11,8 @@ import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.local.db.QueueItemEntity
 import com.example.vayu.data.local.db.RecentPlayDao
 import com.example.vayu.data.local.db.RecentPlayEntity
+import com.example.vayu.data.local.db.SavedPositionDao
+import com.example.vayu.data.local.db.SavedPositionEntity
 import com.example.vayu.data.local.db.TrackEntity
 import com.example.vayu.data.local.db.VayuDatabase
 import com.example.vayu.data.preferences.AppPreferencesDataStore
@@ -102,6 +104,7 @@ class PlaySessionAndHistoryTest {
             queueDao = FakeQueueDao(),
             recentPlayDao = fakeRecentDao,
             playbackHistoryDao = fakeHistoryDao,
+            savedPositionDao = FakeSavedPositionDao(),
             preferencesDataStore = fakePrefs,
         )
 
@@ -127,6 +130,12 @@ class PlaySessionAndHistoryTest {
         assertEquals(500, PlaybackHistoryDao.MAX_HISTORY_ENTRIES)
         assertEquals(5, VayuDatabase.MIGRATION_5_6.startVersion)
         assertEquals(6, VayuDatabase.MIGRATION_5_6.endVersion)
+    }
+
+    @Test
+    fun migrationMetadata_matchesVersion10() {
+        assertEquals(9, VayuDatabase.MIGRATION_9_10.startVersion)
+        assertEquals(10, VayuDatabase.MIGRATION_9_10.endVersion)
     }
 
     private class FakeQueueDao : QueueDao {
@@ -195,6 +204,21 @@ class PlaySessionAndHistoryTest {
         override suspend fun clearAll() {
             entries.clear()
         }
+    }
+
+    private class FakeSavedPositionDao : SavedPositionDao {
+        private val map = linkedMapOf<Long, SavedPositionEntity>()
+        override suspend fun getByTrackId(trackId: Long): SavedPositionEntity? = map[trackId]
+        override suspend fun getAllSync(): List<SavedPositionEntity> = map.values.sortedByDescending { it.savedAt }
+        override suspend fun upsert(entity: SavedPositionEntity) { map[entity.trackId] = entity }
+        override suspend fun insertAll(entities: List<SavedPositionEntity>) { entities.forEach { map[it.trackId] = it } }
+        override suspend fun deleteByTrackId(trackId: Long) { map.remove(trackId) }
+        override suspend fun deleteByTrackIds(trackIds: List<Long>) { trackIds.forEach { map.remove(it) } }
+        override suspend fun trimOldestBeyond(maxEntries: Int) {
+            val keep = map.values.sortedByDescending { it.savedAt }.take(maxEntries).map { it.trackId }.toSet()
+            map.keys.retainAll(keep)
+        }
+        override suspend fun deleteAll() { map.clear() }
     }
 
     private class InMemoryDataStore : DataStore<Preferences> {

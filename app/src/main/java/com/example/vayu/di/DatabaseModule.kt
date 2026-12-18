@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.room.Room
 import com.example.vayu.data.local.db.FavoriteDao
 import com.example.vayu.data.local.db.LyricsDao
+import com.example.vayu.data.local.db.LyricsOffsetDao
 import com.example.vayu.data.local.db.PlayHistoryDao
 import com.example.vayu.data.local.db.PlaybackHistoryDao
 import com.example.vayu.data.local.db.PlaylistDao
 import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.local.db.RecentPlayDao
+import com.example.vayu.data.local.db.SavedPositionDao
 import com.example.vayu.data.local.db.TrackDao
 import com.example.vayu.data.local.db.VayuDatabase
 import dagger.Module
@@ -40,6 +42,7 @@ object DatabaseModule {
             VayuDatabase.MIGRATION_6_7,
             VayuDatabase.MIGRATION_7_8,
             VayuDatabase.MIGRATION_8_9,
+            VayuDatabase.MIGRATION_9_10,
         )
         .build()
 
@@ -66,4 +69,10 @@ object DatabaseModule {
 
     @Provides
     fun provideLyricsDao(database: VayuDatabase): LyricsDao = database.lyricsDao()
+
+    @Provides
+    fun provideSavedPositionDao(database: VayuDatabase): SavedPositionDao = database.savedPositionDao()
+
+    @Provides
+    fun provideLyricsOffsetDao(database: VayuDatabase): LyricsOffsetDao = database.lyricsOffsetDao()
 }

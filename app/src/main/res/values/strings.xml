@@ -100,7 +100,7 @@
     <string name="modes_bedside_label">Bedside</string>
     <string name="modes_sleep_timer_label">Sleep timer</string>
     <string name="modes_repeat_label">Repeat</string>
-    <string name="modes_status_end_of_track">End of track</string>
+    <string name="modes_status_end_of_track">Stop after this track</string>
     <string name="queue_title_up_next">Up next</string>
     <string name="queue_count_one">1 track</string>
     <string name="queue_count_many">%1$d tracks</string>
@@ -286,14 +286,14 @@
     <string name="settings_replaygain_album">Album</string>
 
     <string name="settings_sleep_timer_title">Sleep timer</string>
-    <string name="settings_sleep_timer_active_eot">Active · End of current track</string>
+    <string name="settings_sleep_timer_active_eot">Active · Stop after this track</string>
     <string name="settings_sleep_timer_active">Active · tap to view or adjust</string>
     <string name="settings_sleep_timer_idle">Start, extend, or cancel the sleep timer</string>
 
     <string name="settings_default_timer_title">Default timer length</string>
     <string name="settings_default_timer_desc">Preset selected when starting the sleep timer</string>
     <string name="settings_timer_minutes">%1$d min</string>
-    <string name="settings_timer_end_of_track">End of track</string>
+    <string name="settings_timer_end_of_track">Stop after this track</string>
     <string name="settings_timer_off">Off</string>
 
     <string name="settings_fade_out_title">Default fade-out</string>

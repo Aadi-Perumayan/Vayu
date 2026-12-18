@@ -56,6 +56,20 @@ class BackupRestoreTest {
             BackupPreferenceEntry("set_key", BackupPreferenceType.STRING_SET, setOf("alpha", "beta")),
         )
 
+        val savedPositions = listOf(
+            BackupSavedPosition(
+                positionMs = 1_390_000L,
+                savedAt = 1765770000000L,
+                track = BackupTrackRef("Music/Artist/03.flac", "Long Song", "Artist C", "Album Z", 1_800_000L),
+            ),
+        )
+        val lyricsOffsets = listOf(
+            BackupLyricsOffset(
+                offsetMs = 300L,
+                track = BackupTrackRef("Music/Artist/01.flac", "Song One", "Artist A", "Album X", 240_000L),
+            ),
+        )
+
         val sb = StringBuilder()
         TestStreamingJsonWriter(sb).use { writer ->
             BackupJsonCodec.writeBackup(
@@ -65,6 +79,8 @@ class BackupRestoreTest {
                 favourites = favourites.asSequence(),
                 history = history.asSequence(),
                 settings = settings.asSequence(),
+                savedPositions = savedPositions.asSequence(),
+                lyricsOffsets = lyricsOffsets.asSequence(),
             )
         }
 
@@ -77,6 +93,8 @@ class BackupRestoreTest {
         val readFavs = mutableListOf<BackupTrackRef>()
         val readHistory = mutableListOf<BackupHistoryRow>()
         val readSettings = mutableListOf<BackupPreferenceEntry>()
+        val readSavedPositions = mutableListOf<BackupSavedPosition>()
+        val readLyricsOffsets = mutableListOf<BackupLyricsOffset>()
 
         TestStreamingJsonReader(json).use { reader ->
             BackupJsonCodec.streamRestore(
@@ -86,6 +104,8 @@ class BackupRestoreTest {
                 onFavourite = { readFavs += it },
                 onHistoryRow = { readHistory += it },
                 onSetting = { readSettings += it },
+                onSavedPosition = { readSavedPositions += it },
+                onLyricsOffset = { readLyricsOffsets += it },
             )
         }
 
@@ -93,12 +113,47 @@ class BackupRestoreTest {
         assertEquals(playlists, readPlaylists)
         assertEquals(favourites, readFavs)
         assertEquals(history, readHistory)
+        assertEquals(savedPositions, readSavedPositions)
+        assertEquals(lyricsOffsets, readLyricsOffsets)
         assertEquals(settings.size, readSettings.size)
         for (i in settings.indices) {
             assertEquals(settings[i].key, readSettings[i].key)
             assertEquals(settings[i].type, readSettings[i].type)
             assertEquals(settings[i].value, readSettings[i].value)
         }
+    }
+
+    @Test
+    fun malformedOrMissingOptionalSections_areSkippedWithoutCrashing() = runBlocking {
+        val json = """
+            {
+              "formatVersion": 1,
+              "appVersionName": "1.0",
+              "createdAtEpochMs": 1000,
+              "playlists": [],
+              "favourites": [],
+              "history": [],
+              "settings": [],
+              "savedPositions": "not_an_array",
+              "lyricsOffsets": [123, {"offsetMs": 300}, {"offsetMs": 200, "track": {"filePath": "a.flac", "title": "T", "artist": "A", "album": "Al", "durationMs": 1000}}]
+            }
+        """.trimIndent()
+        val readSaved = mutableListOf<BackupSavedPosition>()
+        val readOffsets = mutableListOf<BackupLyricsOffset>()
+        TestStreamingJsonReader(json).use { reader ->
+            BackupJsonCodec.streamRestore(
+                reader = reader,
+                onPlaylist = {},
+                onFavourite = {},
+                onHistoryRow = {},
+                onSetting = {},
+                onSavedPosition = { readSaved += it },
+                onLyricsOffset = { readOffsets += it },
+            )
+        }
+        assertTrue(readSaved.isEmpty())
+        assertEquals(1, readOffsets.size)
+        assertEquals(200L, readOffsets.first().offsetMs)
     }
 
     @Test

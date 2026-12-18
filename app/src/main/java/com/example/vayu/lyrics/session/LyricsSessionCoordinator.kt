@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.example.vayu.core.model.LyricsTimingNudge
 import com.example.vayu.core.model.Track
+import com.example.vayu.data.local.db.LyricsOffsetDao
+import com.example.vayu.data.local.db.LyricsOffsetEntity
 import com.example.vayu.lyrics.model.LyricsCandidate
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
 import com.example.vayu.lyrics.model.LyricsPayload
@@ -113,17 +116,20 @@ class LyricsSessionCoordinator internal constructor(
     private val lyricsRepository: LyricsRepository,
     private val networkMonitor: NetworkAvailabilityMonitor,
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val lyricsOffsetDao: LyricsOffsetDao? = null,
 ) {
     @Inject
     constructor(
         playbackController: PlaybackController,
         lyricsRepository: LyricsRepository,
         networkMonitor: NetworkAvailabilityMonitor,
+        lyricsOffsetDao: LyricsOffsetDao,
     ) : this(
         playbackStateFlow = playbackController.uiState,
         lyricsRepository = lyricsRepository,
         networkMonitor = networkMonitor,
         mainDispatcher = Dispatchers.Main.immediate,
+        lyricsOffsetDao = lyricsOffsetDao,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
@@ -138,6 +144,7 @@ class LyricsSessionCoordinator internal constructor(
     private var resolvedQuerySignature: String? = null
     private var fetchJob: Job? = null
     private var candidatesJob: Job? = null
+    private var offsetObserverJob: Job? = null
     private var isLyricsUiActive: Boolean = false
     private var unregisterConnectivityCallback: (() -> Unit)? = null
 
@@ -198,6 +205,7 @@ class LyricsSessionCoordinator internal constructor(
         if (track == null) {
             fetchJob?.cancel()
             candidatesJob?.cancel()
+            offsetObserverJob?.cancel()
             unregisterConnectivityListener()
             resolvedTrackId = null
             resolvedQuerySignature = null
@@ -216,6 +224,7 @@ class LyricsSessionCoordinator internal constructor(
         if (trackChanged) {
             fetchJob?.cancel()
             candidatesJob?.cancel()
+            offsetObserverJob?.cancel()
             unregisterConnectivityListener()
             resolvedTrackId = null
             resolvedQuerySignature = null
@@ -223,6 +232,7 @@ class LyricsSessionCoordinator internal constructor(
                 trackId = track.mediaStoreId,
                 status = if (isPlaying) LyricsDisplayStatus.LOADING else LyricsDisplayStatus.IDLE,
             )
+            observeOffsetForTrack(track.mediaStoreId)
         } else if (resolvedTrackId == track.mediaStoreId &&
             resolvedQuerySignature != querySignature &&
             _uiState.value.status != LyricsDisplayStatus.LOADED &&
@@ -530,6 +540,54 @@ class LyricsSessionCoordinator internal constructor(
                     trackId = trackId,
                     status = LyricsDisplayStatus.OFFLINE,
                 )
+            }
+        }
+    }
+
+    fun stepTimingOffset(deltaSteps: Int) {
+        val track = currentTrack ?: return
+        val newOffset = LyricsTimingNudge.stepOffsetMs(_uiState.value.offsetMs, deltaSteps)
+        applyAndPersistTimingOffset(track, newOffset)
+    }
+
+    fun resetTimingOffset() {
+        val track = currentTrack ?: return
+        applyAndPersistTimingOffset(track, 0L)
+    }
+
+    private fun applyAndPersistTimingOffset(track: Track, offsetMs: Long) {
+        val clamped = LyricsTimingNudge.clampOffsetMs(offsetMs)
+        _uiState.update { state ->
+            if (state.trackId == track.mediaStoreId) state.copy(offsetMs = clamped) else state
+        }
+        val dao = lyricsOffsetDao ?: return
+        val duration = currentDurationMs.takeIf { it > 0L } ?: track.durationMs
+        scope.launch(Dispatchers.IO) {
+            if (clamped == 0L) {
+                dao.deleteByTrackId(track.mediaStoreId)
+            } else {
+                dao.upsert(
+                    LyricsOffsetEntity(
+                        trackId = track.mediaStoreId,
+                        offsetMs = clamped,
+                        title = track.title,
+                        artist = track.artist,
+                        durationMs = duration,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun observeOffsetForTrack(trackId: Long) {
+        val dao = lyricsOffsetDao ?: return
+        offsetObserverJob?.cancel()
+        offsetObserverJob = scope.launch {
+            dao.observeOffsetMs(trackId).collect { offset ->
+                val clamped = LyricsTimingNudge.clampOffsetMs(offset ?: 0L)
+                _uiState.update { state ->
+                    if (state.trackId == trackId) state.copy(offsetMs = clamped) else state
+                }
             }
         }
     }

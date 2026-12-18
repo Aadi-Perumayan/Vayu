@@ -278,6 +278,8 @@ fun NowPlayingScreen(
     onImportLrcFile: () -> Unit,
     onPasteLyrics: () -> Unit,
     modifier: Modifier = Modifier,
+    onStepTimingOffset: (Int) -> Unit = {},
+    onResetTimingOffset: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = LocalSharedTransitionScope.current,
     animatedVisibilityScope: AnimatedVisibilityScope? = LocalAnimatedVisibilityScope.current,
     dynamicArtworkEnabled: Boolean = true,
@@ -468,6 +470,8 @@ fun NowPlayingScreen(
                     onChooseAnotherResult = onChooseLyricsResult,
                     onImportLrc = onImportLrcFile,
                     onPasteLyrics = onPasteLyrics,
+                    onStepTimingOffset = onStepTimingOffset,
+                    onResetTimingOffset = onResetTimingOffset,
                 )
             }
         }
@@ -2360,7 +2364,7 @@ private fun NowPlayingSleepTimerPill(
             }
         }
         val label = if (sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
-            "End of track"
+            "Stop after this track"
         } else {
             formatTime(SleepTimerMath.remainingMs(sleepTimerState, timerTickMs))
         }

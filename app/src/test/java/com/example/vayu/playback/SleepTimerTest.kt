@@ -119,8 +119,16 @@ class SleepTimerTest {
             EndOfTrackTimerEvaluator.evaluateTransition(armed, EndOfTrackTransitionReason.REPEAT, "track_1"),
         )
         assertEquals(
-            EndOfTrackTransitionAction.RESTORE_FADE_AND_KEEP_ARMED,
+            EndOfTrackTransitionAction.RESTORE_FADE_AND_CLEAR,
             EndOfTrackTimerEvaluator.evaluateTransition(armed, EndOfTrackTransitionReason.SEEK, "track_2"),
+        )
+        assertEquals(
+            EndOfTrackTransitionAction.RESTORE_FADE_AND_CLEAR,
+            EndOfTrackTimerEvaluator.evaluateTransition(armed, EndOfTrackTransitionReason.PLAYLIST_CHANGED, "track_2"),
+        )
+        assertEquals(
+            EndOfTrackTransitionAction.NONE,
+            EndOfTrackTimerEvaluator.evaluateTransition(armed, EndOfTrackTransitionReason.PLAYLIST_CHANGED, "track_1"),
         )
         assertEquals(
             EndOfTrackTransitionAction.RESTORE_FADE_AND_CLEAR,

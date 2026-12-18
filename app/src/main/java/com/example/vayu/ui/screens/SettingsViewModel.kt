@@ -84,6 +84,7 @@ data class SettingsUiState(
     val lyricsStyle: LyricsStyle = LyricsStyle.FANCY,
     val homeLayout: HomeLayoutConfig = HomeLayoutConfig(),
     val resumePlaybackEnabled: Boolean = true,
+    val autoResumeEnabled: Boolean = false,
     val replayGainEnabled: Boolean = false,
     val replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
     val equalizerSettings: EqualizerSettingsState = EqualizerSettingsState(),
@@ -131,6 +132,7 @@ private data class BaseSettingsSnapshot(
     val surfaceStyle: SurfaceStyle,
     val dynamicArtworkEnabled: Boolean,
     val resumePlaybackEnabled: Boolean,
+    val autoResumeEnabled: Boolean,
     val replayGainEnabled: Boolean,
     val replayGainMode: ReplayGainMode,
 )
@@ -264,17 +266,21 @@ class SettingsViewModel @Inject constructor(
             BaseAppearanceTuple(themeMode, colorTheme, tintCoversWithTheme, surfaceStyle)
         },
         preferencesRepository.dynamicArtworkEnabled,
-        preferencesRepository.resumePlaybackEnabled,
+        combine(
+            preferencesRepository.resumePlaybackEnabled,
+            preferencesRepository.autoResumeEnabled,
+        ) { resumePlayback, autoResume -> resumePlayback to autoResume },
         preferencesRepository.replayGainEnabled,
         preferencesRepository.replayGainMode,
-    ) { appearance, dynamicArtwork, resumePlayback, replayGainEnabled, replayGainMode ->
+    ) { appearance, dynamicArtwork, resumePair, replayGainEnabled, replayGainMode ->
         BaseSettingsSnapshot(
             themeMode = appearance.themeMode,
             colorTheme = appearance.colorTheme,
             tintCoversWithTheme = appearance.tintCoversWithTheme,
             surfaceStyle = appearance.surfaceStyle,
             dynamicArtworkEnabled = dynamicArtwork,
-            resumePlaybackEnabled = resumePlayback,
+            resumePlaybackEnabled = resumePair.first,
+            autoResumeEnabled = resumePair.second,
             replayGainEnabled = replayGainEnabled,
             replayGainMode = replayGainMode,
         )
@@ -469,6 +475,7 @@ class SettingsViewModel @Inject constructor(
             lyricsStyle = lyricsStyle,
             homeLayout = homeLayout,
             resumePlaybackEnabled = base.resumePlaybackEnabled,
+            autoResumeEnabled = base.autoResumeEnabled,
             replayGainEnabled = base.replayGainEnabled,
             replayGainMode = base.replayGainMode,
             equalizerSettings = audioTools.equalizerSettings,
@@ -645,6 +652,12 @@ class SettingsViewModel @Inject constructor(
     fun setResumePlaybackEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setResumePlaybackEnabled(enabled)
+        }
+    }
+
+    fun setAutoResumeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAutoResumeEnabled(enabled)
         }
     }
 

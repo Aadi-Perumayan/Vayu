@@ -2,7 +2,12 @@ package com.example.vayu.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.audiofx.LoudnessEnhancer
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -19,14 +24,18 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.vayu.MainActivity
+import com.example.vayu.core.model.AudioOutputKind
+import com.example.vayu.core.model.AutoResumePolicy
 import com.example.vayu.core.model.EndOfTrackTimerEvaluator
 import com.example.vayu.core.model.EndOfTrackTransitionAction
 import com.example.vayu.core.model.EndOfTrackTransitionReason
 import com.example.vayu.core.model.EqualizerSettingsState
+import com.example.vayu.core.model.PendingAutoResumeState
 import com.example.vayu.core.model.RepeatMode
 import com.example.vayu.core.model.ReplayGainAdjustment
 import com.example.vayu.core.model.ReplayGainCalculator
 import com.example.vayu.core.model.ReplayGainMode
+import com.example.vayu.core.model.SavedPositionPolicy
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
@@ -77,6 +86,7 @@ class VayuPlaybackService : MediaSessionService() {
     private var replayGainJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var consecutiveErrorSkips = 0
+    private var lastLongTrackSaveElapsedMs = 0L
     private val playSessionTracker = PlaySessionTracker { SystemClock.elapsedRealtime() }
 
     private var replayGainEnabled = false
@@ -88,6 +98,14 @@ class VayuPlaybackService : MediaSessionService() {
     private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var latestEqSettings = EqualizerSettingsState()
     private lateinit var sessionAudioEffectsController: SessionAudioEffectsController
+    // Auto-resume on audio device reconnect works only while the app process is alive.
+    private var autoResumeEnabled = false
+    private var pendingAutoResumeState: PendingAutoResumeState? = null
+    private var lastBecomingNoisyElapsedMs = 0L
+    private var lastDisconnectedDeviceKind: AudioOutputKind? = null
+    private var lastDisconnectedDeviceElapsedMs = 0L
+    private var audioManager: AudioManager? = null
+    private var audioDeviceCallback: AudioDeviceCallback? = null
 
     private var isRestoringState = false
     private var hasClientModifiedRepeatMode = false
@@ -142,6 +160,7 @@ class VayuPlaybackService : MediaSessionService() {
         observeReplayGainPreferences(player)
         observeEqualizerPreferences(player)
         observeListeningHistoryPreference(player)
+        observeAutoResumePreference()
         listeningHistoryRecorder.tracker.onPlaybackSpeedChanged(player.playbackParameters.speed)
     }
 
@@ -166,6 +185,8 @@ class VayuPlaybackService : MediaSessionService() {
         sleepFadeMultiplier = 1f
         audioToolsBridge.updateSleepTimerState(SleepTimerState())
         audioToolsBridge.registerPresetReader(null)
+        unregisterAudioDeviceCallback()
+        clearPendingAutoResume()
         sessionAudioEffectsController.release()
         releaseLoudnessEnhancer()
         mediaSession?.player?.let { player ->
@@ -173,12 +194,20 @@ class VayuPlaybackService : MediaSessionService() {
             val pos = player.currentPosition.coerceAtLeast(0L)
             val shuffle = player.shuffleModeEnabled
             val repeat = player.repeatMode.toDomainRepeatMode()
+            val currentItem = player.currentMediaItem
+            val currentDuration = resolvePlayerDurationMs(player)
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 persistenceManager.savePlaybackState(
                     currentIndex = index,
                     positionMs = pos,
                     shuffleEnabled = shuffle,
                     repeatMode = repeat,
+                )
+                saveLongTrackPositionFromItem(
+                    item = currentItem,
+                    durationMs = currentDuration,
+                    positionMs = pos,
+                    ended = false,
                 )
             }
             player.removeListener(playerListener)
@@ -243,6 +272,93 @@ class VayuPlaybackService : MediaSessionService() {
                     latestEqSettings = settings
                     syncEqualizerEffects(player, settings, sheetOpen)
                 }
+        }
+    }
+
+    private fun observeAutoResumePreference() {
+        serviceScope.launch {
+            preferencesRepository.autoResumeEnabled.collect { enabled ->
+                autoResumeEnabled = enabled
+                if (enabled) {
+                    registerAudioDeviceCallbackIfNeeded()
+                } else {
+                    unregisterAudioDeviceCallback()
+                    clearPendingAutoResume()
+                }
+            }
+        }
+    }
+
+    private fun registerAudioDeviceCallbackIfNeeded() {
+        if (audioDeviceCallback != null) return
+        val manager = audioManager ?: (getSystemService(AUDIO_SERVICE) as? AudioManager)?.also {
+            audioManager = it
+        } ?: return
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                if (!autoResumeEnabled) return
+                val reconnectedKind = addedDevices.firstNotNullOfOrNull(::classifyOutputDevice) ?: return
+                val nowElapsed = SystemClock.elapsedRealtime()
+                if (AutoResumePolicy.shouldResumeOnReconnect(
+                        pending = pendingAutoResumeState,
+                        reconnectedKind = reconnectedKind,
+                        nowElapsedMs = nowElapsed,
+                        enabled = autoResumeEnabled,
+                    )
+                ) {
+                    clearPendingAutoResume()
+                    mediaSession?.player?.play()
+                } else if (AutoResumePolicy.isExpired(pendingAutoResumeState, nowElapsed)) {
+                    clearPendingAutoResume()
+                }
+            }
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                if (!autoResumeEnabled) return
+                val kind = removedDevices.firstNotNullOfOrNull(::classifyOutputDevice) ?: return
+                val nowElapsed = SystemClock.elapsedRealtime()
+                lastDisconnectedDeviceKind = kind
+                lastDisconnectedDeviceElapsedMs = nowElapsed
+                val player = mediaSession?.player ?: return
+                if (player.isPlaying || (nowElapsed - lastBecomingNoisyElapsedMs) <= DEVICE_NOISY_CORRELATION_MS) {
+                    pendingAutoResumeState = AutoResumePolicy.onDeviceDisconnected(
+                        kind = kind,
+                        nowElapsedMs = nowElapsed,
+                        enabled = autoResumeEnabled,
+                    )
+                }
+            }
+        }
+        manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        audioDeviceCallback = callback
+    }
+
+    private fun unregisterAudioDeviceCallback() {
+        val callback = audioDeviceCallback ?: return
+        audioManager?.unregisterAudioDeviceCallback(callback)
+        audioDeviceCallback = null
+    }
+
+    private fun clearPendingAutoResume() {
+        pendingAutoResumeState = null
+        lastBecomingNoisyElapsedMs = 0L
+        lastDisconnectedDeviceKind = null
+        lastDisconnectedDeviceElapsedMs = 0L
+    }
+
+    private fun classifyOutputDevice(device: AudioDeviceInfo): AudioOutputKind? {
+        if (!device.isSink) return null
+        return when (device.type) {
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_HEARING_AID -> AudioOutputKind.BLUETOOTH
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE -> AudioOutputKind.WIRED_OR_USB
+            else -> null
         }
     }
 
@@ -662,18 +778,49 @@ class VayuPlaybackService : MediaSessionService() {
                 positionCheckpointJob?.cancel()
                 if (!isRestoringState) {
                     persistStateAsync(player)
+                    saveCurrentLongTrackPositionAsync(player, ended = false)
                 }
             }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             val player = mediaSession?.player ?: return
+            if (autoResumeEnabled) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    lastBecomingNoisyElapsedMs = nowElapsed
+                    val disconnectedKind = lastDisconnectedDeviceKind
+                    if (disconnectedKind != null && (nowElapsed - lastDisconnectedDeviceElapsedMs) <= DEVICE_NOISY_CORRELATION_MS) {
+                        pendingAutoResumeState = AutoResumePolicy.onDeviceDisconnected(
+                            kind = disconnectedKind,
+                            nowElapsedMs = nowElapsed,
+                            enabled = autoResumeEnabled,
+                        )
+                    }
+                } else if (playWhenReady || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    clearPendingAutoResume()
+                }
+            }
+            if (!playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+            ) {
+                saveCurrentLongTrackPositionAsync(player, ended = true)
+            }
             if (!playWhenReady &&
                 reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
                 sleepTimerState.isActive &&
                 sleepTimerState.mode == SleepTimerMode.END_OF_TRACK
             ) {
+                listeningHistoryRecorder.tracker.onEndedNaturally()
+                val qualifiedId = playSessionTracker.onIsPlayingChanged(false)
+                if (qualifiedId != null) {
+                    persistQualifiedPlayAsync(qualifiedId)
+                }
                 fireSleepTimer(player)
+                if (player.repeatMode != Player.REPEAT_MODE_ONE && player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.seekTo(0L)
+                }
             }
         }
 
@@ -681,6 +828,7 @@ class VayuPlaybackService : MediaSessionService() {
             val player = mediaSession?.player ?: return
             if (playbackState == Player.STATE_ENDED) {
                 listeningHistoryRecorder.tracker.onEndedNaturally()
+                saveCurrentLongTrackPositionAsync(player, ended = true)
             }
             if (playbackState == Player.STATE_ENDED &&
                 sleepTimerState.isActive &&
@@ -705,6 +853,9 @@ class VayuPlaybackService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val player = mediaSession?.player ?: return
+            if (!isRestoringState) {
+                clearPendingAutoResume()
+            }
             if (sleepTimerState.isActive) {
                 when (sleepTimerState.mode) {
                     SleepTimerMode.END_OF_TRACK -> {
@@ -784,6 +935,9 @@ class VayuPlaybackService : MediaSessionService() {
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             val player = mediaSession?.player ?: return
+            if (!isRestoringState && reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                clearPendingAutoResume()
+            }
             if (!isRestoringState && timeline.isEmpty) {
                 persistStateAsync(player)
             }
@@ -807,7 +961,25 @@ class VayuPlaybackService : MediaSessionService() {
             reason: Int,
         ) {
             val player = mediaSession?.player
+            if (!isRestoringState && oldPosition.mediaItem != null &&
+                (oldPosition.mediaItemIndex != newPosition.mediaItemIndex || reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION)
+            ) {
+                val oldItem = oldPosition.mediaItem
+                val oldTrack = oldItem?.let(MediaItemMapper::toTrack)
+                val oldDur = oldTrack?.durationMs ?: 0L
+                val oldPosMs = oldPosition.positionMs.coerceAtLeast(0L)
+                val ended = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                serviceScope.launch(Dispatchers.IO) {
+                    saveLongTrackPositionFromItem(
+                        item = oldItem,
+                        durationMs = oldDur,
+                        positionMs = oldPosMs,
+                        ended = ended,
+                    )
+                }
+            }
             if (!isRestoringState && reason == Player.DISCONTINUITY_REASON_SEEK && player != null) {
+                clearPendingAutoResume()
                 persistStateAsync(player)
                 if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
                     rescheduleEndOfTrackFade(player)
@@ -935,14 +1107,70 @@ class VayuPlaybackService : MediaSessionService() {
 
     private fun startPositionCheckpointLoop(player: Player) {
         positionCheckpointJob?.cancel()
+        lastLongTrackSaveElapsedMs = SystemClock.elapsedRealtime()
         positionCheckpointJob = serviceScope.launch {
             while (isActive) {
                 delay(POSITION_CHECKPOINT_INTERVAL_MS)
                 if (player.isPlaying) {
                     persistState(player)
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    if (nowElapsed - lastLongTrackSaveElapsedMs >= SavedPositionPolicy.SAVE_INTERVAL_MS) {
+                        lastLongTrackSaveElapsedMs = nowElapsed
+                        saveCurrentLongTrackPosition(player, ended = false)
+                    }
                 }
             }
         }
+    }
+
+    private fun saveCurrentLongTrackPositionAsync(
+        player: Player,
+        ended: Boolean,
+    ) {
+        val item = player.currentMediaItem ?: return
+        val durationMs = resolvePlayerDurationMs(player)
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        serviceScope.launch(Dispatchers.IO) {
+            saveLongTrackPositionFromItem(
+                item = item,
+                durationMs = durationMs,
+                positionMs = positionMs,
+                ended = ended,
+            )
+        }
+    }
+
+    private suspend fun saveCurrentLongTrackPosition(
+        player: Player,
+        ended: Boolean,
+    ) {
+        val item = player.currentMediaItem ?: return
+        val durationMs = resolvePlayerDurationMs(player)
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        saveLongTrackPositionFromItem(
+            item = item,
+            durationMs = durationMs,
+            positionMs = positionMs,
+            ended = ended,
+        )
+    }
+
+    private suspend fun saveLongTrackPositionFromItem(
+        item: MediaItem?,
+        durationMs: Long,
+        positionMs: Long,
+        ended: Boolean,
+    ) {
+        val track = item?.let(MediaItemMapper::toTrack) ?: return
+        val effectiveDuration = if (durationMs > 0L) durationMs else track.durationMs
+        persistenceManager.saveOrClearLongTrackPosition(
+            trackId = track.mediaStoreId,
+            title = track.title,
+            artist = track.artist,
+            durationMs = effectiveDuration,
+            positionMs = positionMs,
+            ended = ended,
+        )
     }
 
     private fun persistStateAsync(player: Player) {
@@ -971,6 +1199,7 @@ class VayuPlaybackService : MediaSessionService() {
 
     private companion object {
         const val POSITION_CHECKPOINT_INTERVAL_MS = 5_000L
+        const val DEVICE_NOISY_CORRELATION_MS = 2_000L
     }
 }
 

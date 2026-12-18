@@ -927,6 +927,7 @@ private fun FocusCoverLyricsBody(
                 FocusCoverSyncedLyricsList(
                     trackId = trackId,
                     lines = lyricsState.syncedLines,
+                    offsetMs = lyricsState.offsetMs,
                     lyricsStyle = lyricsStyle,
                     positionMsFlow = positionMsFlow,
                     isVisible = isVisible,
@@ -977,6 +978,7 @@ private fun FocusCoverLyricsBody(
 private fun FocusCoverSyncedLyricsList(
     trackId: Long,
     lines: List<LyricsLine>,
+    offsetMs: Long,
     lyricsStyle: LyricsStyle,
     positionMsFlow: StateFlow<Long>,
     isVisible: Boolean,
@@ -1000,9 +1002,9 @@ private fun FocusCoverSyncedLyricsList(
         }
     }
 
-    val activeIndex by remember(lines) {
+    val activeIndex by remember(lines, offsetMs) {
         derivedStateOf {
-            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue)
+            resolveActiveLyricLineIndex(lines, observedPositionMsState.longValue, offsetMs)
         }
     }
 
