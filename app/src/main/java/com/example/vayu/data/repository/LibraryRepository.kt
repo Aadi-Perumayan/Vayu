@@ -45,6 +45,9 @@ interface LibraryRepository {
     fun observeStatsTracks(): Flow<List<StatsTrackRow>>
     fun observeArtistSummaries(): Flow<List<ArtistSummary>> = kotlinx.coroutines.flow.flowOf(emptyList())
     fun observeStatsPlayHistory(): Flow<List<StatsPlayHistoryRow>>
+    fun observeStatsPlayHistoryInRange(startMs: Long, endMs: Long): Flow<List<StatsPlayHistoryRow>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    fun observeEarliestPlayTimestamp(): Flow<Long?> = kotlinx.coroutines.flow.flowOf(null)
     fun observeHistorySmartListRows(): Flow<List<HistorySmartListRow>>
 
     fun observeRecentlyAdded(limit: Int = 12): Flow<List<Track>>

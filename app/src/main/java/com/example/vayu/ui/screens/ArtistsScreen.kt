@@ -45,6 +45,9 @@ import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.LibraryGridCard
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.navigation.SharedCoverType
+import com.example.vayu.ui.navigation.buildSharedCoverKey
+import com.example.vayu.ui.navigation.sharedCoverBounds
 
 @Composable
 fun ArtistsScreen(
@@ -53,6 +56,7 @@ fun ArtistsScreen(
     onOpenArtist: (String) -> Unit,
     onOpenLibrarySettings: () -> Unit,
     modifier: Modifier = Modifier,
+    enableSharedElement: Boolean = true,
     viewModel: ArtistsViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(isTabVisible) {
@@ -129,6 +133,14 @@ fun ArtistsScreen(
                     val songLabel = if (artist.songCount == 1) "1 song" else "${artist.songCount} songs"
                     val subtitle = "$albumLabel · $songLabel"
 
+                    val sharedCoverKey = remember(enableSharedElement, artist.artistKey) {
+                        if (enableSharedElement) {
+                            buildSharedCoverKey(SharedCoverType.ARTIST, artist.artistKey)
+                        } else {
+                            null
+                        }
+                    }
+
                     LibraryGridCard(
                         title = artist.name,
                         subtitle = subtitle,
@@ -141,7 +153,12 @@ fun ArtistsScreen(
                             shape = coverShape,
                             largePlaceholder = true,
                             maxDimensionPx = coverMaxDimPx,
-                            modifier = artModifier,
+                            sharedCoverKey = sharedCoverKey,
+                            modifier = artModifier.sharedCoverBounds(
+                                sharedKey = sharedCoverKey,
+                                shape = coverShape,
+                                zIndexInOverlay = 0f,
+                            ),
                         )
                     }
                 }

@@ -146,6 +146,14 @@ class LibraryRepositoryImpl @Inject constructor(
             .map { projections -> projections.map { it.toStatsRow() } }
             .flowOn(Dispatchers.Default)
 
+    override fun observeStatsPlayHistoryInRange(startMs: Long, endMs: Long): Flow<List<StatsPlayHistoryRow>> =
+        playHistoryDao.observeStatsHistoryInRange(startMs = startMs, endMs = endMs)
+            .map { projections -> projections.map { it.toStatsRow() } }
+            .flowOn(Dispatchers.Default)
+
+    override fun observeEarliestPlayTimestamp(): Flow<Long?> =
+        playHistoryDao.observeEarliestStartedAt()
+
     override fun observeHistorySmartListRows(): Flow<List<HistorySmartListRow>> =
         playHistoryDao.observeCountedHistoryForSmartLists()
             .map { projections ->

@@ -90,6 +90,7 @@ import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.toComposeColor
 import com.example.vayu.core.designsystem.toOklab
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.AudioQualityBucket
 import com.example.vayu.core.model.AudioQualitySegment
@@ -111,6 +112,7 @@ import com.example.vayu.core.model.MonthlyStatistics
 import com.example.vayu.core.model.MonthlyWeekendAndMoversStats
 import com.example.vayu.core.model.MusicalErasStats
 import com.example.vayu.core.model.PeakListeningHoursStats
+import com.example.vayu.core.model.PlaylistStatsRow
 import com.example.vayu.core.model.SkipRateItem
 import com.example.vayu.core.model.SkipRateStats
 import com.example.vayu.core.model.StatsPlayHistoryRow
@@ -120,9 +122,15 @@ import com.example.vayu.core.model.TopRotationRange
 import com.example.vayu.core.model.TopRotationRow
 import com.example.vayu.core.model.TopRotationStats
 import com.example.vayu.core.model.WeekendWeekdayVerdict
+import com.example.vayu.core.model.canGoNextMonth
+import com.example.vayu.core.model.canGoPrevMonth
 import com.example.vayu.core.model.computeMonthlyHeatmap
 import com.example.vayu.core.model.formatHourLabel
 import com.example.vayu.core.model.formatMonthPickerLabel
+import com.example.vayu.core.model.formatPlaylistStatsDuration
+import com.example.vayu.core.model.formatRotationMinutes
+import com.example.vayu.core.model.formatStatsMonthLabel
+import com.example.vayu.core.model.splitTopPlaylists
 import com.example.vayu.core.palette.CoverPalette
 import com.example.vayu.ui.components.SettingsCard
 import com.example.vayu.ui.components.VayuSegmentedSelector
@@ -144,6 +152,7 @@ private const val DISCOVERY_BAR_DURATION_MS = 420
 private const val CONTENT_FADE_DURATION_MS = 260
 private const val TOP_ROTATION_CROSSFADE_MS = 200
 private const val MONTHLY_CROSSFADE_MS = 200
+private const val MONTH_BROWSER_CROSSFADE_MS = 150
 
 @Composable
 fun StatisticsScreen(
@@ -152,6 +161,7 @@ fun StatisticsScreen(
     modifier: Modifier = Modifier,
     isRecapAvailable: Boolean = false,
     onOpenRecap: () -> Unit = {},
+    onOpenPlaylist: (Long) -> Unit = {},
     viewModel: StatisticsViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(isTabVisible) {
@@ -296,6 +306,18 @@ fun StatisticsScreen(
             }
         }
 
+        MonthBrowserBar(
+            selectedMonth = uiState.selectedMonth,
+            earliestMonth = uiState.earliestMonth,
+            currentMonth = uiState.currentMonth,
+            onPreviousMonth = viewModel::selectPreviousMonth,
+            onNextMonth = viewModel::selectNextMonth,
+            onToggleAllTime = viewModel::toggleAllTime,
+            modifier = Modifier
+                .padding(horizontal = spacing.screenHorizontal)
+                .padding(bottom = spacing.compact),
+        )
+
         val subTabs = remember {
             listOf(StatsSubTab.LISTENING, StatsSubTab.LIBRARY)
         }
@@ -360,6 +382,14 @@ fun StatisticsScreen(
                                         modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
                                     )
                                 }
+                                item(key = "stats_playlists", contentType = "stats_playlists") {
+                                    PlaylistsStatsCard(
+                                        rows = uiState.playlistStatsRows,
+                                        selectedMonth = uiState.selectedMonth,
+                                        onOpenPlaylist = onOpenPlaylist,
+                                        modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
+                                    )
+                                }
                                 item(key = "stats_audio_quality", contentType = "stats_audio_quality") {
                                     AudioQualityCard(
                                         stats = stats.audioQuality,
@@ -404,78 +434,104 @@ fun StatisticsScreen(
                 if (listeningStats != null) {
                     key(StatsSubTab.LISTENING) {
                         val subListState = rememberLazyListState()
-                        LazyColumn(
-                            state = subListState,
+                        Crossfade(
+                            targetState = uiState.selectedMonth,
+                            animationSpec = if (motion.reducedMotion) {
+                                snap()
+                            } else {
+                                tween(durationMillis = MONTH_BROWSER_CROSSFADE_MS, easing = EaseOut)
+                            },
+                            label = "stats_month_crossfade",
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth()
-                                .verticalEdgeFade(
-                                    listState = subListState,
-                                    bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                                .fillMaxWidth(),
+                        ) { targetMonth ->
+                            val isMonthEmpty = targetMonth != null && uiState.listeningSessions.isEmpty()
+                            val heatmapMonth = targetMonth ?: uiState.currentMonth
+                            LazyColumn(
+                                state = subListState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalEdgeFade(
+                                        listState = subListState,
+                                        bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                                    ),
+                                contentPadding = PaddingValues(
+                                    top = spacing.compact,
+                                    bottom = contentPadding.calculateBottomPadding() + spacing.component,
                                 ),
-                            contentPadding = PaddingValues(
-                                top = spacing.compact,
-                                bottom = contentPadding.calculateBottomPadding() + spacing.component,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(spacing.component),
-                        ) {
-                            if (!uiState.recordListeningHistory) {
-                                item(key = "stats_history_disabled_notice", contentType = "stats_notice") {
-                                    VayuColorText(
-                                        text = stringResource(R.string.stats_history_disabled_notice),
-                                        style = typography.artistMetadata,
-                                        color = { colors.secondaryText },
-                                        modifier = Modifier
-                                            .padding(horizontal = spacing.screenHorizontal)
-                                            .graphicsLayer { alpha = streaksAlpha.value },
-                                    )
+                                verticalArrangement = Arrangement.spacedBy(spacing.component),
+                            ) {
+                                if (!uiState.recordListeningHistory) {
+                                    item(key = "stats_history_disabled_notice", contentType = "stats_notice") {
+                                        VayuColorText(
+                                            text = stringResource(R.string.stats_history_disabled_notice),
+                                            style = typography.artistMetadata,
+                                            color = { colors.secondaryText },
+                                            modifier = Modifier
+                                                .padding(horizontal = spacing.screenHorizontal)
+                                                .graphicsLayer { alpha = streaksAlpha.value },
+                                        )
+                                    }
                                 }
-                            }
-                            item(key = "stats_listening_streaks", contentType = "stats_listening_streaks") {
-                                ListeningStreaksCard(
-                                    stats = listeningStats.streaks,
-                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                                )
-                            }
-                            item(key = "stats_listening_heatmap", contentType = "stats_listening_heatmap") {
-                                MonthlyHeatmapCard(
-                                    month = uiState.currentMonth,
-                                    sessions = uiState.listeningSessions,
-                                    todayDate = uiState.todayDate,
-                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                                )
-                            }
-                            item(key = "stats_peak_listening_hours", contentType = "stats_peak_listening_hours") {
-                                PeakListeningHoursCard(
-                                    stats = listeningStats.peakHours,
-                                    barGrowthFraction = { peakBarsGrowth.value },
-                                    modifier = Modifier.graphicsLayer { alpha = peakHoursAlpha.value },
-                                )
-                            }
-                            item(key = "stats_skip_rate", contentType = "stats_skip_rate") {
-                                SkipRateCard(
-                                    stats = listeningStats.skipRate,
-                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                                )
-                            }
-                            val forgottenGems = listeningStats.forgottenGems
-                            if (forgottenGems != null) {
-                                item(key = "stats_forgotten_gems", contentType = "stats_forgotten_gems") {
-                                    ForgottenGemsCard(
-                                        stats = forgottenGems,
+                                if (isMonthEmpty) {
+                                    item(key = "stats_month_empty_notice", contentType = "stats_notice") {
+                                        VayuColorText(
+                                            text = stringResource(R.string.stats_no_data_for_month),
+                                            style = typography.body,
+                                            color = { colors.secondaryText },
+                                            modifier = Modifier
+                                                .padding(horizontal = spacing.screenHorizontal)
+                                                .graphicsLayer { alpha = streaksAlpha.value },
+                                        )
+                                    }
+                                }
+                                item(key = "stats_listening_streaks", contentType = "stats_listening_streaks") {
+                                    ListeningStreaksCard(
+                                        stats = listeningStats.streaks,
                                         modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
                                     )
                                 }
-                            }
-                            item(key = "stats_top_rotation", contentType = "stats_top_rotation") {
-                                TopRotationCard(
-                                    stats = listeningStats.topRotation,
-                                    selectedMetric = uiState.topRotationMetric,
-                                    selectedRange = uiState.topRotationRange,
-                                    onSelectMetric = viewModel::setTopRotationMetric,
-                                    onSelectRange = viewModel::setTopRotationRange,
-                                    modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
-                                )
+                                item(key = "stats_listening_heatmap", contentType = "stats_listening_heatmap") {
+                                    MonthlyHeatmapCard(
+                                        month = heatmapMonth,
+                                        sessions = uiState.listeningSessions,
+                                        todayDate = uiState.todayDate,
+                                        modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                    )
+                                }
+                                item(key = "stats_peak_listening_hours", contentType = "stats_peak_listening_hours") {
+                                    PeakListeningHoursCard(
+                                        stats = listeningStats.peakHours,
+                                        barGrowthFraction = { peakBarsGrowth.value },
+                                        modifier = Modifier.graphicsLayer { alpha = peakHoursAlpha.value },
+                                    )
+                                }
+                                item(key = "stats_skip_rate", contentType = "stats_skip_rate") {
+                                    SkipRateCard(
+                                        stats = listeningStats.skipRate,
+                                        modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                    )
+                                }
+                                val forgottenGems = listeningStats.forgottenGems
+                                if (forgottenGems != null) {
+                                    item(key = "stats_forgotten_gems", contentType = "stats_forgotten_gems") {
+                                        ForgottenGemsCard(
+                                            stats = forgottenGems,
+                                            modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                        )
+                                    }
+                                }
+                                item(key = "stats_top_rotation", contentType = "stats_top_rotation") {
+                                    TopRotationCard(
+                                        stats = listeningStats.topRotation,
+                                        selectedMetric = uiState.topRotationMetric,
+                                        selectedRange = uiState.topRotationRange,
+                                        onSelectMetric = viewModel::setTopRotationMetric,
+                                        onSelectRange = viewModel::setTopRotationRange,
+                                        modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
+                                    )
+                                }
                             }
                         }
                     }
@@ -3475,6 +3531,306 @@ internal fun MonthlyHeatmapCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthBrowserBar(
+    selectedMonth: YearMonth?,
+    earliestMonth: YearMonth?,
+    currentMonth: YearMonth,
+    onPreviousMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onToggleAllTime: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val shapes = VayuThemeTokens.shapes
+    val locale = Locale.getDefault()
+
+    val isAllTime = selectedMonth == null
+    val canGoPrev = canGoPrevMonth(selectedMonth, earliestMonth)
+    val canGoNext = canGoNextMonth(selectedMonth, currentMonth)
+    val allTimeLabel = stringResource(R.string.stats_all_time)
+    val label = remember(selectedMonth, locale, allTimeLabel) {
+        if (selectedMonth == null) allTimeLabel else formatStatsMonthLabel(selectedMonth, locale)
+    }
+    val labelStyle = remember(typography.sectionHeading) {
+        TextStyle(
+            fontFamily = typography.sectionHeading.fontFamily,
+            fontSize = 16.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val chipStyle = remember(typography.supportingLabel) {
+        TextStyle(
+            fontFamily = typography.supportingLabel.fontFamily,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val chipInteraction = remember { MutableInteractionSource() }
+    val chipCd = stringResource(R.string.stats_all_time_chip_cd)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .vayuSurface(shape = shapes.card, isFloatingOrControl = true)
+            .clip(shapes.card)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MonthPickerArrowButton(
+            icon = VayuIcons.ChevronLeft,
+            contentDescription = stringResource(R.string.stats_month_prev_cd),
+            enabled = canGoPrev,
+            onClick = onPreviousMonth,
+        )
+        VayuColorText(
+            text = label,
+            style = labelStyle,
+            color = { colors.primaryText },
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp),
+        )
+        MonthPickerArrowButton(
+            icon = VayuIcons.ChevronRight,
+            contentDescription = stringResource(R.string.stats_month_next_cd),
+            enabled = canGoNext,
+            onClick = onNextMonth,
+        )
+        Box(
+            modifier = Modifier
+                .padding(end = 6.dp)
+                .heightIn(min = 48.dp)
+                .pressScale(chipInteraction)
+                .clickable(
+                    interactionSource = chipInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = chipCd,
+                    onClick = onToggleAllTime,
+                )
+                .semantics { contentDescription = chipCd },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .vayuSurface(
+                        shape = CircleShape,
+                        isSelected = isAllTime,
+                        selectedBorder = isAllTime,
+                        isFloatingOrControl = true,
+                    )
+                    .clip(CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                VayuColorText(
+                    text = allTimeLabel,
+                    style = chipStyle,
+                    color = { if (isAllTime) colors.accentText else colors.secondaryText },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsStatsCard(
+    rows: List<PlaylistStatsRow>,
+    selectedMonth: YearMonth?,
+    onOpenPlaylist: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val motion = VayuThemeTokens.motion
+    val locale = Locale.getDefault()
+    val intFmt = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val nameStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val metaStyle = remember(typography.artistMetadata) {
+        TextStyle(
+            fontFamily = typography.artistMetadata.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    val playsStyle = remember(typography.body) {
+        TextStyle(
+            fontFamily = typography.body.fontFamily,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val buttonStyle = remember(typography.trackTitle) {
+        TextStyle(
+            fontFamily = typography.trackTitle.fontFamily,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+
+    StatsCardContainer(
+        title = stringResource(R.string.stats_card_playlists),
+        modifier = modifier,
+    ) {
+        if (rows.isEmpty()) {
+            VayuColorText(
+                text = stringResource(R.string.stats_playlists_empty),
+                style = metaStyle,
+                color = { colors.secondaryText },
+            )
+            return@StatsCardContainer
+        }
+
+        val partition = remember(rows, isExpanded) {
+            splitTopPlaylists(rows = rows, expanded = isExpanded)
+        }
+
+        Crossfade(
+            targetState = selectedMonth,
+            animationSpec = if (motion.reducedMotion) {
+                snap()
+            } else {
+                tween(durationMillis = MONTH_BROWSER_CROSSFADE_MS, easing = EaseOut)
+            },
+            label = "stats_playlists_month_crossfade",
+        ) { _ ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                partition.visible.forEach { row ->
+                    key(row.playlistId) {
+                        val tracksLabel = pluralStringResource(
+                            R.plurals.stats_tracks_count,
+                            row.trackCount,
+                            intFmt.format(row.trackCount),
+                        )
+                        val durationLabel = formatPlaylistStatsDuration(row.totalDurationMs, locale)
+                        val playsLabel = pluralStringResource(
+                            R.plurals.stats_playlists_plays_count,
+                            row.playCount,
+                            intFmt.format(row.playCount),
+                        )
+                        val rowCd = stringResource(
+                            R.string.stats_playlists_row_cd,
+                            row.name,
+                            tracksLabel,
+                            playsLabel,
+                        )
+                        val rowInteraction = remember { MutableInteractionSource() }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .pressScale(rowInteraction)
+                                .clickable(
+                                    interactionSource = rowInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = { onOpenPlaylist(row.playlistId) },
+                                )
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = rowCd
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VayuColorText(
+                                    text = row.name,
+                                    style = nameStyle,
+                                    color = { colors.primaryText },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp),
+                                )
+                                VayuColorText(
+                                    text = playsLabel,
+                                    style = playsStyle,
+                                    color = { colors.accentText },
+                                    maxLines = 1,
+                                )
+                            }
+                            VayuColorText(
+                                text = "$tracksLabel · $durationLabel",
+                                style = metaStyle,
+                                color = { colors.secondaryText },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val topTitle = row.topTrackTitle
+                            if (row.playCount > 0 && topTitle != null) {
+                                VayuColorText(
+                                    text = topTitle,
+                                    style = metaStyle,
+                                    color = { colors.primaryText },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (partition.hasOverflow || (isExpanded && partition.totalCount > 5)) {
+            val toggleInteraction = remember { MutableInteractionSource() }
+            val toggleLabel = if (isExpanded) {
+                stringResource(R.string.stats_playlists_show_less)
+            } else {
+                stringResource(R.string.stats_playlists_show_all, partition.totalCount)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .pressScale(toggleInteraction)
+                    .clickable(
+                        interactionSource = toggleInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = { isExpanded = !isExpanded },
+                    )
+                    .semantics { contentDescription = toggleLabel },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                VayuColorText(
+                    text = toggleLabel,
+                    style = buttonStyle,
+                    color = { colors.accentText },
+                    maxLines = 1,
+                )
             }
         }
     }

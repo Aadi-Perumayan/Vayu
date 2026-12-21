@@ -520,6 +520,22 @@
     <string name="stats_section_monthly">Monthly</string>
     <string name="stats_month_prev_cd">Previous month</string>
     <string name="stats_month_next_cd">Next month</string>
+    <string name="stats_all_time">All time</string>
+    <string name="stats_all_time_chip_cd">Toggle all time range</string>
+    <string name="stats_no_data_for_month">No data for this month</string>
+    <string name="stats_card_playlists">Playlists</string>
+    <string name="stats_playlists_empty">No playlists yet</string>
+    <string name="stats_playlists_row_count">Playlists</string>
+    <string name="stats_playlists_row_tracks">Tracks in playlists</string>
+    <string name="stats_playlists_row_duration">Total duration</string>
+    <string name="stats_playlists_row_largest">Largest playlist</string>
+    <string name="stats_playlists_show_all">Show all (%1$d)</string>
+    <string name="stats_playlists_show_less">Show less</string>
+    <string name="stats_playlists_row_cd">%1$s, %2$s, %3$s</string>
+    <plurals name="stats_playlists_plays_count">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
     <string name="stats_monthly_empty_past">Nothing recorded in this month</string>
     <string name="stats_card_monthly_listening">Listening time and active days</string>
     <string name="stats_monthly_compare_up">+%1$s%% from last month</string>

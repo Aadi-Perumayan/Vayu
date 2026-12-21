@@ -36,6 +36,22 @@ abstract class PlayHistoryDao {
 
     @Query(
         """
+        SELECT trackId, title, artist, genre, trackAddedAt, startedAt, utcOffsetMinutes, listenedMs, endReason, counted
+        FROM play_history
+        WHERE startedAt >= :startMs AND startedAt < :endMs
+        ORDER BY startedAt ASC, id ASC
+        """,
+    )
+    abstract fun observeStatsHistoryInRange(
+        startMs: Long,
+        endMs: Long,
+    ): Flow<List<PlayHistoryStatsProjection>>
+
+    @Query("SELECT MIN(startedAt) FROM play_history")
+    abstract fun observeEarliestStartedAt(): Flow<Long?>
+
+    @Query(
+        """
         SELECT t.* FROM play_history h
         INNER JOIN tracks t ON h.trackId = t.mediaStoreId
         WHERE t.isVisible = 1

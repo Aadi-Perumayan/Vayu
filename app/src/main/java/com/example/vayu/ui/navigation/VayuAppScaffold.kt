@@ -226,6 +226,7 @@ fun VayuAppScaffold(
         visibleEntries.any { entry ->
             val route = entry.destination.route
             route == ROUTE_ALBUM_DETAIL ||
+                route == ROUTE_ARTIST_DETAIL ||
                 route == ROUTE_PLAYLIST_DETAIL ||
                 route == ROUTE_SMART_PLAYLIST_DETAIL
         }
@@ -742,6 +743,10 @@ fun VayuAppScaffold(
                                     fromRoute = fromRoute,
                                     toRoute = toRoute,
                                     useTwoPane = adaptive.useTwoPaneMasterDetail,
+                                ) || isArtistFlyingCoverRoute(
+                                    fromRoute = fromRoute,
+                                    toRoute = toRoute,
+                                    useTwoPane = adaptive.useTwoPaneMasterDetail,
                                 ) || isPlaylistFlyingCoverRoute(
                                     fromRoute = fromRoute,
                                     toRoute = toRoute,
@@ -773,6 +778,10 @@ fun VayuAppScaffold(
                                 tabDefaultSpec.popEnter
                             } else {
                                 val flyingCover = isAlbumFlyingCoverRoute(
+                                    fromRoute = toRoute,
+                                    toRoute = fromRoute,
+                                    useTwoPane = adaptive.useTwoPaneMasterDetail,
+                                ) || isArtistFlyingCoverRoute(
                                     fromRoute = toRoute,
                                     toRoute = fromRoute,
                                     useTwoPane = adaptive.useTwoPaneMasterDetail,
@@ -1038,15 +1047,29 @@ fun VayuAppScaffold(
                     BackHandler(enabled = currentRoute == VayuDestination.ARTISTS.route) {
                         onSelectTab(VayuDestination.HOME)
                     }
-                    CenteredMaxWidthContainer(maxWidth = 1120.dp) {
-                        ArtistsScreen(
-                            contentPadding = tabDockClearancePadding,
-                            isTabVisible = currentRoute == VayuDestination.ARTISTS.route,
-                            onOpenArtist = { artistName ->
-                                navController.navigate("artist/${Uri.encode(artistName)}")
-                            },
-                            onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
-                        )
+                    val tabTransition = this@composable.transition
+                    val enableArtistsSharedElement = shouldEnableTabSharedElement(
+                        tab = VayuDestination.ARTISTS,
+                        selectedTabRoute = currentRoute,
+                        isTabSettled = tabTransition.currentState == EnterExitState.Visible &&
+                            tabTransition.targetState == EnterExitState.Visible,
+                        isDetailTransitionForThisTab = !hasMultipleMainTabsComposed &&
+                            hasFlyingDetailVisible &&
+                            visibleMainTabRoutes.singleOrNull() == VayuDestination.ARTISTS.route,
+                        hasMultipleMainTabsComposed = hasMultipleMainTabsComposed,
+                    )
+                    CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                        CenteredMaxWidthContainer(maxWidth = 1120.dp) {
+                            ArtistsScreen(
+                                contentPadding = tabDockClearancePadding,
+                                isTabVisible = currentRoute == VayuDestination.ARTISTS.route,
+                                enableSharedElement = enableArtistsSharedElement,
+                                onOpenArtist = { artistName ->
+                                    navController.navigate("artist/${Uri.encode(artistName)}")
+                                },
+                                onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
+                            )
+                        }
                     }
                 }
             }
@@ -1110,36 +1133,64 @@ fun VayuAppScaffold(
             composable(
                 route = ROUTE_ARTIST_DETAIL,
                 arguments = listOf(navArgument("artistName") { type = NavType.StringType }),
-                enterTransition = { detailSlideSpec.enter },
+                enterTransition = {
+                    val flying = isArtistFlyingCoverRoute(
+                        fromRoute = initialState.destination.route,
+                        toRoute = targetState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).enter
+                },
                 exitTransition = { detailSlideSpec.exit },
                 popEnterTransition = { detailSlideSpec.popEnter },
-                popExitTransition = { detailSlideSpec.popExit },
+                popExitTransition = {
+                    val flying = isArtistFlyingCoverRoute(
+                        fromRoute = targetState.destination.route,
+                        toRoute = initialState.destination.route,
+                        useTwoPane = adaptive.useTwoPaneMasterDetail,
+                    )
+                    transitionTable.getValue(
+                        selectTransitionKind(
+                            destinationType = VayuDestinationType.DETAIL,
+                            reducedMotion = motion.reducedMotion,
+                            flyingCoverActive = flying,
+                        ),
+                    ).popExit
+                },
             ) { entry ->
                 val artistName = Uri.decode(entry.arguments?.getString("artistName").orEmpty())
                 val navigateBackFromArtist = { popBackOnce(navController, entry) }
                 BackHandler(enabled = currentRoute == ROUTE_ARTIST_DETAIL) {
                     navigateBackFromArtist()
                 }
-                CenteredMaxWidthContainer {
-                    ArtistDetailScreen(
-                        artistName = artistName,
-                        contentPadding = detailDockClearancePadding,
-                        onNavigateBack = navigateBackFromArtist,
-                        onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
-                        favoriteIds = favoriteIds,
-                        onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
-                        onSetFavorites = onSetFavorites,
-                        onDeleteTracks = onRequestDeleteTracks,
-                        onOpenAlbum = { albumKey ->
-                            navController.navigate("album/${Uri.encode(albumKey)}")
-                        },
-                        isFrontScreen = !isNowPlayingOpen && currentRoute == ROUTE_ARTIST_DETAIL,
-                        coverGradientEnabled = coverGradientEnabled,
-                        coverGradientStrength = coverGradientStrength,
-                        dynamicArtworkEnabled = dynamicArtworkEnabled,
-                        isDarkAppearance = isDarkAppearance,
-                        embeddedArtworkLoader = embeddedArtworkLoader,
-                    )
+                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                    CenteredMaxWidthContainer {
+                        ArtistDetailScreen(
+                            artistName = artistName,
+                            contentPadding = detailDockClearancePadding,
+                            onNavigateBack = navigateBackFromArtist,
+                            onOpenTrackOptions = { track, context -> trackForOptionsPayload = track to context },
+                            favoriteIds = favoriteIds,
+                            onAddTracksToPlaylist = { tracks -> tracksForPlaylist = tracks },
+                            onSetFavorites = onSetFavorites,
+                            onDeleteTracks = onRequestDeleteTracks,
+                            onOpenAlbum = { albumKey ->
+                                navController.navigate("album/${Uri.encode(albumKey)}")
+                            },
+                            isFrontScreen = !isNowPlayingOpen && currentRoute == ROUTE_ARTIST_DETAIL,
+                            coverGradientEnabled = coverGradientEnabled,
+                            coverGradientStrength = coverGradientStrength,
+                            dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            isDarkAppearance = isDarkAppearance,
+                            embeddedArtworkLoader = embeddedArtworkLoader,
+                        )
+                    }
                 }
             }
             composable(VayuDestination.STATS.route) {
@@ -1153,6 +1204,9 @@ fun VayuAppScaffold(
                             isTabVisible = currentRoute == VayuDestination.STATS.route,
                             isRecapAvailable = recapState.isLatestRecapAvailable,
                             onOpenRecap = { recapViewModel.openLatestRecap(markShown = false) },
+                            onOpenPlaylist = { playlistId ->
+                                navController.navigate("playlist/$playlistId")
+                            },
                         )
                     }
                 }
@@ -2062,6 +2116,14 @@ private fun isAlbumFlyingCoverRoute(
 ): Boolean = !useTwoPane &&
     (fromRoute == VayuDestination.HOME.route || fromRoute == VayuDestination.ALBUMS.route) &&
     toRoute == ROUTE_ALBUM_DETAIL
+
+private fun isArtistFlyingCoverRoute(
+    fromRoute: String?,
+    toRoute: String?,
+    useTwoPane: Boolean,
+): Boolean = !useTwoPane &&
+    fromRoute == VayuDestination.ARTISTS.route &&
+    toRoute == ROUTE_ARTIST_DETAIL
 
 private fun isPlaylistFlyingCoverRoute(
     fromRoute: String?,
