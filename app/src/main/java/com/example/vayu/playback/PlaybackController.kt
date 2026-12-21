@@ -136,12 +136,7 @@ class PlaybackController @Inject constructor(
             initialValue = false,
         )
 
-    val visualizerEnabled: StateFlow<Boolean> =
-        preferencesRepository.visualizerEnabled.stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = false,
-        )
+    val lastPlaybackError: StateFlow<String?> = audioToolsBridge.lastPlaybackError
 
     val replayGainMode: StateFlow<ReplayGainMode> =
         preferencesRepository.replayGainMode.stateIn(
@@ -283,12 +278,12 @@ class PlaybackController @Inject constructor(
 
     fun playShuffled(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        val randomStart = tracks.indices.random()
+        val orderedTracks = ShuffleQueueOrder.shuffledQueue(tracks)
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
-            val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
+            val mediaItems = orderedTracks.map { MediaItemMapper.toMediaItem(it) }
+            controller.setMediaItems(mediaItems, 0, 0L)
             controller.shuffleModeEnabled = true
-            controller.setMediaItems(mediaItems, randomStart, 0L)
             controller.prepare()
             controller.play()
             syncFromController(controller)
@@ -491,8 +486,10 @@ class PlaybackController @Inject constructor(
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
             if (controller.mediaItemCount == 0) return@launch
-            if (controller.playbackState == Player.STATE_IDLE) {
+            if (controller.playbackState == Player.STATE_IDLE || controller.playerError != null) {
                 controller.prepare()
+            } else if (controller.playbackState == Player.STATE_ENDED) {
+                controller.seekTo(controller.currentMediaItemIndex.coerceAtLeast(0), 0L)
             }
             if (!controller.isPlaying) {
                 controller.play()
@@ -533,8 +530,10 @@ class PlaybackController @Inject constructor(
             if (controller.isPlaying) {
                 controller.pause()
             } else {
-                if (controller.playbackState == Player.STATE_IDLE) {
+                if (controller.playbackState == Player.STATE_IDLE || controller.playerError != null) {
                     controller.prepare()
+                } else if (controller.playbackState == Player.STATE_ENDED) {
+                    controller.seekTo(controller.currentMediaItemIndex.coerceAtLeast(0), 0L)
                 }
                 controller.play()
             }
@@ -896,12 +895,6 @@ class PlaybackController @Inject constructor(
     fun setReplayGainEnabled(enabled: Boolean) {
         scope.launch {
             preferencesRepository.setReplayGainEnabled(enabled)
-        }
-    }
-
-    fun setVisualizerEnabled(enabled: Boolean) {
-        scope.launch {
-            preferencesRepository.setVisualizerEnabled(enabled)
         }
     }
 

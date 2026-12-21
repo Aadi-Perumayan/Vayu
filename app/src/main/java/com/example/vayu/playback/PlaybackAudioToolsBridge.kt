@@ -22,6 +22,13 @@ class PlaybackAudioToolsBridge @Inject constructor() {
     private val _isEqualizerSheetOpen = MutableStateFlow(false)
     val isEqualizerSheetOpen: StateFlow<Boolean> = _isEqualizerSheetOpen.asStateFlow()
 
+    private val _lastPlaybackError = MutableStateFlow<String?>(null)
+    val lastPlaybackError: StateFlow<String?> = _lastPlaybackError.asStateFlow()
+
+    fun recordPlaybackError(errorCodeName: String, timestampIso: String) {
+        _lastPlaybackError.value = "$errorCodeName @ $timestampIso"
+    }
+
     @Volatile
     private var readBuiltInPresetHandler: ((Int) -> List<Int>?)? = null
 

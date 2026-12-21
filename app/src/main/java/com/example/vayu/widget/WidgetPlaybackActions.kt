@@ -195,6 +195,11 @@ class WidgetPlayPauseAction : BaseWidgetPlaybackAction() {
             return
         }
         if (controller.mediaItemCount > 0) {
+            if (controller.playbackState == Player.STATE_IDLE || controller.playerError != null) {
+                controller.prepare()
+            } else if (controller.playbackState == Player.STATE_ENDED) {
+                controller.seekTo(controller.currentMediaItemIndex.coerceAtLeast(0), 0L)
+            }
             controller.play()
             return
         }

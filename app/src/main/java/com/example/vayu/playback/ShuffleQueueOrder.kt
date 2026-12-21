@@ -120,4 +120,16 @@ internal object ShuffleQueueOrder {
 
         return result
     }
+
+    /**
+     * Returns a shuffled copy of the entire [items] list so every track is enqueued exactly once
+     * in random order rather than picking a single random item.
+     */
+    fun <T> shuffledQueue(
+        items: List<T>,
+        random: Random = Random.Default,
+    ): List<T> {
+        if (items.size <= 1) return items.toList()
+        return items.shuffled(random)
+    }
 }

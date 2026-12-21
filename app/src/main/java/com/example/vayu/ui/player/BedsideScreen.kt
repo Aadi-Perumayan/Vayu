@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -410,6 +412,8 @@ fun BedsideScreen(
     val rootInteraction = remember { MutableInteractionSource() }
     val bedsideColors = remember { BedsidePalette.toVayuColors() }
     val density = LocalDensity.current
+    val latestControlsVisible by rememberUpdatedState(controlsVisible)
+    val latestWakeControls by rememberUpdatedState(wakeControls)
 
     VayuAlwaysDarkScope(
         darkCoverPalette = null,
@@ -436,6 +440,20 @@ fun BedsideScreen(
                         }
                     }
                     .background(BedsidePalette.Background)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (!latestControlsVisible) {
+                                    val anyUp = event.changes.any { !it.pressed && it.previousPressed }
+                                    event.changes.forEach { it.consume() }
+                                    if (anyUp) {
+                                        latestWakeControls()
+                                    }
+                                }
+                            }
+                        }
+                    }
                     .clickable(
                         interactionSource = rootInteraction,
                         indication = null,

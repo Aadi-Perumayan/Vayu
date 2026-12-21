@@ -446,6 +446,7 @@ fun SettingsScreen(
         }.getOrNull()
         val versionName = pkgInfo?.versionName ?: com.example.vayu.BuildConfig.VERSION_NAME
         val versionCode = pkgInfo?.longVersionCode ?: com.example.vayu.BuildConfig.VERSION_CODE.toLong()
+        val lastError = viewModel.lastPlaybackError.value ?: "none"
         val diagnosticText = buildString {
             appendLine("App: Vayu $versionName ($versionCode)")
             appendLine("Build type: ${com.example.vayu.BuildConfig.BUILD_TYPE}")
@@ -453,6 +454,7 @@ fun SettingsScreen(
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("All files access: ${if (hasAllFilesAccess) "granted" else "denied"}")
             appendLine("Notifications: ${if (hasNotificationPermission) "granted" else "denied"}")
+            appendLine("Last playback error: $lastError")
             append("Tracks: ${uiState.totalTrackCount}")
         }
         val clipboard = context.getSystemService(ClipboardManager::class.java)

@@ -388,7 +388,7 @@ fun VayuAppScaffold(
     val resumePlaybackEnabled by playbackController.resumePlaybackEnabled.collectAsStateWithLifecycle()
     val playbackSpeed by playbackController.playbackSpeed.collectAsStateWithLifecycle()
     val playbackPitchSemitones by playbackController.playbackPitchSemitones.collectAsStateWithLifecycle()
-    val visualizerEnabled by playbackController.visualizerEnabled.collectAsStateWithLifecycle()
+    var visualizerEnabled by rememberSaveable(isNowPlayingOpen) { mutableStateOf(false) }
 
     val isNowPlayingVisualizerActive =
         isNowPlayingOpen && playbackState.isLoaded && !isFocusModeOpen && !isBedsideModeOpen && visualizerEnabled
@@ -1534,7 +1534,7 @@ fun VayuAppScaffold(
                     coverColorSample = nowPlayingColorSample,
                     visualizerEnabled = visualizerEnabled,
                     isVisualizerLoopActive = isNowPlayingVisualizerActive,
-                    onToggleVisualizer = playbackController::setVisualizerEnabled,
+                    onToggleVisualizer = { visualizerEnabled = it },
                     onSampleVisualizerFrame = playbackController::sampleVisualizerFrame,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@AnimatedVisibility,

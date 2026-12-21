@@ -199,6 +199,7 @@ class SettingsViewModel @Inject constructor(
 
     private val _backupState = MutableStateFlow(BackupUiState())
     val backupState: StateFlow<BackupUiState> = _backupState
+    val lastPlaybackError: StateFlow<String?> = audioToolsBridge.lastPlaybackError
 
     private val folderStats = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val isLoadingFolders = MutableStateFlow(false)
