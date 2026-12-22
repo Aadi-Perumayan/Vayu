@@ -232,6 +232,7 @@ class WidgetPlayPauseAction : BaseWidgetPlaybackAction() {
             WidgetResumeStrategy.PLAY_REMEMBERED_TRACK -> {
                 val track = libraryTracks[plan.startIndex]
                 val mediaItem = MediaItemMapper.toMediaItem(track)
+                entryPoint.playbackSourceRepository().clearSource()
                 controller.shuffleModeEnabled = false
                 controller.setMediaItems(listOf(mediaItem), 0, 0L)
                 controller.prepare()
@@ -243,6 +244,7 @@ class WidgetPlayPauseAction : BaseWidgetPlaybackAction() {
             WidgetResumeStrategy.SHUFFLE_LIBRARY -> {
                 val mediaItems = libraryTracks.map { MediaItemMapper.toMediaItem(it) }
                 val randomStart = libraryTracks.indices.random()
+                entryPoint.playbackSourceRepository().clearSource()
                 controller.shuffleModeEnabled = true
                 controller.setMediaItems(mediaItems, randomStart, 0L)
                 controller.prepare()

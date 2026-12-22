@@ -84,33 +84,6 @@ fun NowPlayingOptionsSheet(
         paneTitle = trackTitle,
         returnFocusRequester = returnFocusRequester,
     ) {
-        ActionRow(
-            icon = VayuIcons.Shuffle,
-            label = "Shuffle",
-            trailingText = if (playbackState.shuffleEnabled) "On" else "Off",
-            accentHighlight = playbackState.shuffleEnabled,
-            onClick = {
-                onDismiss()
-                onToggleShuffle()
-            },
-        )
-        ActionRow(
-            icon = if (playbackState.repeatMode == RepeatMode.ONE) {
-                VayuIcons.RepeatOne
-            } else {
-                VayuIcons.Repeat
-            },
-            label = "Repeat",
-            trailingText = repeatStatus,
-            accentHighlight = playbackState.repeatMode != RepeatMode.OFF,
-            onClick = {
-                onDismiss()
-                onCycleRepeat()
-            },
-        )
-
-        ActionGroupDivider()
-
         SpeedAndPitchSection(
             speed = playbackSpeed,
             pitchSemitones = playbackPitchSemitones,
@@ -173,16 +146,6 @@ fun NowPlayingOptionsSheet(
         ActionGroupDivider()
 
         ActionRow(
-            icon = VayuIcons.Moon,
-            label = "Sleep timer",
-            trailingText = timerStatus,
-            accentHighlight = sleepTimerState.isActive,
-            onClick = {
-                onDismiss()
-                onOpenSleepTimer()
-            },
-        )
-        ActionRow(
             icon = VayuIcons.Equalizer,
             label = "Equalizer",
             onClick = {
@@ -196,22 +159,6 @@ fun NowPlayingOptionsSheet(
             onClick = {
                 onDismiss()
                 onOpenPlaybackSettings()
-            },
-        )
-        ActionRow(
-            icon = VayuIcons.Focus,
-            label = "Focus mode",
-            onClick = {
-                onDismiss()
-                onOpenFocusMode()
-            },
-        )
-        ActionRow(
-            icon = VayuIcons.Bedside,
-            label = "Bedside mode",
-            onClick = {
-                onDismiss()
-                onOpenBedsideMode()
             },
         )
 

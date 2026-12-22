@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -293,7 +294,7 @@ internal fun NowPlayingFlatSeekSection(
 }
 
 @Composable
-private fun NowPlayingFlatSeekBar(
+internal fun NowPlayingFlatSeekBar(
     durationMs: Long,
     progressFractionProvider: () -> Float,
     displayPositionMsProvider: () -> Long,
@@ -306,6 +307,7 @@ private fun NowPlayingFlatSeekBar(
     onSeekFinished: (Long) -> Unit,
     onSeekCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    seekBarContentDescription: String = "Seek bar",
 ) {
     val motion = VayuThemeTokens.motion
     val progressBarStyle = VayuThemeTokens.progressBarStyle
@@ -336,6 +338,7 @@ private fun NowPlayingFlatSeekBar(
                 val dur = latestDuration
                 val pos = displayPositionMsProvider()
                 val frac = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
+                contentDescription = seekBarContentDescription
                 stateDescription = formatSeekStateDescription(pos, dur)
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     current = frac,

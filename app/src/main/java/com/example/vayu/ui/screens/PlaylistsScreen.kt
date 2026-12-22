@@ -1937,8 +1937,20 @@ fun PlaylistDetailScreen(
 
                         item(key = "detail_actions", contentType = "detail_actions") {
                             DetailPlayShuffleRow(
-                                onPlayAll = { viewModel.playTracks(tracksList, 0, shuffleEnabled = false) },
-                                onShuffle = { viewModel.shuffleTracks(tracksList) },
+                                onPlayAll = {
+                                    viewModel.playTracks(
+                                        tracksList,
+                                        0,
+                                        shuffleEnabled = false,
+                                        sourcePlaylistId = if (!isReadOnly) playlistId else null,
+                                    )
+                                },
+                                onShuffle = {
+                                    viewModel.shuffleTracks(
+                                        tracksList,
+                                        sourcePlaylistId = if (!isReadOnly) playlistId else null,
+                                    )
+                                },
                                 enabled = availableTracks.isNotEmpty() && !isReorderMode,
                                 modifier = Modifier.padding(
                                     top = spacing.component,
@@ -2038,7 +2050,11 @@ fun PlaylistDetailScreen(
                                     if (selection.isActive) {
                                         selection.toggle(entry.entryId)
                                     } else if (isAvailable) {
-                                        viewModel.playTracks(tracksList, index)
+                                        viewModel.playTracks(
+                                            tracksList,
+                                            index,
+                                            sourcePlaylistId = if (!isReadOnly) playlistId else null,
+                                        )
                                     } else {
                                         viewModel.notifyUnavailableTrack()
                                     }
@@ -2116,7 +2132,11 @@ fun PlaylistDetailScreen(
                     SelectionActionBar(
                         allSelectedFavorited = allFav,
                         onPlay = {
-                            viewModel.playTracks(selectedTracks, 0)
+                            viewModel.playTracks(
+                                selectedTracks,
+                                0,
+                                sourcePlaylistId = if (!isReadOnly) playlistId else null,
+                            )
                             selection.clear()
                         },
                         onPlayNext = {

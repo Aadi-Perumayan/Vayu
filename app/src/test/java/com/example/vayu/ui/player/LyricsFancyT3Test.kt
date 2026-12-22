@@ -287,6 +287,108 @@ class LyricsFancyT3Test {
         assertEquals(660, bothOverlays.targetCenterYInListViewportPx)
         assertEquals(660, bothOverlays.topPaddingPx)
         assertEquals(740, bothOverlays.bottomPaddingPx)
+
+        // Full-screen anchor fraction (38% from top) leaves 62% bottom padding for last line
+        val fullScreenAnchored = computeFancyLyricsCenteringMetrics(
+            listViewportHeightPx = 1000,
+            anchorFraction = CURRENT_LINE_ANCHOR_FRACTION,
+        )
+        assertEquals(1000, fullScreenAnchored.visibleHeightPx)
+        assertEquals(380, fullScreenAnchored.targetCenterYInListViewportPx)
+        assertEquals(380, fullScreenAnchored.topPaddingPx)
+        assertEquals(620, fullScreenAnchored.bottomPaddingPx)
+
+        // Focus mode anchor fraction (50% centered) is symmetrical
+        val focusCentered = computeFancyLyricsCenteringMetrics(
+            listViewportHeightPx = 500,
+            anchorFraction = FOCUS_LYRICS_ANCHOR_FRACTION,
+        )
+        assertEquals(250, focusCentered.targetCenterYInListViewportPx)
+        assertEquals(250, focusCentered.topPaddingPx)
+        assertEquals(250, focusCentered.bottomPaddingPx)
+    }
+
+    @Test
+    fun isFocusUserScrollActive_ignoresProgrammaticScrollAndRespectsTouchDragAndUserFling() {
+        assertFalse(
+            isFocusUserScrollActive(
+                isPointerDown = false,
+                isDragging = false,
+                isScrollInProgress = true,
+                isProgrammaticScroll = true,
+            ),
+        )
+        assertTrue(
+            isFocusUserScrollActive(
+                isPointerDown = false,
+                isDragging = false,
+                isScrollInProgress = true,
+                isProgrammaticScroll = false,
+            ),
+        )
+        assertTrue(
+            isFocusUserScrollActive(
+                isPointerDown = true,
+                isDragging = false,
+                isScrollInProgress = false,
+                isProgrammaticScroll = true,
+            ),
+        )
+        assertTrue(
+            isFocusUserScrollActive(
+                isPointerDown = false,
+                isDragging = true,
+                isScrollInProgress = false,
+                isProgrammaticScroll = true,
+            ),
+        )
+        assertFalse(
+            isFocusUserScrollActive(
+                isPointerDown = false,
+                isDragging = false,
+                isScrollInProgress = false,
+                isProgrammaticScroll = false,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldReleaseSeekHold_releasesWithinToleranceOrAfterTimeout() {
+        assertFalse(
+            shouldReleaseSeekHold(
+                holdTargetMs = null,
+                holdStartedAtMs = 1_000L,
+                playerPositionMs = 10_000L,
+                nowElapsedMs = 5_000L,
+            ),
+        )
+        // Stale player position before timeout keeps holding
+        assertFalse(
+            shouldReleaseSeekHold(
+                holdTargetMs = 60_000L,
+                holdStartedAtMs = 1_000L,
+                playerPositionMs = 10_000L,
+                nowElapsedMs = 1_400L,
+            ),
+        )
+        // Within 500ms tolerance releases immediately
+        assertTrue(
+            shouldReleaseSeekHold(
+                holdTargetMs = 60_000L,
+                holdStartedAtMs = 1_000L,
+                playerPositionMs = 59_500L,
+                nowElapsedMs = 1_200L,
+            ),
+        )
+        // Timeout at 1000ms releases even if player position hasn't caught up
+        assertTrue(
+            shouldReleaseSeekHold(
+                holdTargetMs = 60_000L,
+                holdStartedAtMs = 1_000L,
+                playerPositionMs = 10_000L,
+                nowElapsedMs = 2_000L,
+            ),
+        )
     }
 
     @Test

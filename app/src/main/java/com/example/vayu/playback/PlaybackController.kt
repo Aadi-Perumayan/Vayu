@@ -62,6 +62,7 @@ class PlaybackController @Inject constructor(
     private val trackDao: TrackDao,
     private val audioToolsBridge: PlaybackAudioToolsBridge,
     private val preferencesRepository: PreferencesRepository,
+    private val playbackSourceRepository: PlaybackSourceRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectMutex = Mutex()
@@ -81,11 +82,15 @@ class PlaybackController @Inject constructor(
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
+    val sourcePlaylistId: StateFlow<Long?> = playbackSourceRepository.sourcePlaylistId
+    val sourcePlaylistName: StateFlow<String?> = playbackSourceRepository.sourcePlaylistNameState
+
     data class PendingResumePrompt(
         val tracks: List<Track>,
         val startIndex: Int,
         val shuffleEnabled: Boolean?,
         val savedPositionMs: Long,
+        val sourcePlaylistId: Long? = null,
     )
 
     private val _pendingResumePrompt = MutableStateFlow<PendingResumePrompt?>(null)
@@ -187,6 +192,7 @@ class PlaybackController @Inject constructor(
         tracks: List<Track>,
         startIndex: Int,
         shuffleEnabled: Boolean? = null,
+        sourcePlaylistId: Long? = null,
     ) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
@@ -207,6 +213,7 @@ class PlaybackController @Inject constructor(
                         startIndex = safeIndex,
                         shuffleEnabled = shuffleEnabled,
                         savedPositionMs = savedPositionMs!!,
+                        sourcePlaylistId = sourcePlaylistId,
                     )
                     return@launch
                 }
@@ -216,6 +223,7 @@ class PlaybackController @Inject constructor(
                 startIndex = safeIndex,
                 shuffleEnabled = shuffleEnabled,
                 startPositionMs = 0L,
+                sourcePlaylistId = sourcePlaylistId,
             )
         }
     }
@@ -233,6 +241,7 @@ class PlaybackController @Inject constructor(
                 startIndex = prompt.startIndex,
                 shuffleEnabled = prompt.shuffleEnabled,
                 startPositionMs = if (resume) prompt.savedPositionMs else 0L,
+                sourcePlaylistId = prompt.sourcePlaylistId,
             )
         }
     }
@@ -263,11 +272,17 @@ class PlaybackController @Inject constructor(
         startIndex: Int,
         shuffleEnabled: Boolean?,
         startPositionMs: Long,
+        sourcePlaylistId: Long? = null,
     ) {
         val controller = getOrConnectController() ?: return
         val mediaItems = tracks.map { MediaItemMapper.toMediaItem(it) }
         if (shuffleEnabled != null) {
             controller.shuffleModeEnabled = shuffleEnabled
+        }
+        if (sourcePlaylistId != null && sourcePlaylistId > 0L) {
+            playbackSourceRepository.setPlaylistSource(sourcePlaylistId)
+        } else {
+            playbackSourceRepository.clearSource()
         }
         controller.setMediaItems(mediaItems, startIndex, startPositionMs.coerceAtLeast(0L))
         controller.prepare()
@@ -276,12 +291,20 @@ class PlaybackController @Inject constructor(
         persistQueueSnapshot(controller)
     }
 
-    fun playShuffled(tracks: List<Track>) {
+    fun playShuffled(
+        tracks: List<Track>,
+        sourcePlaylistId: Long? = null,
+    ) {
         if (tracks.isEmpty()) return
         val orderedTracks = ShuffleQueueOrder.shuffledQueue(tracks)
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
             val mediaItems = orderedTracks.map { MediaItemMapper.toMediaItem(it) }
+            if (sourcePlaylistId != null && sourcePlaylistId > 0L) {
+                playbackSourceRepository.setPlaylistSource(sourcePlaylistId)
+            } else {
+                playbackSourceRepository.clearSource()
+            }
             controller.setMediaItems(mediaItems, 0, 0L)
             controller.shuffleModeEnabled = true
             controller.prepare()
@@ -301,6 +324,7 @@ class PlaybackController @Inject constructor(
             val controller = getOrConnectController() ?: return@launch
             val items = tracks.map { MediaItemMapper.toMediaItem(it) }
             if (controller.mediaItemCount == 0) {
+                playbackSourceRepository.clearSource()
                 controller.setMediaItems(items, 0, 0L)
                 controller.prepare()
                 controller.play()
@@ -330,6 +354,7 @@ class PlaybackController @Inject constructor(
             val controller = getOrConnectController() ?: return@launch
             val items = tracks.map { MediaItemMapper.toMediaItem(it) }
             if (controller.mediaItemCount == 0) {
+                playbackSourceRepository.clearSource()
                 controller.setMediaItems(items, 0, 0L)
                 controller.prepare()
                 controller.play()
@@ -475,6 +500,7 @@ class PlaybackController @Inject constructor(
     fun clearQueue() {
         scope.launch {
             val controller = getOrConnectController() ?: return@launch
+            playbackSourceRepository.clearSource()
             controller.clearMediaItems()
             controller.stop()
             syncFromController(controller)
@@ -513,6 +539,9 @@ class PlaybackController @Inject constructor(
                 targetTrack = targetTrack,
             )
             if (plan.tracks.isEmpty()) return@launch
+            if (plan.tracks !== savedQueue) {
+                playbackSourceRepository.clearSource()
+            }
             val controller = getOrConnectController() ?: return@launch
             val mediaItems = plan.tracks.map { MediaItemMapper.toMediaItem(it) }
             controller.setMediaItems(mediaItems, plan.startIndex, plan.positionMs)

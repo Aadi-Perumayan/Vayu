@@ -810,6 +810,23 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    val queueSourcePlaylistId: Flow<Long?> = dataStore.data.map { prefs ->
+        prefs[KEY_QUEUE_SOURCE_PLAYLIST_ID]?.takeIf { it > 0L }
+    }
+
+    suspend fun getQueueSourcePlaylistId(): Long? =
+        dataStore.data.first()[KEY_QUEUE_SOURCE_PLAYLIST_ID]?.takeIf { it > 0L }
+
+    suspend fun setQueueSourcePlaylistId(playlistId: Long?) {
+        dataStore.edit { prefs ->
+            if (playlistId != null && playlistId > 0L) {
+                prefs[KEY_QUEUE_SOURCE_PLAYLIST_ID] = playlistId
+            } else {
+                prefs.remove(KEY_QUEUE_SOURCE_PLAYLIST_ID)
+            }
+        }
+    }
+
     suspend fun getRecapLastShownPeriod(): String? =
         dataStore.data.first()[KEY_RECAP_LAST_SHOWN_PERIOD]
 
@@ -973,6 +990,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_HAS_PROMPTED_NOTIFICATIONS = booleanPreferencesKey("has_prompted_notifications")
         val KEY_QUEUE_INDEX = intPreferencesKey("queue_current_index")
         val KEY_QUEUE_POSITION_MS = longPreferencesKey("queue_position_ms")
+        val KEY_QUEUE_SOURCE_PLAYLIST_ID = longPreferencesKey("queue_source_playlist_id")
         val KEY_SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
         val KEY_REPEAT_MODE = stringPreferencesKey("repeat_mode")
         val KEY_REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")

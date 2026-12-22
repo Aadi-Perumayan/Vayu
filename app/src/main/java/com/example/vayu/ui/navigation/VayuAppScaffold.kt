@@ -302,6 +302,8 @@ fun VayuAppScaffold(
     var isFocusVisualizerVisible by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val sourcePlaylistId by playbackController.sourcePlaylistId.collectAsStateWithLifecycle()
+    val sourcePlaylistName by playbackController.sourcePlaylistName.collectAsStateWithLifecycle()
     val recapState by recapViewModel.uiState.collectAsStateWithLifecycle()
     val isFocusShowing = isNowPlayingOpen && isFocusModeOpen && !isBedsideModeOpen && playbackState.isLoaded
     val isBedsideShowingNow = isNowPlayingOpen && isBedsideModeOpen && playbackState.isLoaded
@@ -1707,7 +1709,20 @@ fun VayuAppScaffold(
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = { track -> navigateToArtist(track.artist) },
                 onShowTrackInfo = { track -> trackForInfo = track },
-                onShowAudioInfo = { track -> trackForAudioInfo = track },
+                    onShowAudioInfo = { track -> trackForAudioInfo = track },
+                    sourcePlaylistId = sourcePlaylistId,
+                    sourcePlaylistName = sourcePlaylistName,
+                    onOpenSourcePlaylist = { targetPlaylistId ->
+                        val activeDetailId = navBackStackEntry?.arguments?.getLong("playlistId")
+                        val alreadyOnPlaylistDetail =
+                            currentRoute == ROUTE_PLAYLIST_DETAIL && activeDetailId == targetPlaylistId
+                        isNowPlayingOpen = false
+                        if (!alreadyOnPlaylistDetail) {
+                            navController.navigate("playlist/$targetPlaylistId") {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                 onDeleteTrack = { track -> onRequestDeleteTracks(listOf(track)) },
                 onDeleteTracks = onRequestDeleteTracks,
                 onRetryLyrics = lyricsCoordinator::retryCurrentTrack,
