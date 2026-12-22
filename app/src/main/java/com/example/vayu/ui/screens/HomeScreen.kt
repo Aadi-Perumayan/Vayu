@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
@@ -71,6 +72,8 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.HOME_HERO_SCROLL_COLLAPSE_DISTANCE
+import com.example.vayu.ui.components.HeroScrollMotion
 import com.example.vayu.ui.components.HomeHero
 import com.example.vayu.ui.components.HomeHeroSelection
 import com.example.vayu.ui.components.HomeHeroTopHeader
@@ -113,6 +116,22 @@ fun HomeScreen(
     }
 
     val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val collapseDistancePx = remember(density) {
+        with(density) { HOME_HERO_SCROLL_COLLAPSE_DISTANCE.toPx() }
+    }
+    val heroScrollProgressState = remember(listState, collapseDistancePx) {
+        derivedStateOf {
+            HeroScrollMotion.computeProgress(
+                firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+                collapseDistancePx = collapseDistancePx,
+            )
+        }
+    }
+    val heroScrollProgressProvider: () -> Float = remember(heroScrollProgressState) {
+        { heroScrollProgressState.value }
+    }
     val hasHero = uiState.isLibraryLoaded && uiState.trackCount > 0
     val visibleSections = remember(uiState.homeLayout) {
         uiState.homeLayout.visibleSections()
@@ -263,6 +282,7 @@ fun HomeScreen(
                                 onPlayRandomClick = viewModel::onHeroPlayRandomClick,
                                 onOpenSettings = onOpenSettings,
                                 showTopHeader = heroIsFirst,
+                                scrollProgress = if (heroIsFirst) heroScrollProgressProvider else { { 0f } },
                             )
                             if (!isLastSection) {
                                 Spacer(

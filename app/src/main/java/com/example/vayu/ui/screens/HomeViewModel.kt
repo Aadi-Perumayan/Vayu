@@ -495,7 +495,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Single-coroutine ticker for the 90s batch rotation and 30s highlight rotation.
+     * Single-coroutine ticker for the 90s batch rotation and 20s highlight rotation.
      * Caller must invoke inside `repeatOnLifecycle(STARTED)` and only while Home is the visible tab.
      */
     suspend fun runHeroTicker(reducedMotion: Boolean) {

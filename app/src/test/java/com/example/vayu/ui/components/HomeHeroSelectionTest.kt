@@ -250,4 +250,83 @@ class HomeHeroSelectionTest {
         assertFalse(isHeroPlayTriangleVisible(hasDrawnTracks = true, isPlaying = true))
         assertTrue(isHeroPlayTriangleVisible(hasDrawnTracks = true, isPlaying = false))
     }
+
+    @Test
+    fun highlightIntervalConstant_isTwentySeconds() {
+        assertEquals(20_000L, HERO_HIGHLIGHT_INTERVAL_MS)
+    }
+
+    @Test
+    fun heroScrollMotion_atZero_returnsRestPositionScaleOneAlphaOne() {
+        for (offset in listOf(-176f, -100f, 0f)) {
+            val t = HeroScrollMotion.transform(p = 0f, restOffsetFromApexCenter = offset)
+            assertEquals(0f, t.translationY, 0.0001f)
+            assertEquals(1f, t.scale, 0.0001f)
+            assertEquals(1f, t.alpha, 0.0001f)
+        }
+    }
+
+    @Test
+    fun heroScrollMotion_atPointSix_flattensAllCoversOntoApexCenterLine() {
+        val apexCenterY = 208f
+        val coverCenters = listOf(32f, 108f, 108f, 32f, 208f)
+        for (restCenter in coverCenters) {
+            val restOffset = restCenter - apexCenterY
+            val t = HeroScrollMotion.transform(p = 0.6f, restOffsetFromApexCenter = restOffset)
+            assertEquals(apexCenterY, restCenter + t.translationY, 0.0001f)
+        }
+    }
+
+    @Test
+    fun heroScrollMotion_atOne_givesMinScaleAndZeroAlpha() {
+        val t = HeroScrollMotion.transform(p = 1f, restOffsetFromApexCenter = -176f)
+        assertEquals(176f, t.translationY, 0.0001f)
+        assertEquals(HERO_SCROLL_MIN_SCALE, t.scale, 0.0001f)
+        assertEquals(0f, t.alpha, 0.0001f)
+    }
+
+    @Test
+    fun heroScrollMotion_isMonotonic() {
+        var prev = HeroScrollMotion.transform(p = 0f, restOffsetFromApexCenter = -176f)
+        for (step in 1..100) {
+            val p = step / 100f
+            val cur = HeroScrollMotion.transform(p = p, restOffsetFromApexCenter = -176f)
+            assertTrue("translationY non-decreasing at p=$p", cur.translationY >= prev.translationY - 0.0001f)
+            assertTrue("scale non-increasing at p=$p", cur.scale <= prev.scale + 0.0001f)
+            assertTrue("alpha non-increasing at p=$p", cur.alpha <= prev.alpha + 0.0001f)
+            prev = cur
+        }
+    }
+
+    @Test
+    fun heroScrollMotion_clampsOutsideZeroToOne_andIsDeterministic() {
+        val atZero = HeroScrollMotion.transform(p = 0f, restOffsetFromApexCenter = -100f)
+        val belowZero = HeroScrollMotion.transform(p = -0.5f, restOffsetFromApexCenter = -100f)
+        assertEquals(atZero, belowZero)
+
+        val atOne = HeroScrollMotion.transform(p = 1f, restOffsetFromApexCenter = -100f)
+        val aboveOne = HeroScrollMotion.transform(p = 1.7f, restOffsetFromApexCenter = -100f)
+        assertEquals(atOne, aboveOne)
+
+        val a = HeroScrollMotion.transform(p = 0.53f, restOffsetFromApexCenter = -176f)
+        val b = HeroScrollMotion.transform(p = 0.53f, restOffsetFromApexCenter = -176f)
+        assertEquals(a, b)
+    }
+
+    @Test
+    fun heroScrollMotion_computeProgressAndInteractiveThresholds() {
+        assertEquals(0f, HeroScrollMotion.computeProgress(0, 0, 220f), 0.0001f)
+        assertEquals(0.5f, HeroScrollMotion.computeProgress(0, 110, 220f), 0.0001f)
+        assertEquals(1f, HeroScrollMotion.computeProgress(0, 500, 220f), 0.0001f)
+        assertEquals(1f, HeroScrollMotion.computeProgress(1, 0, 220f), 0.0001f)
+
+        assertEquals(1f, HeroScrollMotion.playTriangleAlphaFactor(0f), 0.0001f)
+        assertEquals(0f, HeroScrollMotion.playTriangleAlphaFactor(0.5f), 0.0001f)
+        assertEquals(0f, HeroScrollMotion.playTriangleAlphaFactor(0.9f), 0.0001f)
+        assertTrue(HeroScrollMotion.isPlayTriangleInteractive(0.5f))
+        assertFalse(HeroScrollMotion.isPlayTriangleInteractive(0.51f))
+
+        assertTrue(HeroScrollMotion.isCoverInteractive(0f))
+        assertFalse(HeroScrollMotion.isCoverInteractive(0.85f))
+    }
 }

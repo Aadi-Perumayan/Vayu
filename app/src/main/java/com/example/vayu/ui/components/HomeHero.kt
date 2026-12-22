@@ -14,6 +14,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,12 +29,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -111,6 +114,7 @@ fun HomeHero(
     modifier: Modifier = Modifier,
     onPlayRandomClick: () -> Unit = {},
     showTopHeader: Boolean = true,
+    scrollProgress: () -> Float = { 0f },
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
@@ -130,9 +134,6 @@ fun HomeHero(
     }
     val heroPrimaryTextColor = remember(isLightHero, colorScheme.onSurface) {
         if (isLightHero) colorScheme.onSurface else Color.White
-    }
-    val heroSecondaryTextColor = remember(isLightHero, colorScheme.onSurface) {
-        if (isLightHero) colorScheme.onSurface.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.70f)
     }
 
     Box(
@@ -270,6 +271,7 @@ fun HomeHero(
                         playTriangleColor = heroPrimaryTextColor,
                         borderColor = heroBorderColor,
                         reducedMotion = motion.reducedMotion,
+                        scrollProgress = scrollProgress,
                         onCoverClick = onCoverClick,
                         onPlayRandomClick = onPlayRandomClick,
                         modifier = Modifier
@@ -286,11 +288,8 @@ fun HomeHero(
                     isPlaying = isPlaying,
                     isLightHero = isLightHero,
                     primaryTextColor = heroPrimaryTextColor,
-                    secondaryTextColor = heroSecondaryTextColor,
                     reducedMotion = motion.reducedMotion,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HOME_HERO_TEXT_HORIZONTAL_PADDING),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -352,10 +351,12 @@ private fun HomeHeroVStage(
     playTriangleColor: Color,
     borderColor: Color,
     reducedMotion: Boolean,
+    scrollProgress: () -> Float,
     onCoverClick: (HeroSlot, Track) -> Unit,
     onPlayRandomClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
     val highlightedSlot = selection.highlightedSlot
     val showPlayTriangle = isHeroPlayTriangleVisible(
         hasDrawnTracks = !selection.isEmpty,
@@ -370,6 +371,22 @@ private fun HomeHeroVStage(
         },
         label = "home_hero_play_triangle_alpha",
     )
+    val isCoversInteractive by remember(reducedMotion, scrollProgress) {
+        derivedStateOf {
+            reducedMotion || HeroScrollMotion.isCoverInteractive(scrollProgress())
+        }
+    }
+    val isPlayTriangleInteractive by remember(reducedMotion, showPlayTriangle, scrollProgress) {
+        derivedStateOf {
+            showPlayTriangle && (reducedMotion || HeroScrollMotion.isPlayTriangleInteractive(scrollProgress()))
+        }
+    }
+    val topRowRestOffsetPx = remember(density) {
+        with(density) { (HOME_HERO_TOP_COVER_CENTER_Y - HOME_HERO_APEX_CENTER_Y).toPx() }
+    }
+    val midRowRestOffsetPx = remember(density) {
+        with(density) { (HOME_HERO_MID_COVER_CENTER_Y - HOME_HERO_APEX_CENTER_Y).toPx() }
+    }
 
     Box(
         modifier = modifier.height(HOME_HERO_STAGE_HEIGHT),
@@ -378,15 +395,18 @@ private fun HomeHeroVStage(
             HomeHeroStageCover(
                 slot = HeroSlot.TOP_LEFT,
                 track = track,
-                size = 64.dp,
+                size = HOME_HERO_TOP_COVER_SIZE,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.TOP_LEFT,
                 borderColor = borderColor,
                 reducedMotion = reducedMotion,
+                restOffsetFromApexCenterPx = topRowRestOffsetPx,
+                scrollProgress = scrollProgress,
+                interactive = isCoversInteractive,
                 onClick = { onCoverClick(HeroSlot.TOP_LEFT, track) },
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = 0.dp, y = 0.dp),
+                    .offset(x = 0.dp, y = HOME_HERO_TOP_COVER_TOP),
             )
         }
 
@@ -394,15 +414,18 @@ private fun HomeHeroVStage(
             HomeHeroStageCover(
                 slot = HeroSlot.MID_LEFT,
                 track = track,
-                size = 72.dp,
+                size = HOME_HERO_MID_COVER_SIZE,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.MID_LEFT,
                 borderColor = borderColor,
                 reducedMotion = reducedMotion,
+                restOffsetFromApexCenterPx = midRowRestOffsetPx,
+                scrollProgress = scrollProgress,
+                interactive = isCoversInteractive,
                 onClick = { onCoverClick(HeroSlot.MID_LEFT, track) },
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = 60.dp, y = 72.dp),
+                    .offset(x = 60.dp, y = HOME_HERO_MID_COVER_TOP),
             )
         }
 
@@ -410,15 +433,18 @@ private fun HomeHeroVStage(
             HomeHeroStageCover(
                 slot = HeroSlot.MID_RIGHT,
                 track = track,
-                size = 72.dp,
+                size = HOME_HERO_MID_COVER_SIZE,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.MID_RIGHT,
                 borderColor = borderColor,
                 reducedMotion = reducedMotion,
+                restOffsetFromApexCenterPx = midRowRestOffsetPx,
+                scrollProgress = scrollProgress,
+                interactive = isCoversInteractive,
                 onClick = { onCoverClick(HeroSlot.MID_RIGHT, track) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-60).dp, y = 72.dp),
+                    .offset(x = (-60).dp, y = HOME_HERO_MID_COVER_TOP),
             )
         }
 
@@ -426,15 +452,18 @@ private fun HomeHeroVStage(
             HomeHeroStageCover(
                 slot = HeroSlot.TOP_RIGHT,
                 track = track,
-                size = 64.dp,
+                size = HOME_HERO_TOP_COVER_SIZE,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.TOP_RIGHT,
                 borderColor = borderColor,
                 reducedMotion = reducedMotion,
+                restOffsetFromApexCenterPx = topRowRestOffsetPx,
+                scrollProgress = scrollProgress,
+                interactive = isCoversInteractive,
                 onClick = { onCoverClick(HeroSlot.TOP_RIGHT, track) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 0.dp, y = 0.dp),
+                    .offset(x = 0.dp, y = HOME_HERO_TOP_COVER_TOP),
             )
         }
 
@@ -442,11 +471,14 @@ private fun HomeHeroVStage(
             HomeHeroStageCover(
                 slot = HeroSlot.APEX,
                 track = track,
-                size = 96.dp,
+                size = HOME_HERO_APEX_COVER_SIZE,
                 cornerRadius = 16.dp,
                 isHighlighted = highlightedSlot == HeroSlot.APEX,
                 borderColor = borderColor,
                 reducedMotion = reducedMotion,
+                restOffsetFromApexCenterPx = 0f,
+                scrollProgress = scrollProgress,
+                interactive = isCoversInteractive,
                 onClick = { onCoverClick(HeroSlot.APEX, track) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -462,7 +494,7 @@ private fun HomeHeroVStage(
             } else {
                 Color.Black.copy(alpha = 0.45f)
             }
-            val semanticsModifier = if (showPlayTriangle) {
+            val semanticsModifier = if (isPlayTriangleInteractive) {
                 Modifier.semantics { contentDescription = playRandomDescription }
             } else {
                 Modifier.clearAndSetSemantics {}
@@ -475,11 +507,14 @@ private fun HomeHeroVStage(
                     .size(HOME_HERO_PLAY_TRIANGLE_TOUCH_SIZE)
                     .zIndex(30f)
                     .testTag("home_hero_play_random")
-                    .graphicsLayer { alpha = playTriangleAlpha }
+                    .graphicsLayer {
+                        val p = if (reducedMotion) 0f else scrollProgress()
+                        alpha = playTriangleAlpha * HeroScrollMotion.playTriangleAlphaFactor(p)
+                    }
                     .then(semanticsModifier)
                     .pressScale(interactionSource)
                     .clickable(
-                        enabled = showPlayTriangle,
+                        enabled = isPlayTriangleInteractive,
                         interactionSource = interactionSource,
                         indication = null,
                         role = Role.Button,
@@ -519,6 +554,9 @@ private fun HomeHeroStageCover(
     isHighlighted: Boolean,
     borderColor: Color,
     reducedMotion: Boolean,
+    restOffsetFromApexCenterPx: Float,
+    scrollProgress: () -> Float,
+    interactive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -538,11 +576,28 @@ private fun HomeHeroStageCover(
             "Play ${track.title}"
         }
     }
+    val semanticsModifier = if (interactive) {
+        Modifier.semantics { contentDescription = description }
+    } else {
+        Modifier.clearAndSetSemantics {}
+    }
 
     Box(
         modifier = modifier
             .size(size)
             .testTag("home_hero_cover_${slot.name.lowercase()}")
+            .graphicsLayer {
+                if (!reducedMotion) {
+                    val t = HeroScrollMotion.transform(
+                        p = scrollProgress(),
+                        restOffsetFromApexCenter = restOffsetFromApexCenterPx,
+                    )
+                    translationY = t.translationY
+                    scaleX = t.scale
+                    scaleY = t.scale
+                    alpha = t.alpha
+                }
+            }
             .pressScale(interactionSource)
             .shadow(
                 elevation = if (isHighlighted) 14.dp else 10.dp,
@@ -553,6 +608,7 @@ private fun HomeHeroStageCover(
             )
             .clip(shape)
             .clickable(
+                enabled = interactive,
                 interactionSource = interactionSource,
                 indication = indication,
                 role = Role.Button,
@@ -582,7 +638,7 @@ private fun HomeHeroStageCover(
                     style = Stroke(width = strokePx),
                 )
             }
-            .semantics { contentDescription = description },
+            .then(semanticsModifier),
     ) {
         AnimatedContent(
             targetState = track,
@@ -620,144 +676,137 @@ private fun HomeHeroTextStack(
     isPlaying: Boolean,
     isLightHero: Boolean,
     primaryTextColor: Color,
-    secondaryTextColor: Color,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val pillDotColor = if (isLightHero) primaryTextColor else colors.accent
+    val innerTagFillColor = remember(isLightHero, primaryTextColor) {
+        if (isLightHero) primaryTextColor.copy(alpha = 0.08f) else primaryTextColor.copy(alpha = 0.14f)
+    }
     val pillAlpha by animateFloatAsState(
         targetValue = if (isPlaying && currentOrLastPlayedTrack != null) 1f else 0f,
         animationSpec = if (reducedMotion) snap() else tween(durationMillis = HOME_HERO_PILL_FADE_MS),
         label = "home_hero_pill_alpha",
     )
 
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (highlightedTrack != null) {
-            AnimatedContent(
-                targetState = highlightedTrack,
-                contentKey = { it.mediaStoreId },
-                transitionSpec = {
-                    if (reducedMotion) {
-                        fadeIn(snap()) togetherWith fadeOut(snap())
-                    } else {
-                        fadeIn(
-                            animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
-                        ) togetherWith fadeOut(
-                            animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
-                        )
-                    }
-                },
-                label = "home_hero_highlighted_line",
-            ) { track ->
-                val highlightedLine = remember(track.title, track.artist) {
-                    if (track.artist.isNotBlank()) {
-                        "${track.title} · ${track.artist}"
-                    } else {
-                        track.title
-                    }
+    BoxWithConstraints(modifier = modifier) {
+        val pillMaxWidth = maxWidth * HOME_HERO_PILL_MAX_WIDTH_FRACTION
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (highlightedTrack != null) {
+                AnimatedContent(
+                    targetState = highlightedTrack,
+                    contentKey = { it.mediaStoreId },
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(snap()) togetherWith fadeOut(snap())
+                        } else {
+                            fadeIn(
+                                animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
+                            ) togetherWith fadeOut(
+                                animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
+                            )
+                        }
+                    },
+                    label = "home_hero_highlighted_line",
+                    modifier = Modifier.padding(horizontal = HOME_HERO_TEXT_HORIZONTAL_PADDING),
+                ) { track ->
+                    Text(
+                        text = track.title,
+                        style = typography.artistMetadata.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = primaryTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                Text(
-                    text = highlightedLine,
-                    style = typography.artistMetadata.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = primaryTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
             }
-        }
 
-        if (currentOrLastPlayedTrack != null) {
-            Spacer(modifier = Modifier.height(12.dp))
+            if (currentOrLastPlayedTrack != null) {
+                Spacer(modifier = Modifier.height(12.dp))
 
-            val pillSemanticsModifier = if (isPlaying) {
-                Modifier
-            } else {
-                Modifier.clearAndSetSemantics {}
-            }
-            Box(
-                modifier = pillSemanticsModifier.graphicsLayer { alpha = pillAlpha },
-            ) {
                 GlassSurface(
                     style = GlassStyle.Floating,
-                    shape = CircleShape,
+                    shape = HomeHeroTitlePillShape,
                     immersiveDark = !isLightHero,
                     surfaceRole = SurfaceRole.PILL,
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.widthIn(
+                        min = HOME_HERO_PILL_MIN_WIDTH,
+                        max = pillMaxWidth,
+                    ),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.padding(
+                            horizontal = HOME_HERO_PILL_HORIZONTAL_PADDING,
+                            vertical = HOME_HERO_PILL_VERTICAL_PADDING,
+                        ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        val pillSemanticsModifier = if (isPlaying) {
+                            Modifier
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        }
                         Box(
-                            modifier = Modifier
-                                .size(6.dp)
+                            modifier = pillSemanticsModifier
+                                .graphicsLayer { alpha = pillAlpha }
                                 .clip(CircleShape)
-                                .drawBehind { drawCircle(pillDotColor) },
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                                .drawBehind { drawRect(innerTagFillColor) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .drawBehind { drawCircle(pillDotColor) },
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.home_hero_now_playing).uppercase(),
+                                    style = typography.supportingLabel.copy(
+                                        fontSize = 12.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 1.sp,
+                                    ),
+                                    color = primaryTextColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         Text(
-                            text = stringResource(R.string.home_hero_now_playing).uppercase(),
-                            style = typography.supportingLabel.copy(
-                                fontSize = 12.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.sp,
+                            text = currentOrLastPlayedTrack.title,
+                            style = typography.nowPlayingTitle.copy(
+                                fontSize = 24.sp,
+                                lineHeight = 30.sp,
+                                fontWeight = FontWeight.Bold,
                             ),
                             color = primaryTextColor,
-                            maxLines = 1,
-                            softWrap = false,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics { heading() },
                         )
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = currentOrLastPlayedTrack.title,
-                style = typography.nowPlayingTitle.copy(
-                    fontSize = 24.sp,
-                    lineHeight = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = primaryTextColor,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { heading() },
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            val metaLine = remember(currentOrLastPlayedTrack.artist, currentOrLastPlayedTrack.album) {
-                listOf(currentOrLastPlayedTrack.artist, currentOrLastPlayedTrack.album)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-            }
-            Text(
-                text = metaLine,
-                style = typography.artistMetadata.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                ),
-                color = secondaryTextColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }
@@ -873,12 +922,24 @@ private const val HOME_HERO_PLAY_TRIANGLE_FADE_MS = 300
 private const val HOME_HERO_PLAY_TRIANGLE_ALPHA = 0.85f
 private const val HOME_HERO_LOGO_SCALE = 1.08f
 
-private val HOME_HERO_BACKDROP_BLUR_RADIUS = 16.dp
+private const val HOME_HERO_PILL_MAX_WIDTH_FRACTION = 0.90f
+
+internal val HOME_HERO_SCROLL_COLLAPSE_DISTANCE = 220.dp
+
+private val HOME_HERO_BACKDROP_BLUR_RADIUS = 8.dp
 private val HOME_HERO_TOP_PADDING = 16.dp
 private val HOME_HERO_BOTTOM_PADDING = 32.dp
 private val HOME_HERO_BOTTOM_RADIUS = 24.dp
 private val HOME_HERO_SHADOW_ELEVATION = 18.dp
 private val HOME_HERO_STAGE_HEIGHT = 256.dp
+private val HOME_HERO_TOP_COVER_SIZE = 64.dp
+private val HOME_HERO_TOP_COVER_TOP = 0.dp
+private val HOME_HERO_MID_COVER_SIZE = 72.dp
+private val HOME_HERO_MID_COVER_TOP = 72.dp
+private val HOME_HERO_APEX_COVER_SIZE = 96.dp
+private val HOME_HERO_TOP_COVER_CENTER_Y = HOME_HERO_TOP_COVER_TOP + HOME_HERO_TOP_COVER_SIZE / 2
+private val HOME_HERO_MID_COVER_CENTER_Y = HOME_HERO_MID_COVER_TOP + HOME_HERO_MID_COVER_SIZE / 2
+private val HOME_HERO_APEX_CENTER_Y = HOME_HERO_STAGE_HEIGHT - HOME_HERO_APEX_COVER_SIZE / 2
 private val HOME_HERO_PLAY_TRIANGLE_BOTTOM_OFFSET = 112.dp
 private val HOME_HERO_PLAY_TRIANGLE_TOUCH_SIZE = 56.dp
 private val HOME_HERO_PLAY_TRIANGLE_ICON_SIZE = 52.dp
@@ -887,11 +948,16 @@ private val HOME_HERO_HEADER_END_PADDING = 12.dp
 private val HOME_HERO_TOP_BAR_STAGE_GAP = 16.dp
 private val HOME_HERO_STAGE_TEXT_GAP = 20.dp
 private val HOME_HERO_TEXT_HORIZONTAL_PADDING = 20.dp
+private val HOME_HERO_PILL_CORNER_RADIUS = 28.dp
+private val HOME_HERO_PILL_HORIZONTAL_PADDING = 20.dp
+private val HOME_HERO_PILL_VERTICAL_PADDING = 14.dp
+private val HOME_HERO_PILL_MIN_WIDTH = 180.dp
 
 private val HomeHeroShape = RoundedCornerShape(
     bottomStart = HOME_HERO_BOTTOM_RADIUS,
     bottomEnd = HOME_HERO_BOTTOM_RADIUS,
 )
+private val HomeHeroTitlePillShape = RoundedCornerShape(HOME_HERO_PILL_CORNER_RADIUS)
 private val HomeHeroLogoShape = RoundedCornerShape(9.dp)
 private val HomeHeroFallbackDarkSurface = Color(0xFF171513)
 private val HomeHeroBorderColor = Color.White.copy(alpha = 0.25f)

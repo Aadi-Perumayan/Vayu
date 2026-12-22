@@ -17,7 +17,74 @@ enum class HeroSlot {
 }
 
 internal const val HERO_BATCH_INTERVAL_MS: Long = 90_000L
-internal const val HERO_HIGHLIGHT_INTERVAL_MS: Long = 30_000L
+internal const val HERO_HIGHLIGHT_INTERVAL_MS: Long = 20_000L
+
+internal const val HERO_SCROLL_FLATTEN_END_P: Float = 0.6f
+internal const val HERO_SCROLL_FADE_START_P: Float = 0.4f
+internal const val HERO_SCROLL_MIN_SCALE: Float = 0.7f
+internal const val HERO_SCROLL_PLAY_TRIANGLE_HIDE_P: Float = 0.5f
+internal const val HERO_SCROLL_COVER_MIN_INTERACTIVE_ALPHA: Float = 0.2f
+
+@Immutable
+data class HeroCoverScrollTransform(
+    val translationY: Float,
+    val scale: Float,
+    val alpha: Float,
+)
+
+/**
+ * Pure scroll-flatten transform mapping for the Home hero V stage.
+ * - Flatten (p 0..0.6): every cover's vertical centre moves linearly toward the apex centre line.
+ * - Shrink & fade (p 0.4..1.0): cubic ease-out scale 1 -> 0.7 and alpha 1 -> 0.
+ * - Reversible and deterministic; values of [p] outside 0..1 are clamped.
+ */
+object HeroScrollMotion {
+
+    fun computeProgress(
+        firstVisibleItemIndex: Int,
+        firstVisibleItemScrollOffset: Int,
+        collapseDistancePx: Float,
+    ): Float {
+        if (firstVisibleItemIndex > 0) return 1f
+        if (firstVisibleItemIndex < 0) return 0f
+        if (collapseDistancePx <= 0f) return if (firstVisibleItemScrollOffset > 0) 1f else 0f
+        return (firstVisibleItemScrollOffset / collapseDistancePx).coerceIn(0f, 1f)
+    }
+
+    fun transform(
+        p: Float,
+        restOffsetFromApexCenter: Float,
+    ): HeroCoverScrollTransform {
+        val clamped = p.coerceIn(0f, 1f)
+        val flattenT = (clamped / HERO_SCROLL_FLATTEN_END_P).coerceIn(0f, 1f)
+        val translationY = -restOffsetFromApexCenter * flattenT
+
+        val fadeLinear = ((clamped - HERO_SCROLL_FADE_START_P) / (1f - HERO_SCROLL_FADE_START_P))
+            .coerceIn(0f, 1f)
+        val inv = 1f - fadeLinear
+        val fadeEased = 1f - inv * inv * inv
+
+        val scale = 1f - (1f - HERO_SCROLL_MIN_SCALE) * fadeEased
+        val alpha = 1f - fadeEased
+
+        return HeroCoverScrollTransform(
+            translationY = translationY,
+            scale = scale,
+            alpha = alpha,
+        )
+    }
+
+    fun playTriangleAlphaFactor(p: Float): Float {
+        val clamped = p.coerceIn(0f, 1f)
+        return (1f - clamped / HERO_SCROLL_PLAY_TRIANGLE_HIDE_P).coerceIn(0f, 1f)
+    }
+
+    fun isPlayTriangleInteractive(p: Float): Boolean =
+        p.coerceIn(0f, 1f) <= HERO_SCROLL_PLAY_TRIANGLE_HIDE_P
+
+    fun isCoverInteractive(p: Float): Boolean =
+        transform(p, 0f).alpha >= HERO_SCROLL_COVER_MIN_INTERACTIVE_ALPHA
+}
 
 @Immutable
 data class HomeHeroSelection(
