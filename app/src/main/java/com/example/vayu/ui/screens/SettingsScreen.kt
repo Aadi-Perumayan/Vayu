@@ -106,6 +106,7 @@ import com.example.vayu.core.backup.BackupRestoreMode
 import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.decorativeGradientsEnabled
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
@@ -117,6 +118,7 @@ import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.CardRoundness
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DefaultExclusionItem
@@ -479,6 +481,7 @@ fun SettingsScreen(
         hasAllFilesAccess = hasAllFilesAccess,
         onSelectThemeMode = viewModel::setThemeMode,
         onSelectColorTheme = viewModel::setColorTheme,
+        onSelectColourSource = viewModel::setColourSource,
         onSetTintCoversWithTheme = viewModel::setTintCoversWithTheme,
         onSetAmoledBlack = viewModel::setAmoledBlack,
         onSelectSurfaceStyle = viewModel::setSurfaceStyle,
@@ -1104,6 +1107,7 @@ private fun buildSettingsSectionSpecs(
     hasAllFilesAccess: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectColorTheme: (ColorTheme) -> Unit,
+    onSelectColourSource: (ColourSource) -> Unit,
     onSetTintCoversWithTheme: (Boolean) -> Unit,
     onSetAmoledBlack: (Boolean) -> Unit,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
@@ -1155,15 +1159,18 @@ private fun buildSettingsSectionSpecs(
     val appearanceItems = listOf(
         SettingsRowEntry(
             id = SettingsEntryKey.APPEARANCE_COLOR_THEME,
-            title = stringResource(R.string.settings_color_theme_title),
-            subtitle = stringResource(R.string.settings_color_theme_desc),
+            title = stringResource(R.string.settings_color_source_title),
+            subtitle = stringResource(R.string.settings_color_source_desc),
             keywords = listOf(
                 "color",
                 "colour",
+                "source",
                 "theme",
                 "wallpaper",
+                "track",
                 "material you",
                 "dynamic",
+                "artwork",
                 "classic",
                 "accent",
                 "blue",
@@ -1175,70 +1182,153 @@ private fun buildSettingsSectionSpecs(
             ),
         ) { title, subtitle ->
             val colors = VayuThemeTokens.colors
+            val shapes = VayuThemeTokens.shapes
+            val sourceOptions = listOf(
+                Triple(
+                    ColourSource.WALLPAPER,
+                    stringResource(R.string.settings_color_source_wallpaper),
+                    stringResource(R.string.settings_color_source_wallpaper_desc),
+                ),
+                Triple(
+                    ColourSource.THEME,
+                    stringResource(R.string.settings_color_source_theme),
+                    stringResource(R.string.settings_color_source_theme_desc),
+                ),
+                Triple(
+                    ColourSource.TRACK,
+                    stringResource(R.string.settings_color_source_track),
+                    stringResource(R.string.settings_color_source_track_desc),
+                ),
+            )
             SettingsRow(
                 icon = VayuIcons.Palette,
                 title = title,
                 description = subtitle,
                 belowContent = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        VayuFilterChoiceChip(
-                            label = stringResource(R.string.settings_color_theme_wallpaper),
-                            selected = uiState.colorTheme == ColorTheme.WALLPAPER,
-                            onClick = { onSelectColorTheme(ColorTheme.WALLPAPER) },
-                        )
-                        VayuFilterChoiceChip(
-                            label = stringResource(R.string.settings_color_theme_classic),
-                            selected = uiState.colorTheme == ColorTheme.CLASSIC,
-                            onClick = { onSelectColorTheme(ColorTheme.CLASSIC) },
-                        )
-                        ColorTheme.ACCENT_SWATCHES.forEach { swatch ->
-                            val seedColor = Color(swatch.seedArgb ?: 0xFF3B82F6.toInt())
-                            val isSelected = uiState.colorTheme == swatch
-                            val interactionSource = remember { MutableInteractionSource() }
-                            val swatchCd = "${swatch.displayName}, ${if (isSelected) "selected" else "not selected"}"
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .pressScale(interactionSource)
-                                    .selectable(
-                                        selected = isSelected,
-                                        interactionSource = interactionSource,
-                                        indication = null,
-                                        role = Role.RadioButton,
-                                        onClick = { onSelectColorTheme(swatch) },
-                                    )
-                                    .semantics { contentDescription = swatchCd },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            sourceOptions.forEach { (source, label, desc) ->
+                                val isSelected = uiState.colourSource == source
+                                val interactionSource = remember { MutableInteractionSource() }
+                                val optionCd = "$label. $desc. ${if (isSelected) "Selected" else "Not selected"}"
+                                Row(
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .drawBehind {
-                                            drawCircle(seedColor)
-                                            val strokeWidthPx = (if (isSelected) 2.dp else 1.dp).toPx()
-                                            drawCircle(
-                                                color = if (isSelected) colors.primaryText else colors.border,
-                                                radius = (size.minDimension - strokeWidthPx) * 0.5f,
-                                                style = Stroke(width = strokeWidthPx),
-                                            )
-                                        },
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .pressScale(interactionSource)
+                                        .clip(shapes.card)
+                                        .vayuSurface(
+                                            shape = shapes.card,
+                                            isSelected = isSelected,
+                                            selectedBorder = isSelected,
+                                            isFloatingOrControl = true,
+                                        )
+                                        .selectable(
+                                            selected = isSelected,
+                                            interactionSource = interactionSource,
+                                            indication = null,
+                                            role = Role.RadioButton,
+                                            onClick = { onSelectColourSource(source) },
+                                        )
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = optionCd
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = label,
+                                            style = VayuThemeTokens.typography.trackTitle,
+                                            color = if (isSelected) colors.accentText else colors.primaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = desc,
+                                            style = VayuThemeTokens.typography.artistMetadata,
+                                            color = colors.secondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     if (isSelected) {
                                         Icon(
                                             imageVector = VayuIcons.Check,
                                             contentDescription = null,
-                                            tint = pickBestContrastInk(seedColor),
+                                            tint = colors.accentText,
                                             modifier = Modifier.size(18.dp),
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (uiState.colourSource == ColourSource.THEME) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VayuFilterChoiceChip(
+                                    label = stringResource(R.string.settings_color_theme_classic),
+                                    selected = uiState.colorTheme == ColorTheme.CLASSIC,
+                                    onClick = { onSelectColorTheme(ColorTheme.CLASSIC) },
+                                )
+                                ColorTheme.ACCENT_SWATCHES.forEach { swatch ->
+                                    val seedColor = Color(swatch.seedArgb ?: 0xFF3B82F6.toInt())
+                                    val isSelected = uiState.colorTheme == swatch
+                                    val interactionSource = remember { MutableInteractionSource() }
+                                    val swatchCd = "${swatch.displayName}, ${if (isSelected) "selected" else "not selected"}"
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .pressScale(interactionSource)
+                                            .selectable(
+                                                selected = isSelected,
+                                                interactionSource = interactionSource,
+                                                indication = null,
+                                                role = Role.RadioButton,
+                                                onClick = { onSelectColorTheme(swatch) },
+                                            )
+                                            .semantics { contentDescription = swatchCd },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .drawBehind {
+                                                    drawCircle(seedColor)
+                                                    val strokeWidthPx = (if (isSelected) 2.dp else 1.dp).toPx()
+                                                    drawCircle(
+                                                        color = if (isSelected) colors.primaryText else colors.border,
+                                                        radius = (size.minDimension - strokeWidthPx) * 0.5f,
+                                                        style = Stroke(width = strokeWidthPx),
+                                                    )
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = VayuIcons.Check,
+                                                    contentDescription = null,
+                                                    tint = pickBestContrastInk(seedColor),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1253,7 +1343,7 @@ private fun buildSettingsSectionSpecs(
             subtitle = stringResource(R.string.settings_tint_covers_with_theme_desc),
             keywords = listOf("wallpaper", "tint", "covers", "glow", "home", "now playing", "material you"),
         ) { title, _ ->
-            val tintEnabled = isTintCoversWithThemeEnabled(uiState.colorTheme)
+            val tintEnabled = uiState.colourSource == ColourSource.WALLPAPER
             val description = stringResource(
                 if (tintEnabled) {
                     R.string.settings_tint_covers_with_theme_desc
@@ -2726,7 +2816,6 @@ private fun buildSettingsSectionSpecs(
         SettingsEntryKey.APPEARANCE_THEME_MODE,
         SettingsEntryKey.APPEARANCE_AMOLED_BLACK,
         SettingsEntryKey.APPEARANCE_SURFACE_STYLE,
-        SettingsEntryKey.APPEARANCE_ARTWORK,
         SettingsEntryKey.APPEARANCE_NOW_PLAYING_BACKGROUND,
         SettingsEntryKey.APPEARANCE_COVER_GRADIENT,
         SettingsEntryKey.APPEARANCE_COVER_GRADIENT_STRENGTH,
