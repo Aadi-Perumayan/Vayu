@@ -6,7 +6,7 @@ import kotlin.random.Random
 
 /**
  * The five fixed visual slots in the Home hero V stage.
- * Declared in priority fill order: apex = most recent, then mid-left, mid-right, top-left, top-right.
+ * Declared in priority fill and highlight rotation order.
  */
 enum class HeroSlot {
     APEX,
@@ -15,6 +15,9 @@ enum class HeroSlot {
     TOP_LEFT,
     TOP_RIGHT,
 }
+
+internal const val HERO_BATCH_INTERVAL_MS: Long = 90_000L
+internal const val HERO_HIGHLIGHT_INTERVAL_MS: Long = 30_000L
 
 @Immutable
 data class HomeHeroSelection(
@@ -30,14 +33,14 @@ data class HomeHeroSelection(
 }
 
 /**
- * Process-scoped random seed so the hero's random fill stays stable for the entire app session,
- * including across recompositions and ViewModel recreations when returning to Home.
+ * Process-scoped random seed so hero picks stay stable across recompositions
+ * and ViewModel recreations within a session.
  */
 internal object HomeHeroSessionSeed {
     val value: Long = Random.nextLong()
 }
 
-private val HERO_SLOT_ORDER: List<HeroSlot> = listOf(
+internal val HERO_SLOT_ORDER: List<HeroSlot> = listOf(
     HeroSlot.APEX,
     HeroSlot.MID_LEFT,
     HeroSlot.MID_RIGHT,
@@ -46,69 +49,116 @@ private val HERO_SLOT_ORDER: List<HeroSlot> = listOf(
 )
 
 /**
- * Selects up to 5 distinct tracks for the Home hero V stage:
- * - Takes the most recently played distinct tracks that still exist in [allTracks], newest first.
- * - Fills any remaining slots with a seeded, stable random sample from the rest of [allTracks].
- * - Assigns them in order: APEX, MID_LEFT, MID_RIGHT, TOP_LEFT, TOP_RIGHT.
- * - Leaves extra slots empty when the library has fewer than 5 tracks.
- * - Highlights the slot holding [currentTrackId] if present, otherwise APEX.
+ * Selects up to 5 random distinct tracks from [allTracks] for the Home hero V stage:
+ * - Never includes [excludedTrackId] (the currently playing or last-played track).
+ * - Deduplicates by [Track.mediaStoreId] and sorts deterministically before shuffling with [seed]
+ *   so the same seed always yields the same result regardless of input ordering.
+ * - Assigns them in slot order: APEX, MID_LEFT, MID_RIGHT, TOP_LEFT, TOP_RIGHT.
+ * - Leaves extra slots empty when 5 or fewer eligible tracks exist.
+ * - Defaults [HomeHeroSelection.highlightedSlot] to APEX (or null if empty).
  */
 fun selectHomeHeroVStage(
     allTracks: List<Track>,
-    recentTracks: List<Track>,
-    currentTrackId: Long?,
+    excludedTrackId: Long?,
     seed: Long,
 ): HomeHeroSelection {
     if (allTracks.isEmpty()) return HomeHeroSelection()
 
-    val tracksById = LinkedHashMap<Long, Track>(allTracks.size)
-    for (track in allTracks) {
-        tracksById.putIfAbsent(track.mediaStoreId, track)
-    }
+    val eligible = allTracks
+        .asSequence()
+        .filter { it.mediaStoreId != excludedTrackId }
+        .distinctBy { it.mediaStoreId }
+        .sortedBy { it.mediaStoreId }
+        .toList()
 
-    val chosen = ArrayList<Track>(HERO_SLOT_ORDER.size)
-    val chosenIds = HashSet<Long>(HERO_SLOT_ORDER.size * 2)
+    if (eligible.isEmpty()) return HomeHeroSelection()
 
-    for (recent in recentTracks) {
-        if (chosen.size >= HERO_SLOT_ORDER.size) break
-        val liveTrack = tracksById[recent.mediaStoreId] ?: continue
-        if (chosenIds.add(liveTrack.mediaStoreId)) {
-            chosen.add(liveTrack)
-        }
-    }
+    val picked = eligible
+        .shuffled(Random(seed))
+        .take(HERO_SLOT_ORDER.size)
 
-    if (chosen.size < HERO_SLOT_ORDER.size) {
-        val remaining = tracksById.values
-            .filter { it.mediaStoreId !in chosenIds }
-            .sortedBy { it.mediaStoreId }
-        if (remaining.isNotEmpty()) {
-            val shuffled = remaining.shuffled(Random(seed))
-            val needed = HERO_SLOT_ORDER.size - chosen.size
-            for (i in 0 until minOf(needed, shuffled.size)) {
-                val track = shuffled[i]
-                if (chosenIds.add(track.mediaStoreId)) {
-                    chosen.add(track)
-                }
-            }
-        }
-    }
-
-    val slotMap = LinkedHashMap<HeroSlot, Track>(chosen.size)
-    for (i in chosen.indices) {
-        slotMap[HERO_SLOT_ORDER[i]] = chosen[i]
-    }
-
-    val highlightedSlot = if (slotMap.isEmpty()) {
-        null
-    } else if (currentTrackId != null) {
-        slotMap.entries.firstOrNull { it.value.mediaStoreId == currentTrackId }?.key
-            ?: HeroSlot.APEX
-    } else {
-        HeroSlot.APEX
+    val slotMap = LinkedHashMap<HeroSlot, Track>(picked.size)
+    for (i in picked.indices) {
+        slotMap[HERO_SLOT_ORDER[i]] = picked[i]
     }
 
     return HomeHeroSelection(
         slots = slotMap,
-        highlightedSlot = highlightedSlot,
+        highlightedSlot = HERO_SLOT_ORDER.firstOrNull { it in slotMap },
     )
+}
+
+/**
+ * Replaces only [slotToReplace] in [current] with a fresh random track from [allTracks]
+ * that is neither [excludedTrackId] nor any track already shown in [current].
+ * Leaves the other slots unchanged. If no fresh candidate exists, removes [slotToReplace].
+ */
+fun replaceHeroSlot(
+    current: HomeHeroSelection,
+    slotToReplace: HeroSlot,
+    allTracks: List<Track>,
+    excludedTrackId: Long?,
+    random: Random,
+    highlightSlotOverride: HeroSlot? = null,
+): HomeHeroSelection {
+    val existingIds = current.slots.values.mapTo(HashSet(current.slots.size * 2)) { it.mediaStoreId }
+    val candidates = allTracks
+        .asSequence()
+        .filter { it.mediaStoreId != excludedTrackId && it.mediaStoreId !in existingIds }
+        .distinctBy { it.mediaStoreId }
+        .sortedBy { it.mediaStoreId }
+        .toList()
+
+    val updatedSlots = LinkedHashMap<HeroSlot, Track>(current.slots.size)
+    for (slot in HERO_SLOT_ORDER) {
+        if (slot == slotToReplace) {
+            if (candidates.isNotEmpty()) {
+                updatedSlots[slot] = candidates[random.nextInt(candidates.size)]
+            }
+        } else {
+            current.slots[slot]?.let { updatedSlots[slot] = it }
+        }
+    }
+
+    val desiredHighlight = highlightSlotOverride ?: current.highlightedSlot
+    val resolvedHighlight = when {
+        updatedSlots.isEmpty() -> null
+        desiredHighlight != null && desiredHighlight in updatedSlots -> desiredHighlight
+        else -> HERO_SLOT_ORDER.firstOrNull { it in updatedSlots }
+    }
+
+    return HomeHeroSelection(
+        slots = updatedSlots,
+        highlightedSlot = resolvedHighlight,
+    )
+}
+
+/**
+ * Advances the highlight to the next drawn slot in order:
+ * APEX -> MID_LEFT -> MID_RIGHT -> TOP_LEFT -> TOP_RIGHT -> APEX, skipping empty slots.
+ */
+fun nextHighlightedHeroSlot(
+    slots: Map<HeroSlot, Track>,
+    currentSlot: HeroSlot?,
+): HeroSlot? {
+    val drawn = HERO_SLOT_ORDER.filter { it in slots }
+    if (drawn.isEmpty()) return null
+    val currentIndex = if (currentSlot != null) drawn.indexOf(currentSlot) else -1
+    return if (currentIndex < 0) {
+        drawn.first()
+    } else {
+        drawn[(currentIndex + 1) % drawn.size]
+    }
+}
+
+/**
+ * Returns true if a new hero batch should be picked based on elapsed realtime timestamps.
+ */
+fun shouldPickNewHeroBatch(
+    lastBatchElapsedMs: Long?,
+    nowElapsedMs: Long,
+    intervalMs: Long = HERO_BATCH_INTERVAL_MS,
+): Boolean {
+    if (lastBatchElapsedMs == null) return true
+    return (nowElapsedMs - lastBatchElapsedMs) >= intervalMs
 }

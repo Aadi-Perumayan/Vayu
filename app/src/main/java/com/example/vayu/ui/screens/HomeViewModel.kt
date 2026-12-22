@@ -1,5 +1,6 @@
 package com.example.vayu.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,14 +26,24 @@ import com.example.vayu.core.model.albumGroupingKey
 import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
+import com.example.vayu.ui.components.HERO_BATCH_INTERVAL_MS
+import com.example.vayu.ui.components.HERO_HIGHLIGHT_INTERVAL_MS
+import com.example.vayu.ui.components.HERO_SLOT_ORDER
+import com.example.vayu.ui.components.HeroSlot
 import com.example.vayu.ui.components.HeroVariant
 import com.example.vayu.ui.components.HomeHeroSelection
 import com.example.vayu.ui.components.HomeHeroSessionSeed
 import com.example.vayu.ui.components.HomeHeroVariantStateHolder
+import com.example.vayu.ui.components.nextHighlightedHeroSlot
+import com.example.vayu.ui.components.replaceHeroSlot
 import com.example.vayu.ui.components.selectHomeHeroVStage
+import com.example.vayu.ui.components.shouldPickNewHeroBatch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -42,8 +53,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+import kotlin.random.Random
 
 internal const val HOME_RECENTLY_ADDED_ALBUMS_LIMIT = 10
 internal const val HOME_RECENTLY_ADDED_TRACKS_LIMIT = 12
@@ -237,6 +251,12 @@ private data class HomePlaybackSnapshot(
     val currentIndex: Int,
 )
 
+private data class HomeHeroRuntimeState(
+    val selection: HomeHeroSelection = HomeHeroSelection(),
+    val lastBatchElapsedMs: Long? = null,
+    val lastHighlightElapsedMs: Long = 0L,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -245,6 +265,17 @@ class HomeViewModel @Inject constructor(
     private val playbackController: PlaybackController,
     private val heroVariantStateHolder: HomeHeroVariantStateHolder,
 ) : ViewModel() {
+
+    private val heroLock = Any()
+    private val heroRandom = Random(HomeHeroSessionSeed.value)
+    private val heroRuntimeState = MutableStateFlow(HomeHeroRuntimeState())
+    private val tickerWake = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile
+    private var latestAllTracks: List<Track> = emptyList()
+
+    @Volatile
+    private var latestExcludedTrackId: Long? = null
 
     private val librarySnapshotFlow = combine(
         libraryRepository.tracks,
@@ -289,9 +320,7 @@ class HomeViewModel @Inject constructor(
                 new.queueTracks.drop((new.currentIndex + 1).coerceAtLeast(0)).take(4).map { it.mediaStoreId }
         }
 
-    private val heroSeed: Long = HomeHeroSessionSeed.value
-
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val baseDataFlow = combine(
         librarySnapshotFlow,
         libraryRepository.syncState,
         preferencesRepository.libraryBannerState,
@@ -316,16 +345,6 @@ class HomeViewModel @Inject constructor(
             playStats = snapshot.playStats,
             lastHistoryTrack = snapshot.lastHistoryTrack,
         )
-        val combinedRecents = buildList {
-            snapshot.lastHistoryTrack?.let { add(it) }
-            addAll(snapshot.recentTracks)
-        }
-        val heroSelection = selectHomeHeroVStage(
-            allTracks = snapshot.allTracks,
-            recentTracks = combinedRecents,
-            currentTrackId = playback.currentTrack?.mediaStoreId,
-            seed = heroSeed,
-        )
         val lastPlayedTrack = snapshot.lastHistoryTrack?.takeIf { history ->
             snapshot.allTracks.any { it.mediaStoreId == history.mediaStoreId }
         } ?: snapshot.recentTracks.firstOrNull { recent ->
@@ -334,6 +353,15 @@ class HomeViewModel @Inject constructor(
         val currentOrLastPlayedTrack = playback.currentTrack?.takeIf { current ->
             snapshot.allTracks.any { it.mediaStoreId == current.mediaStoreId }
         } ?: lastPlayedTrack
+        val excludedTrackId = currentOrLastPlayedTrack?.mediaStoreId
+        latestAllTracks = snapshot.allTracks
+        latestExcludedTrackId = excludedTrackId
+
+        val heroSelection = reconcileHeroSelection(
+            allTracks = snapshot.allTracks,
+            excludedTrackId = excludedTrackId,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+        )
         HomeUiState(
             isLibraryLoaded = true,
             trackCount = snapshot.allTracks.size,
@@ -351,6 +379,17 @@ class HomeViewModel @Inject constructor(
             activeTrackId = playback.currentTrack?.mediaStoreId,
             homeLayout = homeLayout,
         )
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        baseDataFlow,
+        heroRuntimeState,
+    ) { baseState, heroRuntime ->
+        if (heroRuntime.selection == baseState.heroSelection) {
+            baseState
+        } else {
+            baseState.copy(heroSelection = heroRuntime.selection)
+        }
     }.mapLatest { baseState ->
         val subject = baseState.heroSubject
         if (subject is HomeHeroSubject.TrackSubject) {
@@ -369,6 +408,219 @@ class HomeViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
     )
+
+    private fun reconcileHeroSelection(
+        allTracks: List<Track>,
+        excludedTrackId: Long?,
+        nowElapsedMs: Long,
+    ): HomeHeroSelection {
+        var shouldWakeTicker = false
+        val resolved = synchronized(heroLock) {
+            val current = heroRuntimeState.value
+            if (allTracks.isEmpty()) {
+                val empty = HomeHeroRuntimeState()
+                if (current != empty) {
+                    heroRuntimeState.value = empty
+                }
+                return@synchronized empty.selection
+            }
+
+            val tracksById = LinkedHashMap<Long, Track>(allTracks.size)
+            for (track in allTracks) {
+                tracksById.putIfAbsent(track.mediaStoreId, track)
+            }
+
+            val hasEligible = allTracks.any { it.mediaStoreId != excludedTrackId }
+            val next = if (current.selection.isEmpty) {
+                if (hasEligible) {
+                    shouldWakeTicker = true
+                    HomeHeroRuntimeState(
+                        selection = selectHomeHeroVStage(
+                            allTracks = allTracks,
+                            excludedTrackId = excludedTrackId,
+                            seed = heroRandom.nextLong(),
+                        ),
+                        lastBatchElapsedMs = nowElapsedMs,
+                        lastHighlightElapsedMs = nowElapsedMs,
+                    )
+                } else {
+                    current
+                }
+            } else if (current.selection.slots.values.any { it.mediaStoreId !in tracksById }) {
+                shouldWakeTicker = true
+                HomeHeroRuntimeState(
+                    selection = selectHomeHeroVStage(
+                        allTracks = allTracks,
+                        excludedTrackId = excludedTrackId,
+                        seed = heroRandom.nextLong(),
+                    ),
+                    lastBatchElapsedMs = nowElapsedMs,
+                    lastHighlightElapsedMs = nowElapsedMs,
+                )
+            } else {
+                val refreshedSlots = LinkedHashMap<HeroSlot, Track>(current.selection.slots.size)
+                for ((slot, track) in current.selection.slots) {
+                    refreshedSlots[slot] = tracksById[track.mediaStoreId] ?: track
+                }
+                val refreshedSelection = current.selection.copy(slots = refreshedSlots)
+                val collidingSlot = if (excludedTrackId != null) {
+                    refreshedSelection.slots.entries.firstOrNull { it.value.mediaStoreId == excludedTrackId }?.key
+                } else {
+                    null
+                }
+                if (collidingSlot != null) {
+                    val replaced = replaceHeroSlot(
+                        current = refreshedSelection,
+                        slotToReplace = collidingSlot,
+                        allTracks = allTracks,
+                        excludedTrackId = excludedTrackId,
+                        random = heroRandom,
+                    )
+                    current.copy(selection = replaced)
+                } else {
+                    current.copy(selection = refreshedSelection)
+                }
+            }
+
+            if (next != current) {
+                heroRuntimeState.value = next
+            }
+            next.selection
+        }
+        if (shouldWakeTicker) {
+            tickerWake.trySend(Unit)
+        }
+        return resolved
+    }
+
+    /**
+     * Single-coroutine ticker for the 90s batch rotation and 30s highlight rotation.
+     * Caller must invoke inside `repeatOnLifecycle(STARTED)` and only while Home is the visible tab.
+     */
+    suspend fun runHeroTicker(reducedMotion: Boolean) {
+        val enterNow = SystemClock.elapsedRealtime()
+        synchronized(heroLock) {
+            val current = heroRuntimeState.value
+            val allTracks = latestAllTracks
+            val excludedId = latestExcludedTrackId
+            if (allTracks.isNotEmpty() && shouldPickNewHeroBatch(current.lastBatchElapsedMs, enterNow)) {
+                val nextSelection = selectHomeHeroVStage(
+                    allTracks = allTracks,
+                    excludedTrackId = excludedId,
+                    seed = heroRandom.nextLong(),
+                )
+                heroRuntimeState.value = HomeHeroRuntimeState(
+                    selection = nextSelection,
+                    lastBatchElapsedMs = enterNow,
+                    lastHighlightElapsedMs = enterNow,
+                )
+            } else if (reducedMotion && !current.selection.isEmpty) {
+                val apexOrFirst = if (HeroSlot.APEX in current.selection.slots) {
+                    HeroSlot.APEX
+                } else {
+                    HERO_SLOT_ORDER.firstOrNull { it in current.selection.slots }
+                }
+                if (current.selection.highlightedSlot != apexOrFirst) {
+                    heroRuntimeState.value = current.copy(
+                        selection = current.selection.copy(highlightedSlot = apexOrFirst),
+                        lastHighlightElapsedMs = enterNow,
+                    )
+                }
+            } else if (current.lastHighlightElapsedMs == 0L) {
+                heroRuntimeState.value = current.copy(lastHighlightElapsedMs = enterNow)
+            }
+        }
+
+        while (currentCoroutineContext().isActive) {
+            val waitMs = synchronized(heroLock) {
+                val current = heroRuntimeState.value
+                val now = SystemClock.elapsedRealtime()
+                val batchBase = current.lastBatchElapsedMs
+                val remainingBatch = if (batchBase == null) {
+                    Long.MAX_VALUE
+                } else {
+                    (batchBase + HERO_BATCH_INTERVAL_MS - now).coerceAtLeast(0L)
+                }
+                val remainingHighlight = if (
+                    reducedMotion ||
+                    current.selection.slots.size <= 1 ||
+                    current.lastBatchElapsedMs == null
+                ) {
+                    Long.MAX_VALUE
+                } else {
+                    (current.lastHighlightElapsedMs + HERO_HIGHLIGHT_INTERVAL_MS - now).coerceAtLeast(0L)
+                }
+                minOf(remainingBatch, remainingHighlight)
+            }
+
+            if (waitMs == Long.MAX_VALUE) {
+                tickerWake.receive()
+                continue
+            }
+
+            val wokenEarly = withTimeoutOrNull(waitMs.coerceAtLeast(50L)) {
+                tickerWake.receive()
+            } != null
+            if (wokenEarly) continue
+
+            val nowAfter = SystemClock.elapsedRealtime()
+            synchronized(heroLock) {
+                val current = heroRuntimeState.value
+                val allTracks = latestAllTracks
+                val excludedId = latestExcludedTrackId
+                if (allTracks.isEmpty()) return@synchronized
+
+                if (shouldPickNewHeroBatch(current.lastBatchElapsedMs, nowAfter)) {
+                    val nextSelection = selectHomeHeroVStage(
+                        allTracks = allTracks,
+                        excludedTrackId = excludedId,
+                        seed = heroRandom.nextLong(),
+                    )
+                    heroRuntimeState.value = HomeHeroRuntimeState(
+                        selection = nextSelection,
+                        lastBatchElapsedMs = nowAfter,
+                        lastHighlightElapsedMs = nowAfter,
+                    )
+                } else if (
+                    !reducedMotion &&
+                    current.selection.slots.size > 1 &&
+                    (nowAfter - current.lastHighlightElapsedMs) >= HERO_HIGHLIGHT_INTERVAL_MS
+                ) {
+                    val nextSlot = nextHighlightedHeroSlot(
+                        slots = current.selection.slots,
+                        currentSlot = current.selection.highlightedSlot,
+                    )
+                    heroRuntimeState.value = current.copy(
+                        selection = current.selection.copy(highlightedSlot = nextSlot),
+                        lastHighlightElapsedMs = nowAfter,
+                    )
+                }
+            }
+        }
+    }
+
+    fun onHeroCoverClick(slot: HeroSlot, track: Track) {
+        playbackController.playOrInsertNext(track)
+        val allTracks = latestAllTracks
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        synchronized(heroLock) {
+            val current = heroRuntimeState.value
+            val nextSelection = replaceHeroSlot(
+                current = current.selection,
+                slotToReplace = slot,
+                allTracks = allTracks,
+                excludedTrackId = track.mediaStoreId,
+                random = heroRandom,
+                highlightSlotOverride = HeroSlot.APEX,
+            )
+            heroRuntimeState.value = current.copy(
+                selection = nextSelection,
+                // Preserve lastBatchElapsedMs so a tap does NOT reset the 90 s batch timer.
+                lastHighlightElapsedMs = nowElapsedMs,
+            )
+        }
+        tickerWake.trySend(Unit)
+    }
 
     fun onHeroPlayClick(onOpenNowPlaying: () -> Unit) {
         val state = uiState.value

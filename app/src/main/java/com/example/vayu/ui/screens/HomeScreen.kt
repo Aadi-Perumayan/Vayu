@@ -38,8 +38,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +94,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     dynamicArtworkEnabled: Boolean = true,
     embeddedArtworkLoader: EmbeddedArtworkLoader? = null,
+    isHomeVisible: Boolean = true,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -97,9 +102,18 @@ fun HomeScreen(
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
+    val motion = VayuThemeTokens.motion
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(isHomeVisible, motion.reducedMotion, lifecycleOwner) {
+        if (!isHomeVisible) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.runHeroTicker(reducedMotion = motion.reducedMotion)
+        }
+    }
 
     val listState = rememberLazyListState()
-    val hasHero = uiState.isLibraryLoaded && uiState.trackCount > 0 && !uiState.heroSelection.isEmpty
+    val hasHero = uiState.isLibraryLoaded && uiState.trackCount > 0
     val visibleSections = remember(uiState.homeLayout) {
         uiState.homeLayout.visibleSections()
     }
@@ -116,6 +130,8 @@ fun HomeScreen(
                 HomeHero(
                     selection = HomeHeroSelection(),
                     currentOrLastPlayedTrack = null,
+                    isPlaying = false,
+                    onCoverClick = { _, _ -> },
                     onOpenSettings = onOpenSettings,
                 )
             }
@@ -124,6 +140,8 @@ fun HomeScreen(
                 HomeHero(
                     selection = HomeHeroSelection(),
                     currentOrLastPlayedTrack = null,
+                    isPlaying = false,
+                    onCoverClick = { _, _ -> },
                     onOpenSettings = onOpenSettings,
                 )
                 Spacer(modifier = Modifier.height(spacing.standard))
@@ -238,6 +256,8 @@ fun HomeScreen(
                             HomeHero(
                                 selection = uiState.heroSelection,
                                 currentOrLastPlayedTrack = uiState.currentOrLastPlayedTrack,
+                                isPlaying = uiState.isPlaying,
+                                onCoverClick = viewModel::onHeroCoverClick,
                                 onOpenSettings = onOpenSettings,
                                 showTopHeader = heroIsFirst,
                             )

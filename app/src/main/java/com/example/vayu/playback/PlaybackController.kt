@@ -318,6 +318,44 @@ class PlaybackController @Inject constructor(
         playNextTracks(listOf(track))
     }
 
+    fun playOrInsertNext(track: Track) {
+        scope.launch {
+            val controller = getOrConnectController() ?: return@launch
+            val count = controller.mediaItemCount
+            if (count == 0) {
+                playbackSourceRepository.clearSource()
+                val item = MediaItemMapper.toMediaItem(track)
+                controller.setMediaItems(listOf(item), 0, 0L)
+                controller.prepare()
+                controller.play()
+                syncFromController(controller)
+                persistQueueSnapshot(controller)
+                return@launch
+            }
+            var existingIndex = -1
+            for (i in 0 until count) {
+                if (MediaItemMapper.toTrack(controller.getMediaItemAt(i)).mediaStoreId == track.mediaStoreId) {
+                    existingIndex = i
+                    break
+                }
+            }
+            if (existingIndex >= 0) {
+                controller.seekToDefaultPosition(existingIndex)
+                controller.prepare()
+                controller.play()
+                syncFromController(controller)
+            } else {
+                val insertIndex = (controller.currentMediaItemIndex + 1).coerceIn(0, count)
+                controller.addMediaItems(insertIndex, listOf(MediaItemMapper.toMediaItem(track)))
+                controller.seekToDefaultPosition(insertIndex)
+                controller.prepare()
+                controller.play()
+                syncFromController(controller)
+                persistQueueSnapshot(controller)
+            }
+        }
+    }
+
     fun playNextTracks(tracks: List<Track>) {
         if (tracks.isEmpty()) return
         scope.launch {

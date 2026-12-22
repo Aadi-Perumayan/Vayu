@@ -3,9 +3,13 @@ package com.example.vayu.ui.components
 import com.example.vayu.core.model.AudioFormat
 import com.example.vayu.core.model.Track
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class HomeHeroSelectionTest {
 
@@ -33,139 +37,193 @@ class HomeHeroSelectionTest {
     )
 
     @Test
-    fun fewerThanFiveRecent_fillsFromLibraryWithoutDuplicates() {
-        val library = (1L..10L).map(::sampleTrack)
-        val recent = listOf(library[1], library[4], library[1]) // duplicate recent id=2
+    fun pick_neverIncludesExcludedTrack_andHasNoDuplicates() {
+        val library = (1L..20L).map(::sampleTrack)
+        val excludedId = 7L
 
-        val selection = selectHomeHeroVStage(
-            allTracks = library,
-            recentTracks = recent,
-            currentTrackId = null,
-            seed = 42L,
-        )
-
-        assertEquals(5, selection.slots.size)
-        assertEquals(2L, selection[HeroSlot.APEX]?.mediaStoreId)
-        assertEquals(5L, selection[HeroSlot.MID_LEFT]?.mediaStoreId)
-        val allIds = selection.slots.values.map { it.mediaStoreId }
-        assertEquals(5, allIds.toSet().size)
-        assertTrue(allIds.all { it in 1L..10L })
+        for (seed in 1L..25L) {
+            val selection = selectHomeHeroVStage(
+                allTracks = library,
+                excludedTrackId = excludedId,
+                seed = seed,
+            )
+            assertEquals(5, selection.slots.size)
+            val ids = selection.slots.values.map { it.mediaStoreId }
+            assertFalse(excludedId in ids)
+            assertEquals(5, ids.toSet().size)
+            assertEquals(HeroSlot.APEX, selection.highlightedSlot)
+        }
     }
 
     @Test
-    fun fiveRecent_usesExactlyThoseInSlotOrder() {
-        val library = (1L..10L).map(::sampleTrack)
-        val recent = listOf(library[9], library[7], library[5], library[3], library[1], library[0])
+    fun pick_fewerThanFiveAvailable_givesFewerSlotsInOrder() {
+        val library = (1L..4L).map(::sampleTrack)
 
         val selection = selectHomeHeroVStage(
             allTracks = library,
-            recentTracks = recent,
-            currentTrackId = null,
-            seed = 99L,
-        )
-
-        assertEquals(5, selection.slots.size)
-        assertEquals(10L, selection[HeroSlot.APEX]?.mediaStoreId)
-        assertEquals(8L, selection[HeroSlot.MID_LEFT]?.mediaStoreId)
-        assertEquals(6L, selection[HeroSlot.MID_RIGHT]?.mediaStoreId)
-        assertEquals(4L, selection[HeroSlot.TOP_LEFT]?.mediaStoreId)
-        assertEquals(2L, selection[HeroSlot.TOP_RIGHT]?.mediaStoreId)
-    }
-
-    @Test
-    fun libraryOfThree_givesThreeSlots() {
-        val library = (1L..3L).map(::sampleTrack)
-        val recent = listOf(library[2])
-
-        val selection = selectHomeHeroVStage(
-            allTracks = library,
-            recentTracks = recent,
-            currentTrackId = null,
+            excludedTrackId = 2L,
             seed = 7L,
         )
 
         assertEquals(3, selection.slots.size)
-        assertEquals(3L, selection[HeroSlot.APEX]?.mediaStoreId)
-        assertTrue(selection[HeroSlot.MID_LEFT] != null)
-        assertTrue(selection[HeroSlot.MID_RIGHT] != null)
+        assertNotNull(selection[HeroSlot.APEX])
+        assertNotNull(selection[HeroSlot.MID_LEFT])
+        assertNotNull(selection[HeroSlot.MID_RIGHT])
         assertNull(selection[HeroSlot.TOP_LEFT])
         assertNull(selection[HeroSlot.TOP_RIGHT])
-        assertEquals(3, selection.slots.values.map { it.mediaStoreId }.toSet().size)
+        val ids = selection.slots.values.map { it.mediaStoreId }
+        assertFalse(2L in ids)
+        assertEquals(3, ids.toSet().size)
     }
 
     @Test
-    fun emptyLibrary_givesNoSlots() {
-        val selection = selectHomeHeroVStage(
+    fun pick_emptyOrOnlyExcluded_givesNoSlots() {
+        val emptySelection = selectHomeHeroVStage(
             allTracks = emptyList(),
-            recentTracks = listOf(sampleTrack(1L)),
-            currentTrackId = 1L,
+            excludedTrackId = 1L,
             seed = 123L,
         )
+        assertTrue(emptySelection.isEmpty)
+        assertNull(emptySelection.highlightedSlot)
+        assertNull(emptySelection.highlightedTrack)
 
-        assertTrue(selection.isEmpty)
-        assertTrue(selection.slots.isEmpty())
-        assertNull(selection.highlightedSlot)
-        assertNull(selection.highlightedTrack)
+        val onlyExcluded = selectHomeHeroVStage(
+            allTracks = listOf(sampleTrack(1L)),
+            excludedTrackId = 1L,
+            seed = 123L,
+        )
+        assertTrue(onlyExcluded.isEmpty)
+        assertNull(onlyExcluded.highlightedSlot)
+        assertNull(onlyExcluded.highlightedTrack)
     }
 
     @Test
-    fun fillIsStableForSameSeed() {
-        val library = (1L..25L).map(::sampleTrack)
-        val recent = listOf(library[0])
+    fun pick_sameSeedGivesSameResult_andDifferentSeedsUsuallyDiffer() {
+        val library = (1L..50L).map(::sampleTrack)
 
-        val first = selectHomeHeroVStage(
-            allTracks = library,
-            recentTracks = recent,
-            currentTrackId = null,
-            seed = 2026L,
-        )
-        val second = selectHomeHeroVStage(
-            allTracks = library,
-            recentTracks = recent,
-            currentTrackId = null,
-            seed = 2026L,
+        val first = selectHomeHeroVStage(library, excludedTrackId = 10L, seed = 2026L)
+        val second = selectHomeHeroVStage(library.reversed(), excludedTrackId = 10L, seed = 2026L)
+        assertEquals(
+            first.slots.mapValues { it.value.mediaStoreId },
+            second.slots.mapValues { it.value.mediaStoreId },
         )
 
-        assertEquals(first.slots.mapValues { it.value.mediaStoreId }, second.slots.mapValues { it.value.mediaStoreId })
+        val baseline = first.slots.mapValues { it.value.mediaStoreId }
+        val otherSeeds = (1L..10L).map { seed ->
+            selectHomeHeroVStage(library, excludedTrackId = 10L, seed = seed)
+                .slots.mapValues { it.value.mediaStoreId }
+        }
+        assertTrue(otherSeeds.any { it != baseline })
     }
 
     @Test
-    fun highlightedSlot_selectsPlayingTrackWhenInsideFive() {
-        val library = (1L..8L).map(::sampleTrack)
-        val recent = library.take(5)
+    fun replaceHeroSlot_replacesOnlyTargetSlotWithFreshEligibleTrack() {
+        val library = (1L..12L).map(::sampleTrack)
+        val excludedId = 1L
+        val initial = selectHomeHeroVStage(library, excludedTrackId = excludedId, seed = 42L)
+        val initialIds = initial.slots.values.map { it.mediaStoreId }.toSet()
+        val replacedSlot = HeroSlot.MID_LEFT
+        val oldIdInSlot = initial[replacedSlot]!!.mediaStoreId
 
-        val selection = selectHomeHeroVStage(
+        val updated = replaceHeroSlot(
+            current = initial,
+            slotToReplace = replacedSlot,
             allTracks = library,
-            recentTracks = recent,
-            currentTrackId = 4L,
-            seed = 1L,
+            excludedTrackId = excludedId,
+            random = Random(99L),
         )
 
-        assertEquals(HeroSlot.TOP_LEFT, selection.highlightedSlot)
-        assertEquals(4L, selection.highlightedTrack?.mediaStoreId)
+        assertEquals(5, updated.slots.size)
+        val newIdInSlot = updated[replacedSlot]!!.mediaStoreId
+        assertNotEquals(oldIdInSlot, newIdInSlot)
+        assertNotEquals(excludedId, newIdInSlot)
+        assertFalse(newIdInSlot in initialIds)
+        for (slot in HERO_SLOT_ORDER) {
+            if (slot != replacedSlot) {
+                assertEquals(initial[slot]?.mediaStoreId, updated[slot]?.mediaStoreId)
+            }
+        }
     }
 
     @Test
-    fun highlightedSlot_defaultsToApexWhenPlayingTrackOutsideFiveOrNull() {
-        val library = (1L..8L).map(::sampleTrack)
-        val recent = library.take(5)
+    fun replaceHeroSlot_noFreshCandidate_removesOnlyTargetSlot() {
+        val library = (1L..6L).map(::sampleTrack)
+        val excludedId = 1L
+        val initial = selectHomeHeroVStage(library, excludedTrackId = excludedId, seed = 5L)
 
-        val outside = selectHomeHeroVStage(
+        val updated = replaceHeroSlot(
+            current = initial,
+            slotToReplace = HeroSlot.TOP_RIGHT,
             allTracks = library,
-            recentTracks = recent,
-            currentTrackId = 8L,
-            seed = 1L,
+            excludedTrackId = excludedId,
+            random = Random(5L),
         )
-        assertEquals(HeroSlot.APEX, outside.highlightedSlot)
-        assertEquals(1L, outside.highlightedTrack?.mediaStoreId)
 
-        val nonePlaying = selectHomeHeroVStage(
+        assertEquals(4, updated.slots.size)
+        assertNull(updated[HeroSlot.TOP_RIGHT])
+        for (slot in HERO_SLOT_ORDER) {
+            if (slot != HeroSlot.TOP_RIGHT) {
+                assertEquals(initial[slot]?.mediaStoreId, updated[slot]?.mediaStoreId)
+            }
+        }
+    }
+
+    @Test
+    fun replaceHeroSlot_highlightOverrideMovesToApex() {
+        val library = (1L..10L).map(::sampleTrack)
+        val initial = selectHomeHeroVStage(library, excludedTrackId = 10L, seed = 11L)
+            .copy(highlightedSlot = HeroSlot.TOP_RIGHT)
+
+        val updated = replaceHeroSlot(
+            current = initial,
+            slotToReplace = HeroSlot.TOP_RIGHT,
             allTracks = library,
-            recentTracks = recent,
-            currentTrackId = null,
-            seed = 1L,
+            excludedTrackId = 10L,
+            random = Random(22L),
+            highlightSlotOverride = HeroSlot.APEX,
         )
-        assertEquals(HeroSlot.APEX, nonePlaying.highlightedSlot)
-        assertEquals(1L, nonePlaying.highlightedTrack?.mediaStoreId)
+
+        assertEquals(HeroSlot.APEX, updated.highlightedSlot)
+    }
+
+    @Test
+    fun nextHighlightedHeroSlot_cyclesInExactOrderAndWraps() {
+        val library = (1L..6L).map(::sampleTrack)
+        val slots = selectHomeHeroVStage(library, excludedTrackId = null, seed = 1L).slots
+
+        assertEquals(HeroSlot.MID_LEFT, nextHighlightedHeroSlot(slots, HeroSlot.APEX))
+        assertEquals(HeroSlot.MID_RIGHT, nextHighlightedHeroSlot(slots, HeroSlot.MID_LEFT))
+        assertEquals(HeroSlot.TOP_LEFT, nextHighlightedHeroSlot(slots, HeroSlot.MID_RIGHT))
+        assertEquals(HeroSlot.TOP_RIGHT, nextHighlightedHeroSlot(slots, HeroSlot.TOP_LEFT))
+        assertEquals(HeroSlot.APEX, nextHighlightedHeroSlot(slots, HeroSlot.TOP_RIGHT))
+    }
+
+    @Test
+    fun nextHighlightedHeroSlot_skipsEmptySlotsAndStaysOnSingleSlot() {
+        val t1 = sampleTrack(1L)
+        val t2 = sampleTrack(2L)
+        val t3 = sampleTrack(3L)
+
+        val partial = mapOf(
+            HeroSlot.APEX to t1,
+            HeroSlot.MID_RIGHT to t2,
+            HeroSlot.TOP_RIGHT to t3,
+        )
+        assertEquals(HeroSlot.MID_RIGHT, nextHighlightedHeroSlot(partial, HeroSlot.APEX))
+        assertEquals(HeroSlot.TOP_RIGHT, nextHighlightedHeroSlot(partial, HeroSlot.MID_RIGHT))
+        assertEquals(HeroSlot.APEX, nextHighlightedHeroSlot(partial, HeroSlot.TOP_RIGHT))
+
+        val single = mapOf(HeroSlot.APEX to t1)
+        assertEquals(HeroSlot.APEX, nextHighlightedHeroSlot(single, HeroSlot.APEX))
+
+        assertNull(nextHighlightedHeroSlot(emptyMap(), HeroSlot.APEX))
+    }
+
+    @Test
+    fun shouldPickNewHeroBatch_checksElapsedRealtimeThreshold() {
+        assertTrue(shouldPickNewHeroBatch(lastBatchElapsedMs = null, nowElapsedMs = 0L))
+        assertFalse(shouldPickNewHeroBatch(lastBatchElapsedMs = 10_000L, nowElapsedMs = 99_999L))
+        assertTrue(shouldPickNewHeroBatch(lastBatchElapsedMs = 10_000L, nowElapsedMs = 100_000L))
+        assertTrue(shouldPickNewHeroBatch(lastBatchElapsedMs = 10_000L, nowElapsedMs = 250_000L))
     }
 }

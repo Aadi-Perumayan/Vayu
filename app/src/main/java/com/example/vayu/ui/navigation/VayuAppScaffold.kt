@@ -825,6 +825,7 @@ fun VayuAppScaffold(
                             contentPadding = tabDockClearancePadding,
                             dynamicArtworkEnabled = dynamicArtworkEnabled,
                             embeddedArtworkLoader = embeddedArtworkLoader,
+                            isHomeVisible = currentRoute == VayuDestination.HOME.route && !isNowPlayingOpen,
                             onOpenSettings = { navController.navigate(ROUTE_SETTINGS_DEFAULT) },
                             onOpenLibrarySettings = { navController.navigate(ROUTE_SETTINGS_LIBRARY) },
                             onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },

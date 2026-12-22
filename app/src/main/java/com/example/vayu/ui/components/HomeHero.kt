@@ -1,6 +1,7 @@
 package com.example.vayu.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,11 +31,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -45,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -98,20 +105,33 @@ internal fun computeHeroCollageTileSizePx(
 fun HomeHero(
     selection: HomeHeroSelection,
     currentOrLastPlayedTrack: Track?,
+    isPlaying: Boolean,
+    onCoverClick: (HeroSlot, Track) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     showTopHeader: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
+    val colorScheme = MaterialTheme.colorScheme
+    val isLightHero = colorScheme.background.luminance() > 0.5f
     val statusBarTop = if (showTopHeader) {
         WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     } else {
         0.dp
     }
     val highlightedTrack = selection.highlightedTrack
-    val fallbackDarkSurface = remember(colors.isLight, colors.primarySurface) {
-        if (colors.isLight) HomeHeroFallbackDarkSurface else colors.primarySurface
+    val fallbackSurface = remember(isLightHero, colors.primarySurface, colorScheme.surface) {
+        if (isLightHero) colorScheme.surface else HomeHeroFallbackDarkSurface
+    }
+    val heroBorderColor = remember(isLightHero, colorScheme.onSurface) {
+        if (isLightHero) colorScheme.onSurface.copy(alpha = 0.22f) else HomeHeroBorderColor
+    }
+    val heroPrimaryTextColor = remember(isLightHero, colorScheme.onSurface) {
+        if (isLightHero) colorScheme.onSurface else Color.White
+    }
+    val heroSecondaryTextColor = remember(isLightHero, colorScheme.onSurface) {
+        if (isLightHero) colorScheme.onSurface.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.70f)
     }
 
     Box(
@@ -121,12 +141,12 @@ fun HomeHero(
                 elevation = HOME_HERO_SHADOW_ELEVATION,
                 shape = HomeHeroShape,
                 clip = true,
-                ambientColor = Color.Black.copy(alpha = 0.55f),
-                spotColor = Color.Black.copy(alpha = 0.55f),
+                ambientColor = Color.Black.copy(alpha = if (isLightHero) 0.18f else 0.55f),
+                spotColor = Color.Black.copy(alpha = if (isLightHero) 0.18f else 0.55f),
             )
             .clip(HomeHeroShape)
             .drawBehind {
-                drawRect(fallbackDarkSurface)
+                drawRect(fallbackSurface)
             }
             .drawWithContent {
                 drawContent()
@@ -151,7 +171,7 @@ fun HomeHero(
                 }
                 drawPath(
                     path = bottomBorderPath,
-                    color = HomeHeroBorderColor,
+                    color = heroBorderColor,
                     style = Stroke(width = strokePx),
                 )
             },
@@ -164,18 +184,20 @@ fun HomeHero(
                     fadeIn(snap()) togetherWith fadeOut(snap())
                 } else {
                     fadeIn(
-                        animationSpec = tween(durationMillis = HOME_HERO_CROSSFADE_MS),
+                        animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
                     ) togetherWith fadeOut(
-                        animationSpec = tween(durationMillis = HOME_HERO_CROSSFADE_MS),
+                        animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
                     )
                 }
             },
             label = "home_hero_background",
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier
+                .matchParentSize()
+                .clip(HomeHeroShape),
         ) { bgTrack ->
             HomeHeroArtworkBackdrop(
                 track = bgTrack,
-                fallbackSurface = fallbackDarkSurface,
+                fallbackSurface = fallbackSurface,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -184,20 +206,37 @@ fun HomeHero(
             modifier = Modifier
                 .matchParentSize()
                 .drawBehind {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Black.copy(alpha = 0.50f),
-                            0.5f to Color.Black.copy(alpha = 0.20f),
-                            1.0f to Color.Black.copy(alpha = 0.20f),
-                        ),
-                    )
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.45f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = 0.75f),
-                        ),
-                    )
+                    if (isLightHero) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.55f),
+                                0.5f to Color.White.copy(alpha = 0.25f),
+                                1.0f to Color.White.copy(alpha = 0.25f),
+                            ),
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.45f to Color.Transparent,
+                                1.0f to Color.White.copy(alpha = 0.80f),
+                            ),
+                        )
+                    } else {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.50f),
+                                0.5f to Color.Black.copy(alpha = 0.20f),
+                                1.0f to Color.Black.copy(alpha = 0.20f),
+                            ),
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.45f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.75f),
+                            ),
+                        )
+                    }
                 },
         )
 
@@ -213,26 +252,37 @@ fun HomeHero(
             if (showTopHeader) {
                 HomeHeroTopHeader(
                     onOpenSettings = onOpenSettings,
+                    isLightHero = isLightHero,
                     applyStatusBarPadding = false,
                     applyTopPadding = false,
                 )
             }
 
-            if (!selection.isEmpty) {
-                Spacer(modifier = Modifier.height(HOME_HERO_TOP_BAR_STAGE_GAP))
+            if (!selection.isEmpty || currentOrLastPlayedTrack != null) {
+                if (!selection.isEmpty) {
+                    Spacer(modifier = Modifier.height(HOME_HERO_TOP_BAR_STAGE_GAP))
 
-                HomeHeroVStage(
-                    selection = selection,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HOME_HERO_STAGE_HORIZONTAL_PADDING),
-                )
+                    HomeHeroVStage(
+                        selection = selection,
+                        borderColor = heroBorderColor,
+                        reducedMotion = motion.reducedMotion,
+                        onCoverClick = onCoverClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HOME_HERO_STAGE_HORIZONTAL_PADDING),
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(HOME_HERO_STAGE_TEXT_GAP))
 
                 HomeHeroTextStack(
                     highlightedTrack = highlightedTrack,
                     currentOrLastPlayedTrack = currentOrLastPlayedTrack,
+                    isPlaying = isPlaying,
+                    isLightHero = isLightHero,
+                    primaryTextColor = heroPrimaryTextColor,
+                    secondaryTextColor = heroSecondaryTextColor,
+                    reducedMotion = motion.reducedMotion,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = HOME_HERO_TEXT_HORIZONTAL_PADDING),
@@ -250,7 +300,9 @@ private fun HomeHeroArtworkBackdrop(
 ) {
     val context = LocalContext.current
     Box(
-        modifier = modifier.drawBehind { drawRect(fallbackSurface) },
+        modifier = modifier
+            .clip(HomeHeroShape)
+            .drawBehind { drawRect(fallbackSurface) },
     ) {
         if (track != null) {
             val request = remember(
@@ -277,7 +329,11 @@ private fun HomeHeroArtworkBackdrop(
                         scaleX = HOME_HERO_BACKDROP_SCALE
                         scaleY = HOME_HERO_BACKDROP_SCALE
                         alpha = HOME_HERO_BACKDROP_ALPHA
-                    },
+                    }
+                    .blur(
+                        radius = HOME_HERO_BACKDROP_BLUR_RADIUS,
+                        edgeTreatment = BlurredEdgeTreatment.Rectangle,
+                    ),
             )
         }
     }
@@ -286,6 +342,9 @@ private fun HomeHeroArtworkBackdrop(
 @Composable
 private fun HomeHeroVStage(
     selection: HomeHeroSelection,
+    borderColor: Color,
+    reducedMotion: Boolean,
+    onCoverClick: (HeroSlot, Track) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val highlightedSlot = selection.highlightedSlot
@@ -295,10 +354,14 @@ private fun HomeHeroVStage(
     ) {
         selection[HeroSlot.TOP_LEFT]?.let { track ->
             HomeHeroStageCover(
+                slot = HeroSlot.TOP_LEFT,
                 track = track,
                 size = 64.dp,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.TOP_LEFT,
+                borderColor = borderColor,
+                reducedMotion = reducedMotion,
+                onClick = { onCoverClick(HeroSlot.TOP_LEFT, track) },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .offset(x = 0.dp, y = 0.dp),
@@ -307,10 +370,14 @@ private fun HomeHeroVStage(
 
         selection[HeroSlot.MID_LEFT]?.let { track ->
             HomeHeroStageCover(
+                slot = HeroSlot.MID_LEFT,
                 track = track,
                 size = 72.dp,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.MID_LEFT,
+                borderColor = borderColor,
+                reducedMotion = reducedMotion,
+                onClick = { onCoverClick(HeroSlot.MID_LEFT, track) },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .offset(x = 60.dp, y = 72.dp),
@@ -319,10 +386,14 @@ private fun HomeHeroVStage(
 
         selection[HeroSlot.MID_RIGHT]?.let { track ->
             HomeHeroStageCover(
+                slot = HeroSlot.MID_RIGHT,
                 track = track,
                 size = 72.dp,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.MID_RIGHT,
+                borderColor = borderColor,
+                reducedMotion = reducedMotion,
+                onClick = { onCoverClick(HeroSlot.MID_RIGHT, track) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-60).dp, y = 72.dp),
@@ -331,10 +402,14 @@ private fun HomeHeroVStage(
 
         selection[HeroSlot.TOP_RIGHT]?.let { track ->
             HomeHeroStageCover(
+                slot = HeroSlot.TOP_RIGHT,
                 track = track,
                 size = 64.dp,
                 cornerRadius = 12.dp,
                 isHighlighted = highlightedSlot == HeroSlot.TOP_RIGHT,
+                borderColor = borderColor,
+                reducedMotion = reducedMotion,
+                onClick = { onCoverClick(HeroSlot.TOP_RIGHT, track) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = 0.dp, y = 0.dp),
@@ -343,10 +418,14 @@ private fun HomeHeroVStage(
 
         selection[HeroSlot.APEX]?.let { track ->
             HomeHeroStageCover(
+                slot = HeroSlot.APEX,
                 track = track,
                 size = 96.dp,
                 cornerRadius = 16.dp,
                 isHighlighted = highlightedSlot == HeroSlot.APEX,
+                borderColor = borderColor,
+                reducedMotion = reducedMotion,
+                onClick = { onCoverClick(HeroSlot.APEX, track) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(20f),
@@ -357,38 +436,52 @@ private fun HomeHeroVStage(
 
 @Composable
 private fun HomeHeroStageCover(
+    slot: HeroSlot,
     track: Track,
     size: Dp,
     cornerRadius: Dp,
     isHighlighted: Boolean,
+    borderColor: Color,
+    reducedMotion: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
     val density = LocalDensity.current
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
     val maxDimPx = remember(size, density) {
         with(density) { size.roundToPx() }
             .coerceIn(64, TrackArtworkRequest.THUMBNAIL_DIM_PX)
     }
     val description = remember(track.title, track.artist) {
         if (track.artist.isNotBlank()) {
-            "Cover: ${track.title}, ${track.artist}"
+            "Play ${track.title}, ${track.artist}"
         } else {
-            "Cover: ${track.title}"
+            "Play ${track.title}"
         }
     }
 
     Box(
         modifier = modifier
             .size(size)
+            .testTag("home_hero_cover_${slot.name.lowercase()}")
+            .pressScale(interactionSource)
             .shadow(
                 elevation = if (isHighlighted) 14.dp else 10.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.50f),
-                spotColor = Color.Black.copy(alpha = 0.55f),
+                ambientColor = Color.Black.copy(alpha = 0.45f),
+                spotColor = Color.Black.copy(alpha = 0.50f),
             )
             .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .drawWithContent {
                 drawContent()
                 val strokePx = if (isHighlighted) {
@@ -396,11 +489,11 @@ private fun HomeHeroStageCover(
                 } else {
                     1f.coerceAtLeast(1.dp.toPx().coerceAtMost(1.5f))
                 }
-                val borderColor = if (isHighlighted) colors.accent else HomeHeroBorderColor
+                val resolvedBorderColor = if (isHighlighted) colors.accent else borderColor
                 val r = cornerRadius.toPx()
                 val inset = strokePx * 0.5f
                 drawRoundRect(
-                    color = borderColor,
+                    color = resolvedBorderColor,
                     topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                     size = androidx.compose.ui.geometry.Size(
                         width = (this.size.width - strokePx).coerceAtLeast(0f),
@@ -415,14 +508,32 @@ private fun HomeHeroStageCover(
             }
             .semantics { contentDescription = description },
     ) {
-        TrackArtworkBox(
-            track = track,
-            fallbackSeed = track.title + track.artist,
-            shape = shape,
-            largePlaceholder = false,
-            maxDimensionPx = maxDimPx,
+        AnimatedContent(
+            targetState = track,
+            contentKey = { it.mediaStoreId },
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    fadeIn(
+                        animationSpec = tween(durationMillis = HOME_HERO_COVER_CROSSFADE_MS),
+                    ) togetherWith fadeOut(
+                        animationSpec = tween(durationMillis = HOME_HERO_COVER_CROSSFADE_MS),
+                    )
+                }
+            },
+            label = "home_hero_cover_${slot.name}",
             modifier = Modifier.fillMaxSize(),
-        )
+        ) { currentTrack ->
+            TrackArtworkBox(
+                track = currentTrack,
+                fallbackSeed = currentTrack.title + currentTrack.artist,
+                shape = shape,
+                largePlaceholder = false,
+                maxDimensionPx = maxDimPx,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -430,69 +541,106 @@ private fun HomeHeroStageCover(
 private fun HomeHeroTextStack(
     highlightedTrack: Track?,
     currentOrLastPlayedTrack: Track?,
+    isPlaying: Boolean,
+    isLightHero: Boolean,
+    primaryTextColor: Color,
+    secondaryTextColor: Color,
+    reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
+    val pillDotColor = if (isLightHero) primaryTextColor else colors.accent
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (isPlaying && currentOrLastPlayedTrack != null) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = HOME_HERO_PILL_FADE_MS),
+        label = "home_hero_pill_alpha",
+    )
 
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (highlightedTrack != null) {
-            val highlightedLine = remember(highlightedTrack.title, highlightedTrack.artist) {
-                if (highlightedTrack.artist.isNotBlank()) {
-                    "${highlightedTrack.title} · ${highlightedTrack.artist}"
-                } else {
-                    highlightedTrack.title
+            AnimatedContent(
+                targetState = highlightedTrack,
+                contentKey = { it.mediaStoreId },
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        fadeIn(
+                            animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
+                        ) togetherWith fadeOut(
+                            animationSpec = tween(durationMillis = HOME_HERO_BACKDROP_CROSSFADE_MS),
+                        )
+                    }
+                },
+                label = "home_hero_highlighted_line",
+            ) { track ->
+                val highlightedLine = remember(track.title, track.artist) {
+                    if (track.artist.isNotBlank()) {
+                        "${track.title} · ${track.artist}"
+                    } else {
+                        track.title
+                    }
                 }
+                Text(
+                    text = highlightedLine,
+                    style = typography.artistMetadata.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = primaryTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
             }
-            Text(
-                text = highlightedLine,
-                style = typography.artistMetadata.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
         }
 
         if (currentOrLastPlayedTrack != null) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            GlassSurface(
-                style = GlassStyle.Floating,
-                shape = CircleShape,
-                immersiveDark = true,
-                surfaceRole = SurfaceRole.PILL,
+            val pillSemanticsModifier = if (isPlaying) {
+                Modifier
+            } else {
+                Modifier.clearAndSetSemantics {}
+            }
+            Box(
+                modifier = pillSemanticsModifier.graphicsLayer { alpha = pillAlpha },
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                GlassSurface(
+                    style = GlassStyle.Floating,
+                    shape = CircleShape,
+                    immersiveDark = !isLightHero,
+                    surfaceRole = SurfaceRole.PILL,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .drawBehind { drawCircle(colors.accent) },
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.home_hero_now_playing).uppercase(),
-                        style = typography.supportingLabel.copy(
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 1.sp,
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .drawBehind { drawCircle(pillDotColor) },
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.home_hero_now_playing).uppercase(),
+                            style = typography.supportingLabel.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.sp,
+                            ),
+                            color = primaryTextColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
 
@@ -505,7 +653,7 @@ private fun HomeHeroTextStack(
                     lineHeight = 30.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White,
+                color = primaryTextColor,
                 minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -528,7 +676,7 @@ private fun HomeHeroTextStack(
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                 ),
-                color = Color.White.copy(alpha = 0.70f),
+                color = secondaryTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -542,6 +690,7 @@ private fun HomeHeroTextStack(
 internal fun HomeHeroTopHeader(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    isLightHero: Boolean = MaterialTheme.colorScheme.background.luminance() > 0.5f,
     applyStatusBarPadding: Boolean = true,
     applyTopPadding: Boolean = true,
 ) {
@@ -577,18 +726,26 @@ internal fun HomeHeroTopHeader(
             )
         }
 
-        HomeSettingsCircleButton(onClick = onOpenSettings)
+        HomeSettingsCircleButton(
+            onClick = onOpenSettings,
+            isLightHero = isLightHero,
+        )
     }
 }
 
 @Composable
 internal fun HomeSettingsCircleButton(
     onClick: () -> Unit,
+    isLightHero: Boolean = MaterialTheme.colorScheme.background.luminance() > 0.5f,
     modifier: Modifier = Modifier,
 ) {
     val description = stringResource(R.string.home_action_settings)
+    val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val fillColor = if (isLightHero) HomeHeroLightSettingsFillColor else HomeHeroSettingsFillColor
+    val borderColor = if (isLightHero) colorScheme.onSurface.copy(alpha = 0.22f) else HomeHeroBorderColor
+    val iconTint = if (isLightHero) colorScheme.onSurface else Color.White
 
     Box(
         modifier = modifier
@@ -610,10 +767,10 @@ internal fun HomeSettingsCircleButton(
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
                 .drawBehind {
-                    drawCircle(HomeHeroSettingsFillColor)
+                    drawCircle(fillColor)
                     val strokePx = 1f.coerceAtLeast(1.dp.toPx().coerceAtMost(1.5f))
                     drawCircle(
-                        color = HomeHeroBorderColor,
+                        color = borderColor,
                         radius = (size.minDimension - strokePx) * 0.5f,
                         style = Stroke(width = strokePx),
                     )
@@ -623,7 +780,7 @@ internal fun HomeSettingsCircleButton(
             Icon(
                 imageVector = VayuIcons.Settings,
                 contentDescription = null,
-                tint = Color.White,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -633,9 +790,12 @@ internal fun HomeSettingsCircleButton(
 private const val HOME_HERO_BACKDROP_DIM_PX = 512
 private const val HOME_HERO_BACKDROP_SCALE = 1.05f
 private const val HOME_HERO_BACKDROP_ALPHA = 0.75f
-private const val HOME_HERO_CROSSFADE_MS = 500
+private const val HOME_HERO_BACKDROP_CROSSFADE_MS = 500
+private const val HOME_HERO_COVER_CROSSFADE_MS = 400
+private const val HOME_HERO_PILL_FADE_MS = 220
 private const val HOME_HERO_LOGO_SCALE = 1.08f
 
+private val HOME_HERO_BACKDROP_BLUR_RADIUS = 16.dp
 private val HOME_HERO_TOP_PADDING = 16.dp
 private val HOME_HERO_BOTTOM_PADDING = 32.dp
 private val HOME_HERO_BOTTOM_RADIUS = 24.dp
@@ -655,3 +815,4 @@ private val HomeHeroLogoShape = RoundedCornerShape(9.dp)
 private val HomeHeroFallbackDarkSurface = Color(0xFF171513)
 private val HomeHeroBorderColor = Color.White.copy(alpha = 0.25f)
 private val HomeHeroSettingsFillColor = Color.Black.copy(alpha = 0.40f)
+private val HomeHeroLightSettingsFillColor = Color.White.copy(alpha = 0.65f)
