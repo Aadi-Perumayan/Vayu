@@ -1303,6 +1303,38 @@ object VayuIcons {
         }
     }
 
+    val Postcard: ImageVector by lazy {
+        vayuIcon(name = "Postcard") {
+            outlinePath {
+                moveTo(4.0f, 5.5f)
+                lineTo(20.0f, 5.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 21.5f, 7.0f)
+                lineTo(21.5f, 17.0f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 20.0f, 18.5f)
+                lineTo(4.0f, 18.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 2.5f, 17.0f)
+                lineTo(2.5f, 7.0f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 4.0f, 5.5f)
+                close()
+            }
+            outlinePath {
+                moveTo(11.5f, 7.5f)
+                lineTo(11.5f, 16.5f)
+                moveTo(5.5f, 10.0f)
+                lineTo(9.0f, 10.0f)
+                moveTo(5.5f, 13.0f)
+                lineTo(8.5f, 13.0f)
+            }
+            outlinePath {
+                moveTo(15.0f, 8.5f)
+                lineTo(18.5f, 8.5f)
+                lineTo(18.5f, 12.0f)
+                lineTo(15.0f, 12.0f)
+                close()
+            }
+        }
+    }
+
     private inline fun vayuIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

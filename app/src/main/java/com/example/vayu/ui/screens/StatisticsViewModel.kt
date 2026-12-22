@@ -16,6 +16,7 @@ import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.TopRotationMetric
 import com.example.vayu.core.model.TopRotationRange
+import com.example.vayu.core.model.buildSongPostcard
 import com.example.vayu.core.model.canGoNextMonth
 import com.example.vayu.core.model.canGoPrevMonth
 import com.example.vayu.core.model.computeForgottenGemsStats
@@ -70,6 +71,7 @@ data class StatisticsUiState(
     val recordListeningHistory: Boolean = true,
     val topRotationMetric: TopRotationMetric = TopRotationMetric.PLAYS,
     val topRotationRange: TopRotationRange = TopRotationRange.ALL_TIME,
+    val activePostcard: SongPostcardSheetState? = null,
 )
 
 @HiltViewModel
@@ -106,6 +108,7 @@ class StatisticsViewModel @Inject constructor(
     private var libraryJob: Job? = null
     private var listeningJob: Job? = null
     private var topRotationJob: Job? = null
+    private var postcardJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -495,6 +498,65 @@ class StatisticsViewModel @Inject constructor(
         if (_uiState.value.topRotationRange == range) return
         _uiState.update { it.copy(topRotationRange = range) }
         recomputeTopRotationFromCache()
+    }
+
+    fun openSongPostcard(
+        trackId: Long,
+        title: String,
+        artist: String,
+    ) {
+        if (trackId <= 0L) return
+        postcardJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activePostcard = SongPostcardSheetState(
+                    trackId = trackId,
+                    title = title,
+                    artist = artist,
+                    isLoading = true,
+                ),
+            )
+        }
+        postcardJob = viewModelScope.launch {
+            val zoneId = statsClock.currentZoneId()
+            val (track, stats) = withContext(Dispatchers.Default) {
+                val loadedTrack = libraryRepository.getTrackById(trackId)
+                val history = libraryRepository.getPostcardHistory()
+                val computed = buildSongPostcard(
+                    history = history,
+                    targetTrackId = trackId,
+                    zoneId = zoneId,
+                )
+                loadedTrack to computed
+            }
+            _uiState.update { current ->
+                val active = current.activePostcard
+                if (active == null || active.trackId != trackId) {
+                    current
+                } else {
+                    current.copy(
+                        activePostcard = active.copy(
+                            track = track,
+                            isLoading = false,
+                            stats = stats,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissSongPostcard() {
+        postcardJob?.cancel()
+        postcardJob = null
+        _uiState.update { it.copy(activePostcard = null) }
+    }
+
+    fun setPostcardSharing(isSharing: Boolean) {
+        _uiState.update { current ->
+            val active = current.activePostcard ?: return@update current
+            current.copy(activePostcard = active.copy(isSharing = isSharing))
+        }
     }
 
     private fun recomputeTopRotationFromCache() {

@@ -67,6 +67,16 @@
     <string name="lyrics_share_select_line">Select line</string>
     <string name="lyrics_share_deselect_line">Deselect line</string>
     <string name="share_card_error">Couldn\'t create card</string>
+    <string name="stats_song_postcard_cd">Song postcard</string>
+    <string name="stats_postcard_no_plays">No plays yet</string>
+    <string name="stats_postcard_first_played">First played</string>
+    <string name="stats_postcard_latest_play">Latest play</string>
+    <string name="stats_postcard_total_plays">Total plays</string>
+    <string name="stats_postcard_obsession">Obsession</string>
+    <string name="stats_postcard_longest_repeat">Longest repeat</string>
+    <string name="stats_postcard_longest_streak">Longest streak</string>
+    <string name="stats_postcard_counted_since">Counted since %1$s</string>
+    <string name="stats_postcard_greetings">Greetings from %1$s</string>
     <string name="focus_exit">Exit Focus mode</string>
     <string name="focus_stopwatch">Stopwatch</string>
     <string name="focus_stopwatch_start">Start stopwatch</string>

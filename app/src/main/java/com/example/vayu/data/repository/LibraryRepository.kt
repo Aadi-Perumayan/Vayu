@@ -5,6 +5,7 @@ import com.example.vayu.core.model.FolderScopeRule
 import com.example.vayu.core.model.HistorySmartListRow
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
+import com.example.vayu.core.model.PostcardHistoryRow
 import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.SyncState
@@ -48,6 +49,8 @@ interface LibraryRepository {
     fun observeStatsPlayHistoryInRange(startMs: Long, endMs: Long): Flow<List<StatsPlayHistoryRow>> =
         kotlinx.coroutines.flow.flowOf(emptyList())
     fun observeEarliestPlayTimestamp(): Flow<Long?> = kotlinx.coroutines.flow.flowOf(null)
+    suspend fun getPostcardHistory(): List<PostcardHistoryRow> = emptyList()
+    suspend fun getTrackById(mediaStoreId: Long): Track? = null
     fun observeHistorySmartListRows(): Flow<List<HistorySmartListRow>>
 
     fun observeRecentlyAdded(limit: Int = 12): Flow<List<Track>>

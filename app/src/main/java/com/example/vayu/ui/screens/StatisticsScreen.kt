@@ -405,6 +405,7 @@ fun StatisticsScreen(
                                 item(key = "stats_length_extremes", contentType = "stats_length_extremes") {
                                     LengthExtremesCard(
                                         stats = stats.lengthExtremes,
+                                        onOpenPostcard = viewModel::openSongPostcard,
                                         modifier = Modifier.graphicsLayer { alpha = libraryAlpha.value },
                                     )
                                 }
@@ -510,6 +511,7 @@ fun StatisticsScreen(
                                 item(key = "stats_skip_rate", contentType = "stats_skip_rate") {
                                     SkipRateCard(
                                         stats = listeningStats.skipRate,
+                                        onOpenPostcard = viewModel::openSongPostcard,
                                         modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
                                     )
                                 }
@@ -518,6 +520,7 @@ fun StatisticsScreen(
                                     item(key = "stats_forgotten_gems", contentType = "stats_forgotten_gems") {
                                         ForgottenGemsCard(
                                             stats = forgottenGems,
+                                            onOpenPostcard = viewModel::openSongPostcard,
                                             modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
                                         )
                                     }
@@ -529,6 +532,7 @@ fun StatisticsScreen(
                                         selectedRange = uiState.topRotationRange,
                                         onSelectMetric = viewModel::setTopRotationMetric,
                                         onSelectRange = viewModel::setTopRotationRange,
+                                        onOpenPostcard = viewModel::openSongPostcard,
                                         modifier = Modifier.graphicsLayer { alpha = streaksAlpha.value },
                                     )
                                 }
@@ -540,6 +544,15 @@ fun StatisticsScreen(
                 }
             }
         }
+    }
+
+    val activePostcard = uiState.activePostcard
+    if (activePostcard != null) {
+        SongPostcardSheet(
+            state = activePostcard,
+            onDismiss = viewModel::dismissSongPostcard,
+            onSharingChanged = viewModel::setPostcardSharing,
+        )
     }
 }
 
@@ -994,6 +1007,7 @@ private fun MusicalErasCard(
 @Composable
 private fun LengthExtremesCard(
     stats: LengthExtremesStats,
+    onOpenPostcard: (trackId: Long, title: String, artist: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -1036,6 +1050,9 @@ private fun LengthExtremesCard(
             labelStyle = labelStyle,
             valueStyle = valueStyle,
             secondaryStyle = secondaryStyle,
+            onPostcardClick = stats.longest?.let { track ->
+                { onOpenPostcard(track.mediaStoreId, track.title, track.artist) }
+            },
         )
         LengthStatRow(
             label = "Shortest track",
@@ -1045,6 +1062,9 @@ private fun LengthExtremesCard(
             labelStyle = labelStyle,
             valueStyle = valueStyle,
             secondaryStyle = secondaryStyle,
+            onPostcardClick = stats.shortest?.let { track ->
+                { onOpenPostcard(track.mediaStoreId, track.title, track.artist) }
+            },
         )
         LengthStatRow(
             label = "Average song length",
@@ -1072,47 +1092,59 @@ private fun LengthStatRow(
     labelStyle: TextStyle,
     valueStyle: TextStyle,
     secondaryStyle: TextStyle,
+    onPostcardClick: (() -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
-    Column(
-        modifier = Modifier.semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        VayuColorText(
-            text = label,
-            style = labelStyle,
-            color = { colors.secondaryText },
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                VayuColorText(
-                    text = primaryValue,
-                    style = valueStyle,
-                    color = { colors.primaryText },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!secondaryValue.isNullOrBlank()) {
+            VayuColorText(
+                text = label,
+                style = labelStyle,
+                color = { colors.secondaryText },
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     VayuColorText(
-                        text = secondaryValue,
-                        style = secondaryStyle,
-                        color = { colors.secondaryText },
+                        text = primaryValue,
+                        style = valueStyle,
+                        color = { colors.primaryText },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (!secondaryValue.isNullOrBlank()) {
+                        VayuColorText(
+                            text = secondaryValue,
+                            style = secondaryStyle,
+                            color = { colors.secondaryText },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (!duration.isNullOrBlank()) {
+                    VayuColorText(
+                        text = duration,
+                        style = valueStyle,
+                        color = { colors.accentText },
+                    )
                 }
             }
-            if (!duration.isNullOrBlank()) {
-                VayuColorText(
-                    text = duration,
-                    style = valueStyle,
-                    color = { colors.accentText },
-                )
-            }
+        }
+        if (onPostcardClick != null) {
+            SongPostcardIconButton(onClick = onPostcardClick)
         }
     }
 }
@@ -1641,6 +1673,7 @@ private fun PeakListeningHoursCard(
 @Composable
 private fun SkipRateCard(
     stats: SkipRateStats,
+    onOpenPostcard: (trackId: Long, title: String, artist: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -1729,6 +1762,7 @@ private fun SkipRateCard(
             rowTitleStyle = rowTitleStyle,
             rowPercentStyle = rowPercentStyle,
             secondaryStyle = secondaryStyle,
+            onOpenPostcard = onOpenPostcard,
         )
 
         SkipRateListSection(
@@ -1739,6 +1773,7 @@ private fun SkipRateCard(
             rowTitleStyle = rowTitleStyle,
             rowPercentStyle = rowPercentStyle,
             secondaryStyle = secondaryStyle,
+            onOpenPostcard = onOpenPostcard,
         )
     }
 }
@@ -1752,6 +1787,7 @@ private fun SkipRateListSection(
     rowTitleStyle: TextStyle,
     rowPercentStyle: TextStyle,
     secondaryStyle: TextStyle,
+    onOpenPostcard: (trackId: Long, title: String, artist: String) -> Unit,
 ) {
     val colors = VayuThemeTokens.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1769,43 +1805,55 @@ private fun SkipRateListSection(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items.forEach { item ->
+                    val trackId = item.trackId
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {},
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            VayuColorText(
-                                text = item.title,
-                                style = rowTitleStyle,
-                                color = { colors.primaryText },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            VayuColorText(
-                                text = item.artist,
-                                style = secondaryStyle,
-                                color = { colors.secondaryText },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics(mergeDescendants = true) {},
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                VayuColorText(
+                                    text = item.title,
+                                    style = rowTitleStyle,
+                                    color = { colors.primaryText },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                VayuColorText(
+                                    text = item.artist,
+                                    style = secondaryStyle,
+                                    color = { colors.secondaryText },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                VayuColorText(
+                                    text = "${intFmt.format(item.percentage)}%",
+                                    style = rowPercentStyle,
+                                    color = { colors.accentText },
+                                )
+                                VayuColorText(
+                                    text = pluralStringResource(
+                                        R.plurals.stats_listens_count,
+                                        item.sessionCount,
+                                        intFmt.format(item.sessionCount),
+                                    ),
+                                    style = secondaryStyle,
+                                    color = { colors.secondaryText },
+                                )
+                            }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            VayuColorText(
-                                text = "${intFmt.format(item.percentage)}%",
-                                style = rowPercentStyle,
-                                color = { colors.accentText },
-                            )
-                            VayuColorText(
-                                text = pluralStringResource(
-                                    R.plurals.stats_listens_count,
-                                    item.sessionCount,
-                                    intFmt.format(item.sessionCount),
-                                ),
-                                style = secondaryStyle,
-                                color = { colors.secondaryText },
+                        if (trackId != null && trackId > 0L) {
+                            SongPostcardIconButton(
+                                onClick = { onOpenPostcard(trackId, item.title, item.artist) },
                             )
                         }
                     }
@@ -1818,6 +1866,7 @@ private fun SkipRateListSection(
 @Composable
 private fun ForgottenGemsCard(
     stats: ForgottenGemsStats,
+    onOpenPostcard: (trackId: Long, title: String, artist: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -1898,32 +1947,41 @@ private fun ForgottenGemsCard(
                             intFmt.format(item.age.count),
                         )
                     }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {},
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        VayuColorText(
-                            text = item.title,
-                            style = rowTitleStyle,
-                            color = { colors.primaryText },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        VayuColorText(
-                            text = item.artist,
-                            style = secondaryStyle,
-                            color = { colors.secondaryText },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        VayuColorText(
-                            text = addedAgoText,
-                            style = secondaryStyle,
-                            color = { colors.secondaryText },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics(mergeDescendants = true) {},
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            VayuColorText(
+                                text = item.title,
+                                style = rowTitleStyle,
+                                color = { colors.primaryText },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            VayuColorText(
+                                text = item.artist,
+                                style = secondaryStyle,
+                                color = { colors.secondaryText },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            VayuColorText(
+                                text = addedAgoText,
+                                style = secondaryStyle,
+                                color = { colors.secondaryText },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        SongPostcardIconButton(
+                            onClick = { onOpenPostcard(item.mediaStoreId, item.title, item.artist) },
                         )
                     }
                 }
@@ -1945,6 +2003,7 @@ private fun TopRotationCard(
     selectedRange: TopRotationRange,
     onSelectMetric: (TopRotationMetric) -> Unit,
     onSelectRange: (TopRotationRange) -> Unit,
+    onOpenPostcard: (trackId: Long, title: String, artist: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -2040,6 +2099,7 @@ private fun TopRotationCard(
                     rankStyle = rankStyle,
                     rowTitleStyle = rowTitleStyle,
                     secondaryStyle = secondaryStyle,
+                    onOpenPostcard = onOpenPostcard,
                 )
                 TopRotationSection(
                     heading = stringResource(R.string.stats_rotation_artists),
@@ -2070,6 +2130,7 @@ private fun TopRotationSection(
     rankStyle: TextStyle,
     rowTitleStyle: TextStyle,
     secondaryStyle: TextStyle,
+    onOpenPostcard: ((trackId: Long, title: String, artist: String) -> Unit)? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val intFmt = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
@@ -2100,37 +2161,49 @@ private fun TopRotationSection(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            VayuColorText(
-                                text = intFmt.format(row.rank),
-                                style = rankStyle,
-                                color = { colors.accentText },
-                                modifier = Modifier.widthIn(min = 20.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 VayuColorText(
-                                    text = row.name,
-                                    style = rowTitleStyle,
-                                    color = { colors.primaryText },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    text = intFmt.format(row.rank),
+                                    style = rankStyle,
+                                    color = { colors.accentText },
+                                    modifier = Modifier.widthIn(min = 20.dp),
                                 )
-                                if (!row.subtitle.isNullOrBlank()) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     VayuColorText(
-                                        text = row.subtitle,
-                                        style = secondaryStyle,
-                                        color = { colors.secondaryText },
+                                        text = row.name,
+                                        style = rowTitleStyle,
+                                        color = { colors.primaryText },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (!row.subtitle.isNullOrBlank()) {
+                                        VayuColorText(
+                                            text = row.subtitle,
+                                            style = secondaryStyle,
+                                            color = { colors.secondaryText },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
+                                VayuColorText(
+                                    text = row.formattedValue,
+                                    style = secondaryStyle,
+                                    color = { colors.secondaryText },
+                                )
                             }
-                            VayuColorText(
-                                text = row.formattedValue,
-                                style = secondaryStyle,
-                                color = { colors.secondaryText },
-                            )
+                            val trackId = row.trackId
+                            if (onOpenPostcard != null && trackId != null && trackId > 0L) {
+                                SongPostcardIconButton(
+                                    onClick = { onOpenPostcard(trackId, row.name, row.subtitle.orEmpty()) },
+                                )
+                            }
                         }
                         StatsProportionBar(
                             fraction = row.fractionOfTop,

@@ -71,6 +71,15 @@ abstract class PlayHistoryDao {
     )
     abstract fun observeCountedHistoryForSmartLists(): Flow<List<PlayHistorySmartListProjection>>
 
+    @Query(
+        """
+        SELECT startedAt, trackId
+        FROM play_history
+        ORDER BY startedAt ASC, id ASC
+        """,
+    )
+    abstract suspend fun getPostcardHistorySync(): List<PlayHistoryPostcardProjection>
+
     @Query("SELECT * FROM play_history ORDER BY startedAt ASC, id ASC")
     abstract suspend fun getAllHistorySync(): List<PlayHistoryEntity>
 
@@ -80,6 +89,11 @@ abstract class PlayHistoryDao {
     @Query("DELETE FROM play_history")
     abstract suspend fun deleteAll()
 }
+
+data class PlayHistoryPostcardProjection(
+    val startedAt: Long,
+    val trackId: Long?,
+)
 
 data class PlayHistorySmartListProjection(
     val id: Long,

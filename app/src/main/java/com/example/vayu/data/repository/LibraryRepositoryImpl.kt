@@ -13,6 +13,7 @@ import com.example.vayu.core.model.artistGroupingName
 import com.example.vayu.core.model.HistorySmartListRow
 import com.example.vayu.core.model.LibraryScopeMode
 import com.example.vayu.core.model.PlaybackHistoryEntry
+import com.example.vayu.core.model.PostcardHistoryRow
 import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.SyncState
@@ -155,6 +156,22 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override fun observeEarliestPlayTimestamp(): Flow<Long?> =
         playHistoryDao.observeEarliestStartedAt()
+
+    override suspend fun getPostcardHistory(): List<PostcardHistoryRow> =
+        withContext(Dispatchers.IO) {
+            playHistoryDao.getPostcardHistorySync().map { row ->
+                PostcardHistoryRow(
+                    startedAt = row.startedAt,
+                    trackId = row.trackId,
+                )
+            }
+        }
+
+    override suspend fun getTrackById(mediaStoreId: Long): Track? =
+        withContext(Dispatchers.IO) {
+            if (mediaStoreId <= 0L) return@withContext null
+            trackDao.getTracksByIdsSync(listOf(mediaStoreId)).firstOrNull()?.toDomain()
+        }
 
     override fun observeHistorySmartListRows(): Flow<List<HistorySmartListRow>> =
         playHistoryDao.observeCountedHistoryForSmartLists()

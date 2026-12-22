@@ -811,6 +811,7 @@ data class TopRotationRow(
     val totalListenedMs: Long,
     val formattedValue: String,
     val fractionOfTop: Float,
+    val trackId: Long? = null,
 )
 
 @Immutable
@@ -1443,6 +1444,7 @@ fun computeTopRotationStats(
                 totalListenedMs = acc.totalListenedMs,
                 formattedValue = formatted,
                 fractionOfTop = fraction,
+                trackId = acc.idForTieBreak.takeIf { it != Long.MAX_VALUE && it > 0L },
             )
         }
     }
