@@ -59,6 +59,7 @@ fun NowPlayingOptionsSheet(
     onGoToAlbum: () -> Unit,
     onGoToArtist: () -> Unit,
     onShareFile: () -> Unit,
+    onOpenSongPostcard: (() -> Unit)? = null,
     onShowTrackInfo: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
@@ -134,6 +135,16 @@ fun NowPlayingOptionsSheet(
                 onShareFile()
             },
         )
+        if (onOpenSongPostcard != null) {
+            ActionRow(
+                icon = VayuIcons.Postcard,
+                label = stringResource(R.string.stats_song_postcard_cd),
+                onClick = {
+                    onDismiss()
+                    onOpenSongPostcard()
+                },
+            )
+        }
         ActionRow(
             icon = VayuIcons.Info,
             label = "Track information",

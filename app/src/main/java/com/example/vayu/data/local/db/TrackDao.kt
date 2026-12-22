@@ -55,7 +55,7 @@ interface TrackDao {
 
     @Query(
         """
-        SELECT mediaStoreId, artist, albumArtist, album, albumId, contentUri, relativePath
+        SELECT mediaStoreId, artist, albumArtist, album, albumId, contentUri, relativePath, dateModifiedSec
         FROM tracks
         WHERE isVisible = 1
         ORDER BY mediaStoreId ASC
@@ -245,6 +245,7 @@ interface TrackDao {
         val albumId: Long,
         val contentUri: String,
         val relativePath: String,
+        val dateModifiedSec: Long,
     )
 
     data class TrackStatsBackfill(

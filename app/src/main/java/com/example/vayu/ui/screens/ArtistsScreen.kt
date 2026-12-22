@@ -18,10 +18,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -35,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
 import com.example.vayu.ui.components.ALPHABET_STRIP_END_INSET
 import com.example.vayu.ui.components.ALPHABET_STRIP_ROW_EXTRA_END_PADDING
 import com.example.vayu.ui.components.AlphabetScrollStrip
@@ -45,6 +54,8 @@ import com.example.vayu.ui.components.LibraryFilterIndicator
 import com.example.vayu.ui.components.LibraryGridCard
 import com.example.vayu.ui.components.LibraryLoadingSkeletonContent
 import com.example.vayu.ui.components.TrackArtworkBox
+import com.example.vayu.ui.components.rememberCollapsingHeaderConnection
+import com.example.vayu.ui.components.rememberCollapsingHeaderState
 import com.example.vayu.ui.navigation.SharedCoverType
 import com.example.vayu.ui.navigation.buildSharedCoverKey
 import com.example.vayu.ui.navigation.sharedCoverBounds
@@ -65,54 +76,74 @@ fun ArtistsScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = VayuThemeTokens.spacing
+    val motion = VayuThemeTokens.motion
+    val density = LocalDensity.current
+    val adaptive = LocalVayuAdaptiveLayout.current
+    val enableSharedCover = enableSharedElement && !adaptive.useTwoPaneMasterDetail
     val gridState = rememberLazyGridState()
     val showAlphabetStrip = uiState.alphabetIndex.isAvailable
     val stripExtraEndPadding = if (showAlphabetStrip) ALPHABET_STRIP_ROW_EXTRA_END_PADDING else 0.dp
 
-    Column(
+    val headerState = rememberCollapsingHeaderState()
+    val headerConnection = rememberCollapsingHeaderConnection(
+        headerState = headerState,
+        reducedMotion = motion.reducedMotion,
+        enabled = uiState.artists.isNotEmpty(),
+    )
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val isAtTop by remember(gridState) {
+        derivedStateOf { !gridState.canScrollBackward }
+    }
+    LaunchedEffect(isAtTop) {
+        if (isAtTop) headerState.reset()
+    }
+    val topChromeDp = with(density) { headerHeightPx.toDp() }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .nestedScroll(headerConnection),
     ) {
-        ArtistsHeader(
-            artistCount = uiState.artists.size,
-            isScanningAndEmpty = uiState.syncState.isScanning && uiState.artists.isEmpty(),
-        )
-
-        LibraryFilterIndicator(
-            bannerState = uiState.bannerState,
-            onClick = onOpenLibrarySettings,
-        )
-
         if (uiState.artists.isEmpty()) {
-            if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
-                EmptyFilteredLibraryContent(
-                    scopeConfig = uiState.bannerState.scopeConfig,
-                    onChangeFolders = onOpenLibrarySettings,
-                    onShowAllMusic = viewModel::showAllMusic,
-                    bottomPadding = contentPadding.calculateBottomPadding(),
-                    modifier = Modifier.fillMaxSize(),
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topChromeDp),
+            ) {
+                LibraryFilterIndicator(
+                    bannerState = uiState.bannerState,
+                    onClick = onOpenLibrarySettings,
                 )
-            } else if (uiState.syncState.isScanning) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = contentPadding.calculateBottomPadding()),
-                ) {
-                    LibraryLoadingSkeletonContent()
-                }
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                if (uiState.bannerState.scopeConfig.isFilterActive && !uiState.syncState.isScanning) {
+                    EmptyFilteredLibraryContent(
+                        scopeConfig = uiState.bannerState.scopeConfig,
+                        onChangeFolders = onOpenLibrarySettings,
+                        onShowAllMusic = viewModel::showAllMusic,
+                        bottomPadding = contentPadding.calculateBottomPadding(),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (uiState.syncState.isScanning) {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = maxHeight)
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = contentPadding.calculateBottomPadding()),
-                        verticalArrangement = Arrangement.Center,
                     ) {
-                        LibraryEmptyContent(onScanClick = viewModel::scanLibrary)
+                        LibraryLoadingSkeletonContent()
+                    }
+                } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = maxHeight)
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = contentPadding.calculateBottomPadding()),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            LibraryEmptyContent(onScanClick = viewModel::scanLibrary)
+                        }
                     }
                 }
             }
@@ -125,6 +156,8 @@ fun ArtistsScreen(
                     contentPadding = contentPadding,
                     gridState = gridState,
                     extraEndPadding = stripExtraEndPadding,
+                    topContentPadding = topChromeDp + spacing.standard,
+                    topEdgeInsetPx = { headerState.visibleHeightPx },
                 ) { artist, coverMaxDimPx ->
                     val onCardClick = remember(artist.name, onOpenArtist) {
                         { onOpenArtist(artist.name) }
@@ -133,8 +166,8 @@ fun ArtistsScreen(
                     val songLabel = if (artist.songCount == 1) "1 song" else "${artist.songCount} songs"
                     val subtitle = "$albumLabel · $songLabel"
 
-                    val sharedCoverKey = remember(enableSharedElement, artist.artistKey) {
-                        if (enableSharedElement) {
+                    val sharedCoverKey = remember(enableSharedCover, artist.artistKey) {
+                        if (enableSharedCover) {
                             buildSharedCoverKey(SharedCoverType.ARTIST, artist.artistKey)
                         } else {
                             null
@@ -172,12 +205,32 @@ fun ArtistsScreen(
                             .align(Alignment.CenterEnd)
                             .padding(
                                 end = ALPHABET_STRIP_END_INSET,
-                                top = spacing.standard,
+                                top = topChromeDp + spacing.standard,
                                 bottom = contentPadding.calculateBottomPadding() + spacing.component,
                             ),
                     )
                 }
             }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .clipToBounds(),
+        ) {
+            ArtistsHeader(
+                artistCount = uiState.artists.size,
+                isScanningAndEmpty = uiState.syncState.isScanning && uiState.artists.isEmpty(),
+                modifier = Modifier
+                    .graphicsLayer { translationY = headerState.offsetPx }
+                    .onSizeChanged { size ->
+                        if (headerHeightPx != size.height) {
+                            headerHeightPx = size.height
+                        }
+                        headerState.updateHeight(size.height.toFloat())
+                    },
+            )
         }
     }
 }
@@ -186,6 +239,7 @@ fun ArtistsScreen(
 private fun ArtistsHeader(
     artistCount: Int,
     isScanningAndEmpty: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -209,7 +263,7 @@ private fun ArtistsHeader(
     val countLabel = if (artistCount == 1) "1 artist" else "$artistCount artists"
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
             .padding(

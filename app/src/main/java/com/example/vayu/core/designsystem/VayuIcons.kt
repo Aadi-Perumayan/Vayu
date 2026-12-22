@@ -215,6 +215,19 @@ object VayuIcons {
         }
     }
 
+    val Menu: ImageVector by lazy {
+        vayuIcon(name = "Menu") {
+            outlinePath {
+                moveTo(4f, 7f)
+                lineTo(20f, 7f)
+                moveTo(4f, 12f)
+                lineTo(20f, 12f)
+                moveTo(4f, 17f)
+                lineTo(20f, 17f)
+            }
+        }
+    }
+
     val Modes: ImageVector by lazy {
         vayuIcon(name = "Modes") {
             outlinePath {

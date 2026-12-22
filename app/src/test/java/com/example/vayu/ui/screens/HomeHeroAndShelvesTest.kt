@@ -9,6 +9,7 @@ import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.TrackPlayStats
 import com.example.vayu.playback.resolveSavedQueueStartPlan
 import com.example.vayu.ui.components.computeHeroCollageTileSizePx
+import com.example.vayu.ui.components.resolveHomeHeroPillState
 import com.example.vayu.ui.components.resolveHomeHeroTitleSizeSp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -328,5 +329,24 @@ class HomeHeroAndShelvesTest {
             recent.map { it.mediaStoreId },
         )
         assertTrue(selectRecentlyAddedTracks(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun resolveHomeHeroPillState_showsTagOnlyWhenTrackLoadedAndPlaying() {
+        val noTrack = resolveHomeHeroPillState(hasTrack = false, isPlaying = false)
+        assertFalse(noTrack.isVisible)
+        assertFalse(noTrack.showNowPlayingTag)
+
+        val noTrackPlaying = resolveHomeHeroPillState(hasTrack = false, isPlaying = true)
+        assertFalse(noTrackPlaying.isVisible)
+        assertFalse(noTrackPlaying.showNowPlayingTag)
+
+        val paused = resolveHomeHeroPillState(hasTrack = true, isPlaying = false)
+        assertTrue(paused.isVisible)
+        assertFalse(paused.showNowPlayingTag)
+
+        val playing = resolveHomeHeroPillState(hasTrack = true, isPlaying = true)
+        assertTrue(playing.isVisible)
+        assertTrue(playing.showNowPlayingTag)
     }
 }

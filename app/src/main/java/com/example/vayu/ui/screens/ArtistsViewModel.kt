@@ -38,9 +38,9 @@ class ArtistsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
 
-    private val isTabVisible = MutableStateFlow(false)
+    private val hasBeenVisible = MutableStateFlow(false)
 
-    private val artistsFlow = isTabVisible.flatMapLatest { visible ->
+    private val artistsFlow = hasBeenVisible.flatMapLatest { visible ->
         if (visible) libraryRepository.observeArtistSummaries() else emptyFlow()
     }
 
@@ -62,8 +62,8 @@ class ArtistsViewModel @Inject constructor(
     )
 
     fun setTabVisible(visible: Boolean) {
-        if (isTabVisible.value != visible) {
-            isTabVisible.value = visible
+        if (visible && !hasBeenVisible.value) {
+            hasBeenVisible.value = true
         }
     }
 

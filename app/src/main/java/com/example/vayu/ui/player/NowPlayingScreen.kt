@@ -289,6 +289,7 @@ fun NowPlayingScreen(
     onGoToArtist: (Track) -> Unit,
     onShowTrackInfo: (Track) -> Unit,
     onShowAudioInfo: (Track) -> Unit,
+    onOpenSongPostcard: ((Track) -> Unit)? = null,
     onDeleteTrack: (Track) -> Unit = {},
     onDeleteTracks: (List<Track>) -> Unit = { tracks -> tracks.firstOrNull()?.let(onDeleteTrack) },
     onRetryLyrics: () -> Unit,
@@ -470,6 +471,7 @@ fun NowPlayingScreen(
                 },
                 onShowTrackInfo = onShowTrackInfo,
                 onShowAudioInfo = onShowAudioInfo,
+                onOpenSongPostcard = onOpenSongPostcard,
                 onDeleteTrack = onDeleteTrack,
                 onDeleteTracks = onDeleteTracks,
                 visualizerEnabled = visualizerEnabled,
@@ -587,6 +589,7 @@ private fun NowPlayingScreenContent(
     onGoToArtist: (Track) -> Unit,
     onShowTrackInfo: (Track) -> Unit,
     onShowAudioInfo: (Track) -> Unit,
+    onOpenSongPostcard: ((Track) -> Unit)? = null,
     onDeleteTrack: (Track) -> Unit,
     onDeleteTracks: (List<Track>) -> Unit,
     visualizerEnabled: Boolean = false,
@@ -1353,6 +1356,11 @@ private fun NowPlayingScreenContent(
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 context.startActivity(Intent.createChooser(shareIntent, "Share ${track.title}"))
+            },
+            onOpenSongPostcard = if (onOpenSongPostcard != null) {
+                { onOpenSongPostcard(track) }
+            } else {
+                null
             },
             onShowTrackInfo = { onShowTrackInfo(track) },
             onOpenSleepTimer = onOpenSleepTimer,

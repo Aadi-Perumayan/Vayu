@@ -156,7 +156,9 @@ import com.example.vayu.ui.screens.PlaylistsScreen
 import com.example.vayu.ui.screens.RecapViewModel
 import com.example.vayu.ui.screens.SettingsScreen
 import com.example.vayu.ui.screens.OpenSourceLicensesScreen
+import com.example.vayu.ui.screens.SongPostcardSheet
 import com.example.vayu.ui.screens.StatisticsScreen
+import com.example.vayu.ui.screens.StatisticsViewModel
 import com.example.vayu.ui.screens.TracksScreen
 
 private const val ROUTE_SETTINGS = "settings?focusLibrary={focusLibrary}"
@@ -211,6 +213,7 @@ fun VayuAppScaffold(
     openNowPlayingFromWidget: Boolean = false,
     onConsumedOpenNowPlaying: () -> Unit = {},
     recapViewModel: RecapViewModel = hiltViewModel(),
+    postcardViewModel: StatisticsViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -1085,13 +1088,7 @@ fun VayuAppScaffold(
                         toRoute = targetState.destination.route,
                         useTwoPane = adaptive.useTwoPaneMasterDetail,
                     )
-                    transitionTable.getValue(
-                        selectTransitionKind(
-                            destinationType = VayuDestinationType.DETAIL,
-                            reducedMotion = motion.reducedMotion,
-                            flyingCoverActive = flying,
-                        ),
-                    ).enter
+                    selectFlyingDetailTransition(transitionTable, motion.reducedMotion, flying).enter
                 },
                 exitTransition = { detailSlideSpec.exit },
                 popEnterTransition = { detailSlideSpec.popEnter },
@@ -1101,13 +1098,7 @@ fun VayuAppScaffold(
                         toRoute = initialState.destination.route,
                         useTwoPane = adaptive.useTwoPaneMasterDetail,
                     )
-                    transitionTable.getValue(
-                        selectTransitionKind(
-                            destinationType = VayuDestinationType.DETAIL,
-                            reducedMotion = motion.reducedMotion,
-                            flyingCoverActive = flying,
-                        ),
-                    ).popExit
+                    selectFlyingDetailTransition(transitionTable, motion.reducedMotion, flying).popExit
                 },
             ) { entry ->
                 val albumKey = Uri.decode(entry.arguments?.getString("albumKey").orEmpty())
@@ -1142,13 +1133,7 @@ fun VayuAppScaffold(
                         toRoute = targetState.destination.route,
                         useTwoPane = adaptive.useTwoPaneMasterDetail,
                     )
-                    transitionTable.getValue(
-                        selectTransitionKind(
-                            destinationType = VayuDestinationType.DETAIL,
-                            reducedMotion = motion.reducedMotion,
-                            flyingCoverActive = flying,
-                        ),
-                    ).enter
+                    selectFlyingDetailTransition(transitionTable, motion.reducedMotion, flying).enter
                 },
                 exitTransition = { detailSlideSpec.exit },
                 popEnterTransition = { detailSlideSpec.popEnter },
@@ -1158,20 +1143,11 @@ fun VayuAppScaffold(
                         toRoute = initialState.destination.route,
                         useTwoPane = adaptive.useTwoPaneMasterDetail,
                     )
-                    transitionTable.getValue(
-                        selectTransitionKind(
-                            destinationType = VayuDestinationType.DETAIL,
-                            reducedMotion = motion.reducedMotion,
-                            flyingCoverActive = flying,
-                        ),
-                    ).popExit
+                    selectFlyingDetailTransition(transitionTable, motion.reducedMotion, flying).popExit
                 },
             ) { entry ->
                 val artistName = Uri.decode(entry.arguments?.getString("artistName").orEmpty())
                 val navigateBackFromArtist = { popBackOnce(navController, entry) }
-                BackHandler(enabled = currentRoute == ROUTE_ARTIST_DETAIL) {
-                    navigateBackFromArtist()
-                }
                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
                     CenteredMaxWidthContainer {
                         ArtistDetailScreen(
@@ -1205,8 +1181,6 @@ fun VayuAppScaffold(
                         StatisticsScreen(
                             contentPadding = tabDockClearancePadding,
                             isTabVisible = currentRoute == VayuDestination.STATS.route,
-                            isRecapAvailable = recapState.isLatestRecapAvailable,
-                            onOpenRecap = { recapViewModel.openLatestRecap(markShown = false) },
                             onOpenPlaylist = { playlistId ->
                                 navController.navigate("playlist/$playlistId")
                             },
@@ -1713,7 +1687,14 @@ fun VayuAppScaffold(
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = { track -> navigateToArtist(track.artist) },
                 onShowTrackInfo = { track -> trackForInfo = track },
-                    onShowAudioInfo = { track -> trackForAudioInfo = track },
+                onShowAudioInfo = { track -> trackForAudioInfo = track },
+                onOpenSongPostcard = { track ->
+                    postcardViewModel.openSongPostcard(
+                        trackId = track.mediaStoreId,
+                        title = track.title,
+                        artist = track.artist,
+                    )
+                },
                     sourcePlaylistId = sourcePlaylistId,
                     sourcePlaylistName = sourcePlaylistName,
                     onOpenSourcePlaylist = { targetPlaylistId ->
@@ -1960,6 +1941,8 @@ fun VayuAppScaffold(
         )
     }
 
+    NowPlayingPostcardSheetHost(viewModel = postcardViewModel)
+
     if (showLyricsCandidates) {
         val currentTitle = playbackState.currentTrack?.title.orEmpty()
         LyricsCandidatesSheet(
@@ -2129,6 +2112,31 @@ internal fun computeDockOverlayClearance(
     reserveMiniPlayerSpace ->
         bottomInsetMargin + measuredMiniPlayerHeight
     else -> emptyClearance
+}
+
+private fun selectFlyingDetailTransition(
+    transitionTable: Map<VayuTransitionKind, VayuTransitionSpec>,
+    reducedMotion: Boolean,
+    flyingCoverActive: Boolean,
+): VayuTransitionSpec = transitionTable.getValue(
+    selectTransitionKind(
+        destinationType = VayuDestinationType.DETAIL,
+        reducedMotion = reducedMotion,
+        flyingCoverActive = flyingCoverActive,
+    ),
+)
+
+@Composable
+private fun NowPlayingPostcardSheetHost(
+    viewModel: StatisticsViewModel,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val activePostcard = state.activePostcard ?: return
+    SongPostcardSheet(
+        state = activePostcard,
+        onDismiss = viewModel::dismissSongPostcard,
+        onSharingChanged = viewModel::setPostcardSharing,
+    )
 }
 
 private fun isAlbumFlyingCoverRoute(

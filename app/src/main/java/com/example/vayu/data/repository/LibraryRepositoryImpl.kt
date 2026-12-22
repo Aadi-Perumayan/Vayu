@@ -779,7 +779,7 @@ class LibraryRepositoryImpl @Inject constructor(
                     displayName = "",
                     relativePath = rep.relativePath,
                     dateAddedSec = 0L,
-                    dateModifiedSec = 0L,
+                    dateModifiedSec = rep.dateModifiedSec,
                     isTagFallbackChecked = true,
                 ),
             )

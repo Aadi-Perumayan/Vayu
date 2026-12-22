@@ -66,6 +66,7 @@ import com.example.vayu.R
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.HomeSectionId
 import com.example.vayu.core.model.Track
@@ -323,6 +324,7 @@ fun HomeScreen(
                                     title = stringResource(R.string.home_section_recently_added),
                                     actionLabel = stringResource(R.string.home_section_see_all),
                                     onActionClick = onOpenRecentlyAdded,
+                                    useSeeAllIcon = true,
                                 )
                                 Spacer(modifier = Modifier.height(spacing.compact))
                             }
@@ -351,6 +353,7 @@ fun HomeScreen(
                                     title = stringResource(R.string.home_section_on_repeat),
                                     actionLabel = stringResource(R.string.home_section_see_all),
                                     onActionClick = onOpenMostPlayed,
+                                    useSeeAllIcon = true,
                                 )
                                 Spacer(modifier = Modifier.height(spacing.compact))
                             }
@@ -366,6 +369,15 @@ fun HomeScreen(
                                     isPlaying = track.mediaStoreId == uiState.activeTrackId && uiState.isPlaying,
                                     onClick = { viewModel.playOnRepeatAt(index) },
                                     onMoreClick = { onOpenTrackOptions(track, uiState.mostPlayedTracks) },
+                                    modifier = if (motion.reducedMotion) {
+                                        Modifier
+                                    } else {
+                                        Modifier.animateItem(
+                                            fadeInSpec = motion.shortFade(),
+                                            placementSpec = motion.intOffsetSpring(),
+                                            fadeOutSpec = motion.shortFade(),
+                                        )
+                                    },
                                 )
                             }
 
@@ -501,6 +513,7 @@ private fun HomeSectionHeader(
     actionLabel: String,
     onActionClick: () -> Unit,
     modifier: Modifier = Modifier,
+    useSeeAllIcon: Boolean = false,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -526,7 +539,10 @@ private fun HomeSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = spacing.screenHorizontal, end = spacing.standard),
+            .padding(
+                start = spacing.screenHorizontal,
+                end = if (useSeeAllIcon) spacing.compact else spacing.standard,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -541,27 +557,52 @@ private fun HomeSectionHeader(
                 .semantics { heading() },
         )
 
-        Box(
-            modifier = Modifier
-                .heightIn(min = spacing.minTouchTarget)
-                .pressScale(actionInteractionSource)
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = actionInteractionSource,
-                    indication = indication,
-                    role = Role.Button,
-                    onClick = onActionClick,
+        if (useSeeAllIcon) {
+            val seeAllDescription = remember(actionLabel, title) { "$actionLabel $title" }
+            Box(
+                modifier = Modifier
+                    .size(spacing.minTouchTarget)
+                    .pressScale(actionInteractionSource)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = actionInteractionSource,
+                        indication = indication,
+                        role = Role.Button,
+                        onClick = onActionClick,
+                    )
+                    .semantics { contentDescription = seeAllDescription },
+                contentAlignment = Alignment.Center,
+            ) {
+                VayuTintedIcon(
+                    imageVector = VayuIcons.Menu,
+                    contentDescription = null,
+                    tint = { colors.accentText },
+                    modifier = Modifier.size(22.dp),
                 )
-                .padding(horizontal = spacing.compact),
-            contentAlignment = Alignment.Center,
-        ) {
-            VayuColorText(
-                text = actionLabel,
-                style = actionStyle,
-                color = { colors.accentText },
-                maxLines = 1,
-                softWrap = false,
-            )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .heightIn(min = spacing.minTouchTarget)
+                    .pressScale(actionInteractionSource)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = actionInteractionSource,
+                        indication = indication,
+                        role = Role.Button,
+                        onClick = onActionClick,
+                    )
+                    .padding(horizontal = spacing.compact),
+                contentAlignment = Alignment.Center,
+            ) {
+                VayuColorText(
+                    text = actionLabel,
+                    style = actionStyle,
+                    color = { colors.accentText },
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

@@ -1,11 +1,15 @@
 package com.example.vayu.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -669,6 +673,19 @@ private fun HomeHeroStageCover(
     }
 }
 
+internal data class HomeHeroPillUiState(
+    val isVisible: Boolean,
+    val showNowPlayingTag: Boolean,
+)
+
+internal fun resolveHomeHeroPillState(
+    hasTrack: Boolean,
+    isPlaying: Boolean,
+): HomeHeroPillUiState = HomeHeroPillUiState(
+    isVisible = hasTrack,
+    showNowPlayingTag = hasTrack && isPlaying,
+)
+
 @Composable
 private fun HomeHeroTextStack(
     highlightedTrack: Track?,
@@ -681,15 +698,32 @@ private fun HomeHeroTextStack(
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
+    val pillState = remember(currentOrLastPlayedTrack != null, isPlaying) {
+        resolveHomeHeroPillState(
+            hasTrack = currentOrLastPlayedTrack != null,
+            isPlaying = isPlaying,
+        )
+    }
     val pillDotColor = if (isLightHero) primaryTextColor else colors.accent
     val innerTagFillColor = remember(isLightHero, primaryTextColor) {
         if (isLightHero) primaryTextColor.copy(alpha = 0.08f) else primaryTextColor.copy(alpha = 0.14f)
     }
-    val pillAlpha by animateFloatAsState(
-        targetValue = if (isPlaying && currentOrLastPlayedTrack != null) 1f else 0f,
-        animationSpec = if (reducedMotion) snap() else tween(durationMillis = HOME_HERO_PILL_FADE_MS),
-        label = "home_hero_pill_alpha",
-    )
+    val titleStyle = remember(typography.nowPlayingTitle) {
+        typography.nowPlayingTitle.copy(
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val tagTextStyle = remember(typography.supportingLabel) {
+        typography.supportingLabel.copy(
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+    }
+    val nowPlayingLabel = stringResource(R.string.home_hero_now_playing).uppercase()
 
     BoxWithConstraints(modifier = modifier) {
         val pillMaxWidth = maxWidth * HOME_HERO_PILL_MAX_WIDTH_FRACTION
@@ -731,79 +765,152 @@ private fun HomeHeroTextStack(
                 }
             }
 
-            if (currentOrLastPlayedTrack != null) {
+            if (pillState.isVisible && currentOrLastPlayedTrack != null) {
                 Spacer(modifier = Modifier.height(12.dp))
 
-                GlassSurface(
-                    style = GlassStyle.Floating,
-                    shape = HomeHeroTitlePillShape,
-                    immersiveDark = !isLightHero,
-                    surfaceRole = SurfaceRole.PILL,
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.widthIn(
-                        min = HOME_HERO_PILL_MIN_WIDTH,
-                        max = pillMaxWidth,
-                    ),
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
+                    // Invisible reservation matching full-size pill (NOW PLAYING tag + 2 title lines)
+                    // so the hero height and everything below never shift when playback toggles.
                     Column(
-                        modifier = Modifier.padding(
-                            horizontal = HOME_HERO_PILL_HORIZONTAL_PADDING,
-                            vertical = HOME_HERO_PILL_VERTICAL_PADDING,
-                        ),
+                        modifier = Modifier
+                            .widthIn(
+                                min = HOME_HERO_PILL_MIN_WIDTH,
+                                max = pillMaxWidth,
+                            )
+                            .graphicsLayer { alpha = 0f }
+                            .clearAndSetSemantics {}
+                            .padding(
+                                horizontal = HOME_HERO_PILL_HORIZONTAL_PADDING,
+                                vertical = HOME_HERO_PILL_VERTICAL_PADDING,
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        val pillSemanticsModifier = if (isPlaying) {
-                            Modifier
-                        } else {
-                            Modifier.clearAndSetSemantics {}
-                        }
-                        Box(
-                            modifier = pillSemanticsModifier
-                                .graphicsLayer { alpha = pillAlpha }
-                                .clip(CircleShape)
-                                .drawBehind { drawRect(innerTagFillColor) },
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .drawBehind { drawCircle(pillDotColor) },
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.home_hero_now_playing).uppercase(),
-                                    style = typography.supportingLabel.copy(
-                                        fontSize = 12.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 1.sp,
-                                    ),
-                                    color = primaryTextColor,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
+                            Box(modifier = Modifier.size(6.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = nowPlayingLabel,
+                                style = tagTextStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
-
                         Spacer(modifier = Modifier.height(10.dp))
-
                         Text(
-                            text = currentOrLastPlayedTrack.title,
-                            style = typography.nowPlayingTitle.copy(
-                                fontSize = 24.sp,
-                                lineHeight = 30.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = primaryTextColor,
+                            text = " \n ",
+                            style = titleStyle,
+                            minLines = 2,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.semantics { heading() },
                         )
+                    }
+
+                    GlassSurface(
+                        style = GlassStyle.Floating,
+                        shape = HomeHeroTitlePillShape,
+                        immersiveDark = !isLightHero,
+                        surfaceRole = SurfaceRole.PILL,
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(
+                                min = HOME_HERO_PILL_MIN_WIDTH,
+                                max = pillMaxWidth,
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(
+                                horizontal = HOME_HERO_PILL_HORIZONTAL_PADDING,
+                                vertical = HOME_HERO_PILL_VERTICAL_PADDING,
+                            ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            val tagEnter = remember(reducedMotion) {
+                                if (reducedMotion) {
+                                    fadeIn(snap()) + expandVertically(snap(), expandFrom = Alignment.Bottom)
+                                } else {
+                                    fadeIn(
+                                        animationSpec = tween(
+                                            durationMillis = HOME_HERO_PILL_SIZE_MS,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                    ) + expandVertically(
+                                        animationSpec = tween(
+                                            durationMillis = HOME_HERO_PILL_SIZE_MS,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                        expandFrom = Alignment.Bottom,
+                                    )
+                                }
+                            }
+                            val tagExit = remember(reducedMotion) {
+                                if (reducedMotion) {
+                                    fadeOut(snap()) + shrinkVertically(snap(), shrinkTowards = Alignment.Bottom)
+                                } else {
+                                    fadeOut(
+                                        animationSpec = tween(
+                                            durationMillis = HOME_HERO_PILL_SIZE_MS,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                    ) + shrinkVertically(
+                                        animationSpec = tween(
+                                            durationMillis = HOME_HERO_PILL_SIZE_MS,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                        shrinkTowards = Alignment.Bottom,
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = pillState.showNowPlayingTag,
+                                enter = tagEnter,
+                                exit = tagExit,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .drawBehind { drawRect(innerTagFillColor) },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .drawBehind { drawCircle(pillDotColor) },
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = nowPlayingLabel,
+                                                style = tagTextStyle,
+                                                color = primaryTextColor,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                }
+                            }
+
+                            Text(
+                                text = currentOrLastPlayedTrack.title,
+                                style = titleStyle,
+                                color = primaryTextColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                        }
                     }
                 }
             }
@@ -917,7 +1024,7 @@ private const val HOME_HERO_BACKDROP_SCALE = 1.05f
 private const val HOME_HERO_BACKDROP_ALPHA = 0.75f
 private const val HOME_HERO_BACKDROP_CROSSFADE_MS = 500
 private const val HOME_HERO_COVER_CROSSFADE_MS = 400
-private const val HOME_HERO_PILL_FADE_MS = 220
+private const val HOME_HERO_PILL_SIZE_MS = 300
 private const val HOME_HERO_PLAY_TRIANGLE_FADE_MS = 300
 private const val HOME_HERO_PLAY_TRIANGLE_ALPHA = 0.85f
 private const val HOME_HERO_LOGO_SCALE = 1.08f

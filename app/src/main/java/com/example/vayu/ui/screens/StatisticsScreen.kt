@@ -159,8 +159,6 @@ fun StatisticsScreen(
     contentPadding: PaddingValues,
     isTabVisible: Boolean,
     modifier: Modifier = Modifier,
-    isRecapAvailable: Boolean = false,
-    onOpenRecap: () -> Unit = {},
     onOpenPlaylist: (Long) -> Unit = {},
     viewModel: StatisticsViewModel = hiltViewModel(),
 ) {
@@ -272,38 +270,6 @@ fun StatisticsScreen(
                 color = { colors.primaryText },
                 modifier = Modifier.semantics { heading() },
             )
-            if (isRecapAvailable) {
-                val recapInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .background(colors.selectedFill)
-                        .border(1.dp, colors.border, CircleShape)
-                        .pressScale(interactionSource = recapInteraction)
-                        .clickable(
-                            interactionSource = recapInteraction,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onOpenRecap,
-                        )
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    VayuTintedIcon(
-                        imageVector = VayuIcons.Stats,
-                        contentDescription = null,
-                        tint = { colors.accentText },
-                        modifier = Modifier.size(18.dp),
-                    )
-                    VayuColorText(
-                        text = stringResource(R.string.stats_recap_button),
-                        style = typography.trackTitle,
-                        color = { colors.accentText },
-                    )
-                }
-            }
         }
 
         MonthBrowserBar(

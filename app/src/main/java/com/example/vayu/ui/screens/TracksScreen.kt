@@ -39,7 +39,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,7 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -84,6 +89,7 @@ import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.SurfaceStyle
@@ -93,6 +99,7 @@ import com.example.vayu.ui.components.ALPHABET_STRIP_ROW_EXTRA_END_PADDING
 import com.example.vayu.ui.components.ActiveFiltersBannerPill
 import com.example.vayu.ui.components.AlphabetScrollStrip
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
+import com.example.vayu.ui.components.FloatingPillsRow
 import com.example.vayu.ui.components.JUMP_PRIORITY_TAB
 import com.example.vayu.ui.components.LibraryCircleIconButton
 import com.example.vayu.ui.components.LibraryEmptyContent
@@ -106,6 +113,8 @@ import com.example.vayu.ui.components.TrackFilterBottomSheet
 import com.example.vayu.ui.components.TrackRow
 import com.example.vayu.ui.components.TrackSortBottomSheet
 import com.example.vayu.ui.components.formatActiveFiltersSummary
+import com.example.vayu.ui.components.rememberCollapsingHeaderConnection
+import com.example.vayu.ui.components.rememberCollapsingHeaderState
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import kotlin.math.max
 
@@ -147,6 +156,22 @@ fun TracksScreen(
     }
 
     val listState = rememberLazyListState()
+    val motion = VayuThemeTokens.motion
+    val density = LocalDensity.current
+    val headerState = rememberCollapsingHeaderState()
+    val headerConnection = rememberCollapsingHeaderConnection(
+        headerState = headerState,
+        reducedMotion = motion.reducedMotion,
+        enabled = !selection.isActive,
+    )
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var pillsHeightPx by remember { mutableIntStateOf(0) }
+    val isAtTop by remember(listState) {
+        derivedStateOf { !listState.canScrollBackward }
+    }
+    LaunchedEffect(isAtTop) {
+        if (isAtTop) headerState.reset()
+    }
     val selectionActive = selection.isActive
     val activeTrackId = uiState.activeTrackId
     val activeFilterSummary = remember(uiState.filterState) {
@@ -226,6 +251,8 @@ fun TracksScreen(
         "Sort tracks, current: ${uiState.sortSpec.option.label}, $direction"
     }
 
+    val topChromeDp = with(density) { (headerHeightPx + pillsHeightPx).toDp() }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -240,44 +267,13 @@ fun TracksScreen(
                     selection.toggleSelectAll(displayedTracks.map { it.mediaStoreId })
                 },
             )
-        } else {
-            Spacer(modifier = Modifier.height(spacing.component))
-            TracksHeader(
-                displayedCount = displayedTracks.size,
-                canShuffleAll = hasTracks,
-                isScanning = isScanning,
-                isFilterActive = isFilterActive,
-                activeFilterCount = activeFilterCount,
-                headerMenuExpanded = headerMenuExpanded,
-                onOpenHeaderMenu = { headerMenuExpanded = true },
-                onDismissHeaderMenu = { headerMenuExpanded = false },
-                onShuffleAll = onShuffleAll,
-                onOpenFilters = { showFilterSheet = true },
-                onScanLibrary = onScanLibrary,
-            )
-            Spacer(modifier = Modifier.height(spacing.standard))
-            TracksControlsRow(
-                searchQuery = uiState.searchQuery,
-                isSearchExpanded = uiState.isSearchExpanded,
-                shuffleEnabled = hasTracks,
-                sortContentDescription = sortDescription,
-                searchFieldFocusRequester = searchFieldFocusRequester,
-                searchButtonFocusRequester = searchButtonFocusRequester,
-                onShuffle = onShuffleAll,
-                onOpenSort = { showSortSheet = true },
-                onOpenFolders = onOpenFolders,
-                onOpenSearch = { viewModel.setSearchExpanded(true) },
-                onCloseSearch = { viewModel.setSearchExpanded(false) },
-                onSearchQueryChange = onSearchQueryChanged,
-                modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
-            )
-            Spacer(modifier = Modifier.height(spacing.compact))
         }
 
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .nestedScroll(headerConnection),
         ) {
             LazyColumn(
                 state = listState,
@@ -285,12 +281,15 @@ fun TracksScreen(
                     .fillMaxSize()
                     .verticalEdgeFade(
                         listState = listState,
+                        topEdgeInsetPx = {
+                            if (selectionActive) 0f else headerState.visibleHeightPx + pillsHeightPx.toFloat()
+                        },
                         bottomEdgeInsetPx = {
                             if (selectionActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true)
                         },
                     ),
                 contentPadding = PaddingValues(
-                    top = spacing.compact,
+                    top = if (selectionActive) spacing.compact else topChromeDp + spacing.compact,
                     bottom = if (selectionActive) {
                         spacing.component
                     } else {
@@ -414,10 +413,23 @@ fun TracksScreen(
                                 isCurrentTrack = isCurrentTrack,
                                 selectionMode = selectionActive,
                                 isSelected = isSelected,
+                                showDuration = false,
                                 onClick = onRowClick,
                                 onLongClick = onRowLongClick,
                                 onMoreClick = onRowMoreClick,
-                                modifier = Modifier.padding(end = stripExtraEndPadding),
+                                modifier = Modifier
+                                    .padding(end = stripExtraEndPadding)
+                                    .then(
+                                        if (motion.reducedMotion) {
+                                            Modifier
+                                        } else {
+                                            Modifier.animateItem(
+                                                fadeInSpec = motion.shortFade(),
+                                                placementSpec = motion.intOffsetSpring(),
+                                                fadeOutSpec = motion.shortFade(),
+                                            )
+                                        },
+                                    ),
                             )
                         }
                     }
@@ -432,10 +444,72 @@ fun TracksScreen(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(
-                            top = stripTopPadding,
+                            top = if (selectionActive) stripTopPadding else topChromeDp + stripTopPadding,
                             bottom = stripBottomPadding,
                             end = ALPHABET_STRIP_END_INSET,
                         ),
+                )
+            }
+
+            if (!selectionActive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .clipToBounds(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { translationY = headerState.offsetPx }
+                            .onSizeChanged { size ->
+                                if (headerHeightPx != size.height) {
+                                    headerHeightPx = size.height
+                                }
+                                headerState.updateHeight(size.height.toFloat())
+                            },
+                    ) {
+                        Spacer(modifier = Modifier.height(spacing.component))
+                        TracksHeader(
+                            displayedCount = displayedTracks.size,
+                            canShuffleAll = hasTracks,
+                            isScanning = isScanning,
+                            isFilterActive = isFilterActive,
+                            activeFilterCount = activeFilterCount,
+                            headerMenuExpanded = headerMenuExpanded,
+                            onOpenHeaderMenu = { headerMenuExpanded = true },
+                            onDismissHeaderMenu = { headerMenuExpanded = false },
+                            onShuffleAll = onShuffleAll,
+                            onOpenFilters = { showFilterSheet = true },
+                            onScanLibrary = onScanLibrary,
+                        )
+                        Spacer(modifier = Modifier.height(spacing.standard))
+                    }
+                }
+
+                TracksControlsRow(
+                    searchQuery = uiState.searchQuery,
+                    isSearchExpanded = uiState.isSearchExpanded,
+                    shuffleEnabled = hasTracks,
+                    sortContentDescription = sortDescription,
+                    searchFieldFocusRequester = searchFieldFocusRequester,
+                    searchButtonFocusRequester = searchButtonFocusRequester,
+                    onShuffle = onShuffleAll,
+                    onOpenSort = { showSortSheet = true },
+                    onOpenFolders = onOpenFolders,
+                    onOpenSearch = { viewModel.setSearchExpanded(true) },
+                    onCloseSearch = { viewModel.setSearchExpanded(false) },
+                    onSearchQueryChange = onSearchQueryChanged,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .graphicsLayer { translationY = headerState.visibleHeightPx }
+                        .onSizeChanged { size ->
+                            if (pillsHeightPx != size.height) {
+                                pillsHeightPx = size.height
+                            }
+                        }
+                        .padding(bottom = spacing.compact),
                 )
             }
         }
@@ -708,13 +782,14 @@ private fun TracksControlsRow(
 
         val showShuffleLabel = shrinkStage == TracksControlsShrinkStage.FULL
         val showSortLabel = shrinkStage != TracksControlsShrinkStage.COMPACT_ALL
+        val searchFieldWidth = (maxWidth - 200.dp).coerceIn(160.dp, 320.dp)
 
-        Row(
+        FloatingPillsRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize(animationSpec = motion.intSizeSpring()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.compact),
+            horizontalPaddingDp = 16,
+            itemSpacingDp = 8,
         ) {
             TracksControlPill(
                 icon = Icons.Rounded.Shuffle,
@@ -744,7 +819,6 @@ private fun TracksControlsRow(
             )
 
             if (!isSearchExpanded) {
-                Spacer(modifier = Modifier.weight(1f))
                 LibraryCircleIconButton(
                     icon = VayuIcons.Search,
                     contentDescription = "Search tracks",
@@ -758,7 +832,7 @@ private fun TracksControlsRow(
                     onClose = onCloseSearch,
                     focusRequester = searchFieldFocusRequester,
                     modifier = Modifier
-                        .weight(1f)
+                        .width(searchFieldWidth)
                         .animateContentSize(animationSpec = motion.intSizeSpring()),
                 )
             }
@@ -789,28 +863,10 @@ private fun TracksControlPill(
             .alpha(if (enabled) 1f else 0.45f)
             .pressScale(interactionSource, enabled = enabled)
             .clip(CircleShape)
-            .drawWithCache {
-                val strokePx = max(1f, 1.dp.toPx())
-                val halfStroke = strokePx * 0.5f
-                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
-                val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
-                val topLeft = Offset(halfStroke, halfStroke)
-                val borderSize = Size(
-                    width = (size.width - strokePx).coerceAtLeast(0f),
-                    height = (size.height - strokePx).coerceAtLeast(0f),
-                )
-                val stroke = Stroke(width = strokePx)
-                onDrawBehind {
-                    drawRect(colors.glassSurface)
-                    drawRoundRect(
-                        color = colors.border,
-                        topLeft = topLeft,
-                        size = borderSize,
-                        cornerRadius = corner,
-                        style = stroke,
-                    )
-                }
-            }
+            .vayuSurface(
+                shape = CircleShape,
+                isFloatingOrControl = true,
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -880,28 +936,11 @@ private fun TracksInlineSearchField(
         modifier = modifier
             .heightIn(min = spacing.minTouchTarget)
             .clip(CircleShape)
-            .drawWithCache {
-                val strokePx = max(1f, 1.dp.toPx())
-                val halfStroke = strokePx * 0.5f
-                val radius = (minOf(size.width, size.height) - strokePx) * 0.5f
-                val corner = CornerRadius(radius.coerceAtLeast(0f), radius.coerceAtLeast(0f))
-                val topLeft = Offset(halfStroke, halfStroke)
-                val borderSize = Size(
-                    width = (size.width - strokePx).coerceAtLeast(0f),
-                    height = (size.height - strokePx).coerceAtLeast(0f),
-                )
-                val stroke = Stroke(width = strokePx)
-                onDrawBehind {
-                    drawRect(colors.glassSurface)
-                    drawRoundRect(
-                        color = if (isFocused) colors.accent else colors.border,
-                        topLeft = topLeft,
-                        size = borderSize,
-                        cornerRadius = corner,
-                        style = stroke,
-                    )
-                }
-            }
+            .vayuSurface(
+                shape = CircleShape,
+                selectedBorder = isFocused,
+                isFloatingOrControl = true,
+            )
             .padding(start = spacing.component),
         verticalAlignment = Alignment.CenterVertically,
     ) {

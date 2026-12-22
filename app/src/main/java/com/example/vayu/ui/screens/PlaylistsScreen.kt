@@ -102,8 +102,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -182,6 +185,7 @@ import com.example.vayu.ui.components.DetailHero
 import com.example.vayu.ui.components.DetailHeroImageSource
 import com.example.vayu.ui.components.DetailPlayShuffleRow
 import com.example.vayu.ui.components.EditPlaylistDialog
+import com.example.vayu.ui.components.FloatingPillsRow
 import com.example.vayu.ui.components.HERO_COMPACT_BAR_HEIGHT_DP
 import com.example.vayu.ui.components.JUMP_PRIORITY_DETAIL
 import com.example.vayu.ui.components.JUMP_PRIORITY_TAB
@@ -199,6 +203,8 @@ import com.example.vayu.ui.components.TrackThumbnail
 import com.example.vayu.ui.components.VayuDialog
 import com.example.vayu.ui.components.VayuSheet
 import com.example.vayu.ui.components.VayuTextField
+import com.example.vayu.ui.components.rememberCollapsingHeaderConnection
+import com.example.vayu.ui.components.rememberCollapsingHeaderState
 import com.example.vayu.ui.components.rememberTrackSelectionState
 import com.example.vayu.ui.navigation.SharedCoverType
 import com.example.vayu.ui.navigation.buildSharedCoverKey
@@ -227,6 +233,24 @@ fun PlaylistsScreen(
     val compactListState = rememberLazyListState()
     val wideGridState = rememberLazyGridState()
     val motion = VayuThemeTokens.motion
+    val density = LocalDensity.current
+    val headerState = rememberCollapsingHeaderState()
+    val headerConnection = rememberCollapsingHeaderConnection(
+        headerState = headerState,
+        reducedMotion = motion.reducedMotion,
+    )
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var pillsHeightPx by remember { mutableIntStateOf(0) }
+    val isCompact = adaptive.widthSizeClass == WindowWidthSizeClass.Compact
+    val isAtTop by remember(compactListState, wideGridState, isCompact) {
+        derivedStateOf {
+            if (isCompact) !compactListState.canScrollBackward else !wideGridState.canScrollBackward
+        }
+    }
+    LaunchedEffect(isAtTop) {
+        if (isAtTop) headerState.reset()
+    }
+    val topChromeDp = with(density) { (headerHeightPx + pillsHeightPx).toDp() }
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
@@ -253,39 +277,38 @@ fun PlaylistsScreen(
             }
         }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .nestedScroll(headerConnection),
     ) {
-        PlaylistsHeader(
-            playlistCount = playlists.size,
-            isScanningAndEmpty = isScanningAndEmpty,
-            onCreatePlaylist = { showCreateDialog = true },
-        )
-
         if (isScanningAndEmpty) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = contentPadding.calculateBottomPadding()),
+                    .padding(
+                        top = topChromeDp,
+                        bottom = contentPadding.calculateBottomPadding(),
+                    ),
             ) {
                 LibraryLoadingSkeletonContent()
             }
-        } else if (adaptive.widthSizeClass == WindowWidthSizeClass.Compact) {
+        } else if (isCompact) {
             LazyColumn(
                 state = compactListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalEdgeFade(
                         listState = compactListState,
+                        topEdgeInsetPx = { headerState.visibleHeightPx + pillsHeightPx.toFloat() },
                         bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
                     ),
                 contentPadding = PaddingValues(
                     start = spacing.screenHorizontal,
                     end = spacing.screenHorizontal,
-                    top = spacing.compact,
+                    top = topChromeDp + spacing.compact,
                     bottom = contentPadding.calculateBottomPadding() + spacing.component,
                 ),
                 verticalArrangement = Arrangement.spacedBy(spacing.standard),
@@ -369,12 +392,13 @@ fun PlaylistsScreen(
                         .fillMaxSize()
                         .verticalEdgeFade(
                             gridState = wideGridState,
+                            topEdgeInsetPx = { headerState.visibleHeightPx + pillsHeightPx.toFloat() },
                             bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
                         ),
                     contentPadding = PaddingValues(
                         start = spacing.screenHorizontal,
                         end = spacing.screenHorizontal,
-                        top = spacing.compact,
+                        top = topChromeDp + spacing.compact,
                         bottom = contentPadding.calculateBottomPadding() + spacing.component,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(spacing.standard),
@@ -458,6 +482,43 @@ fun PlaylistsScreen(
                 }
             }
         }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .clipToBounds(),
+        ) {
+            PlaylistsHeader(
+                playlistCount = playlists.size,
+                isScanningAndEmpty = isScanningAndEmpty,
+                modifier = Modifier
+                    .graphicsLayer { translationY = headerState.offsetPx }
+                    .onSizeChanged { size ->
+                        if (headerHeightPx != size.height) {
+                            headerHeightPx = size.height
+                        }
+                        headerState.updateHeight(size.height.toFloat())
+                    },
+            )
+        }
+
+        FloatingPillsRow(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .graphicsLayer { translationY = headerState.visibleHeightPx }
+                .onSizeChanged { size ->
+                    if (pillsHeightPx != size.height) {
+                        pillsHeightPx = size.height
+                    }
+                }
+                .padding(bottom = spacing.compact),
+            horizontalPaddingDp = 16,
+            itemSpacingDp = 8,
+        ) {
+            NewPlaylistPill(onClick = { showCreateDialog = true })
+        }
     }
 
     if (showCreateDialog) {
@@ -502,7 +563,7 @@ fun PlaylistsScreen(
 private fun PlaylistsHeader(
     playlistCount: Int,
     isScanningAndEmpty: Boolean,
-    onCreatePlaylist: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
@@ -523,22 +584,10 @@ private fun PlaylistsHeader(
             fontWeight = FontWeight.Normal,
         )
     }
-    val actionLabelStyle = remember(typography.trackTitle) {
-        typography.trackTitle.copy(
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
     val countLabel = if (playlistCount == 1) "1 playlist" else "$playlistCount playlists"
 
-    val interactionSource = remember { MutableInteractionSource() }
-    val indication = LocalIndication.current
-    val surfaceStyle = LocalSurfaceStyle.current
-    val gapPx = with(LocalDensity.current) { spacing.standard.roundToPx() }
-
-    Layout(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
             .padding(
@@ -547,116 +596,79 @@ private fun PlaylistsHeader(
                 top = spacing.component,
                 bottom = spacing.compact,
             ),
-        content = {
-            Column {
-                VayuColorText(
-                    text = "Playlists",
-                    style = titleStyle,
-                    color = { colors.primaryText },
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                VayuColorText(
-                    text = if (isScanningAndEmpty) "Scanning library…" else countLabel,
-                    style = subtitleStyle,
-                    color = { colors.secondaryText },
-                    modifier = Modifier.semantics {
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                )
-            }
+    ) {
+        VayuColorText(
+            text = "Playlists",
+            style = titleStyle,
+            color = { colors.primaryText },
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        VayuColorText(
+            text = if (isScanningAndEmpty) "Scanning library…" else countLabel,
+            style = subtitleStyle,
+            color = { colors.secondaryText },
+            modifier = Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
+    }
+}
 
-            Row(
-                modifier = Modifier
-                    .heightIn(min = spacing.minTouchTarget)
-                    .pressScale(interactionSource)
-                    .clip(CircleShape)
-                    .drawBehind {
-                        drawRect(colors.glassSurface)
-                        drawRect(colors.selectedFill)
-                    }
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = indication,
-                        role = Role.Button,
-                        onClick = onCreatePlaylist,
-                    )
-                    .semantics(mergeDescendants = true) {}
-                    .padding(horizontal = spacing.component, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                VayuTintedIcon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = { colors.accentText },
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(spacing.iconGap))
-                VayuColorText(
-                    text = "New playlist",
-                    style = actionLabelStyle,
-                    color = { colors.accentText },
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        },
-    ) { measurables, constraints ->
-        val maxWidth = constraints.maxWidth
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val actionPlaceable = measurables[1].measure(childConstraints)
-        val fitsSideBySide = maxWidth == Constraints.Infinity ||
-            actionPlaceable.width + gapPx < maxWidth * 0.55f
+@Composable
+private fun NewPlaylistPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val typography = VayuThemeTokens.typography
+    val spacing = VayuThemeTokens.spacing
+    val actionLabelStyle = remember(typography.trackTitle) {
+        typography.trackTitle.copy(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
 
-        if (fitsSideBySide && maxWidth != Constraints.Infinity) {
-            val titleMaxW = (maxWidth - actionPlaceable.width - gapPx).coerceAtLeast(0)
-            val titlePlaceable = measurables[0].measure(
-                constraints.copy(minWidth = 0, maxWidth = titleMaxW, minHeight = 0),
+    Row(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .pressScale(interactionSource)
+            .clip(CircleShape)
+            .vayuSurface(
+                shape = CircleShape,
+                isSelected = true,
+                selectedBorder = false,
+                isFloatingOrControl = true,
             )
-            if (titlePlaceable.width + gapPx + actionPlaceable.width <= maxWidth) {
-                val height = max(titlePlaceable.height, actionPlaceable.height)
-                layout(maxWidth, height) {
-                    titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
-                    actionPlaceable.placeRelative(
-                        maxWidth - actionPlaceable.width,
-                        (height - actionPlaceable.height) / 2,
-                    )
-                }
-            } else {
-                val fullTitle = measurables[0].measure(childConstraints)
-                val totalHeight = fullTitle.height + gapPx + actionPlaceable.height
-                layout(maxWidth, totalHeight) {
-                    fullTitle.placeRelative(0, 0)
-                    actionPlaceable.placeRelative(0, fullTitle.height + gapPx)
-                }
-            }
-        } else {
-            val titlePlaceable = measurables[0].measure(childConstraints)
-            val totalWidth = if (maxWidth != Constraints.Infinity) {
-                maxWidth
-            } else {
-                max(titlePlaceable.width, actionPlaceable.width)
-            }
-            if (maxWidth != Constraints.Infinity &&
-                titlePlaceable.width + gapPx + actionPlaceable.width <= maxWidth
-            ) {
-                val height = max(titlePlaceable.height, actionPlaceable.height)
-                layout(totalWidth, height) {
-                    titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
-                    actionPlaceable.placeRelative(
-                        totalWidth - actionPlaceable.width,
-                        (height - actionPlaceable.height) / 2,
-                    )
-                }
-            } else {
-                val totalHeight = titlePlaceable.height + gapPx + actionPlaceable.height
-                layout(totalWidth, totalHeight) {
-                    titlePlaceable.placeRelative(0, 0)
-                    actionPlaceable.placeRelative(0, titlePlaceable.height + gapPx)
-                }
-            }
-        }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = spacing.component, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        VayuTintedIcon(
+            imageVector = Icons.Rounded.Add,
+            contentDescription = null,
+            tint = { colors.accentText },
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(spacing.iconGap))
+        VayuColorText(
+            text = "New playlist",
+            style = actionLabelStyle,
+            color = { colors.accentText },
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

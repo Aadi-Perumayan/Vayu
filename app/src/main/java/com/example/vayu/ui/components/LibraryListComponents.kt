@@ -110,6 +110,8 @@ fun <T> LibraryCardGrid(
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
     extraEndPadding: Dp = 0.dp,
+    topContentPadding: Dp? = null,
+    topEdgeInsetPx: () -> Float = { 0f },
     isTabScreen: Boolean = true,
     itemContent: @Composable (item: T, coverMaxDimPx: Int) -> Unit,
 ) {
@@ -146,12 +148,13 @@ fun <T> LibraryCardGrid(
                 .fillMaxSize()
                 .verticalEdgeFade(
                     gridState = gridState,
+                    topEdgeInsetPx = topEdgeInsetPx,
                     bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = isTabScreen) },
                 ),
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal + extraEndPadding,
-                top = spacing.standard,
+                top = topContentPadding ?: spacing.standard,
                 bottom = contentPadding.calculateBottomPadding() + spacing.component,
             ),
             horizontalArrangement = Arrangement.spacedBy(spacing.standard),

@@ -36,6 +36,8 @@ import com.example.vayu.ui.navigation.SharedCoverMemoryKeyRegistry
 import java.io.File
 import kotlin.math.abs
 
+private const val LIST_ARTWORK_CROSSFADE_MS = 150
+
 @Composable
 fun GeneratedArtworkPlaceholder(
     seedText: String,
@@ -107,6 +109,7 @@ fun TrackArtworkBox(
 ) {
     val colors = VayuThemeTokens.colors
     val context = LocalContext.current
+    val reducedMotion = VayuThemeTokens.motion.reducedMotion
 
     Box(
         modifier = modifier
@@ -148,7 +151,7 @@ fun TrackArtworkBox(
                     .data(data)
                     .size(maxDimensionPx)
                     .placeholderMemoryCacheKey(placeholderKey)
-                    .crossfade(false)
+                    .crossfade(if (reducedMotion || placeholderKey != null) 0 else LIST_ARTWORK_CROSSFADE_MS)
                     .build()
             }
             AsyncImage(
@@ -191,6 +194,7 @@ fun PlaylistCoverBox(
     if (customFile != null) {
         val colors = VayuThemeTokens.colors
         val context = LocalContext.current
+        val reducedMotion = VayuThemeTokens.motion.reducedMotion
         var customLoadFailed by remember(customFile.absolutePath) { mutableStateOf(false) }
 
         if (customLoadFailed) {
@@ -207,11 +211,11 @@ fun PlaylistCoverBox(
                 sharedSignatureOverride = playlistSignature,
             )
         } else {
-            val fileRequest = remember(context, customFile.absolutePath, maxDimensionPx) {
+            val fileRequest = remember(context, customFile.absolutePath, maxDimensionPx, reducedMotion) {
                 ImageRequest.Builder(context)
                     .data(customFile)
                     .size(maxDimensionPx)
-                    .crossfade(false)
+                    .crossfade(if (reducedMotion) 0 else LIST_ARTWORK_CROSSFADE_MS)
                     .build()
             }
             Box(
@@ -283,6 +287,7 @@ fun AlbumArtworkBox(
     if (distinctAlbumIds.size == 1 && repTrack.albumId > 0L && !fallbackToCollage) {
         val colors = VayuThemeTokens.colors
         val context = LocalContext.current
+        val reducedMotion = VayuThemeTokens.motion.reducedMotion
         val imageRequest = remember(
             context,
             repTrack.mediaStoreId,
@@ -291,6 +296,7 @@ fun AlbumArtworkBox(
             repTrack.contentUri,
             repTrack.format,
             maxDimensionPx,
+            reducedMotion,
         ) {
             val data = TrackArtworkRequest(
                 mediaStoreId = repTrack.mediaStoreId,
@@ -305,7 +311,7 @@ fun AlbumArtworkBox(
             ImageRequest.Builder(context)
                 .data(data)
                 .size(maxDimensionPx)
-                .crossfade(false)
+                .crossfade(if (reducedMotion) 0 else LIST_ARTWORK_CROSSFADE_MS)
                 .build()
         }
         Box(
@@ -369,6 +375,7 @@ fun GroupCollageArtworkBox(
 ) {
     val colors = VayuThemeTokens.colors
     val context = LocalContext.current
+    val reducedMotion = VayuThemeTokens.motion.reducedMotion
     Box(
         modifier = modifier
             .clip(shape)
@@ -382,11 +389,11 @@ fun GroupCollageArtworkBox(
         )
         if (tracks.isNotEmpty()) {
             val sharedSignature = sharedSignatureOverride ?: groupKey
-            val imageRequest = remember(context, groupKey, tracks, maxDimensionPx) {
+            val imageRequest = remember(context, groupKey, tracks, maxDimensionPx, reducedMotion) {
                 ImageRequest.Builder(context)
                     .data(CollageArtworkRequest(groupKey = groupKey, tracks = tracks))
                     .size(maxDimensionPx)
-                    .crossfade(false)
+                    .crossfade(if (reducedMotion) 0 else LIST_ARTWORK_CROSSFADE_MS)
                     .build()
             }
             AsyncImage(
