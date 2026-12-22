@@ -11,7 +11,11 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +51,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +63,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,14 +98,17 @@ import com.example.vayu.core.designsystem.LocalBaseDarkVayuColors
 import com.example.vayu.core.designsystem.LocalDarkSurfaceContext
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.LocalThemeTintSample
+import com.example.vayu.core.designsystem.LocalVayuBackdropSource
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.NowPlayingDefaultDarkVayuColors
 import com.example.vayu.core.designsystem.VayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.decorativeGradientsEnabled
+import com.example.vayu.core.designsystem.rememberVayuBackdropSource
 import com.example.vayu.core.designsystem.toNowPlayingDarkColorsFromTheme
 import com.example.vayu.core.designsystem.toNowPlayingDarkVayuColors
+import com.example.vayu.core.designsystem.vayuBackdropSource
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.ui.theme.CoverGradientRoute
 import com.example.vayu.ui.theme.rememberCoverGradientStops
@@ -505,28 +517,46 @@ fun VayuAppScaffold(
     } else {
         MINI_PLAYER_FALLBACK_HEIGHT_DP
     }
-    val tabDockClearancePadding = PaddingValues(
-        bottom = navBarBottom + computeDockOverlayClearance(
-            showBottomNavBar = !adaptive.useNavigationRail,
-            reserveMiniPlayerSpace = playbackState.isLoaded,
-            measuredNavBarHeight = effectiveNavBarHeightDp,
-            measuredMiniPlayerHeight = effectiveMiniPlayerHeightDp,
-            bottomInsetMargin = spacing.standard,
-            miniToNavGap = spacing.compact,
-            emptyClearance = spacing.component,
-        ),
+    val targetTabClearanceDp = computeDockOverlayClearance(
+        showBottomNavBar = !adaptive.useNavigationRail,
+        reserveMiniPlayerSpace = playbackState.isLoaded,
+        measuredNavBarHeight = effectiveNavBarHeightDp,
+        measuredMiniPlayerHeight = effectiveMiniPlayerHeightDp,
+        bottomInsetMargin = spacing.standard,
+        miniToNavGap = spacing.compact,
+        emptyClearance = spacing.component,
+        navigationBarInset = navBarBottom,
     )
-    val detailDockClearancePadding = PaddingValues(
-        bottom = navBarBottom + computeDockOverlayClearance(
-            showBottomNavBar = false,
-            reserveMiniPlayerSpace = playbackState.isLoaded,
-            measuredNavBarHeight = effectiveNavBarHeightDp,
-            measuredMiniPlayerHeight = effectiveMiniPlayerHeightDp,
-            bottomInsetMargin = spacing.standard,
-            miniToNavGap = spacing.compact,
-            emptyClearance = spacing.component,
-        ),
+    val targetDetailClearanceDp = computeDockOverlayClearance(
+        showBottomNavBar = false,
+        reserveMiniPlayerSpace = playbackState.isLoaded,
+        measuredNavBarHeight = effectiveNavBarHeightDp,
+        measuredMiniPlayerHeight = effectiveMiniPlayerHeightDp,
+        bottomInsetMargin = spacing.standard,
+        miniToNavGap = spacing.compact,
+        emptyClearance = spacing.component,
+        navigationBarInset = navBarBottom,
     )
+    val clearanceAnimSpec = remember(motion.reducedMotion) {
+        if (motion.reducedMotion) {
+            snap()
+        } else {
+            tween<Dp>(durationMillis = DOCK_CLEARANCE_ANIMATION_MS, easing = FastOutSlowInEasing)
+        }
+    }
+    val animatedTabClearanceDp by animateDpAsState(
+        targetValue = targetTabClearanceDp,
+        animationSpec = clearanceAnimSpec,
+        label = "tabBottomClearance",
+    )
+    val animatedDetailClearanceDp by animateDpAsState(
+        targetValue = targetDetailClearanceDp,
+        animationSpec = clearanceAnimSpec,
+        label = "detailBottomClearance",
+    )
+    val tabDockClearancePadding = PaddingValues(bottom = animatedTabClearanceDp)
+    val detailDockClearancePadding = PaddingValues(bottom = animatedDetailClearanceDp)
+    val activeBottomClearanceDp = if (showBottomNavBar) animatedTabClearanceDp else animatedDetailClearanceDp
     val dockOverlayHeight = computeDockOverlayClearance(
         showBottomNavBar = showBottomNavBar,
         reserveMiniPlayerSpace = playbackState.isLoaded,
@@ -641,10 +671,32 @@ fun VayuAppScaffold(
     }
 
     val jumpToCurrentTrackHost = remember { JumpToCurrentTrackHost() }
+    val rootBackdropSource = rememberVayuBackdropSource()
+    val backdropScrollNotifier = remember(rootBackdropSource) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if ((consumed.x != 0f || consumed.y != 0f) && rootBackdropSource.hasActiveConsumers) {
+                    rootBackdropSource.invalidateConsumers()
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(currentRoute, playbackState.currentTrack?.mediaStoreId) {
+        if (rootBackdropSource.hasActiveConsumers) {
+            rootBackdropSource.invalidateConsumers()
+        }
+    }
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this@SharedTransitionLayout,
             LocalVayuDockOverlayMetrics provides dockOverlayMetrics,
+            LocalVayuBottomClearance provides activeBottomClearanceDp,
+            LocalVayuBackdropSource provides rootBackdropSource,
             LocalJumpToCurrentTrackHost provides jumpToCurrentTrackHost,
         ) {
             Box(
@@ -714,7 +766,13 @@ fun VayuAppScaffold(
                         .weight(1f)
                         .fillMaxHeight(),
                 ) {
-                    NavHost(
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(backdropScrollNotifier)
+                            .vayuBackdropSource(rootBackdropSource),
+                    ) {
+                        NavHost(
                         navController = navController,
                         startDestination = VayuDestination.HOME.route,
                         enterTransition = {
@@ -1463,6 +1521,7 @@ fun VayuAppScaffold(
                 }
             }
         }
+                    }
 
                     val dockHorizontalInsets = if (adaptive.useNavigationRail) {
                         WindowInsets.safeDrawing.only(WindowInsetsSides.End)
@@ -2096,6 +2155,14 @@ internal fun isRootGradientDetailRoute(route: String?): Boolean =
         route == ROUTE_FOLDER_DETAIL ||
         route?.startsWith("folder?") == true
 
+/**
+ * Current animated bottom overlay clearance (dock height + mini player height when shown + gaps +
+ * navigation bar inset) provided by [VayuAppScaffold].
+ */
+val LocalVayuBottomClearance = compositionLocalOf<Dp> { 0.dp }
+
+internal const val DOCK_CLEARANCE_ANIMATION_MS = 300
+
 internal fun computeDockOverlayClearance(
     showBottomNavBar: Boolean,
     reserveMiniPlayerSpace: Boolean,
@@ -2104,7 +2171,8 @@ internal fun computeDockOverlayClearance(
     bottomInsetMargin: Dp = 12.dp,
     miniToNavGap: Dp = 8.dp,
     emptyClearance: Dp = 16.dp,
-): Dp = when {
+    navigationBarInset: Dp = 0.dp,
+): Dp = navigationBarInset + when {
     showBottomNavBar && reserveMiniPlayerSpace ->
         bottomInsetMargin + measuredNavBarHeight + miniToNavGap + measuredMiniPlayerHeight
     showBottomNavBar ->

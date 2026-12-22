@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,11 +74,17 @@ import com.example.vayu.core.designsystem.CoverGradientBackground
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuGlassSpec
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
+import com.example.vayu.core.designsystem.computeTopPillGlassAlpha
 import com.example.vayu.core.designsystem.decorativeGradientsEnabled
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.rememberVayuBackdropSource
+import com.example.vayu.core.designsystem.resolveBottomPillGlassAlpha
 import com.example.vayu.core.designsystem.resolveCoverShape
+import com.example.vayu.core.designsystem.resolveTopPillRestGlassAlpha
+import com.example.vayu.core.designsystem.vayuBackdropSource
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.CoverGradientStrength
@@ -151,14 +158,35 @@ fun AlbumsScreen(
             if (gridState.firstVisibleItemIndex == 0) gridState.firstVisibleItemScrollOffset else null
         },
     )
+    val colors = VayuThemeTokens.colors
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var pillsHeightPx by remember { mutableIntStateOf(0) }
-    val topChromeDp = with(density) { (headerHeightPx + pillsHeightPx).toDp() }
+    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTopPx = with(density) { statusBarTopDp.toPx() }
+    val topChromeDp = statusBarTopDp + with(density) { (headerHeightPx + pillsHeightPx).toDp() }
+    val listBackdropSource = rememberVayuBackdropSource()
+    val topPillScrollThresholdPx = with(density) { VayuGlassSpec.TOP_PILL_SCROLL_THRESHOLD_DP.toPx() }
+    val topPillAlphaState = remember(gridState, topPillScrollThresholdPx, motion.reducedMotion, colors) {
+        derivedStateOf {
+            val scrollOffsetPx = if (gridState.firstVisibleItemIndex > 0) {
+                topPillScrollThresholdPx
+            } else {
+                gridState.firstVisibleItemScrollOffset.toFloat()
+            }
+            computeTopPillGlassAlpha(
+                scrollOffsetPx = scrollOffsetPx,
+                thresholdPx = topPillScrollThresholdPx,
+                restAlpha = resolveTopPillRestGlassAlpha(colors.isLight, colors.isAmoledBlack),
+                scrolledAlpha = resolveBottomPillGlassAlpha(colors.isLight, colors.isAmoledBlack),
+                reducedMotion = motion.reducedMotion,
+            )
+        }
+    }
+    val topPillAlphaProvider: () -> Float = remember(topPillAlphaState) { { topPillAlphaState.value } }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .nestedScroll(headerConnection),
     ) {
         if (uiState.albums.isEmpty()) {
@@ -211,7 +239,8 @@ fun AlbumsScreen(
                 contentPadding = contentPadding,
                 gridState = gridState,
                 topContentPadding = topChromeDp + spacing.standard,
-                topEdgeInsetPx = { headerState.visibleHeightPx + pillsHeightPx.toFloat() },
+                topEdgeInsetPx = { statusBarTopPx + headerState.visibleHeightPx + pillsHeightPx.toFloat() },
+                modifier = Modifier.vayuBackdropSource(listBackdropSource),
             ) { album, coverMaxDimPx ->
                 val isSelected = selectedAlbumKey != null && album.albumKey == selectedAlbumKey
                 val onCardClick = remember(album.albumKey, onOpenAlbum) {
@@ -251,6 +280,7 @@ fun AlbumsScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .padding(top = statusBarTopDp)
                 .clipToBounds(),
         ) {
             AlbumsHeader(
@@ -271,7 +301,7 @@ fun AlbumsScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .graphicsLayer { translationY = headerState.visibleHeightPx }
+                .graphicsLayer { translationY = statusBarTopPx + headerState.visibleHeightPx }
                 .onSizeChanged { size ->
                     if (pillsHeightPx != size.height) {
                         pillsHeightPx = size.height
@@ -284,6 +314,9 @@ fun AlbumsScreen(
             LibraryCircleIconButton(
                 icon = VayuIcons.Sort,
                 contentDescription = "Sort albums",
+                useGlassPill = true,
+                glassBackdrop = listBackdropSource,
+                glassVeilAlphaProvider = topPillAlphaProvider,
                 onClick = { showSortSheet = true },
             )
         }
@@ -528,6 +561,8 @@ fun AlbumDetailScreen(
                                 bottomEdgeInsetPx = {
                                     if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
                                 },
+                                enableTopFade = false,
+                                enableBottomFade = false,
                             ),
                         contentPadding = PaddingValues(
                             bottom = if (selection.isActive) {
@@ -826,6 +861,8 @@ fun ArtistDetailScreen(
                                 bottomEdgeInsetPx = {
                                     if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
                                 },
+                                enableTopFade = false,
+                                enableBottomFade = false,
                             ),
                         contentPadding = PaddingValues(
                             bottom = if (selection.isActive) {

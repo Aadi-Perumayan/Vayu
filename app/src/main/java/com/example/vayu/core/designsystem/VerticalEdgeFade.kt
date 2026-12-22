@@ -204,44 +204,58 @@ private fun Modifier.verticalEdgeFadeCore(
     fadeHeight: Dp,
     topEdgeInsetPx: () -> Float,
     bottomEdgeInsetPx: () -> Float,
+    enableTopFade: Boolean,
+    enableBottomFade: Boolean,
     computeFractions: (fadeHeightPx: Float, bottomInsetPx: Float) -> VerticalEdgeFadeFractions,
-): Modifier = drawWithCache {
-    val fadeHeightPx = fadeHeight.toPx()
-    val layerPaint = Paint()
-    val maskCache = EdgeFadeMaskCache()
+): Modifier = if (!enableTopFade && !enableBottomFade) {
+    this
+} else {
+    drawWithCache {
+        val fadeHeightPx = fadeHeight.toPx()
+        val layerPaint = Paint()
+        val maskCache = EdgeFadeMaskCache()
 
-    onDrawWithContent {
-        if (size.width <= 0f || size.height <= 0f) {
-            drawContent()
-            return@onDrawWithContent
-        }
-        val topInset = topEdgeInsetPx().coerceIn(0f, size.height)
-        val bottomInset = bottomEdgeInsetPx().coerceIn(0f, (size.height - topInset).coerceAtLeast(0f))
-        val fractions = computeFractions(fadeHeightPx, bottomInset)
-        if (fractions.top <= 0.001f && fractions.bottom <= 0.001f) {
-            drawContent()
-            return@onDrawWithContent
-        }
+        onDrawWithContent {
+            if (size.width <= 0f || size.height <= 0f) {
+                drawContent()
+                return@onDrawWithContent
+            }
+            val topInset = if (enableTopFade) topEdgeInsetPx().coerceIn(0f, size.height) else 0f
+            val bottomInset = if (enableBottomFade) {
+                bottomEdgeInsetPx().coerceIn(0f, (size.height - topInset).coerceAtLeast(0f))
+            } else {
+                0f
+            }
+            val rawFractions = computeFractions(fadeHeightPx, bottomInset)
+            val fractions = VerticalEdgeFadeFractions(
+                top = if (enableTopFade) rawFractions.top else 0f,
+                bottom = if (enableBottomFade) rawFractions.bottom else 0f,
+            )
+            if (fractions.top <= 0.001f && fractions.bottom <= 0.001f) {
+                drawContent()
+                return@onDrawWithContent
+            }
 
-        val bottomEdgeY = (size.height - bottomInset).coerceIn(topInset, size.height)
-        val layerRect = maskCache.rectForSize(size.width, size.height)
-        drawContext.canvas.saveLayer(layerRect, layerPaint)
-        try {
-            drawContent()
-            val maskBrush = maskCache.getOrBuildBrush(
-                height = size.height,
-                topEdgeY = topInset,
-                bottomEdgeY = bottomEdgeY,
-                topFraction = fractions.top,
-                bottomFraction = fractions.bottom,
-                fadeHeightPx = fadeHeightPx,
-            )
-            drawRect(
-                brush = maskBrush,
-                blendMode = BlendMode.DstIn,
-            )
-        } finally {
-            drawContext.canvas.restore()
+            val bottomEdgeY = (size.height - bottomInset).coerceIn(topInset, size.height)
+            val layerRect = maskCache.rectForSize(size.width, size.height)
+            drawContext.canvas.saveLayer(layerRect, layerPaint)
+            try {
+                drawContent()
+                val maskBrush = maskCache.getOrBuildBrush(
+                    height = size.height,
+                    topEdgeY = topInset,
+                    bottomEdgeY = bottomEdgeY,
+                    topFraction = fractions.top,
+                    bottomFraction = fractions.bottom,
+                    fadeHeightPx = fadeHeightPx,
+                )
+                drawRect(
+                    brush = maskBrush,
+                    blendMode = BlendMode.DstIn,
+                )
+            } finally {
+                drawContext.canvas.restore()
+            }
         }
     }
 }
@@ -256,10 +270,14 @@ fun Modifier.verticalEdgeFade(
     topEdgeInsetPx: () -> Float = { 0f },
     bottomEdgeInsetPx: () -> Float = { 0f },
     fadeHeight: Dp = VERTICAL_EDGE_FADE_HEIGHT,
+    enableTopFade: Boolean = true,
+    enableBottomFade: Boolean = true,
 ): Modifier = verticalEdgeFadeCore(
     fadeHeight = fadeHeight,
     topEdgeInsetPx = topEdgeInsetPx,
     bottomEdgeInsetPx = bottomEdgeInsetPx,
+    enableTopFade = enableTopFade,
+    enableBottomFade = enableBottomFade,
 ) { fadeHeightPx, bottomInsetPx ->
     val layoutInfo = listState.layoutInfo
     val visibleItems = layoutInfo.visibleItemsInfo
@@ -291,10 +309,14 @@ fun Modifier.verticalEdgeFade(
     topEdgeInsetPx: () -> Float = { 0f },
     bottomEdgeInsetPx: () -> Float = { 0f },
     fadeHeight: Dp = VERTICAL_EDGE_FADE_HEIGHT,
+    enableTopFade: Boolean = true,
+    enableBottomFade: Boolean = true,
 ): Modifier = verticalEdgeFadeCore(
     fadeHeight = fadeHeight,
     topEdgeInsetPx = topEdgeInsetPx,
     bottomEdgeInsetPx = bottomEdgeInsetPx,
+    enableTopFade = enableTopFade,
+    enableBottomFade = enableBottomFade,
 ) { fadeHeightPx, bottomInsetPx ->
     val layoutInfo = gridState.layoutInfo
     val visibleItems = layoutInfo.visibleItemsInfo

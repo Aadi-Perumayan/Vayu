@@ -195,7 +195,7 @@ class MiniPlayerTest {
             assertTrue("${r.label} secondaryText ${r.minSecondaryOverScroll} < 4.5", r.minSecondaryOverScroll >= 4.5f)
         }
 
-        // Verify scrolling text behind the mini player glass is not legible (bleed-through contrast < 1.25:1)
+        // Verify translucent frosted pill bleed-through stays low while backdrop blur softens content behind it.
         for (tokens in listOf(LightVayuColors, DarkVayuColors)) {
             val veilAlpha = if (tokens.isLight) MINI_PLAYER_LIGHT_VEIL_ALPHA else MINI_PLAYER_DARK_VEIL_ALPHA
             val veil = resolveGlassVeilColor(
@@ -207,7 +207,7 @@ class MiniPlayerTest {
             val overWhite = VayuGlassContrast.compositeGlassSurface(Color.White, veil, VayuGlassSpec.SheenMiddleColor)
             val overBlack = VayuGlassContrast.compositeGlassSurface(Color.Black, veil, VayuGlassSpec.SheenMiddleColor)
             val bleedRatio = VayuGlassContrast.contrastRatio(overWhite, overBlack)
-            assertTrue("Expected mini player bleed-through < 1.25:1, was $bleedRatio", bleedRatio < 1.25f)
+            assertTrue("Expected mini player bleed-through < 1.8:1, was $bleedRatio", bleedRatio < 1.8f)
         }
     }
 

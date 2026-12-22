@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -39,6 +42,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,13 +85,23 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
+import com.example.vayu.core.designsystem.SurfaceRole
+import com.example.vayu.core.designsystem.VayuBackdropSource
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuGlassSpec
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.computeTopPillGlassAlpha
+import com.example.vayu.core.designsystem.glass
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.designsystem.rememberVayuBackdropSource
+import com.example.vayu.core.designsystem.resolveBottomPillGlassAlpha
+import com.example.vayu.core.designsystem.resolveTopPillRestGlassAlpha
+import com.example.vayu.core.designsystem.vayuBackdropSource
 import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.SortScreen
@@ -246,12 +260,31 @@ fun TracksScreen(
         "Sort tracks, current: ${uiState.sortSpec.option.label}, $direction"
     }
 
-    val topChromeDp = with(density) { (headerHeightPx + pillsHeightPx).toDp() }
+    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTopPx = with(density) { statusBarTopDp.toPx() }
+    val topChromeDp = statusBarTopDp + with(density) { (headerHeightPx + pillsHeightPx).toDp() }
+    val listBackdropSource = rememberVayuBackdropSource()
+    val topPillScrollThresholdPx = with(density) { VayuGlassSpec.TOP_PILL_SCROLL_THRESHOLD_DP.toPx() }
+    val topPillAlphaState = remember(listState, topPillScrollThresholdPx, motion.reducedMotion, colors) {
+        derivedStateOf {
+            val scrollOffsetPx = if (listState.firstVisibleItemIndex > 0) {
+                topPillScrollThresholdPx
+            } else {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            }
+            computeTopPillGlassAlpha(
+                scrollOffsetPx = scrollOffsetPx,
+                thresholdPx = topPillScrollThresholdPx,
+                restAlpha = resolveTopPillRestGlassAlpha(colors.isLight, colors.isAmoledBlack),
+                scrolledAlpha = resolveBottomPillGlassAlpha(colors.isLight, colors.isAmoledBlack),
+                reducedMotion = motion.reducedMotion,
+            )
+        }
+    }
+    val topPillAlphaProvider: () -> Float = remember(topPillAlphaState) { { topPillAlphaState.value } }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
+        modifier = modifier.fillMaxSize(),
     ) {
         if (selectionActive) {
             SelectionTopBar(
@@ -261,6 +294,7 @@ fun TracksScreen(
                 onToggleSelectAll = {
                     selection.toggleSelectAll(displayedTracks.map { it.mediaStoreId })
                 },
+                modifier = Modifier.statusBarsPadding(),
             )
         }
 
@@ -274,14 +308,17 @@ fun TracksScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .vayuBackdropSource(listBackdropSource)
                     .verticalEdgeFade(
                         listState = listState,
                         topEdgeInsetPx = {
-                            if (selectionActive) 0f else headerState.visibleHeightPx + pillsHeightPx.toFloat()
+                            if (selectionActive) 0f else statusBarTopPx + headerState.visibleHeightPx + pillsHeightPx.toFloat()
                         },
                         bottomEdgeInsetPx = {
                             if (selectionActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true)
                         },
+                        enableTopFade = false,
+                        enableBottomFade = false,
                     ),
                 contentPadding = PaddingValues(
                     top = if (selectionActive) spacing.compact else topChromeDp + spacing.compact,
@@ -451,6 +488,7 @@ fun TracksScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .padding(top = statusBarTopDp)
                         .clipToBounds(),
                 ) {
                     Column(
@@ -489,6 +527,8 @@ fun TracksScreen(
                     sortContentDescription = sortDescription,
                     searchFieldFocusRequester = searchFieldFocusRequester,
                     searchButtonFocusRequester = searchButtonFocusRequester,
+                    backdrop = listBackdropSource,
+                    veilAlphaProvider = topPillAlphaProvider,
                     onShuffle = onShuffleAll,
                     onOpenSort = { showSortSheet = true },
                     onOpenFolders = onOpenFolders,
@@ -498,7 +538,7 @@ fun TracksScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .graphicsLayer { translationY = headerState.visibleHeightPx }
+                        .graphicsLayer { translationY = statusBarTopPx + headerState.visibleHeightPx }
                         .onSizeChanged { size ->
                             if (pillsHeightPx != size.height) {
                                 pillsHeightPx = size.height
@@ -733,6 +773,8 @@ private fun TracksControlsRow(
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    backdrop: VayuBackdropSource,
+    veilAlphaProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val typography = VayuThemeTokens.typography
@@ -791,6 +833,8 @@ private fun TracksControlsRow(
                 contentDescription = "Shuffle",
                 labelStyle = pillLabelStyle,
                 enabled = shuffleEnabled,
+                backdrop = backdrop,
+                veilAlphaProvider = veilAlphaProvider,
                 onClick = onShuffle,
                 modifier = Modifier.animateContentSize(animationSpec = motion.intSizeSpring()),
             )
@@ -801,6 +845,8 @@ private fun TracksControlsRow(
                 showLabel = showSortLabel,
                 contentDescription = sortContentDescription,
                 labelStyle = pillLabelStyle,
+                backdrop = backdrop,
+                veilAlphaProvider = veilAlphaProvider,
                 onClick = onOpenSort,
                 modifier = Modifier.animateContentSize(animationSpec = motion.intSizeSpring()),
             )
@@ -808,6 +854,9 @@ private fun TracksControlsRow(
             LibraryCircleIconButton(
                 icon = VayuIcons.Folders,
                 contentDescription = "Folders",
+                useGlassPill = true,
+                glassBackdrop = backdrop,
+                glassVeilAlphaProvider = veilAlphaProvider,
                 onClick = onOpenFolders,
             )
 
@@ -815,6 +864,9 @@ private fun TracksControlsRow(
                 LibraryCircleIconButton(
                     icon = VayuIcons.Search,
                     contentDescription = "Search tracks",
+                    useGlassPill = true,
+                    glassBackdrop = backdrop,
+                    glassVeilAlphaProvider = veilAlphaProvider,
                     onClick = onOpenSearch,
                     modifier = Modifier.focusRequester(searchButtonFocusRequester),
                 )
@@ -824,6 +876,8 @@ private fun TracksControlsRow(
                     onQueryChange = onSearchQueryChange,
                     onClose = onCloseSearch,
                     focusRequester = searchFieldFocusRequester,
+                    backdrop = backdrop,
+                    veilAlphaProvider = veilAlphaProvider,
                     modifier = Modifier
                         .width(searchFieldWidth)
                         .animateContentSize(animationSpec = motion.intSizeSpring()),
@@ -840,6 +894,8 @@ private fun TracksControlPill(
     showLabel: Boolean,
     contentDescription: String,
     labelStyle: TextStyle,
+    backdrop: VayuBackdropSource,
+    veilAlphaProvider: () -> Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -856,9 +912,13 @@ private fun TracksControlPill(
             .alpha(if (enabled) 1f else 0.45f)
             .pressScale(interactionSource, enabled = enabled)
             .clip(CircleShape)
-            .vayuSurface(
+            .glass(
+                style = GlassStyle.Floating,
                 shape = CircleShape,
-                isFloatingOrControl = true,
+                veilAlphaProvider = veilAlphaProvider,
+                surfaceRole = SurfaceRole.PILL,
+                backdrop = backdrop,
+                blurRadius = VayuGlassSpec.PILL_BLUR_RADIUS,
             )
             .clickable(
                 enabled = enabled,
@@ -902,6 +962,8 @@ private fun TracksInlineSearchField(
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
     focusRequester: FocusRequester,
+    backdrop: VayuBackdropSource,
+    veilAlphaProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -929,10 +991,18 @@ private fun TracksInlineSearchField(
         modifier = modifier
             .heightIn(min = spacing.minTouchTarget)
             .clip(CircleShape)
-            .vayuSurface(
+            .glass(
+                style = GlassStyle.Floating,
                 shape = CircleShape,
-                selectedBorder = isFocused,
-                isFloatingOrControl = true,
+                veilAlphaProvider = veilAlphaProvider,
+                surfaceRole = SurfaceRole.PILL,
+                borderColorOverride = if (isFocused) {
+                    { colors.accent }
+                } else {
+                    null
+                },
+                backdrop = backdrop,
+                blurRadius = VayuGlassSpec.PILL_BLUR_RADIUS,
             )
             .padding(start = spacing.component),
         verticalAlignment = Alignment.CenterVertically,

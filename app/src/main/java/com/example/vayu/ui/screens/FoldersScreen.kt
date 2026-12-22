@@ -223,6 +223,7 @@ fun FoldersScreen(
                     .verticalEdgeFade(
                         listState = listState,
                         bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false) },
+                        enableBottomFade = false,
                     ),
                 contentPadding = PaddingValues(
                     top = spacing.compact,

@@ -152,6 +152,19 @@ import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.designsystem.resolveCoverShape
 import com.example.vayu.core.designsystem.vayuSurface
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.derivedStateOf
+import com.example.vayu.core.designsystem.GlassStyle
+import com.example.vayu.core.designsystem.SurfaceRole
+import com.example.vayu.core.designsystem.VayuBackdropSource
+import com.example.vayu.core.designsystem.VayuGlassSpec
+import com.example.vayu.core.designsystem.computeTopPillGlassAlpha
+import com.example.vayu.core.designsystem.glass
+import com.example.vayu.core.designsystem.rememberVayuBackdropSource
+import com.example.vayu.core.designsystem.resolveBottomPillGlassAlpha
+import com.example.vayu.core.designsystem.resolveTopPillRestGlassAlpha
+import com.example.vayu.core.designsystem.vayuBackdropSource
 import com.example.vayu.core.designsystem.verticalEdgeFade
 import com.example.vayu.core.model.LibraryScopeFilter
 import com.example.vayu.core.model.Playlist
@@ -246,9 +259,46 @@ fun PlaylistsScreen(
             }
         },
     )
+    val colors = VayuThemeTokens.colors
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var pillsHeightPx by remember { mutableIntStateOf(0) }
-    val topChromeDp = with(density) { (headerHeightPx + pillsHeightPx).toDp() }
+    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTopPx = with(density) { statusBarTopDp.toPx() }
+    val topChromeDp = statusBarTopDp + with(density) { (headerHeightPx + pillsHeightPx).toDp() }
+    val listBackdropSource = rememberVayuBackdropSource()
+    val topPillScrollThresholdPx = with(density) { VayuGlassSpec.TOP_PILL_SCROLL_THRESHOLD_DP.toPx() }
+    val topPillAlphaState = remember(
+        compactListState,
+        wideGridState,
+        isCompact,
+        topPillScrollThresholdPx,
+        motion.reducedMotion,
+        colors,
+    ) {
+        derivedStateOf {
+            val scrollOffsetPx = if (isCompact) {
+                if (compactListState.firstVisibleItemIndex > 0) {
+                    topPillScrollThresholdPx
+                } else {
+                    compactListState.firstVisibleItemScrollOffset.toFloat()
+                }
+            } else {
+                if (wideGridState.firstVisibleItemIndex > 0) {
+                    topPillScrollThresholdPx
+                } else {
+                    wideGridState.firstVisibleItemScrollOffset.toFloat()
+                }
+            }
+            computeTopPillGlassAlpha(
+                scrollOffsetPx = scrollOffsetPx,
+                thresholdPx = topPillScrollThresholdPx,
+                restAlpha = resolveTopPillRestGlassAlpha(colors.isLight, colors.isAmoledBlack),
+                scrolledAlpha = resolveBottomPillGlassAlpha(colors.isLight, colors.isAmoledBlack),
+                reducedMotion = motion.reducedMotion,
+            )
+        }
+    }
+    val topPillAlphaProvider: () -> Float = remember(topPillAlphaState) { { topPillAlphaState.value } }
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
@@ -278,7 +328,6 @@ fun PlaylistsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .nestedScroll(headerConnection),
     ) {
         if (isScanningAndEmpty) {
@@ -298,10 +347,13 @@ fun PlaylistsScreen(
                 state = compactListState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .vayuBackdropSource(listBackdropSource)
                     .verticalEdgeFade(
                         listState = compactListState,
-                        topEdgeInsetPx = { headerState.visibleHeightPx + pillsHeightPx.toFloat() },
+                        topEdgeInsetPx = { statusBarTopPx + headerState.visibleHeightPx + pillsHeightPx.toFloat() },
                         bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                        enableTopFade = false,
+                        enableBottomFade = false,
                     ),
                 contentPadding = PaddingValues(
                     start = spacing.screenHorizontal,
@@ -388,10 +440,13 @@ fun PlaylistsScreen(
                     columns = GridCells.Fixed(cols),
                     modifier = Modifier
                         .fillMaxSize()
+                        .vayuBackdropSource(listBackdropSource)
                         .verticalEdgeFade(
                             gridState = wideGridState,
-                            topEdgeInsetPx = { headerState.visibleHeightPx + pillsHeightPx.toFloat() },
+                            topEdgeInsetPx = { statusBarTopPx + headerState.visibleHeightPx + pillsHeightPx.toFloat() },
                             bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                            enableTopFade = false,
+                            enableBottomFade = false,
                         ),
                     contentPadding = PaddingValues(
                         start = spacing.screenHorizontal,
@@ -485,6 +540,7 @@ fun PlaylistsScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .padding(top = statusBarTopDp)
                 .clipToBounds(),
         ) {
             PlaylistsHeader(
@@ -505,7 +561,7 @@ fun PlaylistsScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .graphicsLayer { translationY = headerState.visibleHeightPx }
+                .graphicsLayer { translationY = statusBarTopPx + headerState.visibleHeightPx }
                 .onSizeChanged { size ->
                     if (pillsHeightPx != size.height) {
                         pillsHeightPx = size.height
@@ -515,7 +571,11 @@ fun PlaylistsScreen(
             horizontalPaddingDp = 16,
             itemSpacingDp = 8,
         ) {
-            NewPlaylistPill(onClick = { showCreateDialog = true })
+            NewPlaylistPill(
+                backdrop = listBackdropSource,
+                veilAlphaProvider = topPillAlphaProvider,
+                onClick = { showCreateDialog = true },
+            )
         }
     }
 
@@ -615,6 +675,8 @@ private fun PlaylistsHeader(
 
 @Composable
 private fun NewPlaylistPill(
+    backdrop: VayuBackdropSource,
+    veilAlphaProvider: () -> Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -636,11 +698,14 @@ private fun NewPlaylistPill(
             .heightIn(min = spacing.minTouchTarget)
             .pressScale(interactionSource)
             .clip(CircleShape)
-            .vayuSurface(
+            .glass(
+                style = GlassStyle.Floating,
                 shape = CircleShape,
+                veilAlphaProvider = veilAlphaProvider,
+                surfaceRole = SurfaceRole.PILL,
                 isSelected = true,
-                selectedBorder = false,
-                isFloatingOrControl = true,
+                backdrop = backdrop,
+                blurRadius = VayuGlassSpec.PILL_BLUR_RADIUS,
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -2124,6 +2189,8 @@ fun PlaylistDetailScreen(
                                 bottomEdgeInsetPx = {
                                     if (selection.isActive) 0f else dockOverlayMetrics.bottomLineInsetPx(isTabScreen = false)
                                 },
+                                enableTopFade = false,
+                                enableBottomFade = false,
                             ),
                         contentPadding = PaddingValues(
                             bottom = if (selection.isActive) {

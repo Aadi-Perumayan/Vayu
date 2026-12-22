@@ -2,6 +2,7 @@ package com.example.vayu.core.designsystem
 
 import android.graphics.Matrix
 import android.graphics.RadialGradient
+import android.graphics.RenderEffect
 import android.graphics.Shader
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,13 +11,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -29,16 +33,32 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.vayu.core.model.SurfaceStyle
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Reusable liquid-glass surface styles per UI_SPEC.md Sections 4, 7, 9.7, 9.13, 9.14, and 17.1.
@@ -88,7 +108,14 @@ enum class SurfaceRole {
 internal object VayuGlassSpec {
     const val DYNAMIC_LIGHT_VEIL_ALPHA: Float = 0.55f
     const val SHEET_DIALOG_VEIL_ALPHA: Float = 0.90f
-    const val AMOLED_PILL_GLASS_ALPHA: Float = 0.70f
+    const val DARK_PILL_GLASS_ALPHA: Float = 0.94f
+    const val LIGHT_PILL_GLASS_ALPHA: Float = 0.88f
+    const val AMOLED_PILL_GLASS_ALPHA: Float = 0.82f
+    const val TOP_PILL_REST_DARK_GLASS_ALPHA: Float = 0.95f
+    const val TOP_PILL_REST_LIGHT_GLASS_ALPHA: Float = 0.95f
+    const val TOP_PILL_REST_AMOLED_GLASS_ALPHA: Float = 0.95f
+    val PILL_BLUR_RADIUS: Dp = 12.dp
+    val TOP_PILL_SCROLL_THRESHOLD_DP: Dp = 48.dp
     const val MIN_TEXT_CONTRAST_RATIO: Float = 4.5f
     const val MIN_SECONDARY_CONTRAST_RATIO: Float = 3.0f
 
@@ -184,6 +211,308 @@ internal fun shouldDrawGlassLightLayers(
     surfaceRole = surfaceRole,
 )
 
+internal fun resolveBottomPillGlassAlpha(
+    isLight: Boolean,
+    isAmoledBlack: Boolean,
+): Float = when {
+    isAmoledBlack && !isLight -> VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA
+    isLight -> VayuGlassSpec.LIGHT_PILL_GLASS_ALPHA
+    else -> VayuGlassSpec.DARK_PILL_GLASS_ALPHA
+}
+
+internal fun resolveTopPillRestGlassAlpha(
+    isLight: Boolean,
+    isAmoledBlack: Boolean,
+): Float = when {
+    isAmoledBlack && !isLight -> VayuGlassSpec.TOP_PILL_REST_AMOLED_GLASS_ALPHA
+    isLight -> VayuGlassSpec.TOP_PILL_REST_LIGHT_GLASS_ALPHA
+    else -> VayuGlassSpec.TOP_PILL_REST_DARK_GLASS_ALPHA
+}
+
+/**
+ * Pure scroll-driven glass tint alpha for floating top pills.
+ *
+ * At rest (`scrollOffsetPx <= 0`), returns [restAlpha].
+ * Under [reducedMotion], snaps to [scrolledAlpha] as soon as `scrollOffsetPx > 0`.
+ * Otherwise linearly interpolates from [restAlpha] down to [scrolledAlpha] over [thresholdPx],
+ * clamped to the range between the two alphas.
+ */
+internal fun computeTopPillGlassAlpha(
+    scrollOffsetPx: Float,
+    thresholdPx: Float,
+    restAlpha: Float,
+    scrolledAlpha: Float,
+    reducedMotion: Boolean,
+): Float {
+    val safeRest = restAlpha.coerceIn(0f, 1f)
+    val safeScrolled = scrolledAlpha.coerceIn(0f, 1f)
+    if (!scrollOffsetPx.isFinite() || scrollOffsetPx <= 0f) return safeRest
+    if (reducedMotion || !thresholdPx.isFinite() || thresholdPx <= 0f) return safeScrolled
+    val t = (scrollOffsetPx / thresholdPx).coerceIn(0f, 1f)
+    val interpolated = safeRest + (safeScrolled - safeRest) * t
+    val lo = min(safeRest, safeScrolled)
+    val hi = max(safeRest, safeScrolled)
+    return interpolated.coerceIn(lo, hi)
+}
+
+/**
+ * Holds a recorded [GraphicsLayer] of content strictly behind floating Glass pills so each pill
+ * can draw a softly blurred copy of its own small region with zero full-screen blur and zero
+ * recomposition.
+ */
+class VayuBackdropSource internal constructor(
+    internal val layer: GraphicsLayer,
+) {
+    internal var sourceCoordinates: LayoutCoordinates? = null
+    internal var hasRecordedContent: Boolean = false
+    private val consumers = ArrayList<() -> Unit>(4)
+
+    val hasActiveConsumers: Boolean
+        get() = consumers.isNotEmpty()
+
+    internal fun registerConsumer(invalidate: () -> Unit) {
+        if (!consumers.contains(invalidate)) {
+            consumers.add(invalidate)
+        }
+    }
+
+    internal fun unregisterConsumer(invalidate: () -> Unit) {
+        consumers.remove(invalidate)
+    }
+
+    /**
+     * Requests draw-phase invalidation on all registered blurred Glass pill consumers.
+     */
+    fun invalidateConsumers() {
+        for (i in consumers.indices) {
+            consumers[i]()
+        }
+    }
+}
+
+val LocalVayuBackdropSource = staticCompositionLocalOf<VayuBackdropSource?> { null }
+
+@Composable
+fun rememberVayuBackdropSource(): VayuBackdropSource {
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { VayuBackdropSource(layer) }
+}
+
+/**
+ * Records this container's drawn content into [backdrop] when at least one blurred Glass pill
+ * consumer is active and [SurfaceStyle.GLASS] is enabled. Otherwise draws directly with zero
+ * recording overhead.
+ */
+fun Modifier.vayuBackdropSource(
+    backdrop: VayuBackdropSource,
+): Modifier = composed {
+    val surfaceStyle = LocalSurfaceStyle.current
+    this
+        .onGloballyPositioned { coords ->
+            backdrop.sourceCoordinates = coords
+        }
+        .drawWithContent {
+            if (surfaceStyle == SurfaceStyle.GLASS && backdrop.hasActiveConsumers &&
+                size.width > 0f && size.height > 0f
+            ) {
+                backdrop.layer.record {
+                    this@drawWithContent.drawContent()
+                }
+                backdrop.hasRecordedContent = true
+                drawLayer(backdrop.layer)
+                backdrop.invalidateConsumers()
+            } else {
+                backdrop.hasRecordedContent = false
+                drawContent()
+            }
+        }
+}
+
+private class BackdropBlurNode(
+    var backdrop: VayuBackdropSource,
+    var blurLayer: GraphicsLayer,
+    var shape: Shape,
+    var blurRadius: Dp,
+    var enabled: Boolean,
+) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+
+    private var ownCoordinates: LayoutCoordinates? = null
+    private var lastBlurPx: Float = -1f
+    private var cachedBlurEffect: androidx.compose.ui.graphics.RenderEffect? = null
+    private val clipPath = Path()
+    private var registered = false
+
+    private val invalidator: () -> Unit = {
+        if (isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun onAttach() {
+        syncRegistration()
+    }
+
+    override fun onDetach() {
+        if (registered) {
+            backdrop.unregisterConsumer(invalidator)
+            registered = false
+        }
+        ownCoordinates = null
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        ownCoordinates = coordinates
+    }
+
+    fun update(
+        newBackdrop: VayuBackdropSource,
+        newBlurLayer: GraphicsLayer,
+        newShape: Shape,
+        newBlurRadius: Dp,
+        newEnabled: Boolean,
+    ) {
+        if (backdrop !== newBackdrop && registered) {
+            backdrop.unregisterConsumer(invalidator)
+            registered = false
+        }
+        backdrop = newBackdrop
+        blurLayer = newBlurLayer
+        shape = newShape
+        blurRadius = newBlurRadius
+        enabled = newEnabled
+        syncRegistration()
+        invalidateDraw()
+    }
+
+    private fun syncRegistration() {
+        val shouldRegister = isAttached && enabled && blurRadius > 0.dp
+        if (shouldRegister && !registered) {
+            backdrop.registerConsumer(invalidator)
+            registered = true
+        } else if (!shouldRegister && registered) {
+            backdrop.unregisterConsumer(invalidator)
+            registered = false
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val srcCoords = backdrop.sourceCoordinates
+        val pillCoords = ownCoordinates
+        if (
+            enabled &&
+            blurRadius > 0.dp &&
+            backdrop.hasRecordedContent &&
+            srcCoords != null &&
+            srcCoords.isAttached &&
+            pillCoords != null &&
+            pillCoords.isAttached &&
+            size.width > 0f &&
+            size.height > 0f
+        ) {
+            val blurPx = blurRadius.toPx()
+            if (blurPx > 0.5f) {
+                val padPx = ceil(blurPx).toInt().coerceAtLeast(1)
+                val layerWidth = size.width.roundToInt() + padPx * 2
+                val layerHeight = size.height.roundToInt() + padPx * 2
+                if (layerWidth > 0 && layerHeight > 0) {
+                    val offsetInSource = srcCoords.localPositionOf(pillCoords, Offset.Zero)
+                    if (offsetInSource.x.isFinite() && offsetInSource.y.isFinite()) {
+                        if (lastBlurPx != blurPx || cachedBlurEffect == null) {
+                            cachedBlurEffect = RenderEffect.createBlurEffect(
+                                blurPx,
+                                blurPx,
+                                Shader.TileMode.CLAMP,
+                            ).asComposeRenderEffect()
+                            lastBlurPx = blurPx
+                        }
+                        blurLayer.clip = true
+                        blurLayer.renderEffect = cachedBlurEffect
+                        blurLayer.record(size = IntSize(layerWidth, layerHeight)) {
+                            translate(
+                                left = padPx - offsetInSource.x,
+                                top = padPx - offsetInSource.y,
+                            ) {
+                                drawLayer(backdrop.layer)
+                            }
+                        }
+                        val clipOutline = shape.createOutline(size, layoutDirection, this)
+                        with(drawContext.canvas) {
+                            save()
+                            when (clipOutline) {
+                                is Outline.Rectangle -> clipRect(clipOutline.rect)
+                                is Outline.Rounded -> {
+                                    clipPath.rewind()
+                                    clipPath.addRoundRect(clipOutline.roundRect)
+                                    clipPath(clipPath)
+                                }
+                                is Outline.Generic -> clipPath(clipOutline.path)
+                            }
+                            translate(left = -padPx.toFloat(), top = -padPx.toFloat()) {
+                                drawLayer(blurLayer)
+                            }
+                            restore()
+                        }
+                    }
+                }
+            }
+        }
+        drawContent()
+    }
+}
+
+private data class BackdropBlurElement(
+    val backdrop: VayuBackdropSource,
+    val blurLayer: GraphicsLayer,
+    val shape: Shape,
+    val blurRadius: Dp,
+    val enabled: Boolean,
+) : ModifierNodeElement<BackdropBlurNode>() {
+    override fun create(): BackdropBlurNode = BackdropBlurNode(
+        backdrop = backdrop,
+        blurLayer = blurLayer,
+        shape = shape,
+        blurRadius = blurRadius,
+        enabled = enabled,
+    )
+
+    override fun update(node: BackdropBlurNode) {
+        node.update(backdrop, blurLayer, shape, blurRadius, enabled)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "vayuBackdropBlur"
+        properties["blurRadius"] = blurRadius
+        properties["enabled"] = enabled
+    }
+}
+
+private fun Modifier.vayuBackdropBlur(
+    backdrop: VayuBackdropSource?,
+    shape: Shape,
+    blurRadius: Dp,
+    enabled: Boolean,
+): Modifier = if (backdrop == null || blurRadius <= 0.dp || !enabled) {
+    this
+} else {
+    composed {
+        val blurLayer = rememberGraphicsLayer()
+        DisposableEffect(backdrop, blurLayer) {
+            onDispose {
+                blurLayer.renderEffect = null
+            }
+        }
+        this.then(
+            BackdropBlurElement(
+                backdrop = backdrop,
+                blurLayer = blurLayer,
+                shape = shape,
+                blurRadius = blurRadius,
+                enabled = enabled,
+            ),
+        )
+    }
+}
+
 internal fun resolveGlassVeilColor(
     veilToken: Color,
     isLight: Boolean,
@@ -191,9 +520,11 @@ internal fun resolveGlassVeilColor(
     veilAlphaOverride: Float? = null,
     isAmoledBlack: Boolean = false,
     surfaceRole: SurfaceRole = SurfaceRole.DEFAULT,
+    amoledAlphaOverride: Float? = null,
 ): Color {
     if (isAmoledGlassPillOrBar(isAmoledBlack = isAmoledBlack, isLight = isLight, surfaceRole = surfaceRole)) {
-        return Color.Black.copy(alpha = VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA)
+        val alpha = (amoledAlphaOverride ?: VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA).coerceIn(0f, 1f)
+        return Color.Black.copy(alpha = alpha)
     }
     val base = if (isLight && isDynamicPalette) {
         Color.White.copy(alpha = VayuGlassSpec.DYNAMIC_LIGHT_VEIL_ALPHA)
@@ -277,106 +608,141 @@ fun Modifier.glass(
     shape: Shape = style.defaultShape,
     immersiveDark: Boolean = style.defaultImmersiveDark,
     veilAlphaOverride: Float? = null,
+    veilAlphaProvider: (() -> Float)? = null,
     surfaceRole: SurfaceRole = SurfaceRole.DEFAULT,
+    isSelected: Boolean = false,
+    borderColorOverride: (() -> Color)? = null,
+    backdrop: VayuBackdropSource? = null,
+    blurRadius: Dp = 0.dp,
 ): Modifier = composed {
     val colors = VayuThemeTokens.colors
     val surfaceStyle = LocalSurfaceStyle.current
-    drawWithCache {
-        if (size.width <= 0f || size.height <= 0f) {
-            return@drawWithCache onDrawWithContent { drawContent() }
-        }
-
-        val rimStrokePx = max(1f, 1.dp.toPx())
-        val highlightStrokePx = max(1f, 1.dp.toPx())
-        val fillOutline = shape.createOutline(size, layoutDirection, this)
-        val rimOutline = createInsetOutline(fillOutline, size, rimStrokePx * 0.5f)
-        val topHighlightPath = createInnerTopHighlightPath(
-            outline = fillOutline,
-            size = size,
-            insetPx = rimStrokePx + highlightStrokePx * 0.5f,
+    val blurEnabled = surfaceStyle == SurfaceStyle.GLASS && backdrop != null && blurRadius > 0.dp
+    this
+        .vayuBackdropBlur(
+            backdrop = backdrop,
+            shape = shape,
+            blurRadius = blurRadius,
+            enabled = blurEnabled,
         )
+        .drawWithCache {
+            if (size.width <= 0f || size.height <= 0f) {
+                return@drawWithCache onDrawWithContent { drawContent() }
+            }
 
-        val endOffset = Offset(size.width, size.height)
-        val sheenBrush = Brush.linearGradient(
-            colorStops = VayuGlassSpec.SheenGradientStops,
-            start = Offset.Zero,
-            end = endOffset,
-        )
-        val rimGradientBrush = Brush.linearGradient(
-            colorStops = VayuGlassSpec.DarkRimGradientStops,
-            start = Offset.Zero,
-            end = endOffset,
-        )
-        val rimStroke = Stroke(width = rimStrokePx)
-        val highlightStroke = Stroke(width = highlightStrokePx, cap = StrokeCap.Round)
+            val rimStrokePx = max(1f, 1.dp.toPx())
+            val highlightStrokePx = max(1f, 1.dp.toPx())
+            val fillOutline = shape.createOutline(size, layoutDirection, this)
+            val rimOutline = createInsetOutline(fillOutline, size, rimStrokePx * 0.5f)
+            val topHighlightPath = createInnerTopHighlightPath(
+                outline = fillOutline,
+                size = size,
+                insetPx = rimStrokePx + highlightStrokePx * 0.5f,
+            )
 
-        onDrawWithContent {
-            if (surfaceStyle == SurfaceStyle.FLAT) {
-                val flatFill = resolveFlatSurfaceFill(
-                    colors = colors,
-                    isFloatingOrControl = style == GlassStyle.Floating ||
-                        style == GlassStyle.Capsule ||
-                        style == GlassStyle.Button,
-                    immersiveDark = immersiveDark,
-                )
-                drawOutline(outline = fillOutline, color = flatFill)
-                drawContent()
-                drawOutline(
-                    outline = rimOutline,
-                    color = colors.border,
-                    style = rimStroke,
-                )
-            } else {
-                val drawLightLayers = shouldDrawGlassLightLayers(
-                    isAmoledBlack = colors.isAmoledBlack,
-                    isLight = colors.isLight,
-                    surfaceRole = surfaceRole,
-                )
-                val veilColor = resolveGlassVeilColor(
-                    veilToken = colors.veil,
-                    isLight = colors.isLight,
-                    isDynamicPalette = colors.isDynamicPalette,
-                    veilAlphaOverride = veilAlphaOverride,
-                    isAmoledBlack = colors.isAmoledBlack,
-                    surfaceRole = surfaceRole,
-                )
-                drawOutline(outline = fillOutline, color = veilColor)
-                if (drawLightLayers) {
-                    drawOutline(outline = fillOutline, brush = sheenBrush)
-                }
+            val endOffset = Offset(size.width, size.height)
+            val sheenBrush = Brush.linearGradient(
+                colorStops = VayuGlassSpec.SheenGradientStops,
+                start = Offset.Zero,
+                end = endOffset,
+            )
+            val rimGradientBrush = Brush.linearGradient(
+                colorStops = VayuGlassSpec.DarkRimGradientStops,
+                start = Offset.Zero,
+                end = endOffset,
+            )
+            val rimStroke = Stroke(width = rimStrokePx)
+            val highlightStroke = Stroke(width = highlightStrokePx, cap = StrokeCap.Round)
 
-                drawContent()
-
-                when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
-                    GlassRimMode.LIGHT_FLAT_15 -> drawOutline(
+            onDrawWithContent {
+                if (surfaceStyle == SurfaceStyle.FLAT) {
+                    val flatFill = resolveFlatSurfaceFill(
+                        colors = colors,
+                        isFloatingOrControl = style == GlassStyle.Floating ||
+                            style == GlassStyle.Capsule ||
+                            style == GlassStyle.Button,
+                        immersiveDark = immersiveDark,
+                    )
+                    drawOutline(outline = fillOutline, color = flatFill)
+                    if (isSelected) {
+                        val selectedOverlay = if (colors.selectedFill.alpha < 0.99f) {
+                            colors.selectedFill.compositeOver(flatFill)
+                        } else {
+                            colors.selectedFill
+                        }
+                        drawOutline(outline = fillOutline, color = selectedOverlay)
+                    }
+                    drawContent()
+                    drawOutline(
                         outline = rimOutline,
-                        color = VayuGlassSpec.LightRimColor,
+                        color = borderColorOverride?.invoke() ?: colors.border,
                         style = rimStroke,
                     )
-
-                    GlassRimMode.DARK_FLAT_15 -> drawOutline(
-                        outline = rimOutline,
-                        color = VayuGlassSpec.DarkImmersiveRimColor,
-                        style = rimStroke,
+                } else {
+                    val drawLightLayers = shouldDrawGlassLightLayers(
+                        isAmoledBlack = colors.isAmoledBlack,
+                        isLight = colors.isLight,
+                        surfaceRole = surfaceRole,
                     )
-
-                    GlassRimMode.DARK_GRADIENT -> drawOutline(
-                        outline = rimOutline,
-                        brush = rimGradientBrush,
-                        style = rimStroke,
+                    val dynamicAlpha = veilAlphaProvider?.invoke()
+                    val veilColor = resolveGlassVeilColor(
+                        veilToken = colors.veil,
+                        isLight = colors.isLight,
+                        isDynamicPalette = colors.isDynamicPalette,
+                        veilAlphaOverride = dynamicAlpha ?: veilAlphaOverride,
+                        isAmoledBlack = colors.isAmoledBlack,
+                        surfaceRole = surfaceRole,
+                        amoledAlphaOverride = dynamicAlpha,
                     )
-                }
+                    drawOutline(outline = fillOutline, color = veilColor)
+                    if (isSelected) {
+                        drawOutline(outline = fillOutline, color = colors.selectedFill)
+                    }
+                    if (drawLightLayers) {
+                        drawOutline(outline = fillOutline, brush = sheenBrush)
+                    }
 
-                if (drawLightLayers && topHighlightPath != null) {
-                    drawPath(
-                        path = topHighlightPath,
-                        color = VayuGlassSpec.InnerTopHighlightColor,
-                        style = highlightStroke,
-                    )
+                    drawContent()
+
+                    val customBorder = borderColorOverride?.invoke()
+                    if (customBorder != null) {
+                        drawOutline(
+                            outline = rimOutline,
+                            color = customBorder,
+                            style = rimStroke,
+                        )
+                    } else {
+                        when (resolveGlassRimMode(isLight = colors.isLight, immersiveDark = immersiveDark)) {
+                            GlassRimMode.LIGHT_FLAT_15 -> drawOutline(
+                                outline = rimOutline,
+                                color = VayuGlassSpec.LightRimColor,
+                                style = rimStroke,
+                            )
+
+                            GlassRimMode.DARK_FLAT_15 -> drawOutline(
+                                outline = rimOutline,
+                                color = VayuGlassSpec.DarkImmersiveRimColor,
+                                style = rimStroke,
+                            )
+
+                            GlassRimMode.DARK_GRADIENT -> drawOutline(
+                                outline = rimOutline,
+                                brush = rimGradientBrush,
+                                style = rimStroke,
+                            )
+                        }
+                    }
+
+                    if (drawLightLayers && topHighlightPath != null) {
+                        drawPath(
+                            path = topHighlightPath,
+                            color = VayuGlassSpec.InnerTopHighlightColor,
+                            style = highlightStroke,
+                        )
+                    }
                 }
             }
         }
-    }
 }
 
 /**
@@ -521,7 +887,12 @@ fun GlassSurface(
     shape: Shape = style.defaultShape,
     immersiveDark: Boolean = style.defaultImmersiveDark,
     veilAlphaOverride: Float? = null,
+    veilAlphaProvider: (() -> Float)? = null,
     surfaceRole: SurfaceRole = SurfaceRole.DEFAULT,
+    isSelected: Boolean = false,
+    borderColorOverride: (() -> Color)? = null,
+    backdrop: VayuBackdropSource? = null,
+    blurRadius: Dp = 0.dp,
     ambientGlow: Boolean = false,
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
@@ -535,7 +906,12 @@ fun GlassSurface(
             shape = shape,
             immersiveDark = immersiveDark,
             veilAlphaOverride = veilAlphaOverride,
+            veilAlphaProvider = veilAlphaProvider,
             surfaceRole = surfaceRole,
+            isSelected = isSelected,
+            borderColorOverride = borderColorOverride,
+            backdrop = backdrop,
+            blurRadius = blurRadius,
         )
 
     CompositionLocalProvider(LocalContentColor provides colors.primaryText) {

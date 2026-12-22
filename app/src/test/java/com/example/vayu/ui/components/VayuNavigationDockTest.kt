@@ -231,6 +231,41 @@ class VayuNavigationDockTest {
                 measuredMiniPlayerHeight = 64.dp,
             ),
         )
+        // Includes navigation bar inset when provided (dock + mini player + gaps + inset)
+        assertEquals(
+            168.dp,
+            computeDockOverlayClearance(
+                showBottomNavBar = true,
+                reserveMiniPlayerSpace = true,
+                measuredNavBarHeight = 60.dp,
+                measuredMiniPlayerHeight = 64.dp,
+                bottomInsetMargin = 12.dp,
+                miniToNavGap = 8.dp,
+                navigationBarInset = 24.dp,
+            ),
+        )
+        assertEquals(
+            100.dp,
+            computeDockOverlayClearance(
+                showBottomNavBar = false,
+                reserveMiniPlayerSpace = true,
+                measuredNavBarHeight = 60.dp,
+                measuredMiniPlayerHeight = 64.dp,
+                bottomInsetMargin = 12.dp,
+                navigationBarInset = 24.dp,
+            ),
+        )
+        assertEquals(
+            40.dp,
+            computeDockOverlayClearance(
+                showBottomNavBar = false,
+                reserveMiniPlayerSpace = false,
+                measuredNavBarHeight = 60.dp,
+                measuredMiniPlayerHeight = 64.dp,
+                emptyClearance = 16.dp,
+                navigationBarInset = 24.dp,
+            ),
+        )
     }
 
     @Test
@@ -412,7 +447,7 @@ class VayuNavigationDockTest {
             val overWhite = VayuGlassContrast.compositeGlassSurface(Color.White, veil, VayuGlassSpec.SheenMiddleColor)
             val overBlack = VayuGlassContrast.compositeGlassSurface(Color.Black, veil, VayuGlassSpec.SheenMiddleColor)
             val bleedRatio = VayuGlassContrast.contrastRatio(overWhite, overBlack)
-            assertTrue("Expected dock bleed-through < 1.25:1, was $bleedRatio", bleedRatio < 1.25f)
+            assertTrue("Expected dock bleed-through < 1.8:1, was $bleedRatio", bleedRatio < 1.8f)
         }
     }
 

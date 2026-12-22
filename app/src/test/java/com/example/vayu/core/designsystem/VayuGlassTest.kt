@@ -295,6 +295,51 @@ class VayuGlassTest {
         }
     }
 
+    @Test
+    fun computeTopPillGlassAlpha_interpolatesMonotonicallyAndRespectsReduceMotion() {
+        val rest = 0.95f
+        val scrolled = 0.88f
+        val threshold = 144f
+
+        // Rest and clamped below zero / non-finite
+        assertEquals(rest, computeTopPillGlassAlpha(0f, threshold, rest, scrolled, reducedMotion = false), 0.0001f)
+        assertEquals(rest, computeTopPillGlassAlpha(-20f, threshold, rest, scrolled, reducedMotion = false), 0.0001f)
+        assertEquals(rest, computeTopPillGlassAlpha(Float.NaN, threshold, rest, scrolled, reducedMotion = false), 0.0001f)
+
+        // At and beyond threshold
+        assertEquals(scrolled, computeTopPillGlassAlpha(threshold, threshold, rest, scrolled, reducedMotion = false), 0.0001f)
+        assertEquals(scrolled, computeTopPillGlassAlpha(threshold * 3f, threshold, rest, scrolled, reducedMotion = false), 0.0001f)
+
+        // Monotonic interpolation in between and clamped within [scrolled, rest]
+        val samples = listOf(0f, 18f, 36f, 72f, 108f, 144f, 200f).map { offset ->
+            computeTopPillGlassAlpha(offset, threshold, rest, scrolled, reducedMotion = false)
+        }
+        assertEquals(0.915f, samples[3], 0.001f)
+        for (i in 0 until samples.lastIndex) {
+            assertTrue("Expected non-increasing alpha at step $i: ${samples[i]} -> ${samples[i + 1]}", samples[i] >= samples[i + 1])
+            assertTrue(samples[i] in scrolled..rest)
+        }
+
+        // Reduce motion: firm at top, scrolled immediately when offset > 0
+        assertEquals(rest, computeTopPillGlassAlpha(0f, threshold, rest, scrolled, reducedMotion = true), 0.0001f)
+        assertEquals(scrolled, computeTopPillGlassAlpha(1f, threshold, rest, scrolled, reducedMotion = true), 0.0001f)
+        assertEquals(scrolled, computeTopPillGlassAlpha(threshold * 0.5f, threshold, rest, scrolled, reducedMotion = true), 0.0001f)
+
+        // Zero threshold snaps to scrolled when offset > 0
+        assertEquals(scrolled, computeTopPillGlassAlpha(10f, 0f, rest, scrolled, reducedMotion = false), 0.0001f)
+
+        // Theme helper constants stay within Stage G3 bounds
+        assertEquals(0.94f, resolveBottomPillGlassAlpha(isLight = false, isAmoledBlack = false), 0.0001f)
+        assertEquals(0.88f, resolveBottomPillGlassAlpha(isLight = true, isAmoledBlack = false), 0.0001f)
+        assertEquals(0.82f, resolveBottomPillGlassAlpha(isLight = false, isAmoledBlack = true), 0.0001f)
+        assertEquals(0.95f, resolveTopPillRestGlassAlpha(isLight = false, isAmoledBlack = false), 0.0001f)
+        assertEquals(0.95f, resolveTopPillRestGlassAlpha(isLight = true, isAmoledBlack = false), 0.0001f)
+        assertEquals(0.95f, resolveTopPillRestGlassAlpha(isLight = false, isAmoledBlack = true), 0.0001f)
+        assertTrue(resolveBottomPillGlassAlpha(true, false) <= 0.90f)
+        assertTrue(resolveBottomPillGlassAlpha(false, false) <= 0.95f)
+        assertTrue(resolveTopPillRestGlassAlpha(false, false) <= 0.95f)
+    }
+
     private fun solidPixels(argb: Int): CoverPixels =
         CoverPixels(4, 4, IntArray(16) { argb })
 

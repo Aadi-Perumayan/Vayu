@@ -167,11 +167,24 @@ class AppearanceStageBTest {
                 surfaceRole = SurfaceRole.PILL,
             ),
         )
-        assertEquals(0.70f, VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA, 0.0001f)
+        assertEquals(0.82f, VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA, 0.0001f)
+        assertEquals(0.94f, VayuGlassSpec.DARK_PILL_GLASS_ALPHA, 0.0001f)
+        assertEquals(0.88f, VayuGlassSpec.LIGHT_PILL_GLASS_ALPHA, 0.0001f)
         assertEquals(0f, expectedAmoledPill.red, 0.0001f)
         assertEquals(0f, expectedAmoledPill.green, 0.0001f)
         assertEquals(0f, expectedAmoledPill.blue, 0.0001f)
         assertEquals(VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA, expectedAmoledPill.alpha, 0.005f)
+        assertEquals(
+            Color.Black.copy(alpha = 0.95f),
+            resolveGlassVeilColor(
+                veilToken = baseVeil,
+                isLight = false,
+                isDynamicPalette = false,
+                isAmoledBlack = true,
+                surfaceRole = SurfaceRole.PILL,
+                amoledAlphaOverride = 0.95f,
+            ),
+        )
 
         assertFalse(
             shouldDrawGlassLightLayers(

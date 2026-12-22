@@ -74,8 +74,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
+import com.example.vayu.core.designsystem.LocalVayuBackdropSource
 import com.example.vayu.core.designsystem.SurfaceRole
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuGlassSpec
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuTheme
@@ -154,6 +156,8 @@ fun MiniPlayer(
         shape = shapes.pill,
         veilAlphaOverride = veilAlphaOverride,
         surfaceRole = SurfaceRole.PILL,
+        backdrop = LocalVayuBackdropSource.current,
+        blurRadius = VayuGlassSpec.PILL_BLUR_RADIUS,
         ambientGlow = true,
         modifier = modifier
             .fillMaxWidth()
@@ -575,8 +579,8 @@ internal fun resolveMiniPlayerProgressUpdate(
     }
 }
 
-internal const val MINI_PLAYER_DARK_VEIL_ALPHA = 0.97f
-internal const val MINI_PLAYER_LIGHT_VEIL_ALPHA = 0.96f
+internal const val MINI_PLAYER_DARK_VEIL_ALPHA = VayuGlassSpec.DARK_PILL_GLASS_ALPHA
+internal const val MINI_PLAYER_LIGHT_VEIL_ALPHA = VayuGlassSpec.LIGHT_PILL_GLASS_ALPHA
 internal const val MINI_PLAYER_PROGRESS_SMOOTH_MS = 180
 internal const val MANUAL_SEEK_THRESHOLD_MS = 1_200L
 

@@ -74,13 +74,18 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.LocalVayuDockOverlayMetrics
+import com.example.vayu.core.designsystem.SurfaceRole
+import com.example.vayu.core.designsystem.VayuBackdropSource
 import com.example.vayu.core.designsystem.VayuColorText
+import com.example.vayu.core.designsystem.VayuGlassSpec
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
+import com.example.vayu.core.designsystem.glass
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.designsystem.vayuSurface
 import com.example.vayu.core.designsystem.verticalEdgeFade
@@ -150,6 +155,8 @@ fun <T> LibraryCardGrid(
                     gridState = gridState,
                     topEdgeInsetPx = topEdgeInsetPx,
                     bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = isTabScreen) },
+                    enableTopFade = false,
+                    enableBottomFade = false,
                 ),
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
@@ -632,6 +639,9 @@ fun LibraryCircleIconButton(
     modifier: Modifier = Modifier,
     isHighlighted: Boolean = false,
     enabled: Boolean = true,
+    useGlassPill: Boolean = false,
+    glassBackdrop: VayuBackdropSource? = null,
+    glassVeilAlphaProvider: (() -> Float)? = null,
 ) {
     val colors = VayuThemeTokens.colors
     val spacing = VayuThemeTokens.spacing
@@ -644,11 +654,30 @@ fun LibraryCircleIconButton(
             .alpha(if (enabled) 1f else 0.45f)
             .pressScale(interactionSource, enabled = enabled)
             .clip(CircleShape)
-            .vayuSurface(
-                shape = CircleShape,
-                isSelected = isHighlighted,
-                selectedBorder = isHighlighted,
-                isFloatingOrControl = true,
+            .then(
+                if (useGlassPill) {
+                    Modifier.glass(
+                        style = GlassStyle.Floating,
+                        shape = CircleShape,
+                        veilAlphaProvider = glassVeilAlphaProvider,
+                        surfaceRole = SurfaceRole.PILL,
+                        isSelected = isHighlighted,
+                        borderColorOverride = if (isHighlighted) {
+                            { colors.accent }
+                        } else {
+                            null
+                        },
+                        backdrop = glassBackdrop,
+                        blurRadius = VayuGlassSpec.PILL_BLUR_RADIUS,
+                    )
+                } else {
+                    Modifier.vayuSurface(
+                        shape = CircleShape,
+                        isSelected = isHighlighted,
+                        selectedBorder = isHighlighted,
+                        isFloatingOrControl = true,
+                    )
+                },
             )
             .clickable(
                 enabled = enabled,

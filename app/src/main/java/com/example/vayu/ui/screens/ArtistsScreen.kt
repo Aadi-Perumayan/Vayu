@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -90,13 +92,14 @@ fun ArtistsScreen(
             if (gridState.firstVisibleItemIndex == 0) gridState.firstVisibleItemScrollOffset else null
         },
     )
+    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTopPx = with(density) { statusBarTopDp.toPx() }
     var headerHeightPx by remember { mutableIntStateOf(0) }
-    val topChromeDp = with(density) { headerHeightPx.toDp() }
+    val topChromeDp = statusBarTopDp + with(density) { headerHeightPx.toDp() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .nestedScroll(headerConnection),
     ) {
         if (uiState.artists.isEmpty()) {
@@ -151,7 +154,7 @@ fun ArtistsScreen(
                     gridState = gridState,
                     extraEndPadding = stripExtraEndPadding,
                     topContentPadding = topChromeDp + spacing.standard,
-                    topEdgeInsetPx = { headerState.visibleHeightPx },
+                    topEdgeInsetPx = { statusBarTopPx + headerState.visibleHeightPx },
                 ) { artist, coverMaxDimPx ->
                     val onCardClick = remember(artist.name, onOpenArtist) {
                         { onOpenArtist(artist.name) }
@@ -211,6 +214,7 @@ fun ArtistsScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .padding(top = statusBarTopDp)
                 .clipToBounds(),
         ) {
             ArtistsHeader(

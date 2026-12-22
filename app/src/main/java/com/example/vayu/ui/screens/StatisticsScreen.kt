@@ -321,6 +321,7 @@ fun StatisticsScreen(
                                 .verticalEdgeFade(
                                     listState = subListState,
                                     bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                                    enableBottomFade = false,
                                 ),
                             contentPadding = PaddingValues(
                                 top = spacing.compact,
@@ -423,6 +424,7 @@ fun StatisticsScreen(
                                     .verticalEdgeFade(
                                         listState = subListState,
                                         bottomEdgeInsetPx = { dockOverlayMetrics.bottomLineInsetPx(isTabScreen = true) },
+                                        enableBottomFade = false,
                                     ),
                                 contentPadding = PaddingValues(
                                     top = spacing.compact,
