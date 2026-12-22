@@ -1,8 +1,5 @@
 package com.example.vayu.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,7 +12,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -23,86 +19,76 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-
-internal const val COLLAPSING_HEADER_SETTLE_MS = 150
 
 /**
- * Pure scroll-coupled state for a top header block that hides when scrolling down and
- * immediately reveals when scrolling up, anywhere in the list.
+ * Pure scroll-coupled state for a top header block that moves 1:1 with the list scroll—hiding
+ * when scrolling down and revealing immediately when scrolling up, anywhere in the list.
  *
  * Read [offsetPx] / [visibleHeightPx] only inside `graphicsLayer`, `offset`, `derivedStateOf`,
  * or draw-phase lambdas to avoid per-frame recomposition while scrolling.
  */
 @Stable
-class CollapsingHeaderState(initialHeightPx: Float = 0f) {
+class CollapsingHeaderState(
+    initialHeightPx: Float = 0f,
+    topScrollOffsetPx: (() -> Int?)? = null,
+) {
 
     var heightPx: Float by mutableFloatStateOf(initialHeightPx.coerceAtLeast(0f))
         private set
 
-    var offsetPx: Float by mutableFloatStateOf(0f)
-        private set
+    private var rawOffsetPx: Float by mutableFloatStateOf(0f)
+
+    private var topScrollOffsetProvider: (() -> Int?)? = topScrollOffsetPx
+
+    val offsetPx: Float
+        get() {
+            val raw = rawOffsetPx
+            val topOffset = topScrollOffsetProvider?.invoke() ?: return raw
+            return raw.coerceAtLeast(-topOffset.coerceAtLeast(0).toFloat()).coerceIn(-heightPx, 0f)
+        }
 
     val visibleHeightPx: Float
         get() = (heightPx + offsetPx).coerceAtLeast(0f)
 
+    internal fun setTopScrollOffsetProvider(provider: (() -> Int?)?) {
+        topScrollOffsetProvider = provider
+    }
+
     fun updateHeight(newHeightPx: Float) {
         val clampedHeight = newHeightPx.coerceAtLeast(0f)
         heightPx = clampedHeight
-        offsetPx = offsetPx.coerceIn(-clampedHeight, 0f)
+        rawOffsetPx = rawOffsetPx.coerceIn(-clampedHeight, 0f)
     }
 
     /**
-     * Applies a vertical scroll delta (`< 0` scrolling down/hiding, `> 0` scrolling up/revealing).
-     * Returns the delta actually consumed by the header offset.
+     * Clamps the stored offset against the list's scroll position when item 0 is visible so the
+     * header and the first rows never disagree.
      */
-    fun onDelta(deltaY: Float): Float {
-        if (heightPx <= 0f || deltaY == 0f) return 0f
-        val oldOffset = offsetPx
-        val newOffset = (oldOffset + deltaY).coerceIn(-heightPx, 0f)
-        offsetPx = newOffset
-        return newOffset - oldOffset
+    fun syncWithTopScroll() {
+        val topOffset = topScrollOffsetProvider?.invoke() ?: return
+        val clamped = rawOffsetPx
+            .coerceAtLeast(-topOffset.coerceAtLeast(0).toFloat())
+            .coerceIn(-heightPx, 0f)
+        if (rawOffsetPx != clamped) {
+            rawOffsetPx = clamped
+        }
     }
-
-    fun needsSettle(): Boolean = heightPx > 0f && offsetPx < 0f && offsetPx > -heightPx
 
     /**
-     * Chooses the nearest end (`0f` fully shown or `-heightPx` fully hidden).
+     * Applies a vertical scroll delta (`< 0` scrolling down/hiding, `> 0` scrolling up/revealing)
+     * 1:1 with the scroll, clamped to `[-heightPx, 0f]`.
      */
-    fun settleTarget(): Float {
-        if (heightPx <= 0f) return 0f
-        return if (offsetPx >= -heightPx * 0.5f) 0f else -heightPx
-    }
-
-    fun snapTo(targetOffsetPx: Float) {
-        offsetPx = targetOffsetPx.coerceIn(-heightPx, 0f)
+    fun onDelta(deltaY: Float) {
+        if (heightPx <= 0f || deltaY == 0f) return
+        val newOffset = (rawOffsetPx + deltaY).coerceIn(-heightPx, 0f)
+        if (rawOffsetPx != newOffset) {
+            rawOffsetPx = newOffset
+        }
     }
 
     fun reset() {
-        offsetPx = 0f
-    }
-
-    suspend fun settle(reducedMotion: Boolean) {
-        if (!needsSettle()) return
-        val target = settleTarget()
-        if (reducedMotion) {
-            snapTo(target)
-            return
-        }
-        val animatable = Animatable(offsetPx)
-        animatable.animateTo(
-            targetValue = target,
-            animationSpec = tween(
-                durationMillis = COLLAPSING_HEADER_SETTLE_MS,
-                easing = FastOutSlowInEasing,
-            ),
-        ) {
-            this@CollapsingHeaderState.snapTo(value)
-        }
+        rawOffsetPx = 0f
     }
 }
 
@@ -110,51 +96,50 @@ class CollapsingHeaderState(initialHeightPx: Float = 0f) {
 fun rememberCollapsingHeaderState(initialHeightPx: Float = 0f): CollapsingHeaderState =
     remember { CollapsingHeaderState(initialHeightPx) }
 
+internal fun createCollapsingHeaderConnection(
+    headerState: CollapsingHeaderState,
+    enabled: () -> Boolean = { true },
+): NestedScrollConnection = object : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (enabled()) {
+            headerState.syncWithTopScroll()
+        }
+        return Offset.Zero
+    }
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (enabled() && consumed.y != 0f) {
+            headerState.onDelta(consumed.y)
+            headerState.syncWithTopScroll()
+        }
+        return Offset.Zero
+    }
+}
+
 /**
- * Creates a [NestedScrollConnection] bound to [headerState] that hides/shows the header on
- * vertical scroll and settles to the nearest end after a fling finishes.
+ * Creates a non-consuming [NestedScrollConnection] bound to [headerState] that tracks the list's
+ * actual scrolled delta 1:1 without delaying list scroll or settling after a fling.
  */
 @Composable
 fun rememberCollapsingHeaderConnection(
     headerState: CollapsingHeaderState,
-    reducedMotion: Boolean,
+    @Suppress("UNUSED_PARAMETER") reducedMotion: Boolean = false,
     enabled: Boolean = true,
+    topScrollOffsetPx: (() -> Int?)? = null,
 ): NestedScrollConnection {
-    val scope: CoroutineScope = rememberCoroutineScope()
-    val latestReducedMotion by rememberUpdatedState(reducedMotion)
     val latestEnabled by rememberUpdatedState(enabled)
-    val settleJobHolder = remember { arrayOfNulls<Job>(1) }
+    val latestTopScrollOffsetPx by rememberUpdatedState(topScrollOffsetPx)
 
-    return remember(headerState, scope) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!latestEnabled || available.y == 0f) return Offset.Zero
-                settleJobHolder[0]?.cancel()
-                settleJobHolder[0] = null
-                val consumedY = headerState.onDelta(available.y)
-                return if (consumedY != 0f) Offset(0f, consumedY) else Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (!latestEnabled || available.y <= 0f) return Offset.Zero
-                val consumedY = headerState.onDelta(available.y)
-                return if (consumedY != 0f) Offset(0f, consumedY) else Offset.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (!latestEnabled || !headerState.needsSettle()) return Velocity.Zero
-                settleJobHolder[0]?.cancel()
-                val job = scope.launch {
-                    headerState.settle(reducedMotion = latestReducedMotion)
-                }
-                settleJobHolder[0] = job
-                return Velocity.Zero
-            }
-        }
+    return remember(headerState) {
+        headerState.setTopScrollOffsetProvider { latestTopScrollOffsetPx?.invoke() }
+        createCollapsingHeaderConnection(
+            headerState = headerState,
+            enabled = { latestEnabled },
+        )
     }
 }
 

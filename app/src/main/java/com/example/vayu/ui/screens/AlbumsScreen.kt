@@ -146,17 +146,13 @@ fun AlbumsScreen(
     val headerState = rememberCollapsingHeaderState()
     val headerConnection = rememberCollapsingHeaderConnection(
         headerState = headerState,
-        reducedMotion = motion.reducedMotion,
         enabled = uiState.albums.isNotEmpty(),
+        topScrollOffsetPx = {
+            if (gridState.firstVisibleItemIndex == 0) gridState.firstVisibleItemScrollOffset else null
+        },
     )
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var pillsHeightPx by remember { mutableIntStateOf(0) }
-    val isAtTop by remember(gridState) {
-        derivedStateOf { !gridState.canScrollBackward }
-    }
-    LaunchedEffect(isAtTop) {
-        if (isAtTop) headerState.reset()
-    }
     val topChromeDp = with(density) { (headerHeightPx + pillsHeightPx).toDp() }
 
     Box(

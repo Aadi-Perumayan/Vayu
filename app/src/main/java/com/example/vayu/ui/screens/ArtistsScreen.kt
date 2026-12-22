@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -76,7 +75,6 @@ fun ArtistsScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val spacing = VayuThemeTokens.spacing
-    val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
     val adaptive = LocalVayuAdaptiveLayout.current
     val enableSharedCover = enableSharedElement && !adaptive.useTwoPaneMasterDetail
@@ -87,16 +85,12 @@ fun ArtistsScreen(
     val headerState = rememberCollapsingHeaderState()
     val headerConnection = rememberCollapsingHeaderConnection(
         headerState = headerState,
-        reducedMotion = motion.reducedMotion,
         enabled = uiState.artists.isNotEmpty(),
+        topScrollOffsetPx = {
+            if (gridState.firstVisibleItemIndex == 0) gridState.firstVisibleItemScrollOffset else null
+        },
     )
     var headerHeightPx by remember { mutableIntStateOf(0) }
-    val isAtTop by remember(gridState) {
-        derivedStateOf { !gridState.canScrollBackward }
-    }
-    LaunchedEffect(isAtTop) {
-        if (isAtTop) headerState.reset()
-    }
     val topChromeDp = with(density) { headerHeightPx.toDp() }
 
     Box(

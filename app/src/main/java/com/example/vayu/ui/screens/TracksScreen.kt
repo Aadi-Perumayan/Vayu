@@ -39,7 +39,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -161,17 +160,13 @@ fun TracksScreen(
     val headerState = rememberCollapsingHeaderState()
     val headerConnection = rememberCollapsingHeaderConnection(
         headerState = headerState,
-        reducedMotion = motion.reducedMotion,
         enabled = !selection.isActive,
+        topScrollOffsetPx = {
+            if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else null
+        },
     )
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var pillsHeightPx by remember { mutableIntStateOf(0) }
-    val isAtTop by remember(listState) {
-        derivedStateOf { !listState.canScrollBackward }
-    }
-    LaunchedEffect(isAtTop) {
-        if (isAtTop) headerState.reset()
-    }
     val selectionActive = selection.isActive
     val activeTrackId = uiState.activeTrackId
     val activeFilterSummary = remember(uiState.filterState) {

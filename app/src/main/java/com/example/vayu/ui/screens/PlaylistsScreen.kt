@@ -234,22 +234,20 @@ fun PlaylistsScreen(
     val wideGridState = rememberLazyGridState()
     val motion = VayuThemeTokens.motion
     val density = LocalDensity.current
+    val isCompact = adaptive.widthSizeClass == WindowWidthSizeClass.Compact
     val headerState = rememberCollapsingHeaderState()
     val headerConnection = rememberCollapsingHeaderConnection(
         headerState = headerState,
-        reducedMotion = motion.reducedMotion,
+        topScrollOffsetPx = {
+            if (isCompact) {
+                if (compactListState.firstVisibleItemIndex == 0) compactListState.firstVisibleItemScrollOffset else null
+            } else {
+                if (wideGridState.firstVisibleItemIndex == 0) wideGridState.firstVisibleItemScrollOffset else null
+            }
+        },
     )
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var pillsHeightPx by remember { mutableIntStateOf(0) }
-    val isCompact = adaptive.widthSizeClass == WindowWidthSizeClass.Compact
-    val isAtTop by remember(compactListState, wideGridState, isCompact) {
-        derivedStateOf {
-            if (isCompact) !compactListState.canScrollBackward else !wideGridState.canScrollBackward
-        }
-    }
-    LaunchedEffect(isAtTop) {
-        if (isAtTop) headerState.reset()
-    }
     val topChromeDp = with(density) { (headerHeightPx + pillsHeightPx).toDp() }
 
     var showCreateDialog by remember { mutableStateOf(false) }
