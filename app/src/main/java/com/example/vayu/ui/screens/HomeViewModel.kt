@@ -26,7 +26,10 @@ import com.example.vayu.data.repository.LibraryRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.playback.PlaybackController
 import com.example.vayu.ui.components.HeroVariant
+import com.example.vayu.ui.components.HomeHeroSelection
+import com.example.vayu.ui.components.HomeHeroSessionSeed
 import com.example.vayu.ui.components.HomeHeroVariantStateHolder
+import com.example.vayu.ui.components.selectHomeHeroVStage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -202,6 +205,8 @@ data class HomeUiState(
     val isLibraryLoaded: Boolean = false,
     val trackCount: Int = 0,
     val heroSubject: HomeHeroSubject? = null,
+    val heroSelection: HomeHeroSelection = HomeHeroSelection(),
+    val currentOrLastPlayedTrack: Track? = null,
     val heroVariant: HeroVariant = HeroVariant.COLLAGE,
     val isPlaying: Boolean = false,
     val recentTracks: List<Track> = emptyList(),
@@ -284,6 +289,8 @@ class HomeViewModel @Inject constructor(
                 new.queueTracks.drop((new.currentIndex + 1).coerceAtLeast(0)).take(4).map { it.mediaStoreId }
         }
 
+    private val heroSeed: Long = HomeHeroSessionSeed.value
+
     val uiState: StateFlow<HomeUiState> = combine(
         librarySnapshotFlow,
         libraryRepository.syncState,
@@ -309,10 +316,30 @@ class HomeViewModel @Inject constructor(
             playStats = snapshot.playStats,
             lastHistoryTrack = snapshot.lastHistoryTrack,
         )
+        val combinedRecents = buildList {
+            snapshot.lastHistoryTrack?.let { add(it) }
+            addAll(snapshot.recentTracks)
+        }
+        val heroSelection = selectHomeHeroVStage(
+            allTracks = snapshot.allTracks,
+            recentTracks = combinedRecents,
+            currentTrackId = playback.currentTrack?.mediaStoreId,
+            seed = heroSeed,
+        )
+        val lastPlayedTrack = snapshot.lastHistoryTrack?.takeIf { history ->
+            snapshot.allTracks.any { it.mediaStoreId == history.mediaStoreId }
+        } ?: snapshot.recentTracks.firstOrNull { recent ->
+            snapshot.allTracks.any { it.mediaStoreId == recent.mediaStoreId }
+        }
+        val currentOrLastPlayedTrack = playback.currentTrack?.takeIf { current ->
+            snapshot.allTracks.any { it.mediaStoreId == current.mediaStoreId }
+        } ?: lastPlayedTrack
         HomeUiState(
             isLibraryLoaded = true,
             trackCount = snapshot.allTracks.size,
             heroSubject = heroSubject,
+            heroSelection = heroSelection,
+            currentOrLastPlayedTrack = currentOrLastPlayedTrack,
             isPlaying = playback.isPlaying,
             recentTracks = snapshot.recentTracks,
             recentlyAddedTracks = recentlyAddedTracks,

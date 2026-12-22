@@ -68,6 +68,7 @@ import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
 import com.example.vayu.ui.components.EmptyFilteredLibraryContent
 import com.example.vayu.ui.components.HomeHero
+import com.example.vayu.ui.components.HomeHeroSelection
 import com.example.vayu.ui.components.HomeHeroTopHeader
 import com.example.vayu.ui.components.LibraryActionPill
 import com.example.vayu.ui.components.LibraryFilterIndicator
@@ -98,7 +99,7 @@ fun HomeScreen(
     val shapes = VayuThemeTokens.shapes
 
     val listState = rememberLazyListState()
-    val hasHero = uiState.isLibraryLoaded && uiState.trackCount > 0 && uiState.heroSubject != null
+    val hasHero = uiState.isLibraryLoaded && uiState.trackCount > 0 && !uiState.heroSelection.isEmpty
     val visibleSections = remember(uiState.homeLayout) {
         uiState.homeLayout.visibleSections()
     }
@@ -111,14 +112,18 @@ fun HomeScreen(
         ),
     ) {
         if (!uiState.isLibraryLoaded) {
-            item(key = "home_loading_header", contentType = "header") {
-                HomeHeroTopHeader(
+            item(key = "home_loading_header", contentType = "home_hero") {
+                HomeHero(
+                    selection = HomeHeroSelection(),
+                    currentOrLastPlayedTrack = null,
                     onOpenSettings = onOpenSettings,
                 )
             }
         } else if (!hasHero) {
-            item(key = "home_empty_header", contentType = "header") {
-                HomeHeroTopHeader(
+            item(key = "home_empty_header", contentType = "home_hero") {
+                HomeHero(
+                    selection = HomeHeroSelection(),
+                    currentOrLastPlayedTrack = null,
                     onOpenSettings = onOpenSettings,
                 )
                 Spacer(modifier = Modifier.height(spacing.standard))
@@ -205,14 +210,12 @@ fun HomeScreen(
                 }
             }
         } else {
-            val heroSubject = uiState.heroSubject!!
             val heroIsFirst = visibleSections.firstOrNull() == HomeSectionId.HERO
 
             if (!heroIsFirst) {
                 item(key = "home_top_header", contentType = "header") {
                     HomeHeroTopHeader(
                         onOpenSettings = onOpenSettings,
-                        isSplashLogoTarget = true,
                     )
                     Spacer(modifier = Modifier.height(spacing.standard))
                 }
@@ -233,14 +236,9 @@ fun HomeScreen(
                     HomeSectionId.HERO -> {
                         item(key = "home_hero", contentType = "home_hero") {
                             HomeHero(
-                                subject = heroSubject,
-                                activeTrackId = uiState.activeTrackId,
-                                isPlaying = uiState.isPlaying,
-                                onPlayClick = { viewModel.onHeroPlayClick(onOpenNowPlaying) },
+                                selection = uiState.heroSelection,
+                                currentOrLastPlayedTrack = uiState.currentOrLastPlayedTrack,
                                 onOpenSettings = onOpenSettings,
-                                variant = uiState.heroVariant,
-                                dynamicArtworkEnabled = dynamicArtworkEnabled,
-                                embeddedArtworkLoader = embeddedArtworkLoader,
                                 showTopHeader = heroIsFirst,
                             )
                             if (!isLastSection) {
