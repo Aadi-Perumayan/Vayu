@@ -780,9 +780,7 @@ private fun TracksControlsRow(
         val searchFieldWidth = (maxWidth - 200.dp).coerceIn(160.dp, 320.dp)
 
         FloatingPillsRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(animationSpec = motion.intSizeSpring()),
+            modifier = Modifier.fillMaxWidth(),
             horizontalPaddingDp = 16,
             itemSpacingDp = 8,
         ) {

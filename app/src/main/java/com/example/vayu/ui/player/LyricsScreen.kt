@@ -2842,21 +2842,25 @@ internal fun Modifier.lyricsVerticalEdgeFade(
     bottomFadeDp: Dp = 28.dp,
 ): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
+    .drawWithCache {
         val h = size.height
-        if (h > 0f) {
+        val maskBrush = if (h > 0f) {
             val topFrac = (topFadeDp.toPx() / h).coerceIn(0.01f, 0.25f)
             val bottomStartFrac = (1f - (bottomFadeDp.toPx() / h)).coerceIn(topFrac + 0.01f, 0.99f)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0.0f to Color.Transparent,
-                    topFrac to Color.Black,
-                    bottomStartFrac to Color.Black,
-                    1.0f to Color.Transparent,
-                ),
-                blendMode = BlendMode.DstIn,
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                topFrac to Color.Black,
+                bottomStartFrac to Color.Black,
+                1.0f to Color.Transparent,
             )
+        } else {
+            null
+        }
+        onDrawWithContent {
+            drawContent()
+            if (maskBrush != null) {
+                drawRect(brush = maskBrush, blendMode = BlendMode.DstIn)
+            }
         }
     }
 

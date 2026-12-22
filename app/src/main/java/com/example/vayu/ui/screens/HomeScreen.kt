@@ -413,12 +413,15 @@ fun HomeScreen(
                             }
                         } else {
                             item(key = "home_recent_carousel", contentType = "recent_carousel") {
+                                val recentCardTracks = remember(uiState.recentTracks) {
+                                    uiState.recentTracks.take(6)
+                                }
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
                                     horizontalArrangement = Arrangement.spacedBy(spacing.standard),
                                 ) {
                                     itemsIndexed(
-                                        items = uiState.recentTracks.take(6),
+                                        items = recentCardTracks,
                                         key = { _, track -> "recent_card_${track.mediaStoreId}" },
                                         contentType = { _, _ -> "recent_card" },
                                     ) { index, track ->

@@ -1543,6 +1543,10 @@ private fun PlaylistCardShell(
                     height = (size.height - activeStrokePx).coerceAtLeast(0f),
                 )
                 val activeStroke = Stroke(width = activeStrokePx)
+                val gradientEnd = Offset(size.width, size.height)
+                var cachedStartColor = Color.Unspecified
+                var cachedSurfaceFill = Color.Unspecified
+                var cachedTintBrush: Brush? = null
                 onDrawBehind {
                     val gradientsAllowed = decorativeGradientsEnabled(
                         coverGradientEnabled = true,
@@ -1555,13 +1559,24 @@ private fun PlaylistCardShell(
                         val startColor = tintColor
                             .copy(alpha = PLAYLIST_TINT_MIX_ALPHA * tintAlpha)
                             .compositeOver(surfaceFill)
-                        drawRect(
-                            brush = Brush.linearGradient(
+                        val brush = if (
+                            cachedTintBrush != null &&
+                            cachedStartColor == startColor &&
+                            cachedSurfaceFill == surfaceFill
+                        ) {
+                            cachedTintBrush!!
+                        } else {
+                            Brush.linearGradient(
                                 colors = listOf(startColor, surfaceFill),
                                 start = Offset.Zero,
-                                end = Offset(size.width, size.height),
-                            ),
-                        )
+                                end = gradientEnd,
+                            ).also {
+                                cachedStartColor = startColor
+                                cachedSurfaceFill = surfaceFill
+                                cachedTintBrush = it
+                            }
+                        }
+                        drawRect(brush = brush)
                     } else {
                         drawRect(surfaceFill)
                     }

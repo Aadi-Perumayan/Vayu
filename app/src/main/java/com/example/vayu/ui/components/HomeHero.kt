@@ -45,21 +45,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -73,10 +72,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
@@ -86,9 +86,12 @@ import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.pressScale
 import com.example.vayu.core.model.Track
 import com.example.vayu.playback.TrackArtworkRequest
+import com.example.vayu.ui.player.BlurredCoverStrength
+import com.example.vayu.ui.player.rememberBlurredCoverState
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal fun computeHeroCollageTileSizePx(
@@ -154,8 +157,7 @@ fun HomeHero(
             .drawBehind {
                 drawRect(fallbackSurface)
             }
-            .drawWithContent {
-                drawContent()
+            .drawWithCache {
                 val strokePx = 1f.coerceAtLeast(1.dp.toPx().coerceAtMost(1.5f))
                 val r = HOME_HERO_BOTTOM_RADIUS.toPx().coerceAtMost(size.height / 2f)
                 val half = strokePx * 0.5f
@@ -175,11 +177,15 @@ fun HomeHero(
                         forceMoveTo = false,
                     )
                 }
-                drawPath(
-                    path = bottomBorderPath,
-                    color = heroBorderColor,
-                    style = Stroke(width = strokePx),
-                )
+                val stroke = Stroke(width = strokePx)
+                onDrawWithContent {
+                    drawContent()
+                    drawPath(
+                        path = bottomBorderPath,
+                        color = heroBorderColor,
+                        style = stroke,
+                    )
+                }
             },
     ) {
         AnimatedContent(
@@ -211,37 +217,36 @@ fun HomeHero(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .drawBehind {
-                    if (isLightHero) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.55f),
-                                0.5f to Color.White.copy(alpha = 0.25f),
-                                1.0f to Color.White.copy(alpha = 0.25f),
-                            ),
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.45f to Color.Transparent,
-                                1.0f to Color.White.copy(alpha = 0.80f),
-                            ),
+                .drawWithCache {
+                    val topWash = if (isLightHero) {
+                        Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = 0.55f),
+                            0.5f to Color.White.copy(alpha = 0.25f),
+                            1.0f to Color.White.copy(alpha = 0.25f),
                         )
                     } else {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.Black.copy(alpha = 0.50f),
-                                0.5f to Color.Black.copy(alpha = 0.20f),
-                                1.0f to Color.Black.copy(alpha = 0.20f),
-                            ),
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.50f),
+                            0.5f to Color.Black.copy(alpha = 0.20f),
+                            1.0f to Color.Black.copy(alpha = 0.20f),
                         )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.45f to Color.Transparent,
-                                1.0f to Color.Black.copy(alpha = 0.75f),
-                            ),
+                    }
+                    val bottomScrim = if (isLightHero) {
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Transparent,
+                            1.0f to Color.White.copy(alpha = 0.80f),
                         )
+                    } else {
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.75f),
+                        )
+                    }
+                    onDrawBehind {
+                        drawRect(brush = topWash)
+                        drawRect(brush = bottomScrim)
                     }
                 },
         )
@@ -306,31 +311,20 @@ private fun HomeHeroArtworkBackdrop(
     fallbackSurface: Color,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
+    // Use the shared off-main-thread precomputed blurred bitmap cache rather than a live Modifier.blur.
+    val blurredState = rememberBlurredCoverState(
+        track = track,
+        strength = BlurredCoverStrength.MEDIUM,
+    )
+    val entry = blurredState.entry
+    val imageBitmap = remember(entry) { entry?.bitmap?.asImageBitmap() }
     Box(
         modifier = modifier
             .clip(HomeHeroShape)
             .drawBehind { drawRect(fallbackSurface) },
     ) {
-        if (track != null) {
-            val request = remember(
-                context,
-                track.mediaStoreId,
-                track.dateModifiedSec,
-                track.albumArtUri,
-                track.contentUri,
-                track.format,
-            ) {
-                buildTrackHeroRequest(
-                    context = context,
-                    track = track,
-                    maxDimensionPx = HOME_HERO_BACKDROP_DIM_PX,
-                )
-            }
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+        if (imageBitmap != null) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -338,10 +332,24 @@ private fun HomeHeroArtworkBackdrop(
                         scaleY = HOME_HERO_BACKDROP_SCALE
                         alpha = HOME_HERO_BACKDROP_ALPHA
                     }
-                    .blur(
-                        radius = HOME_HERO_BACKDROP_BLUR_RADIUS,
-                        edgeTreatment = BlurredEdgeTreatment.Rectangle,
-                    ),
+                    .drawBehind {
+                        val canvasW = size.width
+                        val canvasH = size.height
+                        if (canvasW <= 0f || canvasH <= 0f) return@drawBehind
+                        val srcW = imageBitmap.width.toFloat().coerceAtLeast(1f)
+                        val srcH = imageBitmap.height.toFloat().coerceAtLeast(1f)
+                        val scale = max(canvasW / srcW, canvasH / srcH)
+                        val dstW = (srcW * scale).roundToInt().coerceAtLeast(1)
+                        val dstH = (srcH * scale).roundToInt().coerceAtLeast(1)
+                        val dstX = ((canvasW - dstW) * 0.5f).roundToInt()
+                        val dstY = ((canvasH - dstH) * 0.5f).roundToInt()
+                        drawImage(
+                            image = imageBitmap,
+                            dstOffset = IntOffset(dstX, dstY),
+                            dstSize = IntSize(dstW, dstH),
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    },
             )
         }
     }
@@ -618,29 +626,34 @@ private fun HomeHeroStageCover(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .drawWithContent {
-                drawContent()
+            .drawWithCache {
                 val strokePx = if (isHighlighted) {
                     2.dp.toPx().coerceAtLeast(2f)
                 } else {
                     1f.coerceAtLeast(1.dp.toPx().coerceAtMost(1.5f))
                 }
-                val resolvedBorderColor = if (isHighlighted) colors.accent else borderColor
                 val r = cornerRadius.toPx()
                 val inset = strokePx * 0.5f
-                drawRoundRect(
-                    color = resolvedBorderColor,
-                    topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                    size = androidx.compose.ui.geometry.Size(
-                        width = (this.size.width - strokePx).coerceAtLeast(0f),
-                        height = (this.size.height - strokePx).coerceAtLeast(0f),
-                    ),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                        (r - inset).coerceAtLeast(0f),
-                        (r - inset).coerceAtLeast(0f),
-                    ),
-                    style = Stroke(width = strokePx),
+                val borderTopLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                val borderSize = androidx.compose.ui.geometry.Size(
+                    width = (this.size.width - strokePx).coerceAtLeast(0f),
+                    height = (this.size.height - strokePx).coerceAtLeast(0f),
                 )
+                val borderCorner = androidx.compose.ui.geometry.CornerRadius(
+                    (r - inset).coerceAtLeast(0f),
+                    (r - inset).coerceAtLeast(0f),
+                )
+                val stroke = Stroke(width = strokePx)
+                onDrawWithContent {
+                    drawContent()
+                    drawRoundRect(
+                        color = if (isHighlighted) colors.accent else borderColor,
+                        topLeft = borderTopLeft,
+                        size = borderSize,
+                        cornerRadius = borderCorner,
+                        style = stroke,
+                    )
+                }
             }
             .then(semanticsModifier),
     ) {
@@ -998,14 +1011,18 @@ internal fun HomeSettingsCircleButton(
                 .size(40.dp)
                 .clip(CircleShape)
                 .indication(interactionSource, indication)
-                .drawBehind {
-                    drawCircle(fillColor)
+                .drawWithCache {
                     val strokePx = 1f.coerceAtLeast(1.dp.toPx().coerceAtMost(1.5f))
-                    drawCircle(
-                        color = borderColor,
-                        radius = (size.minDimension - strokePx) * 0.5f,
-                        style = Stroke(width = strokePx),
-                    )
+                    val circleRadius = (size.minDimension - strokePx) * 0.5f
+                    val stroke = Stroke(width = strokePx)
+                    onDrawBehind {
+                        drawCircle(fillColor)
+                        drawCircle(
+                            color = borderColor,
+                            radius = circleRadius,
+                            style = stroke,
+                        )
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -1019,7 +1036,6 @@ internal fun HomeSettingsCircleButton(
     }
 }
 
-private const val HOME_HERO_BACKDROP_DIM_PX = 512
 private const val HOME_HERO_BACKDROP_SCALE = 1.05f
 private const val HOME_HERO_BACKDROP_ALPHA = 0.75f
 private const val HOME_HERO_BACKDROP_CROSSFADE_MS = 500
@@ -1033,7 +1049,6 @@ private const val HOME_HERO_PILL_MAX_WIDTH_FRACTION = 0.90f
 
 internal val HOME_HERO_SCROLL_COLLAPSE_DISTANCE = 220.dp
 
-private val HOME_HERO_BACKDROP_BLUR_RADIUS = 8.dp
 private val HOME_HERO_TOP_PADDING = 16.dp
 private val HOME_HERO_BOTTOM_PADDING = 32.dp
 private val HOME_HERO_BOTTOM_RADIUS = 24.dp

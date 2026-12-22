@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -831,59 +832,62 @@ private fun DonutRingCanvas(
     trackColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier) {
-        val strokeWidthPx = 14.dp.toPx()
-        val gapPx = 2.dp.toPx()
-        val diameter = (minOf(size.width, size.height) - strokeWidthPx).coerceAtLeast(1f)
-        val radius = diameter * 0.5f
-        val topLeft = Offset(
-            x = (size.width - diameter) * 0.5f,
-            y = (size.height - diameter) * 0.5f,
-        )
-        val arcSize = Size(diameter, diameter)
-        val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
-
-        if (segments.isEmpty()) {
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = stroke,
+    val totalCount = remember(segments) { segments.sumOf { it.count }.coerceAtLeast(1) }
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val strokeWidthPx = 14.dp.toPx()
+            val gapPx = 2.dp.toPx()
+            val diameter = (minOf(size.width, size.height) - strokeWidthPx).coerceAtLeast(1f)
+            val radius = diameter * 0.5f
+            val topLeft = Offset(
+                x = (size.width - diameter) * 0.5f,
+                y = (size.height - diameter) * 0.5f,
             )
-            return@Canvas
-        }
-
-        val totalCount = segments.sumOf { it.count }.coerceAtLeast(1)
-        val progress = sweepFraction().coerceIn(0f, 1f)
-        val totalAnimatedSweep = 360f * progress
-        val gapDeg = if (segments.size > 1 && radius > 0f) {
-            Math.toDegrees((gapPx / radius).toDouble()).toFloat().coerceIn(0f, 6f)
-        } else {
-            0f
-        }
-
-        var cursorAngle = -90f
-        for (segment in segments) {
-            val rawSweep = (segment.count.toFloat() / totalCount.toFloat()) * totalAnimatedSweep
-            val drawSweep = (rawSweep - gapDeg).coerceAtLeast(if (rawSweep > 0f) 1f else 0f)
-            val segColor = segmentColors[segment.bucket] ?: trackColor
-            if (drawSweep > 0f) {
-                drawArc(
-                    color = segColor,
-                    startAngle = cursorAngle + gapDeg * 0.5f,
-                    sweepAngle = drawSweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = stroke,
-                )
+            val arcSize = Size(diameter, diameter)
+            val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+            val gapDeg = if (segments.size > 1 && radius > 0f) {
+                Math.toDegrees((gapPx / radius).toDouble()).toFloat().coerceIn(0f, 6f)
+            } else {
+                0f
             }
-            cursorAngle += rawSweep
-        }
-    }
+
+            onDrawBehind {
+                if (segments.isEmpty()) {
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = stroke,
+                    )
+                    return@onDrawBehind
+                }
+
+                val progress = sweepFraction().coerceIn(0f, 1f)
+                val totalAnimatedSweep = 360f * progress
+                var cursorAngle = -90f
+                for (segment in segments) {
+                    val rawSweep = (segment.count.toFloat() / totalCount.toFloat()) * totalAnimatedSweep
+                    val drawSweep = (rawSweep - gapDeg).coerceAtLeast(if (rawSweep > 0f) 1f else 0f)
+                    val segColor = segmentColors[segment.bucket] ?: trackColor
+                    if (drawSweep > 0f) {
+                        drawArc(
+                            color = segColor,
+                            startAngle = cursorAngle + gapDeg * 0.5f,
+                            sweepAngle = drawSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = stroke,
+                        )
+                    }
+                    cursorAngle += rawSweep
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -3523,7 +3527,7 @@ internal fun MonthlyHeatmapCard(
                 }
             }
 
-            val rows = heatmap.cells.chunked(7)
+            val rows = remember(heatmap.cells) { heatmap.cells.chunked(7) }
             rows.forEach { week ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -3542,25 +3546,29 @@ internal fun MonthlyHeatmapCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(28.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .drawBehind {
-                                        if (!cell.isFuture) {
-                                            val fillColor = if (cell.intensity > 0f) {
-                                                colors.accent.copy(alpha = cell.intensity)
-                                            } else {
-                                                colors.secondarySurface.copy(alpha = 0.45f)
+                                    .clip(HeatmapCellShape)
+                                    .drawWithCache {
+                                        val cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                        val todayStroke = Stroke(width = 1.5.dp.toPx())
+                                        onDrawBehind {
+                                            if (!cell.isFuture) {
+                                                val fillColor = if (cell.intensity > 0f) {
+                                                    colors.accent.copy(alpha = cell.intensity)
+                                                } else {
+                                                    colors.secondarySurface.copy(alpha = 0.45f)
+                                                }
+                                                drawRoundRect(
+                                                    color = fillColor,
+                                                    cornerRadius = cornerRadius,
+                                                )
                                             }
-                                            drawRoundRect(
-                                                color = fillColor,
-                                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                                            )
-                                        }
-                                        if (cell.isToday) {
-                                            drawRoundRect(
-                                                color = colors.primaryText,
-                                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                                                style = Stroke(width = 1.5.dp.toPx()),
-                                            )
+                                            if (cell.isToday) {
+                                                drawRoundRect(
+                                                    color = colors.primaryText,
+                                                    cornerRadius = cornerRadius,
+                                                    style = todayStroke,
+                                                )
+                                            }
                                         }
                                     }
                                     .semantics(mergeDescendants = true) {
@@ -3874,3 +3882,5 @@ private fun PlaylistsStatsCard(
         }
     }
 }
+
+private val HeatmapCellShape = RoundedCornerShape(6.dp)
