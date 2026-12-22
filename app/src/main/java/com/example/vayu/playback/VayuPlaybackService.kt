@@ -49,6 +49,8 @@ import com.example.vayu.core.model.SavedPositionPolicy
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
+import com.example.vayu.data.local.db.TrackFingerprintDao
+import com.example.vayu.data.local.db.TrackFingerprintEntity
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.widget.VayuWidgetUpdater
 import com.example.vayu.widget.WidgetProgressLogic
@@ -93,6 +95,9 @@ class VayuPlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var widgetUpdater: VayuWidgetUpdater
+
+    @Inject
+    lateinit var trackFingerprintDao: TrackFingerprintDao
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
@@ -188,6 +193,49 @@ class VayuPlaybackService : MediaSessionService() {
             analyzer = visualizerAudioProcessor.analyzer,
             setCollectionEnabled = visualizerAudioProcessor::setCollectionEnabled,
         )
+        audioToolsBridge.registerFingerprintPersistence(
+            onLoad = { trackId ->
+                serviceScope.launch(Dispatchers.IO) {
+                    val entity = runCatching { trackFingerprintDao.getByTrackId(trackId) }.getOrNull()
+                    val fp = entity
+                        ?.takeIf { it.version >= TrackFingerprint.CURRENT_VERSION }
+                        ?.let {
+                            TrackFingerprint(
+                                bassShare = it.bassShare,
+                                midShare = it.midShare,
+                                trebleShare = it.trebleShare,
+                                onsetRate = it.onsetRate,
+                                onsetRegularity = it.onsetRegularity,
+                                dynamicRange = it.dynamicRange,
+                                avgLoudness = it.avgLoudness,
+                                version = it.version,
+                            )
+                        }
+                    audioToolsBridge.onFingerprintLoaded(trackId, fp)
+                }
+            },
+            onSave = { trackId, fp ->
+                val measuredAt = System.currentTimeMillis()
+                serviceScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        trackFingerprintDao.upsert(
+                            TrackFingerprintEntity(
+                                trackId = trackId,
+                                bassShare = fp.bassShare,
+                                midShare = fp.midShare,
+                                trebleShare = fp.trebleShare,
+                                onsetRate = fp.onsetRate,
+                                onsetRegularity = fp.onsetRegularity,
+                                dynamicRange = fp.dynamicRange,
+                                avgLoudness = fp.avgLoudness,
+                                version = fp.version,
+                                measuredAt = measuredAt,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -275,6 +323,7 @@ class VayuPlaybackService : MediaSessionService() {
         sleepFadeMultiplier = 1f
         audioToolsBridge.updateSleepTimerState(SleepTimerState())
         audioToolsBridge.registerPresetReader(null)
+        audioToolsBridge.unregisterFingerprintPersistence()
         audioToolsBridge.unregisterVisualizerTap()
         unregisterAudioDeviceCallback()
         clearPendingAutoResume()
@@ -891,6 +940,10 @@ class VayuPlaybackService : MediaSessionService() {
             if (isPlaying) {
                 consecutiveErrorSkips = 0
                 syncTrackerTrackIfNeeded(player)
+                val currentTrackId = track?.mediaStoreId ?: -1L
+                if (currentTrackId > 0L) {
+                    audioToolsBridge.ensureVisualizerTrack(currentTrackId)
+                }
                 playSessionTracker.onIsPlayingChanged(true)
                 schedulePlayThresholdTimer(player)
                 startPositionCheckpointLoop(player)
@@ -1025,6 +1078,7 @@ class VayuPlaybackService : MediaSessionService() {
             updateReplayGainForCurrentItem(player)
             playThresholdJob?.cancel()
             val track = mediaItem?.let(MediaItemMapper::toTrack)
+            audioToolsBridge.onVisualizerTrackChanged(track?.mediaStoreId ?: -1L)
             val durationMs = resolvePlayerDurationMs(player, track)
             widgetUpdater.onPlaybackStateChanged(
                 track = track,
@@ -1105,6 +1159,9 @@ class VayuPlaybackService : MediaSessionService() {
                 }
             }
             if (!isRestoringState && reason == Player.DISCONTINUITY_REASON_SEEK && player != null) {
+                if (newPosition.positionMs < oldPosition.positionMs) {
+                    audioToolsBridge.onVisualizerBackwardSeek()
+                }
                 clearPendingAutoResume()
                 persistStateAsync(player)
                 if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {

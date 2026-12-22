@@ -12,6 +12,7 @@ import com.example.vayu.data.local.db.QueueDao
 import com.example.vayu.data.local.db.RecentPlayDao
 import com.example.vayu.data.local.db.SavedPositionDao
 import com.example.vayu.data.local.db.TrackDao
+import com.example.vayu.data.local.db.TrackFingerprintDao
 import com.example.vayu.data.local.db.VayuDatabase
 import dagger.Module
 import dagger.Provides
@@ -43,6 +44,7 @@ object DatabaseModule {
             VayuDatabase.MIGRATION_7_8,
             VayuDatabase.MIGRATION_8_9,
             VayuDatabase.MIGRATION_9_10,
+            VayuDatabase.MIGRATION_10_11,
         )
         .build()
 
@@ -75,4 +77,7 @@ object DatabaseModule {
 
     @Provides
     fun provideLyricsOffsetDao(database: VayuDatabase): LyricsOffsetDao = database.lyricsOffsetDao()
+
+    @Provides
+    fun provideTrackFingerprintDao(database: VayuDatabase): TrackFingerprintDao = database.trackFingerprintDao()
 }

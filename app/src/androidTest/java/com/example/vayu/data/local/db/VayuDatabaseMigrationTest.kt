@@ -95,6 +95,8 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_6_7,
                 VayuDatabase.MIGRATION_7_8,
                 VayuDatabase.MIGRATION_8_9,
+                VayuDatabase.MIGRATION_9_10,
+                VayuDatabase.MIGRATION_10_11,
             )
             .build()
 
@@ -185,6 +187,8 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_6_7,
                 VayuDatabase.MIGRATION_7_8,
                 VayuDatabase.MIGRATION_8_9,
+                VayuDatabase.MIGRATION_9_10,
+                VayuDatabase.MIGRATION_10_11,
             )
             .build()
 
@@ -296,6 +300,8 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_6_7,
                 VayuDatabase.MIGRATION_7_8,
                 VayuDatabase.MIGRATION_8_9,
+                VayuDatabase.MIGRATION_9_10,
+                VayuDatabase.MIGRATION_10_11,
             )
             .build()
 
@@ -374,6 +380,8 @@ class VayuDatabaseMigrationTest {
                 VayuDatabase.MIGRATION_6_7,
                 VayuDatabase.MIGRATION_7_8,
                 VayuDatabase.MIGRATION_8_9,
+                VayuDatabase.MIGRATION_9_10,
+                VayuDatabase.MIGRATION_10_11,
             )
             .build()
 

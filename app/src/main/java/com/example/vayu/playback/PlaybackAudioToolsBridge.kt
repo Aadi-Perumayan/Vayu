@@ -44,6 +44,23 @@ class PlaybackAudioToolsBridge @Inject constructor() {
     @Volatile
     private var isPlayerPlaying: Boolean = false
 
+    private val fingerprintAccumulator = TrackFingerprintAccumulator()
+
+    @Volatile
+    private var currentFingerprintTrackId: Long = -1L
+
+    @Volatile
+    private var currentTrackHasFingerprint: Boolean = false
+
+    @Volatile
+    private var fingerprintLoadedForTrackId: Long = -1L
+
+    @Volatile
+    private var fingerprintLoadHandler: ((Long) -> Unit)? = null
+
+    @Volatile
+    private var fingerprintSaveHandler: ((Long, TrackFingerprint) -> Unit)? = null
+
     fun updateSleepTimerState(state: SleepTimerState) {
         _sleepTimerState.value = state
     }
@@ -63,16 +80,122 @@ class PlaybackAudioToolsBridge @Inject constructor() {
     fun readBuiltInPresetLevels(presetIndex: Int): List<Int>? =
         readBuiltInPresetHandler?.invoke(presetIndex)
 
+    fun registerFingerprintPersistence(
+        onLoad: (trackId: Long) -> Unit,
+        onSave: (trackId: Long, fingerprint: TrackFingerprint) -> Unit,
+    ) {
+        fingerprintLoadHandler = onLoad
+        fingerprintSaveHandler = onSave
+    }
+
+    fun unregisterFingerprintPersistence() {
+        flushFingerprintIfMinimumReached()
+        fingerprintAccumulator.discard()
+        fingerprintLoadHandler = null
+        fingerprintSaveHandler = null
+        currentFingerprintTrackId = -1L
+        fingerprintLoadedForTrackId = -1L
+        currentTrackHasFingerprint = false
+    }
+
+    fun ensureVisualizerTrack(trackId: Long) {
+        if (trackId != currentFingerprintTrackId) {
+            onVisualizerTrackChanged(trackId)
+        }
+    }
+
+    fun onVisualizerTrackChanged(trackId: Long) {
+        flushFingerprintIfMinimumReached()
+        fingerprintAccumulator.discard()
+        visualizerAnalyzer?.features?.clearSeed()
+        currentFingerprintTrackId = trackId
+        fingerprintLoadedForTrackId = -1L
+        currentTrackHasFingerprint = false
+        if (trackId > 0L) {
+            fingerprintLoadHandler?.invoke(trackId)
+        }
+    }
+
+    fun onFingerprintLoaded(trackId: Long, fingerprint: TrackFingerprint?) {
+        if (trackId != currentFingerprintTrackId) return
+        fingerprintLoadedForTrackId = trackId
+        if (fingerprint != null && fingerprint.version >= TrackFingerprint.CURRENT_VERSION) {
+            currentTrackHasFingerprint = true
+            fingerprintAccumulator.discard()
+            visualizerAnalyzer?.features?.seedFromFingerprint(fingerprint)
+        } else {
+            currentTrackHasFingerprint = false
+            visualizerAnalyzer?.features?.clearSeed()
+            if (isVisualizerSurfaceActive && isPlayerPlaying) {
+                fingerprintAccumulator.arm()
+            }
+        }
+    }
+
+    fun onVisualizerBackwardSeek() {
+        if (!currentTrackHasFingerprint && fingerprintAccumulator.isArmed && !fingerprintAccumulator.isComplete) {
+            fingerprintAccumulator.discard()
+            if (isVisualizerSurfaceActive && isPlayerPlaying &&
+                currentFingerprintTrackId > 0L &&
+                fingerprintLoadedForTrackId == currentFingerprintTrackId
+            ) {
+                fingerprintAccumulator.arm()
+            }
+        }
+    }
+
+    private fun flushFingerprintIfMinimumReached() {
+        if (currentTrackHasFingerprint || currentFingerprintTrackId <= 0L) return
+        val fp = fingerprintAccumulator.buildFingerprint() ?: return
+        currentTrackHasFingerprint = true
+        val trackId = currentFingerprintTrackId
+        fingerprintAccumulator.discard()
+        fingerprintSaveHandler?.invoke(trackId, fp)
+    }
+
+    private fun syncFingerprintArming() {
+        if (isVisualizerSurfaceActive && isPlayerPlaying) {
+            if (!currentTrackHasFingerprint &&
+                currentFingerprintTrackId > 0L &&
+                fingerprintLoadedForTrackId == currentFingerprintTrackId &&
+                !fingerprintAccumulator.isArmed &&
+                !fingerprintAccumulator.isComplete
+            ) {
+                fingerprintAccumulator.arm()
+            }
+        } else {
+            flushFingerprintIfMinimumReached()
+            if (!fingerprintAccumulator.isComplete) {
+                fingerprintAccumulator.discard()
+            }
+        }
+    }
+
     fun registerVisualizerTap(
         analyzer: VisualizerAudioAnalyzer,
         setCollectionEnabled: (Boolean) -> Unit,
     ) {
         visualizerAnalyzer = analyzer
         visualizerTapToggle = setCollectionEnabled
+        analyzer.features.fingerprintAccumulator = fingerprintAccumulator
+        analyzer.features.onFingerprintComplete = { fingerprint ->
+            val trackId = currentFingerprintTrackId
+            if (trackId > 0L && !currentTrackHasFingerprint) {
+                currentTrackHasFingerprint = true
+                fingerprintSaveHandler?.invoke(trackId, fingerprint)
+            }
+        }
         setCollectionEnabled(isVisualizerSurfaceActive && isPlayerPlaying)
+        syncFingerprintArming()
     }
 
     fun unregisterVisualizerTap() {
+        flushFingerprintIfMinimumReached()
+        fingerprintAccumulator.discard()
+        visualizerAnalyzer?.features?.let { features ->
+            features.fingerprintAccumulator = null
+            features.onFingerprintComplete = null
+        }
         visualizerTapToggle?.invoke(false)
         visualizerTapToggle = null
         visualizerAnalyzer = null
@@ -81,11 +204,13 @@ class PlaybackAudioToolsBridge @Inject constructor() {
     fun setVisualizerSurfaceActive(active: Boolean) {
         isVisualizerSurfaceActive = active
         visualizerTapToggle?.invoke(active && isPlayerPlaying)
+        syncFingerprintArming()
     }
 
     fun setVisualizerPlayerPlaying(playing: Boolean) {
         isPlayerPlaying = playing
         visualizerTapToggle?.invoke(isVisualizerSurfaceActive && playing)
+        syncFingerprintArming()
     }
 
     fun sampleVisualizerFrame(

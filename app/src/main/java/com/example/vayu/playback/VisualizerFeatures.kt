@@ -63,6 +63,12 @@ class VisualizerFeatures(
         const val REDUCED_ATTACK_TAU_MS = 110f
         const val REDUCED_RELEASE_TAU_MS = 380f
 
+        // Gentle fingerprint seed fade-out (live analysis takes over fully within a few seconds)
+        const val SEED_DECAY_TAU_MS = 2500f
+        const val SEED_BLEND_WEIGHT = 0.35f
+        const val SEED_GAIN_MIN = 0.75f
+        const val SEED_GAIN_MAX = 1.35f
+
         // Spectral flux onset detectors
         const val FLUX_WINDOW_SIZE = 16
         const val ONSET_MIN_FLUX = 0.08f
@@ -97,6 +103,17 @@ class VisualizerFeatures(
     private var kickOnsetRefractoryMs = 0f
     private var hasPrevFrame = false
 
+    private var seedBlend = 0f
+    private var seedBassGain = 1f
+    private var seedMidGain = 1f
+    private var seedTrebleGain = 1f
+
+    /** Optional zero-allocation accumulator fed with each frame's raw band energies and onsets. */
+    var fingerprintAccumulator: TrackFingerprintAccumulator? = null
+
+    /** Optional callback invoked once when [fingerprintAccumulator] completes its target duration. */
+    var onFingerprintComplete: ((TrackFingerprint) -> Unit)? = null
+
     /** Sub-bass and bass energy (~20–150 Hz), smoothed 0..1. */
     var kick: Float = 0f
         private set
@@ -125,6 +142,24 @@ class VisualizerFeatures(
     var loudness: Float = 0f
         private set
 
+    /** Gently seeds initial auto-gain and band balance from a stored [TrackFingerprint]. */
+    fun seedFromFingerprint(fingerprint: TrackFingerprint) {
+        val avg = fingerprint.avgLoudness.coerceIn(Config.AUTO_GAIN_MIN_PEAK, 1f)
+        autoGainPeak = avg
+        seedBassGain = computeSeedBandGain(fingerprint.bassShare)
+        seedMidGain = computeSeedBandGain(fingerprint.midShare)
+        seedTrebleGain = computeSeedBandGain(fingerprint.trebleShare)
+        seedBlend = 1f
+    }
+
+    /** Clears any active fingerprint seeding without resetting live analysis buffers. */
+    fun clearSeed() {
+        seedBlend = 0f
+        seedBassGain = 1f
+        seedMidGain = 1f
+        seedTrebleGain = 1f
+    }
+
     /** Resets all history and smoothed outputs to calm rest state. */
     fun reset() {
         prevMagnitudes.fill(0f)
@@ -140,6 +175,7 @@ class VisualizerFeatures(
         onsetRefractoryMs = 0f
         kickOnsetRefractoryMs = 0f
         hasPrevFrame = false
+        clearSeed()
         kick = 0f
         mids = 0f
         treble = 0f
@@ -303,10 +339,21 @@ class VisualizerFeatures(
             max(Config.AUTO_GAIN_MIN_PEAK, follow(autoGainPeak, peakRef, Config.AUTO_GAIN_DECAY_TAU_MS, safeDt))
         }
 
+        // Decay any gentle fingerprint seed so live analysis takes over fully within a few seconds
+        if (seedBlend > 0f) {
+            seedBlend = follow(seedBlend, 0f, Config.SEED_DECAY_TAU_MS, safeDt)
+            if (seedBlend < 0.01f) {
+                clearSeed()
+            }
+        }
+        val activeBassGain = 1f + (seedBassGain - 1f) * seedBlend
+        val activeMidGain = 1f + (seedMidGain - 1f) * seedBlend
+        val activeTrebleGain = 1f + (seedTrebleGain - 1f) * seedBlend
+
         val invPeak = 1f / autoGainPeak
-        val targetKick = softLimit(kickEnergy * invPeak * Config.KICK_DRIVE)
-        val targetMids = softLimit(midsEnergy * invPeak * Config.MIDS_DRIVE)
-        val targetTreble = softLimit(trebleEnergy * invPeak * Config.TREBLE_DRIVE)
+        val targetKick = softLimit(kickEnergy * invPeak * Config.KICK_DRIVE * activeBassGain)
+        val targetMids = softLimit(midsEnergy * invPeak * Config.MIDS_DRIVE * activeMidGain)
+        val targetTreble = softLimit(trebleEnergy * invPeak * Config.TREBLE_DRIVE * activeTrebleGain)
         val targetLoudness = softLimit(overallEnergy * invPeak * Config.LOUDNESS_DRIVE)
 
         val targetBrightness = if (centroidDen > 0.0) {
@@ -327,6 +374,7 @@ class VisualizerFeatures(
         )
 
         // Onset detection (suppressed when Reduce motion is active)
+        var onsetTriggeredThisFrame = false
         if (reducedMotion) {
             onset = 0f
             kickOnset = 0f
@@ -354,6 +402,7 @@ class VisualizerFeatures(
             if (onsetRefractoryMs <= 0f && totalFlux > onsetThreshold) {
                 onset = 1f
                 onsetRefractoryMs = Config.ONSET_REFRACTORY_MS
+                onsetTriggeredThisFrame = true
             }
             if (kickOnsetRefractoryMs <= 0f && kickFlux > kickThreshold) {
                 kickOnset = 1f
@@ -363,6 +412,24 @@ class VisualizerFeatures(
             // Record flux after threshold comparison so the spike does not mask itself
             pushFlux(totalFlux)
             pushKickFlux(kickFlux)
+        }
+
+        val accumulator = fingerprintAccumulator
+        if (accumulator != null) {
+            val completed = accumulator.onFrame(
+                bassEnergy = kickEnergy,
+                midEnergy = midsEnergy,
+                trebleEnergy = trebleEnergy,
+                rawLoudness = overallEnergy,
+                dtMs = safeDt,
+                onsetTriggered = onsetTriggeredThisFrame,
+                isSilent = false,
+            )
+            if (completed) {
+                accumulator.buildFingerprint()?.let { fingerprint ->
+                    onFingerprintComplete?.invoke(fingerprint)
+                }
+            }
         }
     }
 
@@ -519,6 +586,13 @@ class VisualizerFeatures(
             if (!centroidHz.isFinite() || centroidHz <= Config.CENTROID_MIN_HZ) return 0f
             if (centroidHz >= Config.CENTROID_MAX_HZ) return 1f
             return (ln(centroidHz / Config.CENTROID_MIN_HZ) / LOG_CENTROID_RANGE).coerceIn(0f, 1f)
+        }
+
+        private fun computeSeedBandGain(share: Float): Float {
+            if (!share.isFinite() || share <= 0.01f) return 1f
+            val targetBalance = ((1f / 3f) / share).coerceIn(0.6f, 1.8f)
+            return (1f + (targetBalance - 1f) * Config.SEED_BLEND_WEIGHT)
+                .coerceIn(Config.SEED_GAIN_MIN, Config.SEED_GAIN_MAX)
         }
     }
 }
