@@ -15,12 +15,16 @@ class AppearanceStageBTest {
     @Test
     fun migrateColourSource_respectsExplicitStoredValue() {
         assertEquals(
-            ColourSource.THEME,
+            ColourSource.WALLPAPER,
             migrateColourSource("THEME", legacyDynamicArtworkEnabled = true, legacyColorTheme = "WALLPAPER"),
         )
         assertEquals(
             ColourSource.WALLPAPER,
-            migrateColourSource("wallpaper", legacyDynamicArtworkEnabled = true, legacyColorTheme = "ACCENT_BLUE"),
+            migrateColourSource("UNKNOWN", legacyDynamicArtworkEnabled = true, legacyColorTheme = "CLASSIC"),
+        )
+        assertEquals(
+            ColourSource.WALLPAPER,
+            migrateColourSource("wallpaper", legacyDynamicArtworkEnabled = true, legacyColorTheme = "REMOVED_THEME"),
         )
         assertEquals(
             ColourSource.TRACK,
@@ -35,11 +39,11 @@ class AppearanceStageBTest {
             migrateColourSource(null, legacyDynamicArtworkEnabled = true, legacyColorTheme = "CLASSIC"),
         )
         assertEquals(
-            ColourSource.THEME,
-            migrateColourSource(null, legacyDynamicArtworkEnabled = false, legacyColorTheme = "ACCENT_PURPLE"),
+            ColourSource.WALLPAPER,
+            migrateColourSource(null, legacyDynamicArtworkEnabled = false, legacyColorTheme = "REMOVED_THEME"),
         )
         assertEquals(
-            ColourSource.THEME,
+            ColourSource.WALLPAPER,
             migrateColourSource(null, legacyDynamicArtworkEnabled = null, legacyColorTheme = "CLASSIC"),
         )
         assertEquals(
@@ -68,14 +72,11 @@ class AppearanceStageBTest {
     @Test
     fun resolveColourSchemeSource_selectsCorrectSourceAndPassesAmoled() {
         val wallpaper = "wallpaper"
-        val preset = "preset"
         val track = "track"
 
         val w = resolveColourSchemeSource(
             colourSource = ColourSource.WALLPAPER,
-            selectedPreset = ColorTheme.ACCENT_BLUE,
             wallpaperScheme = wallpaper,
-            presetScheme = preset,
             trackScheme = track,
             amoled = true,
         )
@@ -83,23 +84,9 @@ class AppearanceStageBTest {
         assertEquals(wallpaper, w.value)
         assertEquals(true, w.amoled)
 
-        val t = resolveColourSchemeSource(
-            colourSource = ColourSource.THEME,
-            selectedPreset = ColorTheme.ACCENT_BLUE,
-            wallpaperScheme = wallpaper,
-            presetScheme = preset,
-            trackScheme = track,
-            amoled = false,
-        )
-        assertEquals(ResolvedSchemeKind.THEME, t.kind)
-        assertEquals(preset, t.value)
-        assertEquals(false, t.amoled)
-
         val tr = resolveColourSchemeSource(
             colourSource = ColourSource.TRACK,
-            selectedPreset = ColorTheme.ACCENT_BLUE,
             wallpaperScheme = wallpaper,
-            presetScheme = preset,
             trackScheme = track,
             amoled = true,
         )
@@ -109,9 +96,7 @@ class AppearanceStageBTest {
 
         val fallback = resolveColourSchemeSource(
             colourSource = ColourSource.TRACK,
-            selectedPreset = ColorTheme.ACCENT_BLUE,
             wallpaperScheme = wallpaper,
-            presetScheme = preset,
             trackScheme = null,
             amoled = true,
         )

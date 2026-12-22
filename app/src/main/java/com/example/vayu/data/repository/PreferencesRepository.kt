@@ -42,8 +42,6 @@ interface PreferencesRepository {
         get() = kotlinx.coroutines.flow.flowOf(ColorTheme.DEFAULT)
     val colourSource: Flow<ColourSource>
         get() = kotlinx.coroutines.flow.flowOf(ColourSource.DEFAULT)
-    val tintCoversWithTheme: Flow<Boolean>
-        get() = kotlinx.coroutines.flow.flowOf(false)
     val amoledBlack: Flow<Boolean>
     val surfaceStyle: Flow<SurfaceStyle>
         get() = kotlinx.coroutines.flow.flowOf(SurfaceStyle.DEFAULT)
@@ -104,7 +102,6 @@ interface PreferencesRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setColorTheme(theme: ColorTheme) {}
     suspend fun setColourSource(source: ColourSource) {}
-    suspend fun setTintCoversWithTheme(enabled: Boolean) {}
     suspend fun setAmoledBlack(enabled: Boolean)
     suspend fun setSurfaceStyle(style: SurfaceStyle) {}
     suspend fun setShowFormatBadge(enabled: Boolean) {}
@@ -175,7 +172,6 @@ class PreferencesRepositoryImpl @Inject constructor(
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val colorTheme: Flow<ColorTheme> = dataStore.colorTheme
     override val colourSource: Flow<ColourSource> = dataStore.colourSource
-    override val tintCoversWithTheme: Flow<Boolean> = dataStore.tintCoversWithTheme
     override val amoledBlack: Flow<Boolean> = dataStore.amoledBlack
     override val surfaceStyle: Flow<SurfaceStyle> = dataStore.surfaceStyle
     override val showFormatBadge: Flow<Boolean> = dataStore.showFormatBadge
@@ -251,10 +247,6 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setColourSource(source: ColourSource) {
         dataStore.setColourSource(source)
-    }
-
-    override suspend fun setTintCoversWithTheme(enabled: Boolean) {
-        dataStore.setTintCoversWithTheme(enabled)
     }
 
     override suspend fun setAmoledBlack(enabled: Boolean) {

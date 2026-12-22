@@ -105,13 +105,6 @@ class MainViewModel @Inject constructor(
             initialValue = ColourSource.DEFAULT,
         )
 
-    val tintCoversWithTheme: StateFlow<Boolean> = preferencesRepository.tintCoversWithTheme
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = false,
-        )
-
     val amoledBlack: StateFlow<Boolean> = preferencesRepository.amoledBlack
         .stateIn(
             scope = viewModelScope,

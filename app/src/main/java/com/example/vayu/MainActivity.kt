@@ -44,7 +44,6 @@ import com.example.vayu.core.designsystem.isReducedMotionEnabled
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.model.ColourSource
-import com.example.vayu.core.model.isTintCoversWithThemeEnabled
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.recap.RecapNotificationScheduler
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
@@ -132,7 +131,6 @@ class MainActivity : ComponentActivity() {
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
             val colorTheme by mainViewModel.colorTheme.collectAsStateWithLifecycle()
             val colourSource by mainViewModel.colourSource.collectAsStateWithLifecycle()
-            val tintCoversWithTheme by mainViewModel.tintCoversWithTheme.collectAsStateWithLifecycle()
             val amoledBlack by mainViewModel.amoledBlack.collectAsStateWithLifecycle()
             val surfaceStyle by mainViewModel.surfaceStyle.collectAsStateWithLifecycle()
             val listDensity by mainViewModel.listDensity.collectAsStateWithLifecycle()
@@ -256,8 +254,12 @@ class MainActivity : ComponentActivity() {
             }
 
             val coverAppearance = resolveCoverAppearance(themeMode)
-            val tintWithThemeActive = colourSource == ColourSource.WALLPAPER && tintCoversWithTheme
-            val effectiveDynamicArtwork = colourSource == ColourSource.TRACK
+            val effectiveColourSource = if (colorTheme == com.example.vayu.core.model.ColorTheme.CLASSIC) {
+                ColourSource.TRACK
+            } else {
+                ColourSource.WALLPAPER
+            }
+            val effectiveDynamicArtwork = effectiveColourSource == ColourSource.TRACK
             val activeCoverPalette = rememberActiveCoverPalette(
                 track = if (hasAudioPermission && playbackState.isLoaded) playbackState.currentTrack else null,
                 appearance = coverAppearance,
@@ -272,8 +274,7 @@ class MainActivity : ComponentActivity() {
                 VayuTheme(
                     themeMode = themeMode,
                     colorTheme = colorTheme,
-                    colourSource = colourSource,
-                    tintCoversWithTheme = tintCoversWithTheme,
+                    colourSource = effectiveColourSource,
                     surfaceStyle = surfaceStyle,
                     amoledBlack = amoledBlack,
                     listDensity = listDensity,

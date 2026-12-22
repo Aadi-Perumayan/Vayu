@@ -70,7 +70,6 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorTheme: ColorTheme = ColorTheme.DEFAULT,
     val colourSource: ColourSource = ColourSource.DEFAULT,
-    val tintCoversWithTheme: Boolean = false,
     val surfaceStyle: SurfaceStyle = SurfaceStyle.DEFAULT,
     val listDensity: ListDensity = ListDensity.DEFAULT,
     val cardRoundness: CardRoundness = CardRoundness.DEFAULT,
@@ -132,7 +131,6 @@ private data class BaseSettingsSnapshot(
     val themeMode: ThemeMode,
     val colorTheme: ColorTheme,
     val colourSource: ColourSource,
-    val tintCoversWithTheme: Boolean,
     val surfaceStyle: SurfaceStyle,
     val dynamicArtworkEnabled: Boolean,
     val resumePlaybackEnabled: Boolean,
@@ -267,10 +265,9 @@ class SettingsViewModel @Inject constructor(
             preferencesRepository.themeMode,
             preferencesRepository.colorTheme,
             preferencesRepository.colourSource,
-            preferencesRepository.tintCoversWithTheme,
             preferencesRepository.surfaceStyle,
-        ) { themeMode, colorTheme, colourSource, tintCoversWithTheme, surfaceStyle ->
-            BaseAppearanceTuple(themeMode, colorTheme, colourSource, tintCoversWithTheme, surfaceStyle)
+        ) { themeMode, colorTheme, colourSource, surfaceStyle ->
+            BaseAppearanceTuple(themeMode, colorTheme, colourSource, surfaceStyle)
         },
         preferencesRepository.dynamicArtworkEnabled,
         combine(
@@ -284,7 +281,6 @@ class SettingsViewModel @Inject constructor(
             themeMode = appearance.themeMode,
             colorTheme = appearance.colorTheme,
             colourSource = appearance.colourSource,
-            tintCoversWithTheme = appearance.tintCoversWithTheme,
             surfaceStyle = appearance.surfaceStyle,
             dynamicArtworkEnabled = dynamicArtwork,
             resumePlaybackEnabled = resumePair.first,
@@ -469,7 +465,6 @@ class SettingsViewModel @Inject constructor(
             themeMode = base.themeMode,
             colorTheme = base.colorTheme,
             colourSource = base.colourSource,
-            tintCoversWithTheme = base.tintCoversWithTheme,
             surfaceStyle = base.surfaceStyle,
             listDensity = extraOptions.listDensity,
             cardRoundness = extraOptions.cardRoundness,
@@ -549,12 +544,6 @@ class SettingsViewModel @Inject constructor(
     fun setColourSource(source: ColourSource) {
         viewModelScope.launch {
             preferencesRepository.setColourSource(source)
-        }
-    }
-
-    fun setTintCoversWithTheme(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setTintCoversWithTheme(enabled)
         }
     }
 
@@ -1091,8 +1080,7 @@ class SettingsViewModel @Inject constructor(
     private data class BaseAppearanceTuple(
         val themeMode: ThemeMode,
         val colorTheme: ColorTheme,
-    val colourSource: ColourSource,
-        val tintCoversWithTheme: Boolean,
+        val colourSource: ColourSource,
         val surfaceStyle: SurfaceStyle,
     )
 

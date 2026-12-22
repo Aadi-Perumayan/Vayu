@@ -161,21 +161,12 @@
     <string name="settings_section_danger_zone">Danger zone</string>
     <string name="settings_section_listening_history">Listening history</string>
 
-    <string name="settings_color_source_title">Colour source</string>
-    <string name="settings_color_source_desc">Choose where app colours come from</string>
-    <string name="settings_color_source_wallpaper">Wallpaper colours</string>
-    <string name="settings_color_source_wallpaper_desc">Uses your device wallpaper palette (Material You)</string>
-    <string name="settings_color_source_theme">Colour themes</string>
-    <string name="settings_color_source_theme_desc">Uses a preset theme or accent swatch below</string>
-    <string name="settings_color_source_track">Track colours</string>
-    <string name="settings_color_source_track_desc">Adapts to the current song\'s cover artwork</string>
     <string name="settings_color_theme_title">Colour theme</string>
-    <string name="settings_color_theme_desc">Choose wallpaper colours, Classic cream and brown, or an accent</string>
+    <string name="settings_color_theme_desc">Choose wallpaper or playing track colours</string>
     <string name="settings_color_theme_wallpaper">Wallpaper</string>
+    <string name="settings_color_theme_wallpaper_desc">Colours from your wallpaper</string>
     <string name="settings_color_theme_classic">Classic</string>
-    <string name="settings_tint_covers_with_theme_title">Wallpaper colours also tint covers</string>
-    <string name="settings_tint_covers_with_theme_desc">Home and Now Playing glows use your wallpaper colours instead of the cover\'s</string>
-    <string name="settings_tint_covers_with_theme_disabled_desc">Available with Wallpaper colours</string>
+    <string name="settings_color_theme_classic_desc">Colours from the playing track</string>
 
     <string name="settings_theme_mode_title">Theme</string>
     <string name="settings_theme_mode_desc">Choose light, dark, or follow your device setting</string>

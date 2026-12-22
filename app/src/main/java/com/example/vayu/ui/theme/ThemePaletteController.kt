@@ -322,7 +322,7 @@ fun rememberTrackCoverColorSample(
     embeddedArtworkLoader: EmbeddedArtworkLoader?,
 ): CoverColorSample? {
     val themeTintSample = LocalThemeTintSample.current
-    if (enabled && themeTintSample != null) {
+    if (themeTintSample != null) {
         return themeTintSample
     }
     val coverIdentity = remember(

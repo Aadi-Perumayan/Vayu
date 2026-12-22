@@ -97,10 +97,6 @@ class AppPreferencesDataStore internal constructor(
         )
     }
 
-    val tintCoversWithTheme: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_TINT_COVERS_WITH_THEME] ?: false
-    }
-
     val amoledBlack: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_AMOLED_BLACK] ?: false
     }
@@ -394,12 +390,6 @@ class AppPreferencesDataStore internal constructor(
         dataStore.edit { prefs ->
             prefs[KEY_COLOUR_SOURCE] = source.storedValue
             prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] = (source == ColourSource.TRACK)
-        }
-    }
-
-    suspend fun setTintCoversWithTheme(enabled: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_TINT_COVERS_WITH_THEME] = enabled
         }
     }
 
@@ -961,7 +951,6 @@ class AppPreferencesDataStore internal constructor(
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_COLOR_THEME = stringPreferencesKey("color_theme")
         val KEY_COLOUR_SOURCE = stringPreferencesKey("colour_source")
-        val KEY_TINT_COVERS_WITH_THEME = booleanPreferencesKey("tint_covers_with_theme")
         val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val KEY_SURFACE_STYLE = stringPreferencesKey("surface_style")
         val KEY_SHOW_FORMAT_BADGE = booleanPreferencesKey("show_format_badge")
