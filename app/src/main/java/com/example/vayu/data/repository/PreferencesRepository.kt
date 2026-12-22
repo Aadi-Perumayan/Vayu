@@ -5,6 +5,7 @@ import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
@@ -39,6 +40,8 @@ interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val colorTheme: Flow<ColorTheme>
         get() = kotlinx.coroutines.flow.flowOf(ColorTheme.DEFAULT)
+    val colourSource: Flow<ColourSource>
+        get() = kotlinx.coroutines.flow.flowOf(ColourSource.DEFAULT)
     val tintCoversWithTheme: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
     val amoledBlack: Flow<Boolean>
@@ -100,6 +103,7 @@ interface PreferencesRepository {
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setColorTheme(theme: ColorTheme) {}
+    suspend fun setColourSource(source: ColourSource) {}
     suspend fun setTintCoversWithTheme(enabled: Boolean) {}
     suspend fun setAmoledBlack(enabled: Boolean)
     suspend fun setSurfaceStyle(style: SurfaceStyle) {}
@@ -170,6 +174,7 @@ class PreferencesRepositoryImpl @Inject constructor(
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val colorTheme: Flow<ColorTheme> = dataStore.colorTheme
+    override val colourSource: Flow<ColourSource> = dataStore.colourSource
     override val tintCoversWithTheme: Flow<Boolean> = dataStore.tintCoversWithTheme
     override val amoledBlack: Flow<Boolean> = dataStore.amoledBlack
     override val surfaceStyle: Flow<SurfaceStyle> = dataStore.surfaceStyle
@@ -242,6 +247,10 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setColorTheme(theme: ColorTheme) {
         dataStore.setColorTheme(theme)
+    }
+
+    override suspend fun setColourSource(source: ColourSource) {
+        dataStore.setColourSource(source)
     }
 
     override suspend fun setTintCoversWithTheme(enabled: Boolean) {

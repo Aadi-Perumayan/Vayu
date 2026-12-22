@@ -13,6 +13,7 @@ import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.CardRoundness
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DefaultExclusionItem
@@ -68,6 +69,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorTheme: ColorTheme = ColorTheme.DEFAULT,
+    val colourSource: ColourSource = ColourSource.DEFAULT,
     val tintCoversWithTheme: Boolean = false,
     val surfaceStyle: SurfaceStyle = SurfaceStyle.DEFAULT,
     val listDensity: ListDensity = ListDensity.DEFAULT,
@@ -129,6 +131,7 @@ data class BackupUiState(
 private data class BaseSettingsSnapshot(
     val themeMode: ThemeMode,
     val colorTheme: ColorTheme,
+    val colourSource: ColourSource,
     val tintCoversWithTheme: Boolean,
     val surfaceStyle: SurfaceStyle,
     val dynamicArtworkEnabled: Boolean,
@@ -263,10 +266,11 @@ class SettingsViewModel @Inject constructor(
         combine(
             preferencesRepository.themeMode,
             preferencesRepository.colorTheme,
+            preferencesRepository.colourSource,
             preferencesRepository.tintCoversWithTheme,
             preferencesRepository.surfaceStyle,
-        ) { themeMode, colorTheme, tintCoversWithTheme, surfaceStyle ->
-            BaseAppearanceTuple(themeMode, colorTheme, tintCoversWithTheme, surfaceStyle)
+        ) { themeMode, colorTheme, colourSource, tintCoversWithTheme, surfaceStyle ->
+            BaseAppearanceTuple(themeMode, colorTheme, colourSource, tintCoversWithTheme, surfaceStyle)
         },
         preferencesRepository.dynamicArtworkEnabled,
         combine(
@@ -279,6 +283,7 @@ class SettingsViewModel @Inject constructor(
         BaseSettingsSnapshot(
             themeMode = appearance.themeMode,
             colorTheme = appearance.colorTheme,
+            colourSource = appearance.colourSource,
             tintCoversWithTheme = appearance.tintCoversWithTheme,
             surfaceStyle = appearance.surfaceStyle,
             dynamicArtworkEnabled = dynamicArtwork,
@@ -463,6 +468,7 @@ class SettingsViewModel @Inject constructor(
         SettingsUiState(
             themeMode = base.themeMode,
             colorTheme = base.colorTheme,
+            colourSource = base.colourSource,
             tintCoversWithTheme = base.tintCoversWithTheme,
             surfaceStyle = base.surfaceStyle,
             listDensity = extraOptions.listDensity,
@@ -537,6 +543,12 @@ class SettingsViewModel @Inject constructor(
     fun setColorTheme(theme: ColorTheme) {
         viewModelScope.launch {
             preferencesRepository.setColorTheme(theme)
+        }
+    }
+
+    fun setColourSource(source: ColourSource) {
+        viewModelScope.launch {
+            preferencesRepository.setColourSource(source)
         }
     }
 
@@ -1079,6 +1091,7 @@ class SettingsViewModel @Inject constructor(
     private data class BaseAppearanceTuple(
         val themeMode: ThemeMode,
         val colorTheme: ColorTheme,
+    val colourSource: ColourSource,
         val tintCoversWithTheme: Boolean,
         val surfaceStyle: SurfaceStyle,
     )

@@ -139,6 +139,7 @@ import coil3.request.crossfade
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
+import com.example.vayu.core.designsystem.SurfaceRole
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
@@ -2886,6 +2887,7 @@ private fun NowPlayingBottomDock(
         style = GlassStyle.Floating,
         shape = shapes.pill,
         veilAlphaOverride = DOCK_DARK_VEIL_ALPHA,
+        surfaceRole = SurfaceRole.PILL,
         modifier = modifier,
     ) {
         Row(

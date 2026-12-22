@@ -7,6 +7,7 @@ import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.CardRoundness
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DockLabelsMode
@@ -95,6 +96,13 @@ class MainViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = ColorTheme.DEFAULT,
+        )
+
+    val colourSource: StateFlow<ColourSource> = preferencesRepository.colourSource
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ColourSource.DEFAULT,
         )
 
     val tintCoversWithTheme: StateFlow<Boolean> = preferencesRepository.tintCoversWithTheme

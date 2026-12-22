@@ -22,6 +22,8 @@ import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.CardRoundness
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
+import com.example.vayu.core.model.migrateColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DockLabelsMode
@@ -85,6 +87,14 @@ class AppPreferencesDataStore internal constructor(
 
     val colorTheme: Flow<ColorTheme> = dataStore.data.map { prefs ->
         ColorTheme.fromStoredValue(prefs[KEY_COLOR_THEME])
+    }
+
+    val colourSource: Flow<ColourSource> = dataStore.data.map { prefs ->
+        migrateColourSource(
+            storedColourSource = prefs[KEY_COLOUR_SOURCE],
+            legacyDynamicArtworkEnabled = prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK],
+            legacyColorTheme = prefs[KEY_COLOR_THEME],
+        )
     }
 
     val tintCoversWithTheme: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -377,6 +387,13 @@ class AppPreferencesDataStore internal constructor(
     suspend fun setColorTheme(theme: ColorTheme) {
         dataStore.edit { prefs ->
             prefs[KEY_COLOR_THEME] = theme.storedValue
+        }
+    }
+
+    suspend fun setColourSource(source: ColourSource) {
+        dataStore.edit { prefs ->
+            prefs[KEY_COLOUR_SOURCE] = source.storedValue
+            prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] = (source == ColourSource.TRACK)
         }
     }
 
@@ -943,6 +960,7 @@ class AppPreferencesDataStore internal constructor(
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_COLOR_THEME = stringPreferencesKey("color_theme")
+        val KEY_COLOUR_SOURCE = stringPreferencesKey("colour_source")
         val KEY_TINT_COVERS_WITH_THEME = booleanPreferencesKey("tint_covers_with_theme")
         val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val KEY_SURFACE_STYLE = stringPreferencesKey("surface_style")
