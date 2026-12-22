@@ -1088,7 +1088,7 @@ private data class SettingsRowEntry(
     val content: @Composable (title: String, subtitle: String?) -> Unit,
 ) : SettingsSearchable
 
-private const val RELEASE_NICKNAME = "Citral"
+private const val RELEASE_NICKNAME = "Cubane"
 
 @Composable
 private fun buildSettingsSectionSpecs(

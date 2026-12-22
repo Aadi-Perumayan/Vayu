@@ -25,7 +25,19 @@ It handles common audio formats, including MP3, M4A, OGG, Opus, FLAC and WAV, an
 
 ## Features
 
-### What's new in 1.0.1
+### What's new in 1.2.0
+
+- New Home: a hero with a blurred cover backdrop and five random covers in a V (tap one to play it, the queue is kept), a play-random button, and a title pill that grows when music plays. The V flattens and fades as you scroll.
+- Lyric cards: long-press lyric lines (up to 4) and share them as an image card.
+- Stats: a live Current session card and a shareable Last session receipt.
+- Song postcards: a per-song history (first and latest play, obsession week, longest streaks), shareable as an image. Open it from Stats or from the Now Playing ⋮ menu.
+- Visualizer: kick, vocals, hi-hats and drum hits each drive a different part of the picture, with smooth trails on horizontal lines and thicker rounded circles.
+- Floating filter and sort pills on Tracks, Albums, Artists and Playlists, and headers that hide as you scroll.
+- Page content now runs under the tab bar and mini player, which are lightly blurred glass.
+- Smoother animations across the app, and Artists open and close like Albums.
+- Tracks no longer show song length, and Home shelves use a ☰ button instead of "See all".
+
+### 1.0.1
 
 - Widget fixes: taps work, artwork refreshes, text fits.
 - Smoother back animations, with Artist back shrinking into its tile.
@@ -50,7 +62,7 @@ It handles common audio formats, including MP3, M4A, OGG, Opus, FLAC and WAV, an
 
 - Colour themes: Wallpaper and Classic, with Glass and Flat surface styles and an AMOLED option
 
-- Reduce motion support and accessibility labels
+- Accessibility labels
 
 - Short first-run intro, replayable from About
 
@@ -78,7 +90,7 @@ It handles common audio formats, including MP3, M4A, OGG, Opus, FLAC and WAV, an
 
 ## Install
 
-1. Download `Vayu-1.0.1.apk` from the [Releases](https://github.com/Aadi-Perumayan/Vayu/releases) page.
+1. Download `Vayu-1.2.0.apk` from the [Releases](https://github.com/Aadi-Perumayan/Vayu/releases) page.
 
 2. Open it on your phone and allow installs from your browser if asked.
 
