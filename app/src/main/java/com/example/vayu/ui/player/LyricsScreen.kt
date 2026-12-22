@@ -1,5 +1,11 @@
 package com.example.vayu.ui.player
 
+import androidx.activity.compose.BackHandler
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -140,6 +146,7 @@ import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.Track
 import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.core.palette.CoverPalette
+import com.example.vayu.core.share.ShareCardRenderer
 import com.example.vayu.lyrics.model.LyricsDisplayStatus
 import com.example.vayu.lyrics.model.LyricsLine
 import com.example.vayu.lyrics.model.LyricsUiState
@@ -553,6 +560,121 @@ private fun LyricsScreenContent(
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     var bottomPillHeightPx by remember { mutableIntStateOf(0) }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val colors = VayuThemeTokens.colors
+    var isSelectionMode by remember { mutableStateOf(false) }
+    var selectionState by remember { mutableStateOf(LyricSelectionState()) }
+    var isRenderingCard by remember { mutableStateOf(false) }
+
+    val allLyricTexts = remember(lyricsState.isSynced, lyricsState.syncedLines, lyricsState.plainLines) {
+        if (lyricsState.isSynced && lyricsState.syncedLines.isNotEmpty()) {
+            lyricsState.syncedLines.map { it.text }
+        } else {
+            lyricsState.plainLines
+        }
+    }
+    val hasSelectableLyrics = remember(lyricsState.status, allLyricTexts) {
+        lyricsState.status == LyricsDisplayStatus.LOADED && allLyricTexts.any { isSelectableLyricText(it) }
+    }
+
+    LaunchedEffect(trackId) {
+        isSelectionMode = false
+        selectionState = selectionState.clear()
+        isRenderingCard = false
+    }
+
+    LaunchedEffect(isVisible) {
+        if (!isVisible) {
+            isSelectionMode = false
+            selectionState = selectionState.clear()
+            isRenderingCard = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            isSelectionMode = false
+            selectionState = selectionState.clear()
+        }
+    }
+
+    val exitSelectionMode: () -> Unit = remember {
+        {
+            isSelectionMode = false
+            selectionState = selectionState.clear()
+        }
+    }
+
+    val handleToggleLineSelection: (Int) -> Unit = remember(allLyricTexts, context) {
+        { index ->
+            val text = allLyricTexts.getOrNull(index).orEmpty()
+            val update = selectionState.toggle(index, text)
+            selectionState = update.state
+            if (update.result == LyricToggleResult.MAX_REACHED) {
+                Toast.makeText(context, R.string.lyrics_share_max_lines, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val handleEnterSelectionWithLine: (Int) -> Unit = remember(allLyricTexts) {
+        { index ->
+            val text = allLyricTexts.getOrNull(index).orEmpty()
+            if (isSelectableLyricText(text)) {
+                isSelectionMode = true
+                if (!selectionState.isSelected(index)) {
+                    selectionState = selectionState.toggle(index, text).state
+                }
+            }
+        }
+    }
+
+    val handleShareSelectedLines: () -> Unit = {
+        if (!isRenderingCard && !selectionState.isEmpty) {
+            val selectedTexts = selectionState.selectedLines(allLyricTexts)
+            if (selectedTexts.isNotEmpty()) {
+                isRenderingCard = true
+                val accentArgb = colors.accent.toArgb()
+                val title = track.title
+                val artist = track.artist
+                val currentTrack = track
+                scope.launch {
+                    val coverBitmap = loadTrackCoverSoftwareBitmap(context, currentTrack)
+                    val file = try {
+                        ShareCardRenderer.renderToCache(context) { canvas, width, height ->
+                            drawLyricCard(
+                                canvas = canvas,
+                                width = width,
+                                height = height,
+                                context = context,
+                                lines = selectedTexts,
+                                title = title,
+                                artist = artist,
+                                accentColorArgb = accentArgb,
+                                coverBitmap = coverBitmap,
+                            )
+                        }
+                    } finally {
+                        coverBitmap?.let {
+                            if (!it.isRecycled) {
+                                it.recycle()
+                            }
+                        }
+                    }
+                    isRenderingCard = false
+                    if (file != null) {
+                        val shared = ShareCardRenderer.shareImage(context, file)
+                        if (shared) {
+                            exitSelectionMode()
+                        }
+                    } else {
+                        ShareCardRenderer.showCardError(context)
+                    }
+                }
+            }
+        }
+    }
+
     val observedPositionMsState = remember(trackId) {
         mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
     }
@@ -658,8 +780,13 @@ private fun LyricsScreenContent(
     val bottomClearanceFromScreenEdgeDp = navBarBottomDp + BOTTOM_CONTROLS_BOTTOM_PADDING_DP + bottomPillHeightDp
     val listBottomPadding = bottomClearanceFromScreenEdgeDp + LIST_BOTTOM_EXTRA_PADDING_DP
     val plainTopPadding = topOverlayClearanceDp + LYRIC_TOP_PADDING_DP
+    BackHandler(enabled = isVisible && isSelectionMode && !toolsMenuExpanded) {
+        if (!isRenderingCard) {
+            exitSelectionMode()
+        }
+    }
     val backProgress = rememberPredictiveBackProgress(
-        enabled = isVisible && !toolsMenuExpanded,
+        enabled = isVisible && !toolsMenuExpanded && !isSelectionMode,
         reducedMotion = motion.reducedMotion,
         onCommit = onCollapse,
     )
@@ -721,6 +848,10 @@ private fun LyricsScreenContent(
                                     topFadeDp = topFade,
                                     bottomFadeDp = bottomFade,
                                     jumpPillBottomOffset = bottomClearanceFromScreenEdgeDp + JUMP_PILL_GAP_ABOVE_CONTROLS_DP,
+                                    isSelectionMode = isSelectionMode,
+                                    selectedIndices = selectionState.selectedIndices,
+                                    onEnterSelectionWithLine = handleEnterSelectionWithLine,
+                                    onToggleSelectedLine = handleToggleLineSelection,
                                     onSeekToLine = handleSeekFromLine,
                                 )
                             } else {
@@ -733,6 +864,10 @@ private fun LyricsScreenContent(
                                     topFadeDp = topFade,
                                     bottomFadeDp = bottomFade,
                                     jumpPillBottomOffset = bottomClearanceFromScreenEdgeDp + JUMP_PILL_GAP_ABOVE_CONTROLS_DP,
+                                    isSelectionMode = isSelectionMode,
+                                    selectedIndices = selectionState.selectedIndices,
+                                    onEnterSelectionWithLine = handleEnterSelectionWithLine,
+                                    onToggleSelectedLine = handleToggleLineSelection,
                                     onSeekToLine = handleSeekFromLine,
                                 )
                             }
@@ -743,6 +878,10 @@ private fun LyricsScreenContent(
                                 listBottomPadding = listBottomPadding,
                                 topFadeDp = maxOf(16.dp, topOverlayClearanceDp + 12.dp),
                                 bottomFadeDp = maxOf(28.dp, bottomClearanceFromScreenEdgeDp + 12.dp),
+                                isSelectionMode = isSelectionMode,
+                                selectedIndices = selectionState.selectedIndices,
+                                onEnterSelectionWithLine = handleEnterSelectionWithLine,
+                                onToggleSelectedLine = handleToggleLineSelection,
                             )
                         }
                     }
@@ -818,9 +957,17 @@ private fun LyricsScreenContent(
                 LyricsTopBar(
                     track = track,
                     isCoverFill = isCoverFill,
+                    showShareButton = hasSelectableLyrics && !isSelectionMode,
                     toolsMenuExpanded = toolsMenuExpanded,
                     menuColors = menuColors,
-                    onCollapse = onCollapse,
+                    onCollapse = {
+                        if (isSelectionMode) {
+                            exitSelectionMode()
+                        } else {
+                            onCollapse()
+                        }
+                    },
+                    onShareLyrics = { isSelectionMode = true },
                     onOpenMenu = { toolsMenuExpanded = true },
                     onDismissMenu = { toolsMenuExpanded = false },
                     onRetry = onRetryLyrics,
@@ -847,25 +994,36 @@ private fun LyricsScreenContent(
                         .onSizeChanged { bottomPillHeightPx = it.height },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (isSyncedWithLines) {
-                        LyricsHeaderCircleButton(
-                            icon = VayuIcons.Stopwatch,
-                            contentDescription = "Lyrics timing",
-                            isCoverFill = isCoverFill,
-                            onClick = { timingSheetOpen = true },
-                            modifier = Modifier.align(Alignment.End),
+                    if (isSelectionMode) {
+                        LyricsSelectionBottomBar(
+                            selectedCount = selectionState.count,
+                            maxCount = selectionState.maxLines,
+                            isCreating = isRenderingCard,
+                            onCancel = exitSelectionMode,
+                            onShare = handleShareSelectedLines,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        if (isSyncedWithLines) {
+                            LyricsHeaderCircleButton(
+                                icon = VayuIcons.Stopwatch,
+                                contentDescription = "Lyrics timing",
+                                isCoverFill = isCoverFill,
+                                onClick = { timingSheetOpen = true },
+                                modifier = Modifier.align(Alignment.End),
+                            )
+                        }
+                        LyricsFloatingGlassPill(
+                            isPlaying = playbackState.isPlaying,
+                            durationMs = safeDurationMs,
+                            progressFractionProvider = { progressAnimatable.value },
+                            displayedSecondMsState = displayedSecondMsState,
+                            onSkipPrevious = onSkipPrevious,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onSkipNext = onSkipNext,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    LyricsFloatingGlassPill(
-                        isPlaying = playbackState.isPlaying,
-                        durationMs = safeDurationMs,
-                        progressFractionProvider = { progressAnimatable.value },
-                        displayedSecondMsState = displayedSecondMsState,
-                        onSkipPrevious = onSkipPrevious,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onSkipNext = onSkipNext,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }
@@ -1023,9 +1181,11 @@ private fun LyricsTimingNudgeSheet(
 private fun LyricsTopBar(
     track: Track,
     isCoverFill: Boolean,
+    showShareButton: Boolean,
     toolsMenuExpanded: Boolean,
     menuColors: VayuColors,
     onCollapse: () -> Unit,
+    onShareLyrics: () -> Unit,
     onOpenMenu: () -> Unit,
     onDismissMenu: () -> Unit,
     onRetry: () -> Unit,
@@ -1035,6 +1195,7 @@ private fun LyricsTopBar(
     modifier: Modifier = Modifier,
 ) {
     val backCd = stringResource(R.string.lyrics_back)
+    val shareCd = stringResource(R.string.lyrics_share)
     val moreCd = stringResource(R.string.lyrics_more_options)
 
     val titleStyle = remember {
@@ -1089,13 +1250,26 @@ private fun LyricsTopBar(
             )
         }
 
-        Box {
-            LyricsHeaderCircleButton(
-                icon = VayuIcons.More,
-                contentDescription = moreCd,
-                isCoverFill = isCoverFill,
-                onClick = onOpenMenu,
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (showShareButton) {
+                LyricsHeaderCircleButton(
+                    icon = VayuIcons.Share,
+                    contentDescription = shareCd,
+                    isCoverFill = isCoverFill,
+                    onClick = onShareLyrics,
+                )
+            }
+            Box {
+                LyricsHeaderCircleButton(
+                    icon = VayuIcons.More,
+                    contentDescription = moreCd,
+                    isCoverFill = isCoverFill,
+                    onClick = onOpenMenu,
+                )
+            }
         }
     }
 
@@ -1215,6 +1389,10 @@ private fun FancySyncedLyricsBody(
     topFadeDp: Dp,
     bottomFadeDp: Dp,
     jumpPillBottomOffset: Dp,
+    isSelectionMode: Boolean = false,
+    selectedIndices: List<Int> = emptyList(),
+    onEnterSelectionWithLine: (Int) -> Unit = {},
+    onToggleSelectedLine: (Int) -> Unit = {},
     onSeekToLine: (Long) -> Unit,
 ) {
     val motion = VayuThemeTokens.motion
@@ -1297,15 +1475,16 @@ private fun FancySyncedLyricsBody(
             }
     }
 
-    // Single 4s auto-return coroutine: exists only while in browse mode, settled, and visible.
+    // Single 4s auto-return coroutine: exists only while in browse mode, settled, visible, and not selecting.
     LaunchedEffect(
         isVisible,
+        isSelectionMode,
         browseState.trackId,
         browseState.isFollowing,
         browseState.isTouchOrFlingActive,
         browseState.interactionRevision,
     ) {
-        if (!isVisible || !browseState.shouldRunAutoReturnTimer) return@LaunchedEffect
+        if (!isVisible || isSelectionMode || !browseState.shouldRunAutoReturnTimer) return@LaunchedEffect
         val expectedRevision = browseState.interactionRevision
         delay(FANCY_LYRICS_BROWSE_TIMEOUT_MS)
         browseState = reduceFancyBrowseOnTimeout(browseState, expectedRevision = expectedRevision)
@@ -1361,6 +1540,7 @@ private fun FancySyncedLyricsBody(
         LaunchedEffect(
             activeIndex,
             browseState.isFollowing,
+            isSelectionMode,
             trackId,
             lines,
             isVisible,
@@ -1377,7 +1557,7 @@ private fun FancySyncedLyricsBody(
                 previousHandledCenterY = -1
             }
 
-            if (!isVisible) return@LaunchedEffect
+            if (!isVisible || isSelectionMode) return@LaunchedEffect
 
             if (!browseState.isFollowing) {
                 previousHandledFollowing = false
@@ -1478,20 +1658,30 @@ private fun FancySyncedLyricsBody(
                 contentType = { _, _ -> "fancy_synced_lyric_line" },
             ) { index, line ->
                 val isActive = index == activeIndex
-                val isBrowseMode = !browseState.isFollowing
-                val distanceAlpha = resolveFancyLyricAlphaByDistance(
-                    index = index,
-                    activeIndex = activeIndex,
-                    maxRadius = FANCY_LYRICS_FULLSCREEN_RADIUS,
-                    isBrowseMode = isBrowseMode,
-                )
+                val isLineSelectable = isSelectableLyricText(line.text)
+                val isLineSelected = isSelectionMode && selectedIndices.contains(index)
+                val isBrowseMode = !browseState.isFollowing || isSelectionMode
+                val distanceAlpha = if (isSelectionMode) {
+                    when {
+                        isLineSelected -> FANCY_LYRICS_ALPHA_DISTANCE_0
+                        isLineSelectable -> 0.78f
+                        else -> 0.35f
+                    }
+                } else {
+                    resolveFancyLyricAlphaByDistance(
+                        index = index,
+                        activeIndex = activeIndex,
+                        maxRadius = FANCY_LYRICS_FULLSCREEN_RADIUS,
+                        isBrowseMode = isBrowseMode,
+                    )
+                }
                 val isPlaceholder = line.text.isBlank()
                 val targetAlpha = if (isPlaceholder && distanceAlpha > 0f) {
                     minOf(distanceAlpha, FANCY_LYRICS_PLACEHOLDER_MAX_ALPHA)
                 } else {
                     distanceAlpha
                 }
-                val targetScale = if (isActive) {
+                val targetScale = if (isActive && !isSelectionMode) {
                     FANCY_LYRICS_ACTIVE_SCALE
                 } else {
                     FANCY_LYRICS_FULLSCREEN_INACTIVE_SCALE
@@ -1502,10 +1692,12 @@ private fun FancySyncedLyricsBody(
                     index = index,
                     line = line,
                     isActive = isActive,
+                    isLineSelected = isLineSelected,
+                    isSelectionMode = isSelectionMode,
                     targetAlpha = targetAlpha,
                     targetScale = targetScale,
                     inactiveScale = FANCY_LYRICS_FULLSCREEN_INACTIVE_SCALE,
-                    isInstantTransition = itemTransitionMode == LyricScrollMode.INSTANT,
+                    isInstantTransition = itemTransitionMode == LyricScrollMode.INSTANT || isSelectionMode,
                     expansionByIndex = expansionByIndex,
                     textStyle = lineTextStyle,
                     verticalPadding = FANCY_LYRIC_LINE_VERTICAL_PADDING_DP,
@@ -1513,7 +1705,11 @@ private fun FancySyncedLyricsBody(
                     seekToLineLabel = seekToLineLabel,
                     instrumentalGapLabel = instrumentalGapLabel,
                     onClick = {
-                        if (canTapLyricLineToSeek(isSynced = true)) {
+                        if (isSelectionMode) {
+                            if (isLineSelectable) {
+                                onToggleSelectedLine(index)
+                            }
+                        } else if (canTapLyricLineToSeek(isSynced = true)) {
                             optimisticState = setOptimisticLyricIndex(
                                 trackId = trackId,
                                 tappedIndex = index,
@@ -1523,11 +1719,22 @@ private fun FancySyncedLyricsBody(
                             onSeekToLine(line.timeMs)
                         }
                     },
+                    onLongClick = if (isLineSelectable) {
+                        {
+                            if (isSelectionMode) {
+                                onToggleSelectedLine(index)
+                            } else {
+                                onEnterSelectionWithLine(index)
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
 
-        val showJumpPill = shouldShowJumpToCurrentPill(
+        val showJumpPill = !isSelectionMode && shouldShowJumpToCurrentPill(
             isSynced = true,
             hasLines = lines.isNotEmpty(),
             isFollowing = browseState.isFollowing,
@@ -1642,6 +1849,7 @@ internal suspend fun scrollToFancyLyricLine(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FancySyncedLyricLineItem(
     trackId: Long,
@@ -1661,7 +1869,11 @@ internal fun FancySyncedLyricLineItem(
     onClick: (() -> Unit)?,
     minTouchHeight: Dp = 48.dp,
     centerAligned: Boolean = false,
+    isLineSelected: Boolean = false,
+    isSelectionMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
     val shapes = VayuThemeTokens.shapes
     val interactionSource = remember { MutableInteractionSource() }
@@ -1669,7 +1881,10 @@ internal fun FancySyncedLyricLineItem(
 
     val isPlaceholder = line.text.isBlank()
     val displayText = if (isPlaceholder) INSTRUMENTAL_PLACEHOLDER else line.text
-    val isClickable = onClick != null && targetAlpha > 0f
+    val isClickable = onClick != null && (targetAlpha > 0f || isSelectionMode)
+    val selectLineLabel = stringResource(
+        if (isLineSelected) R.string.lyrics_share_deselect_line else R.string.lyrics_share_select_line,
+    )
 
     val alphaAnim = remember(trackId, index) { Animatable(targetAlpha) }
     val scaleAnim = remember(trackId, index) { Animatable(targetScale) }
@@ -1730,15 +1945,38 @@ internal fun FancySyncedLyricLineItem(
         )
     }
 
-    val clickModifier = if (onClick != null) {
+    val clickModifier = if (onClick != null && onLongClick != null) {
+        Modifier.combinedClickable(
+            enabled = isClickable,
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button,
+            onClickLabel = if (isSelectionMode) selectLineLabel else seekToLineLabel,
+            onLongClick = onLongClick,
+            onClick = onClick,
+        )
+    } else if (onClick != null) {
         Modifier.clickable(
             enabled = isClickable,
             interactionSource = interactionSource,
             indication = null,
             role = Role.Button,
-            onClickLabel = seekToLineLabel,
+            onClickLabel = if (isSelectionMode) selectLineLabel else seekToLineLabel,
             onClick = onClick,
         )
+    } else {
+        Modifier
+    }
+
+    val selectionPillModifier = if (isLineSelected) {
+        Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = colors.accent.copy(alpha = 0.24f),
+                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                )
+            }
     } else {
         Modifier
     }
@@ -1767,10 +2005,11 @@ internal fun FancySyncedLyricLineItem(
                 }
                 translationY = shiftY
             }
+            .then(selectionPillModifier)
             .then(clickModifier)
             .semantics(mergeDescendants = true) {
-                selected = isActive
-                if (isActive) {
+                selected = if (isSelectionMode) isLineSelected else isActive
+                if (!isSelectionMode && isActive) {
                     stateDescription = currentLineLabel
                 }
                 if (isPlaceholder) {
@@ -1790,7 +2029,10 @@ internal fun FancySyncedLyricLineItem(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = verticalPadding),
+                .padding(
+                    horizontal = if (isLineSelected) 12.dp else 0.dp,
+                    vertical = verticalPadding,
+                ),
             contentAlignment = lineAlignment,
         ) {
             VayuColorText(
@@ -1832,6 +2074,10 @@ private fun SyncedLyricsBody(
     topFadeDp: Dp,
     bottomFadeDp: Dp,
     jumpPillBottomOffset: Dp,
+    isSelectionMode: Boolean = false,
+    selectedIndices: List<Int> = emptyList(),
+    onEnterSelectionWithLine: (Int) -> Unit = {},
+    onToggleSelectedLine: (Int) -> Unit = {},
     onSeekToLine: (Long) -> Unit,
 ) {
     val motion = VayuThemeTokens.motion
@@ -1906,6 +2152,7 @@ private fun SyncedLyricsBody(
         LaunchedEffect(
             activeIndex,
             followState.isFollowing,
+            isSelectionMode,
             trackId,
             lines,
             isVisible,
@@ -1922,7 +2169,7 @@ private fun SyncedLyricsBody(
                 previousHandledCenterY = -1
             }
 
-            if (!isVisible) return@LaunchedEffect
+            if (!isVisible || isSelectionMode) return@LaunchedEffect
 
             if (!followState.isFollowing) {
                 previousHandledFollowing = false
@@ -2009,24 +2256,44 @@ private fun SyncedLyricsBody(
                 contentType = { _, _ -> "synced_lyric_line" },
             ) { index, line ->
                 val isActive = index == activeIndex
+                val isLineSelectable = isSelectableLyricText(line.text)
+                val isLineSelected = isSelectionMode && selectedIndices.contains(index)
                 SyncedLyricLineItem(
                     line = line,
                     isActive = isActive,
+                    isSelectionMode = isSelectionMode,
+                    isLineSelected = isLineSelected,
+                    isLineSelectable = isLineSelectable,
                     textStyle = lineTextStyle,
                     currentLineLabel = currentLineLabel,
                     seekToLineLabel = seekToLineLabel,
                     instrumentalGapLabel = instrumentalGapLabel,
                     onClick = {
-                        if (canTapLyricLineToSeek(isSynced = true)) {
+                        if (isSelectionMode) {
+                            if (isLineSelectable) {
+                                onToggleSelectedLine(index)
+                            }
+                        } else if (canTapLyricLineToSeek(isSynced = true)) {
                             followState = reduceLyricsFollowOnTapToSeek(followState)
                             onSeekToLine(line.timeMs)
                         }
+                    },
+                    onLongClick = if (isLineSelectable) {
+                        {
+                            if (isSelectionMode) {
+                                onToggleSelectedLine(index)
+                            } else {
+                                onEnterSelectionWithLine(index)
+                            }
+                        }
+                    } else {
+                        null
                     },
                 )
             }
         }
 
-        val showJumpPill = shouldShowJumpToCurrentPill(
+        val showJumpPill = !isSelectionMode && shouldShowJumpToCurrentPill(
             isSynced = true,
             hasLines = lines.isNotEmpty(),
             isFollowing = followState.isFollowing,
@@ -2048,31 +2315,42 @@ private fun SyncedLyricsBody(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SyncedLyricLineItem(
     line: LyricsLine,
     isActive: Boolean,
+    isSelectionMode: Boolean,
+    isLineSelected: Boolean,
+    isLineSelectable: Boolean,
     textStyle: TextStyle,
     currentLineLabel: String,
     seekToLineLabel: String,
     instrumentalGapLabel: String,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
 ) {
     val colors = VayuThemeTokens.colors
     val motion = VayuThemeTokens.motion
     val shapes = VayuThemeTokens.shapes
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
+    val selectLineLabel = stringResource(
+        if (isLineSelected) R.string.lyrics_share_deselect_line else R.string.lyrics_share_select_line,
+    )
 
     val isPlaceholder = line.text.isBlank()
     val displayText = if (isPlaceholder) INSTRUMENTAL_PLACEHOLDER else line.text
 
     val targetAlpha = when {
+        isSelectionMode && isLineSelected -> 1.0f
+        isSelectionMode && isLineSelectable -> 0.78f
+        isSelectionMode -> 0.35f
         isPlaceholder && isActive -> 0.75f
         isActive -> LYRICS_ACTIVE_LINE_ALPHA
         else -> LYRICS_INACTIVE_LINE_ALPHA
     }
-    val targetScale = if (isActive) ACTIVE_LINE_SCALE else 1.0f
+    val targetScale = if (isActive && !isSelectionMode) ACTIVE_LINE_SCALE else 1.0f
 
     val animatedAlpha by animateFloatAsState(
         targetValue = targetAlpha,
@@ -2085,29 +2363,58 @@ private fun SyncedLyricLineItem(
         label = "lyricLineScale",
     )
 
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            enabled = if (isSelectionMode) isLineSelectable else canTapLyricLineToSeek(isSynced = true),
+            interactionSource = interactionSource,
+            indication = indication,
+            role = Role.Button,
+            onClickLabel = if (isSelectionMode) selectLineLabel else seekToLineLabel,
+            onLongClick = onLongClick,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.clickable(
+            enabled = if (isSelectionMode) isLineSelectable else canTapLyricLineToSeek(isSynced = true),
+            interactionSource = interactionSource,
+            indication = indication,
+            role = Role.Button,
+            onClickLabel = if (isSelectionMode) selectLineLabel else seekToLineLabel,
+            onClick = onClick,
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(shapes.smallButton)
-            .clickable(
-                enabled = canTapLyricLineToSeek(isSynced = true),
-                interactionSource = interactionSource,
-                indication = indication,
-                role = Role.Button,
-                onClickLabel = seekToLineLabel,
-                onClick = onClick,
+            .clip(if (isLineSelected) RoundedCornerShape(14.dp) else shapes.smallButton)
+            .then(
+                if (isLineSelected) {
+                    Modifier.drawBehind {
+                        drawRoundRect(
+                            color = colors.accent.copy(alpha = 0.24f),
+                            cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
             )
+            .then(clickModifier)
             .semantics(mergeDescendants = true) {
-                selected = isActive
-                if (isActive) {
+                selected = if (isSelectionMode) isLineSelected else isActive
+                if (!isSelectionMode && isActive) {
                     stateDescription = currentLineLabel
                 }
                 if (isPlaceholder) {
                     contentDescription = instrumentalGapLabel
                 }
             }
-            .padding(vertical = LYRIC_LINE_VERTICAL_PADDING_DP),
+            .padding(
+                horizontal = if (isLineSelected) 12.dp else 0.dp,
+                vertical = LYRIC_LINE_VERTICAL_PADDING_DP,
+            ),
         contentAlignment = Alignment.CenterStart,
     ) {
         VayuColorText(
@@ -2172,6 +2479,7 @@ private fun JumpToCurrentPill(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlainLyricsBody(
     lines: List<String>,
@@ -2179,7 +2487,12 @@ private fun PlainLyricsBody(
     listBottomPadding: Dp,
     topFadeDp: Dp,
     bottomFadeDp: Dp,
+    isSelectionMode: Boolean = false,
+    selectedIndices: List<Int> = emptyList(),
+    onEnterSelectionWithLine: (Int) -> Unit = {},
+    onToggleSelectedLine: (Int) -> Unit = {},
 ) {
+    val colors = VayuThemeTokens.colors
     val textSizeScale = VayuThemeTokens.lyricsTextSize.multiplier
     val lineTextStyle = remember(textSizeScale) {
         TextStyle(
@@ -2206,16 +2519,192 @@ private fun PlainLyricsBody(
             items = lines,
             key = { index, _ -> "plain_$index" },
             contentType = { _, line -> if (line.isBlank()) "plain_lyric_break" else "plain_lyric_line" },
-        ) { _, line ->
+        ) { index, line ->
             if (line.isBlank()) {
                 Spacer(modifier = Modifier.height(PLAIN_PARAGRAPH_BREAK_HEIGHT_DP))
             } else {
-                VayuColorText(
-                    text = line,
-                    style = lineTextStyle,
-                    color = { NowPlayingPrimaryWhite.copy(alpha = PLAIN_LINE_ALPHA) },
-                    modifier = Modifier.fillMaxWidth(),
+                val isLineSelectable = isSelectableLyricText(line)
+                val isLineSelected = isSelectionMode && selectedIndices.contains(index)
+                val selectLineLabel = stringResource(
+                    if (isLineSelected) R.string.lyrics_share_deselect_line else R.string.lyrics_share_select_line,
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .then(
+                            if (isLineSelected) {
+                                Modifier.drawBehind {
+                                    drawRoundRect(
+                                        color = colors.accent.copy(alpha = 0.24f),
+                                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(
+                            if (isLineSelectable) {
+                                Modifier.combinedClickable(
+                                    onClickLabel = if (isSelectionMode) selectLineLabel else null,
+                                    onLongClick = {
+                                        if (isSelectionMode) {
+                                            onToggleSelectedLine(index)
+                                        } else {
+                                            onEnterSelectionWithLine(index)
+                                        }
+                                    },
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            onToggleSelectedLine(index)
+                                        }
+                                    },
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .semantics(mergeDescendants = true) {
+                            if (isSelectionMode) {
+                                selected = isLineSelected
+                            }
+                        }
+                        .padding(
+                            horizontal = if (isLineSelected) 12.dp else 0.dp,
+                            vertical = if (isLineSelected) 6.dp else 0.dp,
+                        ),
+                ) {
+                    VayuColorText(
+                        text = line,
+                        style = lineTextStyle,
+                        color = {
+                            val alpha = when {
+                                isSelectionMode && isLineSelected -> 1.0f
+                                isSelectionMode && isLineSelectable -> 0.78f
+                                isSelectionMode -> 0.35f
+                                else -> PLAIN_LINE_ALPHA
+                            }
+                            NowPlayingPrimaryWhite.copy(alpha = alpha)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsSelectionBottomBar(
+    selectedCount: Int,
+    maxCount: Int,
+    isCreating: Boolean,
+    onCancel: () -> Unit,
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    val spacing = VayuThemeTokens.spacing
+    val cancelLabel = stringResource(R.string.action_cancel)
+    val shareLabel = stringResource(R.string.lyrics_share_button)
+    val creatingLabel = stringResource(R.string.lyrics_share_creating)
+    val countLabel = stringResource(R.string.lyrics_share_selected_count, selectedCount, maxCount)
+    val shareEnabled = selectedCount > 0 && !isCreating
+
+    GlassSurface(
+        style = GlassStyle.Floating,
+        shape = RoundedCornerShape(BOTTOM_PILL_CORNER_RADIUS_DP),
+        immersiveDark = true,
+        veilAlphaOverride = LYRICS_BOTTOM_PILL_VEIL_ALPHA,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            VayuColorText(
+                text = if (isCreating) creatingLabel else countLabel,
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = { NowPlayingPrimaryWhite },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !isCreating,
+                    modifier = Modifier
+                        .heightIn(min = spacing.minTouchTarget)
+                        .semantics { contentDescription = cancelLabel },
+                ) {
+                    Text(
+                        text = cancelLabel,
+                        color = if (isCreating) NowPlayingSecondaryWhite else NowPlayingPrimaryWhite,
+                        maxLines = 1,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = spacing.minTouchTarget)
+                        .clip(CircleShape)
+                        .drawBehind {
+                            drawRect(
+                                if (shareEnabled) {
+                                    colors.accent
+                                } else {
+                                    NowPlayingPrimaryWhite.copy(alpha = 0.16f)
+                                },
+                            )
+                        }
+                        .clickable(
+                            enabled = shareEnabled,
+                            role = Role.Button,
+                            onClick = onShare,
+                        )
+                        .semantics {
+                            contentDescription = if (isCreating) creatingLabel else shareLabel
+                        }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isCreating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = NowPlayingPrimaryWhite,
+                        )
+                    } else {
+                        Text(
+                            text = shareLabel,
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = if (shareEnabled) colors.onAccent else NowPlayingSecondaryWhite,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }

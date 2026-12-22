@@ -59,6 +59,14 @@
     <string name="lyrics_action_choose_result">Choose another result</string>
     <string name="lyrics_action_import_lrc">Import .lrc</string>
     <string name="lyrics_action_paste">Paste</string>
+    <string name="lyrics_share">Share lyrics</string>
+    <string name="lyrics_share_selected_count">%1$d of %2$d selected</string>
+    <string name="lyrics_share_max_lines">Up to 4 lines</string>
+    <string name="lyrics_share_button">Share</string>
+    <string name="lyrics_share_creating">Creating card…</string>
+    <string name="lyrics_share_select_line">Select line</string>
+    <string name="lyrics_share_deselect_line">Deselect line</string>
+    <string name="share_card_error">Couldn\'t create card</string>
     <string name="focus_exit">Exit Focus mode</string>
     <string name="focus_stopwatch">Stopwatch</string>
     <string name="focus_stopwatch_start">Start stopwatch</string>
