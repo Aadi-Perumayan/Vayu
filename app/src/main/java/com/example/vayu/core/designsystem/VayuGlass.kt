@@ -88,7 +88,7 @@ enum class SurfaceRole {
 internal object VayuGlassSpec {
     const val DYNAMIC_LIGHT_VEIL_ALPHA: Float = 0.55f
     const val SHEET_DIALOG_VEIL_ALPHA: Float = 0.90f
-    const val AMOLED_PILL_GLASS_ALPHA: Float = 0.55f
+    const val AMOLED_PILL_GLASS_ALPHA: Float = 0.70f
     const val MIN_TEXT_CONTRAST_RATIO: Float = 4.5f
     const val MIN_SECONDARY_CONTRAST_RATIO: Float = 3.0f
 
@@ -168,6 +168,22 @@ internal fun resolveControlSurfaceFill(
     glassFill
 }
 
+internal fun isAmoledGlassPillOrBar(
+    isAmoledBlack: Boolean,
+    isLight: Boolean,
+    surfaceRole: SurfaceRole,
+): Boolean = isAmoledBlack && !isLight && (surfaceRole == SurfaceRole.PILL || surfaceRole == SurfaceRole.BAR)
+
+internal fun shouldDrawGlassLightLayers(
+    isAmoledBlack: Boolean,
+    isLight: Boolean,
+    surfaceRole: SurfaceRole,
+): Boolean = !isAmoledGlassPillOrBar(
+    isAmoledBlack = isAmoledBlack,
+    isLight = isLight,
+    surfaceRole = surfaceRole,
+)
+
 internal fun resolveGlassVeilColor(
     veilToken: Color,
     isLight: Boolean,
@@ -176,7 +192,7 @@ internal fun resolveGlassVeilColor(
     isAmoledBlack: Boolean = false,
     surfaceRole: SurfaceRole = SurfaceRole.DEFAULT,
 ): Color {
-    if (isAmoledBlack && !isLight && (surfaceRole == SurfaceRole.PILL || surfaceRole == SurfaceRole.BAR)) {
+    if (isAmoledGlassPillOrBar(isAmoledBlack = isAmoledBlack, isLight = isLight, surfaceRole = surfaceRole)) {
         return Color.Black.copy(alpha = VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA)
     }
     val base = if (isLight && isDynamicPalette) {
@@ -311,6 +327,11 @@ fun Modifier.glass(
                     style = rimStroke,
                 )
             } else {
+                val drawLightLayers = shouldDrawGlassLightLayers(
+                    isAmoledBlack = colors.isAmoledBlack,
+                    isLight = colors.isLight,
+                    surfaceRole = surfaceRole,
+                )
                 val veilColor = resolveGlassVeilColor(
                     veilToken = colors.veil,
                     isLight = colors.isLight,
@@ -320,7 +341,9 @@ fun Modifier.glass(
                     surfaceRole = surfaceRole,
                 )
                 drawOutline(outline = fillOutline, color = veilColor)
-                drawOutline(outline = fillOutline, brush = sheenBrush)
+                if (drawLightLayers) {
+                    drawOutline(outline = fillOutline, brush = sheenBrush)
+                }
 
                 drawContent()
 
@@ -344,7 +367,7 @@ fun Modifier.glass(
                     )
                 }
 
-                if (topHighlightPath != null) {
+                if (drawLightLayers && topHighlightPath != null) {
                     drawPath(
                         path = topHighlightPath,
                         color = VayuGlassSpec.InnerTopHighlightColor,
@@ -416,6 +439,11 @@ fun Modifier.glassClipReveal(
                 )
                 drawPath(path = clipPath, color = flatFill)
             } else {
+                val drawLightLayers = shouldDrawGlassLightLayers(
+                    isAmoledBlack = colors.isAmoledBlack,
+                    isLight = colors.isLight,
+                    surfaceRole = surfaceRole,
+                )
                 val veilColor = resolveGlassVeilColor(
                     veilToken = colors.veil,
                     isLight = colors.isLight,
@@ -425,7 +453,9 @@ fun Modifier.glassClipReveal(
                     surfaceRole = surfaceRole,
                 )
                 drawPath(path = clipPath, color = veilColor)
-                drawPath(path = clipPath, brush = sheenBrush)
+                if (drawLightLayers) {
+                    drawPath(path = clipPath, brush = sheenBrush)
+                }
             }
 
             with(drawContext.canvas) {

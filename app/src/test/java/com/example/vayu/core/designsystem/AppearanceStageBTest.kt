@@ -8,6 +8,8 @@ import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.migrateColourSource
 import com.example.vayu.core.model.resolveColourSchemeSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppearanceStageBTest {
@@ -165,6 +167,80 @@ class AppearanceStageBTest {
                 surfaceRole = SurfaceRole.PILL,
             ),
         )
-        assertEquals(0.55f, VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA, 0.0001f)
+        assertEquals(0.70f, VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA, 0.0001f)
+        assertEquals(0f, expectedAmoledPill.red, 0.0001f)
+        assertEquals(0f, expectedAmoledPill.green, 0.0001f)
+        assertEquals(0f, expectedAmoledPill.blue, 0.0001f)
+        assertEquals(VayuGlassSpec.AMOLED_PILL_GLASS_ALPHA, expectedAmoledPill.alpha, 0.005f)
+
+        assertFalse(
+            shouldDrawGlassLightLayers(
+                isAmoledBlack = true,
+                isLight = false,
+                surfaceRole = SurfaceRole.PILL,
+            ),
+        )
+        assertFalse(
+            shouldDrawGlassLightLayers(
+                isAmoledBlack = true,
+                isLight = false,
+                surfaceRole = SurfaceRole.BAR,
+            ),
+        )
+        assertTrue(
+            shouldDrawGlassLightLayers(
+                isAmoledBlack = true,
+                isLight = false,
+                surfaceRole = SurfaceRole.DEFAULT,
+            ),
+        )
+        assertTrue(
+            shouldDrawGlassLightLayers(
+                isAmoledBlack = false,
+                isLight = false,
+                surfaceRole = SurfaceRole.PILL,
+            ),
+        )
+        assertTrue(
+            shouldDrawGlassLightLayers(
+                isAmoledBlack = false,
+                isLight = false,
+                surfaceRole = SurfaceRole.BAR,
+            ),
+        )
+        assertTrue(
+            shouldDrawGlassLightLayers(
+                isAmoledBlack = true,
+                isLight = true,
+                surfaceRole = SurfaceRole.PILL,
+            ),
+        )
+
+        val amoledFlatColors = DarkVayuColors.withAmoledBlack()
+        assertEquals(
+            AmoledSurfaceColors.SecondarySurface,
+            resolveFlatSurfaceFill(
+                colors = amoledFlatColors,
+                isFloatingOrControl = true,
+                immersiveDark = false,
+            ),
+        )
+        assertEquals(
+            1f,
+            resolveFlatSurfaceFill(
+                colors = amoledFlatColors,
+                isFloatingOrControl = true,
+                immersiveDark = false,
+            ).alpha,
+            0.0001f,
+        )
+        assertEquals(
+            AmoledSurfaceColors.PrimarySurface,
+            resolveFlatSurfaceFill(
+                colors = amoledFlatColors,
+                isFloatingOrControl = false,
+                immersiveDark = false,
+            ),
+        )
     }
 }

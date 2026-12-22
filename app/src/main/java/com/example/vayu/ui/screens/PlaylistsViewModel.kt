@@ -79,6 +79,8 @@ data class PlaylistsTabUiState(
     val isScanning: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicArtworkEnabled: Boolean = true,
+    val activePlaylistId: Long? = null,
+    val isPlaying: Boolean = false,
 )
 
 data class PlaylistsUiState(
@@ -137,7 +139,13 @@ class PlaylistsViewModel @Inject constructor(
         ) { isScanning, themeMode, dynamicArtworkEnabled ->
             Triple(isScanning, themeMode, dynamicArtworkEnabled)
         },
-    ) { playlists, smartPlaylists, isSmartListsExpanded, (isScanning, themeMode, dynamicArtworkEnabled) ->
+        combine(
+            playbackController.sourcePlaylistId,
+            playbackController.uiState.map { it.isPlaying }.distinctUntilChanged(),
+        ) { activePlaylistId, isPlaying ->
+            activePlaylistId to isPlaying
+        },
+    ) { playlists, smartPlaylists, isSmartListsExpanded, (isScanning, themeMode, dynamicArtworkEnabled), (activePlaylistId, isPlaying) ->
         PlaylistsTabUiState(
             playlists = sortPlaylistsWithPinnedFirst(playlists),
             smartPlaylists = smartPlaylists,
@@ -145,6 +153,8 @@ class PlaylistsViewModel @Inject constructor(
             isScanning = isScanning,
             themeMode = themeMode,
             dynamicArtworkEnabled = dynamicArtworkEnabled,
+            activePlaylistId = activePlaylistId,
+            isPlaying = isPlaying,
         )
     }.stateIn(
         scope = viewModelScope,

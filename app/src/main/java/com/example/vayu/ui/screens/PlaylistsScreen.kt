@@ -9,7 +9,14 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -102,6 +109,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -329,6 +337,8 @@ fun PlaylistsScreen(
                         PlaylistRowCard(
                             playlist = playlist,
                             isSelected = selectedPlaylistId != null && playlist.id == selectedPlaylistId,
+                            isActive = isPlaylistCardActive(playlist.id, tabState.activePlaylistId),
+                            isPlaying = isPlaylistCardActive(playlist.id, tabState.activePlaylistId) && tabState.isPlaying,
                             enableSharedCover = enableSharedCover,
                             dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
                             coverAppearance = coverAppearance,
@@ -429,6 +439,8 @@ fun PlaylistsScreen(
                             PlaylistRowCard(
                                 playlist = playlist,
                                 isSelected = selectedPlaylistId != null && playlist.id == selectedPlaylistId,
+                                isActive = isPlaylistCardActive(playlist.id, tabState.activePlaylistId),
+                                isPlaying = isPlaylistCardActive(playlist.id, tabState.activePlaylistId) && tabState.isPlaying,
                                 enableSharedCover = enableSharedCover,
                                 dynamicArtworkEnabled = tabState.dynamicArtworkEnabled,
                                 coverAppearance = coverAppearance,
@@ -820,6 +832,8 @@ private fun rememberPlaylistTintAnimationState(
 private fun PlaylistRowCard(
     playlist: Playlist,
     isSelected: Boolean = false,
+    isActive: Boolean = false,
+    isPlaying: Boolean = false,
     enableSharedCover: Boolean = true,
     dynamicArtworkEnabled: Boolean,
     coverAppearance: CoverAppearance,
@@ -859,11 +873,24 @@ private fun PlaylistRowCard(
         if (playlist.trackCount == 1) "1 track" else "${playlist.trackCount} tracks"
     }
 
+    val baseAccessibilityLabel = if (playlist.pinnedAt != null) {
+        "Pinned, ${playlist.name}, $countText"
+    } else {
+        "${playlist.name}, $countText"
+    }
+    val accessibilityLabel = if (isActive) {
+        "$baseAccessibilityLabel, ${if (isPlaying) "playing" else "paused"}"
+    } else {
+        baseAccessibilityLabel
+    }
+
     PlaylistCardShell(
         title = playlist.name,
         countText = countText,
-        accessibilityLabel = if (playlist.pinnedAt != null) "Pinned, ${playlist.name}, $countText" else "${playlist.name}, $countText",
+        accessibilityLabel = accessibilityLabel,
         isSelected = isSelected,
+        isActive = isActive,
+        isPlaying = isPlaying,
         showAutoBadge = false,
         isPinned = playlist.pinnedAt != null,
         tintSource = tintSource,
@@ -1410,6 +1437,8 @@ private fun PlaylistCardShell(
     countText: String,
     accessibilityLabel: String,
     isSelected: Boolean,
+    isActive: Boolean = false,
+    isPlaying: Boolean = false,
     showAutoBadge: Boolean,
     isPinned: Boolean = false,
     tintSource: PlaylistTintSource?,
@@ -1425,7 +1454,22 @@ private fun PlaylistCardShell(
     val spacing = VayuThemeTokens.spacing
     val shapes = VayuThemeTokens.shapes
     val listDensity = VayuThemeTokens.listDensity
+    val motion = VayuThemeTokens.motion
     val isLargeFontScale = LocalDensity.current.fontScale >= PLAYLIST_LARGE_FONT_SCALE_THRESHOLD
+    val highlightProgressState = animateFloatAsState(
+        targetValue = if (isActive) 1f else 0f,
+        animationSpec = if (motion.reducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = ACTIVE_PLAYLIST_HIGHLIGHT_MS, easing = FastOutSlowInEasing)
+        },
+        label = "activePlaylistHighlight",
+    )
+    val equalizerMode = resolvePlaylistEqualizerMode(
+        isActive = isActive,
+        isPlaying = isPlaying,
+        reducedMotion = motion.reducedMotion,
+    )
 
     val titleStyle = remember(typography.trackTitle) {
         typography.trackTitle.copy(
@@ -1479,6 +1523,16 @@ private fun PlaylistCardShell(
                     height = (size.height - strokePx).coerceAtLeast(0f),
                 )
                 val stroke = Stroke(width = strokePx)
+                val activeStrokePx = 1.5.dp.toPx()
+                val activeHalfStroke = activeStrokePx * 0.5f
+                val activeInnerRadiusPx = (outerRadiusPx - activeHalfStroke).coerceAtLeast(0f)
+                val activeBorderCorner = CornerRadius(activeInnerRadiusPx, activeInnerRadiusPx)
+                val activeBorderTopLeft = Offset(activeHalfStroke, activeHalfStroke)
+                val activeBorderSize = Size(
+                    width = (size.width - activeStrokePx).coerceAtLeast(0f),
+                    height = (size.height - activeStrokePx).coerceAtLeast(0f),
+                )
+                val activeStroke = Stroke(width = activeStrokePx)
                 onDrawBehind {
                     val gradientsAllowed = decorativeGradientsEnabled(
                         coverGradientEnabled = true,
@@ -1504,6 +1558,14 @@ private fun PlaylistCardShell(
                     if (isSelected) {
                         drawRect(colors.selectedFill)
                     }
+                    val highlightProgress = highlightProgressState.value
+                    if (highlightProgress > 0.001f) {
+                        drawRect(
+                            color = colors.accent.copy(
+                                alpha = ACTIVE_PLAYLIST_TINT_ALPHA * highlightProgress,
+                            ),
+                        )
+                    }
                     drawRoundRect(
                         color = if (isSelected) colors.accent else colors.border,
                         topLeft = borderTopLeft,
@@ -1511,6 +1573,17 @@ private fun PlaylistCardShell(
                         cornerRadius = borderCorner,
                         style = stroke,
                     )
+                    if (highlightProgress > 0.001f) {
+                        drawRoundRect(
+                            color = colors.accent.copy(
+                                alpha = ACTIVE_PLAYLIST_BORDER_ALPHA * highlightProgress,
+                            ),
+                            topLeft = activeBorderTopLeft,
+                            size = activeBorderSize,
+                            cornerRadius = activeBorderCorner,
+                            style = activeStroke,
+                        )
+                    }
                 }
             }
             .clickable(
@@ -1541,7 +1614,7 @@ private fun PlaylistCardShell(
                     VayuColorText(
                         text = title,
                         style = titleStyle,
-                        color = { if (isSelected) colors.accentText else colors.primaryText },
+                        color = { if (isSelected || isActive) colors.accentText else colors.primaryText },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -1562,20 +1635,32 @@ private fun PlaylistCardShell(
                     VayuColorText(
                         text = title,
                         style = titleStyle,
-                        color = { if (isSelected) colors.accentText else colors.primaryText },
+                        color = { if (isSelected || isActive) colors.accentText else colors.primaryText },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (equalizerMode != PlaylistEqualizerMode.HIDDEN) {
+                        PlaylistEqualizerIndicator(mode = equalizerMode)
+                    }
                 }
             } else {
-                VayuColorText(
-                    text = title,
-                    style = titleStyle,
-                    color = { if (isSelected) colors.accentText else colors.primaryText },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.iconGap),
+                ) {
+                    VayuColorText(
+                        text = title,
+                        style = titleStyle,
+                        color = { if (isSelected || isActive) colors.accentText else colors.primaryText },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (equalizerMode != PlaylistEqualizerMode.HIDDEN) {
+                        PlaylistEqualizerIndicator(mode = equalizerMode)
+                    }
+                }
                 if (showAutoBadge) {
                     Spacer(modifier = Modifier.height(spacing.iconGap))
                     SmartListAutoBadge(badgeStyle = badgeStyle)
@@ -1633,9 +1718,123 @@ private val SMART_LIST_ROW_COVER_SIZE = 56.dp
 private val SmartListRowCoverShape = RoundedCornerShape(14.dp)
 private val PlaylistCardShape = RoundedCornerShape(PLAYLIST_CARD_CORNER_RADIUS)
 private val PlaylistCoverShape = RoundedCornerShape(PLAYLIST_CARD_COVER_CORNER_RADIUS)
+internal const val ACTIVE_PLAYLIST_TINT_ALPHA = 0.14f
+private const val ACTIVE_PLAYLIST_BORDER_ALPHA = 0.70f
+private const val ACTIVE_PLAYLIST_HIGHLIGHT_MS = 200
 private const val PLAYLIST_TINT_MIX_ALPHA = 0.25f
 private const val PLAYLIST_TINT_FADE_DURATION_MS = 200
 private const val PLAYLIST_LARGE_FONT_SCALE_THRESHOLD = 1.5f
+
+internal enum class PlaylistEqualizerMode {
+    HIDDEN,
+    STATIC,
+    ANIMATED,
+}
+
+internal fun isPlaylistCardActive(
+    cardPlaylistId: Long,
+    activePlaylistId: Long?,
+): Boolean = activePlaylistId != null && activePlaylistId == cardPlaylistId
+
+internal fun resolvePlaylistEqualizerMode(
+    isActive: Boolean,
+    isPlaying: Boolean,
+    reducedMotion: Boolean,
+): PlaylistEqualizerMode = when {
+    !isActive || reducedMotion -> PlaylistEqualizerMode.HIDDEN
+    isPlaying -> PlaylistEqualizerMode.ANIMATED
+    else -> PlaylistEqualizerMode.STATIC
+}
+
+@Composable
+private fun PlaylistEqualizerIndicator(
+    mode: PlaylistEqualizerMode,
+    modifier: Modifier = Modifier,
+) {
+    when (mode) {
+        PlaylistEqualizerMode.ANIMATED -> AnimatedPlaylistEqualizerBars(modifier = modifier)
+        PlaylistEqualizerMode.STATIC -> StaticPlaylistEqualizerBars(modifier = modifier)
+        PlaylistEqualizerMode.HIDDEN -> Unit
+    }
+}
+
+@Composable
+private fun AnimatedPlaylistEqualizerBars(
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "activePlaylistEqualizer")
+    val bar0 = transition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 1.00f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+            initialStartOffset = StartOffset(0),
+        ),
+        label = "eqBar0",
+    )
+    val bar1 = transition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 1.00f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 710, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+            initialStartOffset = StartOffset(180),
+        ),
+        label = "eqBar1",
+    )
+    val bar2 = transition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 1.00f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 860, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+            initialStartOffset = StartOffset(340),
+        ),
+        label = "eqBar2",
+    )
+    EqualizerBarRow(
+        heights = listOf({ bar0.value }, { bar1.value }, { bar2.value }),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun StaticPlaylistEqualizerBars(
+    modifier: Modifier = Modifier,
+) {
+    EqualizerBarRow(
+        heights = listOf({ 0.40f }, { 0.90f }, { 0.60f }),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun EqualizerBarRow(
+    heights: List<() -> Float>,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VayuThemeTokens.colors
+    Row(
+        modifier = modifier.height(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        for (heightFraction in heights) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        scaleY = heightFraction().coerceIn(0.30f, 1.00f)
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    .clip(CircleShape)
+                    .drawBehind { drawRect(colors.accent) },
+            )
+        }
+    }
+}
 
 @Composable
 fun PlaylistDetailScreen(
