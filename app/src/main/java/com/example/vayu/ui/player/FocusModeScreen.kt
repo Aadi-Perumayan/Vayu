@@ -218,6 +218,7 @@ fun FocusModeScreen(
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
     onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
 ) {
     var activeOverlay by rememberSaveable { mutableStateOf(FocusOverlay.NONE) }
     var isStopwatchVisible by rememberSaveable { mutableStateOf(false) }
@@ -423,6 +424,7 @@ fun FocusModeScreen(
                     activeOverlay = toggleFocusOverlay(activeOverlay, FocusOverlay.VISUALIZER)
                 },
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipNext = onSkipNext,
                 onSkipPrevious = onSkipPrevious,
@@ -458,6 +460,7 @@ private fun FocusModeContent(
     onToggleLyricsOverlay: () -> Unit,
     onToggleVisualizerOverlay: () -> Unit,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)?,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -603,6 +606,7 @@ private fun FocusModeContent(
                                 isPlaying = playbackState.isPlaying,
                                 coverColorSample = coverColorSample,
                                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                                 modifier = Modifier.size(coverSize),
                             )
 
@@ -692,6 +696,7 @@ private fun FocusModeContent(
                             isPlaying = playbackState.isPlaying,
                             coverColorSample = coverColorSample,
                             onSampleVisualizerFrame = onSampleVisualizerFrame,
+                            onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                             modifier = Modifier.size(artSize),
                         )
                     }
@@ -831,6 +836,7 @@ private fun FocusArtworkCard(
     isPlaying: Boolean,
     coverColorSample: CoverColorSample?,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -896,6 +902,7 @@ private fun FocusArtworkCard(
                 isPlaying = isPlaying,
                 coverColorSample = coverColorSample,
                 onSampleFrame = onSampleVisualizerFrame,
+                onSampleFeatures = onSampleVisualizerFeatures,
             )
         }
     }
@@ -967,6 +974,7 @@ private fun FocusCoverVisualizerOverlay(
     isPlaying: Boolean,
     coverColorSample: CoverColorSample?,
     onSampleFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
 ) {
     FocusDimmedBlurredCoverBox(track = track, coverShape = coverShape) {
         CoverVisualizerOverlay(
@@ -975,6 +983,7 @@ private fun FocusCoverVisualizerOverlay(
             coverShape = coverShape,
             coverColorSample = coverColorSample,
             onSampleFrame = onSampleFrame,
+            onSampleFeatures = onSampleFeatures,
             modifier = Modifier.fillMaxSize(),
         )
     }

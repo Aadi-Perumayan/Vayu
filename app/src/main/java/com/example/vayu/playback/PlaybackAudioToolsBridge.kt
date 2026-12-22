@@ -93,16 +93,38 @@ class PlaybackAudioToolsBridge @Inject constructor() {
         outWaveform: FloatArray,
         isPlaying: Boolean,
     ) {
+        sampleVisualizerFrame(
+            outBands = outBands,
+            outWaveform = outWaveform,
+            outFeatures = null,
+            isPlaying = isPlaying,
+            dtMs = VisualizerFeatures.Config.DEFAULT_FRAME_DT_MS,
+            reducedMotion = false,
+        )
+    }
+
+    fun sampleVisualizerFrame(
+        outBands: FloatArray,
+        outWaveform: FloatArray,
+        outFeatures: FloatArray?,
+        isPlaying: Boolean,
+        dtMs: Float,
+        reducedMotion: Boolean,
+    ) {
         val analyzer = visualizerAnalyzer
         if (analyzer == null || !isPlaying || !isVisualizerSurfaceActive) {
             outBands.fill(0f)
             outWaveform.fill(0f)
+            outFeatures?.fill(0f)
             return
         }
         analyzer.sampleFrame(
             outBands = outBands,
             outWaveform = outWaveform,
+            outFeatures = outFeatures,
             isPlaying = true,
+            dtMs = dtMs,
+            reducedMotion = reducedMotion,
         )
     }
 

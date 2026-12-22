@@ -943,6 +943,24 @@ class PlaybackController @Inject constructor(
         )
     }
 
+    fun sampleVisualizerFrame(
+        outBands: FloatArray,
+        outWaveform: FloatArray,
+        outFeatures: FloatArray?,
+        isPlaying: Boolean,
+        dtMs: Float,
+        reducedMotion: Boolean,
+    ) {
+        audioToolsBridge.sampleVisualizerFrame(
+            outBands = outBands,
+            outWaveform = outWaveform,
+            outFeatures = outFeatures,
+            isPlaying = isPlaying,
+            dtMs = dtMs,
+            reducedMotion = reducedMotion,
+        )
+    }
+
     fun setReplayGainMode(mode: ReplayGainMode) {
         scope.launch {
             preferencesRepository.setReplayGainMode(mode)

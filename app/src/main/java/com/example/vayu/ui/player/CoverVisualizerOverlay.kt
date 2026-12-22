@@ -28,14 +28,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.playback.VisualizerAudioAnalyzer
+import com.example.vayu.playback.VisualizerFeatures
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 private const val VISUALIZER_FRAME_INTERVAL_NS = CoverVisualizerMath.FRAME_INTERVAL_NS
 private const val VISUALIZER_RING_COUNT = CoverVisualizerMath.RING_COUNT
 private const val VISUALIZER_RAW_WAVE_POINTS = VisualizerAudioAnalyzer.WAVEFORM_POINTS
 private const val VISUALIZER_WAVE_POINTS = CoverVisualizerMath.WAVE_POINT_COUNT
+private const val OUTER_RING_SEGMENTS = CoverVisualizerMath.OUTER_RING_DETAIL_SEGMENTS
 
 internal data class VisualizerResolvedPalette(
     val ringColors: List<Color>,
@@ -87,6 +92,7 @@ internal fun CoverVisualizerOverlay(
     coverShape: Shape,
     coverColorSample: CoverColorSample?,
     onSampleFrame: (outBands: FloatArray, outWaveform: FloatArray, isPlaying: Boolean) -> Unit,
+    onSampleFeatures: ((outBands: FloatArray, outWaveform: FloatArray, outFeatures: FloatArray, isPlaying: Boolean, dtMs: Float, reducedMotion: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = VayuThemeTokens.motion.reducedMotion
@@ -109,7 +115,9 @@ internal fun CoverVisualizerOverlay(
 
     val palette = remember(coverColorSample) { resolveVisualizerPalette(coverColorSample) }
     val targetBands = remember { FloatArray(VISUALIZER_RING_COUNT) }
+    val featureValues = remember { FloatArray(VisualizerFeatures.FEATURE_COUNT) }
     val bassHistory = remember { CoverVisualizerMath.BassHistoryBuffer() }
+    val ringPulsePool = remember { CoverVisualizerMath.RingPulsePool() }
     val rawWave = remember { FloatArray(VISUALIZER_RAW_WAVE_POINTS) }
     val targetWave = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
     val displayWave = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
@@ -117,46 +125,69 @@ internal fun CoverVisualizerOverlay(
     val ringRadiiScratch = remember { FloatArray(VISUALIZER_RING_COUNT) }
     val primaryWaveYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
     val secondaryWaveYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
-    val phaseState = remember { FloatArray(2) } // [0] = primaryPhase, [1] = secondaryPhase
-    val overallLevelState = remember { FloatArray(3) } // [0] = smoothedBass, [1] = overallLevel, [2] = activity
+    val primaryDisp = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val secondaryDisp = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val primaryGhostDisp = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val secondaryGhostDisp = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val primaryGhostYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val secondaryGhostYs = remember { FloatArray(VISUALIZER_WAVE_POINTS) }
+    val phaseState = remember { FloatArray(3) } // [0] = primaryPhase, [1] = secondaryPhase, [2] = trebleRipplePhase
+    val overallLevelState = remember { FloatArray(4) } // [0] = smoothedKick, [1] = overallMidsLevel, [2] = activity, [3] = prevKickOnset
+    val lastDtMsState = remember { FloatArray(1) { 1000f / CoverVisualizerMath.TARGET_FPS.toFloat() } }
+    val lastGhostTickState = remember { LongArray(1) { -1L } }
     var frameTick by remember { mutableLongStateOf(0L) }
 
-    val targetActive = isVisible && isPlaying && isResumed == 1L && !reducedMotion
+    // Under Reduce motion, keep reacting calmly while visible & playing (no pulses, bursts, or ghosts).
+    val targetActive = isVisible && isPlaying && isResumed == 1L
 
     LaunchedEffect(targetActive, reducedMotion) {
         if (reducedMotion) {
-            targetBands.fill(0f)
-            bassHistory.clear()
-            rawWave.fill(0f)
-            targetWave.fill(0f)
-            displayWave.fill(0f)
-            overallLevelState[0] = 0f
-            overallLevelState[1] = 0f
-            overallLevelState[2] = 0f
-            frameTick++
-            return@LaunchedEffect
+            ringPulsePool.clear()
+            primaryGhostDisp.fill(0f)
+            secondaryGhostDisp.fill(0f)
+            overallLevelState[3] = 0f
         }
+        val maxGhostInit = maxAbs(primaryGhostDisp, secondaryGhostDisp)
         if (CoverVisualizerMath.shouldStopVisualizerLoop(
                 targetActive = targetActive,
                 activity = overallLevelState[2],
                 smoothedBass = overallLevelState[0],
                 overallLevel = overallLevelState[1],
+                hasLivePulses = ringPulsePool.hasLivePulses(),
+                maxGhostDisp = maxGhostInit,
             )
         ) {
             targetBands.fill(0f)
+            featureValues.fill(0f)
             bassHistory.clear()
+            ringPulsePool.clear()
             rawWave.fill(0f)
             targetWave.fill(0f)
             displayWave.fill(0f)
+            primaryDisp.fill(0f)
+            secondaryDisp.fill(0f)
+            primaryGhostDisp.fill(0f)
+            secondaryGhostDisp.fill(0f)
             overallLevelState[0] = 0f
             overallLevelState[1] = 0f
             overallLevelState[2] = 0f
+            overallLevelState[3] = 0f
             frameTick++
             return@LaunchedEffect
         }
         var lastSampleNs = 0L
         val targetActivity = if (targetActive) 1f else 0f
         val defaultDtMs = 1000f / CoverVisualizerMath.TARGET_FPS.toFloat()
+        val waveLevelAlpha = if (reducedMotion) {
+            CoverVisualizerMath.REDUCED_WAVE_LEVEL_LERP_ALPHA
+        } else {
+            CoverVisualizerMath.WAVE_LEVEL_LERP_ALPHA
+        }
+        val waveSampleAlpha = if (reducedMotion) {
+            CoverVisualizerMath.REDUCED_WAVE_SAMPLE_LERP_ALPHA
+        } else {
+            CoverVisualizerMath.WAVE_SAMPLE_LERP_ALPHA
+        }
         while (true) {
             var shouldBreak = false
             withFrameNanos { frameTimeNs ->
@@ -167,6 +198,7 @@ internal fun CoverVisualizerOverlay(
                         ((frameTimeNs - lastSampleNs) / 1_000_000f).coerceIn(1f, 100f)
                     }
                     lastSampleNs = frameTimeNs
+                    lastDtMsState[0] = dtMs
 
                     val nextActivity = CoverVisualizerMath.stepActivity(
                         current = overallLevelState[2],
@@ -176,27 +208,60 @@ internal fun CoverVisualizerOverlay(
                     overallLevelState[2] = nextActivity
 
                     if (targetActive) {
-                        onSampleFrame(targetBands, rawWave, true)
+                        if (onSampleFeatures != null) {
+                            onSampleFeatures(targetBands, rawWave, featureValues, true, dtMs, reducedMotion)
+                        } else {
+                            onSampleFrame(targetBands, rawWave, true)
+                            fallbackFeaturesFromBands(targetBands, featureValues, reducedMotion)
+                        }
                     } else {
                         for (i in 0 until VISUALIZER_RING_COUNT) {
                             targetBands[i] *= CoverVisualizerMath.RELAX_SIGNAL_DECAY_FACTOR
+                        }
+                        for (i in 0 until VisualizerFeatures.FEATURE_COUNT) {
+                            featureValues[i] *= CoverVisualizerMath.RELAX_SIGNAL_DECAY_FACTOR
                         }
                         for (i in 0 until VISUALIZER_RAW_WAVE_POINTS) {
                             rawWave[i] *= CoverVisualizerMath.RELAX_SIGNAL_DECAY_FACTOR
                         }
                     }
 
-                    val shapedBass = CoverVisualizerMath.shapeBassLevel(targetBands)
-                    val nextBass = CoverVisualizerMath.smoothBassLevel(overallLevelState[0], shapedBass)
-                    overallLevelState[0] = nextBass
-                    bassHistory.push(nextBass)
-
-                    var bandSum = 0f
-                    for (i in 0 until VISUALIZER_RING_COUNT) {
-                        bandSum += targetBands[i]
+                    val kickFeature = if (onSampleFeatures != null) {
+                        featureValues[VisualizerFeatures.INDEX_KICK]
+                    } else {
+                        CoverVisualizerMath.shapeBassLevel(targetBands)
                     }
-                    val targetOverall = (bandSum / VISUALIZER_RING_COUNT.toFloat()).coerceIn(0f, 1f)
-                    overallLevelState[1] += (targetOverall - overallLevelState[1]) * CoverVisualizerMath.WAVE_LEVEL_LERP_ALPHA
+                    val nextKick = CoverVisualizerMath.smoothBassLevel(
+                        current = overallLevelState[0],
+                        target = kickFeature,
+                        reducedMotion = reducedMotion,
+                    )
+                    overallLevelState[0] = nextKick
+                    bassHistory.push(nextKick)
+
+                    // Trigger ring pulses on kickOnset rising edge (disabled under Reduce motion)
+                    val kickOnsetVal = if (reducedMotion || !targetActive) {
+                        0f
+                    } else {
+                        featureValues[VisualizerFeatures.INDEX_KICK_ONSET]
+                    }
+                    val prevKickOnset = overallLevelState[3]
+                    if (!reducedMotion &&
+                        targetActive &&
+                        kickOnsetVal >= CoverVisualizerMath.KICK_ONSET_TRIGGER_THRESHOLD &&
+                        prevKickOnset < CoverVisualizerMath.KICK_ONSET_TRIGGER_THRESHOLD
+                    ) {
+                        ringPulsePool.emit(kickOnsetVal)
+                    }
+                    overallLevelState[3] = kickOnsetVal
+                    if (!reducedMotion) {
+                        ringPulsePool.step(dtMs)
+                    } else {
+                        ringPulsePool.clear()
+                    }
+
+                    val targetMids = featureValues[VisualizerFeatures.INDEX_MIDS].coerceIn(0f, 1f)
+                    overallLevelState[1] += (targetMids - overallLevelState[1]) * waveLevelAlpha
 
                     CoverVisualizerMath.decimateAndLowPassWaveform(
                         rawWaveform = rawWave,
@@ -204,32 +269,51 @@ internal fun CoverVisualizerOverlay(
                         scratch = waveScratch,
                     )
                     for (i in 0 until VISUALIZER_WAVE_POINTS) {
-                        displayWave[i] += (targetWave[i] - displayWave[i]) * CoverVisualizerMath.WAVE_SAMPLE_LERP_ALPHA
+                        displayWave[i] += (targetWave[i] - displayWave[i]) * waveSampleAlpha
                     }
 
-                    val speedFactor = (overallLevelState[1] * nextActivity).coerceIn(0f, 1f)
-                    val phaseStep1 = CoverVisualizerMath.WAVE_PHASE_STEP_PRIMARY_BASE +
-                        CoverVisualizerMath.WAVE_PHASE_STEP_PRIMARY_BOOST * speedFactor
-                    val phaseStep2 = CoverVisualizerMath.WAVE_PHASE_STEP_SECONDARY_BASE +
-                        CoverVisualizerMath.WAVE_PHASE_STEP_SECONDARY_BOOST * speedFactor
-                    phaseState[0] = (phaseState[0] + phaseStep1) % (2f * PI.toFloat())
-                    phaseState[1] = (phaseState[1] + phaseStep2) % (2f * PI.toFloat())
+                    val ampScale = if (reducedMotion) CoverVisualizerMath.REDUCED_MOTION_AMPLITUDE else 1f
+                    val speedFactor = (overallLevelState[1] * nextActivity * ampScale).coerceIn(0f, 1f)
+                    val phaseStep1 = (
+                        CoverVisualizerMath.WAVE_PHASE_STEP_PRIMARY_BASE +
+                            CoverVisualizerMath.WAVE_PHASE_STEP_PRIMARY_BOOST * speedFactor
+                        ) * if (reducedMotion) 0.5f else 1f
+                    val phaseStep2 = (
+                        CoverVisualizerMath.WAVE_PHASE_STEP_SECONDARY_BASE +
+                            CoverVisualizerMath.WAVE_PHASE_STEP_SECONDARY_BOOST * speedFactor
+                        ) * if (reducedMotion) 0.5f else 1f
+                    val trebleVal = featureValues[VisualizerFeatures.INDEX_TREBLE].coerceIn(0f, 1f)
+                    val phaseStepTreble = (0.12f + 0.16f * trebleVal) * if (reducedMotion) 0.4f else 1f
+                    val twoPi = 2f * PI.toFloat()
+                    phaseState[0] = (phaseState[0] + phaseStep1) % twoPi
+                    phaseState[1] = (phaseState[1] + phaseStep2) % twoPi
+                    phaseState[2] = (phaseState[2] + phaseStepTreble) % twoPi
 
+                    val maxGhost = maxAbs(primaryGhostDisp, secondaryGhostDisp)
                     if (CoverVisualizerMath.shouldStopVisualizerLoop(
                             targetActive = targetActive,
                             activity = overallLevelState[2],
                             smoothedBass = overallLevelState[0],
                             overallLevel = overallLevelState[1],
+                            hasLivePulses = ringPulsePool.hasLivePulses(),
+                            maxGhostDisp = maxGhost,
                         )
                     ) {
                         targetBands.fill(0f)
+                        featureValues.fill(0f)
                         bassHistory.clear()
+                        ringPulsePool.clear()
                         rawWave.fill(0f)
                         targetWave.fill(0f)
                         displayWave.fill(0f)
+                        primaryDisp.fill(0f)
+                        secondaryDisp.fill(0f)
+                        primaryGhostDisp.fill(0f)
+                        secondaryGhostDisp.fill(0f)
                         overallLevelState[0] = 0f
                         overallLevelState[1] = 0f
                         overallLevelState[2] = 0f
+                        overallLevelState[3] = 0f
                         shouldBreak = true
                     }
                     frameTick++
@@ -244,7 +328,10 @@ internal fun CoverVisualizerOverlay(
             .fillMaxSize()
             .clip(coverShape)
             .drawWithCache {
-                val ringStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                val ringStroke = Stroke(
+                    width = CoverVisualizerMath.RING_STROKE_WIDTH_DP.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
                 val waveStroke = Stroke(
                     width = 2.75.dp.toPx(),
                     cap = StrokeCap.Round,
@@ -252,13 +339,22 @@ internal fun CoverVisualizerOverlay(
                 )
                 val primaryWavePath = Path()
                 val secondaryWavePath = Path()
+                val primaryGhostPath = Path()
+                val secondaryGhostPath = Path()
+                val outerRingPath = Path()
                 val edgeEnvelope = FloatArray(VISUALIZER_WAVE_POINTS) { i ->
                     val t = i.toFloat() / (VISUALIZER_WAVE_POINTS - 1).coerceAtLeast(1)
                     CoverVisualizerMath.waveEdgeEnvelope(t)
                 }
+                val outerCos = FloatArray(OUTER_RING_SEGMENTS) { s ->
+                    cos((2.0 * PI * s) / OUTER_RING_SEGMENTS).toFloat()
+                }
+                val outerSin = FloatArray(OUTER_RING_SEGMENTS) { s ->
+                    sin((2.0 * PI * s) / OUTER_RING_SEGMENTS).toFloat()
+                }
 
                 onDrawBehind {
-                    // Read frameTick so Compose invalidates draw phase on each ~30fps step
+                    // Read frameTick so Compose invalidates draw phase on each frame step
                     val tick = frameTick
                     if (tick < 0L) return@onDrawBehind
 
@@ -267,8 +363,15 @@ internal fun CoverVisualizerOverlay(
                     val minDim = min(w, h)
                     if (minDim <= 0f) return@onDrawBehind
 
-                    val activity = if (reducedMotion) 0f else overallLevelState[2].coerceIn(0f, 1f)
-                    val isRest = reducedMotion || activity <= 0f
+                    val activity = overallLevelState[2].coerceIn(0f, 1f)
+                    val isRest = activity <= 0f
+                    val ampScale = if (reducedMotion) CoverVisualizerMath.REDUCED_MOTION_AMPLITUDE else 1f
+                    val loudness = if (isRest) 0f else featureValues[VisualizerFeatures.INDEX_LOUDNESS].coerceIn(0f, 1f)
+                    val loudnessScale = CoverVisualizerMath.computeLoudnessScale(loudness)
+                    val treble = if (isRest) 0f else featureValues[VisualizerFeatures.INDEX_TREBLE].coerceIn(0f, 1f)
+                    val onsetBurst = if (isRest || reducedMotion) 0f else featureValues[VisualizerFeatures.INDEX_ONSET].coerceIn(0f, 1f)
+                    val brightness = if (isRest) 0f else featureValues[VisualizerFeatures.INDEX_BRIGHTNESS].coerceIn(0f, 1f)
+
                     val center = Offset(w * 0.5f, h * 0.5f)
                     CoverVisualizerMath.computeRingRadii(
                         minDim = minDim,
@@ -276,32 +379,91 @@ internal fun CoverVisualizerOverlay(
                         isRest = isRest,
                         outRadii = ringRadiiScratch,
                         activity = activity,
+                        loudnessScale = loudnessScale,
+                        amplitudeScale = ampScale,
+                        outerOnsetFlick = onsetBurst,
                     )
 
+                    // Draw expanding kickOnset ring pulses (disabled under Reduce motion)
+                    if (!reducedMotion) {
+                        val pulseStartR = minDim * CoverVisualizerMath.RING_PULSE_START_FRACTION
+                        val pulseEndR = minDim * CoverVisualizerMath.RING_PULSE_END_FRACTION
+                        val pulseColorBase = palette.ringColors[0]
+                        for (p in 0 until ringPulsePool.capacity) {
+                            if (!ringPulsePool.isActive(p)) continue
+                            val progress = ringPulsePool.getProgress(p)
+                            val strength = ringPulsePool.getStrength(p)
+                            val eased = 1f - (1f - progress) * (1f - progress)
+                            val radius = (pulseStartR + (pulseEndR - pulseStartR) * eased)
+                                .coerceAtMost(minDim * CoverVisualizerMath.MAX_RING_RADIUS_FRACTION)
+                            val fadeAlpha = ((1f - progress) * (1f - progress) * CoverVisualizerMath.RING_PULSE_ALPHA_BASE * strength)
+                                .coerceIn(0f, 1f)
+                            if (fadeAlpha > 0.01f) {
+                                drawCircle(
+                                    color = pulseColorBase.copy(alpha = fadeAlpha),
+                                    radius = radius,
+                                    center = center,
+                                    style = ringStroke,
+                                )
+                            }
+                        }
+                    }
+
+                    // Draw 5 concentric rings; outer ring picks up treble ripple detail when active
+                    val ripplePhase = phaseState[2]
+                    val maxRadius = minDim * CoverVisualizerMath.MAX_RING_RADIUS_FRACTION
                     for (i in 0 until VISUALIZER_RING_COUNT) {
                         val ringAlpha = CoverVisualizerMath.computeRingAlpha(
                             ringIndex = i,
                             bassHistory = bassHistory,
                             isRest = isRest,
-                            activity = activity,
+                            activity = activity * ampScale,
                         )
-                        drawCircle(
-                            color = palette.ringColors[i].copy(alpha = ringAlpha),
-                            radius = ringRadiiScratch[i],
-                            center = center,
-                            style = ringStroke,
-                        )
+                        val isOuterWithDetail = i == VISUALIZER_RING_COUNT - 1 && !isRest && treble > 0.02f
+                        if (isOuterWithDetail) {
+                            val rippleAmp = minDim * CoverVisualizerMath.OUTER_RING_TREBLE_RIPPLE_FRACTION *
+                                treble * activity * ampScale * (1f + 0.6f * brightness)
+                            buildDetailRingPath(
+                                path = outerRingPath,
+                                centerX = center.x,
+                                centerY = center.y,
+                                baseRadius = ringRadiiScratch[i],
+                                maxRadius = maxRadius,
+                                rippleAmp = rippleAmp,
+                                ripplePhase = ripplePhase,
+                                brightness = brightness,
+                                cosTable = outerCos,
+                                sinTable = outerSin,
+                            )
+                            drawPath(
+                                path = outerRingPath,
+                                color = palette.ringColors[i].copy(alpha = ringAlpha),
+                                style = ringStroke,
+                            )
+                        } else {
+                            drawCircle(
+                                color = palette.ringColors[i].copy(alpha = ringAlpha),
+                                radius = ringRadiiScratch[i],
+                                center = center,
+                                style = ringStroke,
+                            )
+                        }
                     }
 
                     val centerY = h * 0.5f
-                    val maxWaveAmp = h * 0.26f * activity
+                    val boundedScale = (loudnessScale * ampScale).coerceIn(0f, 1.15f)
+                    val maxWaveAmp = (h * 0.24f * activity * boundedScale)
+                        .coerceAtMost(h * CoverVisualizerMath.MAX_WAVE_AMP_HEIGHT_FRACTION)
                     val stepX = w / (VISUALIZER_WAVE_POINTS - 1).coerceAtLeast(1)
-                    val overallLevel = if (isRest) 0f else overallLevelState[1]
+                    val midsLevel = if (isRest) 0f else overallLevelState[1].coerceIn(0f, 1f)
                     val phase1 = phaseState[0]
                     val phase2 = phaseState[1]
+                    val peakSharpness = 1f - 0.35f * brightness
 
                     for (i in 0 until VISUALIZER_WAVE_POINTS) {
                         if (isRest) {
+                            primaryDisp[i] = 0f
+                            secondaryDisp[i] = 0f
                             primaryWaveYs[i] = centerY
                             secondaryWaveYs[i] = centerY
                         } else {
@@ -310,15 +472,59 @@ internal fun CoverVisualizerOverlay(
                             val env = edgeEnvelope[i]
                             val carrier1 = sin(t * 2f * PI.toFloat() * 1.75f + phase1)
                             val carrier2 = sin(t * 2f * PI.toFloat() * 2.35f + phase2)
-                            val disp1 = (sample * 0.55f + overallLevel * 0.45f * carrier1) * maxWaveAmp * env
-                            val disp2 = (-sample * 0.45f + overallLevel * 0.55f * carrier2) * (maxWaveAmp * 0.85f) * env
-                            primaryWaveYs[i] = centerY - disp1
-                            secondaryWaveYs[i] = centerY + disp2
+                            // Fine treble ripples along waves scaled by treble + brightness
+                            val rippleFreq = 7.5f + 5.5f * brightness
+                            val ripple1 = sin(t * 2f * PI.toFloat() * rippleFreq + ripplePhase) * treble * (0.16f + 0.14f * brightness)
+                            val ripple2 = sin(t * 2f * PI.toFloat() * (rippleFreq + 2f) - ripplePhase * 1.2f) * treble * (0.14f + 0.12f * brightness)
+                            // Short onset burst spiking wave peaks outward
+                            val burst = onsetBurst * 0.34f * (0.5f + 0.5f * abs(carrier1))
+
+                            val raw1 = sample * 0.50f + midsLevel * 0.50f * carrier1 + ripple1
+                            val raw2 = -sample * 0.42f + midsLevel * 0.58f * carrier2 + ripple2
+                            val shaped1 = shapeWaveSample(raw1, peakSharpness)
+                            val shaped2 = shapeWaveSample(raw2, peakSharpness)
+
+                            val maxDispPx = h * CoverVisualizerMath.MAX_WAVE_AMP_HEIGHT_FRACTION
+                            val d1 = ((shaped1 + if (shaped1 >= 0f) burst else -burst) * maxWaveAmp * env)
+                                .coerceIn(-maxDispPx, maxDispPx)
+                            val d2 = ((shaped2 + if (shaped2 >= 0f) burst * 0.8f else -burst * 0.8f) * (maxWaveAmp * 0.85f) * env)
+                                .coerceIn(-maxDispPx, maxDispPx)
+
+                            primaryDisp[i] = d1
+                            secondaryDisp[i] = d2
+                            primaryWaveYs[i] = centerY - d1
+                            secondaryWaveYs[i] = centerY + d2
                         }
                     }
 
-                    buildSmoothWavePath(primaryWavePath, primaryWaveYs, stepX)
-                    buildSmoothWavePath(secondaryWavePath, secondaryWaveYs, stepX)
+                    // Ghost trails behind horizontal lines (disabled under Reduce motion)
+                    if (!reducedMotion) {
+                        if (lastGhostTickState[0] != tick) {
+                            lastGhostTickState[0] = tick
+                            val dtMs = lastDtMsState[0]
+                            CoverVisualizerMath.updateGhostWave(primaryGhostDisp, primaryDisp, dtMs)
+                            CoverVisualizerMath.updateGhostWave(secondaryGhostDisp, secondaryDisp, dtMs)
+                        }
+                        for (i in 0 until VISUALIZER_WAVE_POINTS) {
+                            primaryGhostYs[i] = centerY - primaryGhostDisp[i]
+                            secondaryGhostYs[i] = centerY + secondaryGhostDisp[i]
+                        }
+                        buildBlendedWavePath(secondaryGhostPath, secondaryGhostYs, stepX, brightness)
+                        buildBlendedWavePath(primaryGhostPath, primaryGhostYs, stepX, brightness)
+                        drawPath(
+                            path = secondaryGhostPath,
+                            color = palette.waveSecondaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
+                            style = waveStroke,
+                        )
+                        drawPath(
+                            path = primaryGhostPath,
+                            color = palette.wavePrimaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
+                            style = waveStroke,
+                        )
+                    }
+
+                    buildBlendedWavePath(primaryWavePath, primaryWaveYs, stepX, brightness)
+                    buildBlendedWavePath(secondaryWavePath, secondaryWaveYs, stepX, brightness)
 
                     drawPath(path = secondaryWavePath, color = palette.waveSecondaryColor, style = waveStroke)
                     drawPath(path = primaryWavePath, color = palette.wavePrimaryColor, style = waveStroke)
@@ -327,25 +533,114 @@ internal fun CoverVisualizerOverlay(
     )
 }
 
-private fun buildSmoothWavePath(
+/** Smooth-to-sharp shaping controlled by brightness (0 = rounded sine, 1 = sharper peaks). */
+private fun shapeWaveSample(value: Float, exponent: Float): Float {
+    val a = abs(value)
+    if (a < 1e-4f) return 0f
+    val shaped = a.coerceAtMost(1.2f).pow(exponent)
+    return if (value >= 0f) shaped else -shaped
+}
+
+/**
+ * Builds a horizontal wave path blending continuously between smooth quadratic curves
+ * (brightness = 0) and sharper peak segments (brightness = 1). Zero allocation.
+ */
+private fun buildBlendedWavePath(
     path: Path,
     ys: FloatArray,
     stepX: Float,
+    brightness: Float,
 ) {
     path.rewind()
     val count = ys.size
     if (count == 0) return
     path.moveTo(0f, ys[0])
     if (count == 1) return
+    val sharpness = brightness.coerceIn(0f, 1f)
     for (i in 1 until count) {
         val prevX = (i - 1) * stepX
         val prevY = ys[i - 1]
         val currX = i * stepX
         val currY = ys[i]
-        val midX = (prevX + currX) * 0.5f
-        val midY = (prevY + currY) * 0.5f
-        path.quadraticTo(prevX, prevY, midX, midY)
+        if (sharpness >= 0.92f) {
+            path.lineTo(currX, currY)
+        } else {
+            val midX = (prevX + currX) * 0.5f
+            val midY = (prevY + currY) * 0.5f
+            val endX = midX + (currX - midX) * sharpness
+            val endY = midY + (currY - midY) * sharpness
+            path.quadraticTo(prevX, prevY, endX, endY)
+        }
     }
     val lastX = (count - 1) * stepX
     path.lineTo(lastX, ys[count - 1])
+}
+
+/** Builds a closed outer ring with subtle treble ripples scaled by brightness. Zero allocation. */
+private fun buildDetailRingPath(
+    path: Path,
+    centerX: Float,
+    centerY: Float,
+    baseRadius: Float,
+    maxRadius: Float,
+    rippleAmp: Float,
+    ripplePhase: Float,
+    brightness: Float,
+    cosTable: FloatArray,
+    sinTable: FloatArray,
+) {
+    path.rewind()
+    val segments = cosTable.size
+    if (segments == 0) return
+    val harmonic = if (brightness > 0.5f) 16f else 12f
+    for (s in 0 until segments) {
+        val angle = (2f * PI.toFloat() * s) / segments.toFloat()
+        val ripple = sin(angle * harmonic + ripplePhase) * rippleAmp
+        val r = (baseRadius + ripple).coerceIn(0f, maxRadius)
+        val x = centerX + cosTable[s] * r
+        val y = centerY + sinTable[s] * r
+        if (s == 0) {
+            path.moveTo(x, y)
+        } else {
+            path.lineTo(x, y)
+        }
+    }
+    path.close()
+}
+
+private fun fallbackFeaturesFromBands(
+    bands: FloatArray,
+    outFeatures: FloatArray,
+    reducedMotion: Boolean,
+) {
+    if (outFeatures.size < VisualizerFeatures.FEATURE_COUNT) return
+    val b0 = if (bands.isNotEmpty()) bands[0].coerceIn(0f, 1f) else 0f
+    val b1 = if (bands.size > 1) bands[1].coerceIn(0f, 1f) else 0f
+    val b2 = if (bands.size > 2) bands[2].coerceIn(0f, 1f) else 0f
+    val b3 = if (bands.size > 3) bands[3].coerceIn(0f, 1f) else 0f
+    val b4 = if (bands.size > 4) bands[4].coerceIn(0f, 1f) else 0f
+    outFeatures[VisualizerFeatures.INDEX_KICK] = CoverVisualizerMath.shapeBassLevel(bands)
+    outFeatures[VisualizerFeatures.INDEX_MIDS] = ((b1 + b2 + b3) / 3f).coerceIn(0f, 1f)
+    outFeatures[VisualizerFeatures.INDEX_TREBLE] = ((b3 * 0.4f + b4 * 0.6f)).coerceIn(0f, 1f)
+    outFeatures[VisualizerFeatures.INDEX_ONSET] = 0f
+    outFeatures[VisualizerFeatures.INDEX_KICK_ONSET] = 0f
+    outFeatures[VisualizerFeatures.INDEX_BRIGHTNESS] = ((b4 + b3 * 0.5f) / 1.5f).coerceIn(0f, 1f)
+    outFeatures[VisualizerFeatures.INDEX_LOUDNESS] = ((b0 + b1 + b2 + b3 + b4) / 5f).coerceIn(0f, 1f)
+    if (reducedMotion) {
+        outFeatures[VisualizerFeatures.INDEX_ONSET] = 0f
+        outFeatures[VisualizerFeatures.INDEX_KICK_ONSET] = 0f
+    }
+}
+
+private fun maxAbs(a: FloatArray, b: FloatArray): Float {
+    var m = 0f
+    for (i in a.indices) {
+        val v = abs(a[i])
+        if (v > m) m = v
+    }
+    for (i in b.indices) {
+        val v = abs(b[i])
+        if (v > m) m = v
+    }
+    return m
 }

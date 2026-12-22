@@ -310,6 +310,7 @@ fun NowPlayingScreen(
     isVisualizerLoopActive: Boolean = false,
     onToggleVisualizer: (Boolean) -> Unit = {},
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     backEnabled: Boolean = true,
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
     sourcePlaylistId: Long? = null,
@@ -475,6 +476,7 @@ fun NowPlayingScreen(
                 isVisualizerLoopActive = isVisualizerLoopActive,
                 onToggleVisualizer = onToggleVisualizer,
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                 sourcePlaylistId = sourcePlaylistId,
                 sourcePlaylistName = sourcePlaylistName,
                 onOpenSourcePlaylist = onOpenSourcePlaylist,
@@ -591,6 +593,7 @@ private fun NowPlayingScreenContent(
     isVisualizerLoopActive: Boolean = false,
     onToggleVisualizer: (Boolean) -> Unit = {},
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     sourcePlaylistId: Long? = null,
     sourcePlaylistName: String? = null,
     onOpenSourcePlaylist: (Long) -> Unit = {},
@@ -851,6 +854,7 @@ private fun NowPlayingScreenContent(
                     isVisualizerLoopActive = isVisualizerLoopActive,
                     coverColorSample = coverColorSample,
                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                     sourcePlaylistId = sourcePlaylistId,
                     sourcePlaylistName = sourcePlaylistName,
                     onOpenSourcePlaylist = onOpenSourcePlaylist,
@@ -912,6 +916,7 @@ private fun NowPlayingScreenContent(
                     isVisualizerLoopActive = isVisualizerLoopActive,
                     coverColorSample = coverColorSample,
                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                     sourcePlaylistId = sourcePlaylistId,
                     sourcePlaylistName = sourcePlaylistName,
                     onOpenSourcePlaylist = onOpenSourcePlaylist,
@@ -1003,6 +1008,7 @@ private fun NowPlayingScreenContent(
                                         isPlaying = playbackState.isPlaying,
                                         coverColorSample = coverColorSample,
                                         onSampleVisualizerFrame = onSampleVisualizerFrame,
+                                        onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -1141,6 +1147,7 @@ private fun NowPlayingScreenContent(
                                     isPlaying = playbackState.isPlaying,
                                     coverColorSample = coverColorSample,
                                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -1405,6 +1412,7 @@ private fun CoverFillPortraitLayout(
     isVisualizerLoopActive: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     sourcePlaylistId: Long? = null,
     sourcePlaylistName: String? = null,
     onOpenSourcePlaylist: (Long) -> Unit = {},
@@ -1457,6 +1465,7 @@ private fun CoverFillPortraitLayout(
                         isPlaying = playbackState.isPlaying,
                         coverColorSample = coverColorSample,
                         onSampleVisualizerFrame = onSampleVisualizerFrame,
+                        onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -1636,6 +1645,7 @@ private fun CoverFillTwoPaneLayout(
     isVisualizerLoopActive: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     sourcePlaylistId: Long? = null,
     sourcePlaylistName: String? = null,
     onOpenSourcePlaylist: (Long) -> Unit = {},
@@ -1674,6 +1684,7 @@ private fun CoverFillTwoPaneLayout(
                     isPlaying = playbackState.isPlaying,
                     coverColorSample = coverColorSample,
                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1903,6 +1914,7 @@ private fun CoverFillSharpCover(
     isPlaying: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -2078,6 +2090,7 @@ private fun CoverFillSharpCover(
                 isPlaying = isPlaying,
                 coverColorSample = coverColorSample,
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
             )
         }
     }
@@ -2660,6 +2673,7 @@ private fun NowPlayingSharedArtwork(
     isPlaying: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -2731,6 +2745,7 @@ private fun NowPlayingSharedArtwork(
                 isPlaying = isPlaying,
                 coverColorSample = coverColorSample,
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
             )
         }
     }
@@ -2744,6 +2759,7 @@ private fun NowPlayingVisualizerCoverLayer(
     isPlaying: Boolean,
     coverColorSample: CoverColorSample?,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)?,
 ) {
     val blurredState = rememberBlurredCoverState(track = track, strength = BlurredCoverStrength.MEDIUM)
     val entry = blurredState.entry
@@ -2771,6 +2787,7 @@ private fun NowPlayingVisualizerCoverLayer(
             coverShape = coverShape,
             coverColorSample = coverColorSample,
             onSampleFrame = onSampleVisualizerFrame,
+            onSampleFeatures = onSampleVisualizerFeatures,
             modifier = Modifier.fillMaxSize(),
         )
     }

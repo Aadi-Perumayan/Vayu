@@ -1637,6 +1637,9 @@ fun VayuAppScaffold(
                     isVisualizerLoopActive = isNowPlayingVisualizerActive,
                     onToggleVisualizer = { visualizerEnabled = it },
                     onSampleVisualizerFrame = playbackController::sampleVisualizerFrame,
+                    onSampleVisualizerFeatures = { bands, wave, features, playing, dtMs, reduced ->
+                        playbackController.sampleVisualizerFrame(bands, wave, features, playing, dtMs, reduced)
+                    },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@AnimatedVisibility,
                     queuePulseTick = queuePulseTick,
@@ -1773,6 +1776,9 @@ fun VayuAppScaffold(
                 onLyricsVisibilityChanged = { isFocusLyricsVisible = it },
                 onVisualizerVisibilityChanged = { isFocusVisualizerVisible = it },
                 onSampleVisualizerFrame = playbackController::sampleVisualizerFrame,
+                onSampleVisualizerFeatures = { bands, wave, features, playing, dtMs, reduced ->
+                    playbackController.sampleVisualizerFrame(bands, wave, features, playing, dtMs, reduced)
+                },
             )
         }
 
