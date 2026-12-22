@@ -21,6 +21,7 @@
     <string name="home_hero_eyebrow_just_added">JUST ADDED</string>
     <string name="home_hero_play_now">Play now</string>
     <string name="home_hero_now_playing">Now playing</string>
+    <string name="home_hero_play_random_song">Play random song</string>
     <string name="home_section_recently_added">Recently added</string>
     <string name="home_section_on_repeat">On repeat</string>
     <string name="home_section_see_all">See all</string>

@@ -162,3 +162,26 @@ fun shouldPickNewHeroBatch(
     if (lastBatchElapsedMs == null) return true
     return (nowElapsedMs - lastBatchElapsedMs) >= intervalMs
 }
+
+/**
+ * Picks one track at random from the currently drawn V stage [slots] using [random],
+ * or returns null when no tracks are drawn. Iterates in [HERO_SLOT_ORDER] so the same
+ * seed always yields the same track.
+ */
+fun pickRandomHeroTrack(
+    slots: Map<HeroSlot, Track>,
+    random: Random,
+): Track? {
+    val drawn = HERO_SLOT_ORDER.mapNotNull { slots[it] }
+    if (drawn.isEmpty()) return null
+    return drawn[random.nextInt(drawn.size)]
+}
+
+/**
+ * Returns true when the Home hero play triangle should be visible and interactive:
+ * at least one V stage track is drawn and playback is not currently playing.
+ */
+fun isHeroPlayTriangleVisible(
+    hasDrawnTracks: Boolean,
+    isPlaying: Boolean,
+): Boolean = hasDrawnTracks && !isPlaying

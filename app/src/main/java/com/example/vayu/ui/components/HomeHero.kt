@@ -109,6 +109,7 @@ fun HomeHero(
     onCoverClick: (HeroSlot, Track) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlayRandomClick: () -> Unit = {},
     showTopHeader: Boolean = true,
 ) {
     val colors = VayuThemeTokens.colors
@@ -264,9 +265,13 @@ fun HomeHero(
 
                     HomeHeroVStage(
                         selection = selection,
+                        isPlaying = isPlaying,
+                        isLightHero = isLightHero,
+                        playTriangleColor = heroPrimaryTextColor,
                         borderColor = heroBorderColor,
                         reducedMotion = motion.reducedMotion,
                         onCoverClick = onCoverClick,
+                        onPlayRandomClick = onPlayRandomClick,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = HOME_HERO_STAGE_HORIZONTAL_PADDING),
@@ -342,12 +347,29 @@ private fun HomeHeroArtworkBackdrop(
 @Composable
 private fun HomeHeroVStage(
     selection: HomeHeroSelection,
+    isPlaying: Boolean,
+    isLightHero: Boolean,
+    playTriangleColor: Color,
     borderColor: Color,
     reducedMotion: Boolean,
     onCoverClick: (HeroSlot, Track) -> Unit,
+    onPlayRandomClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val highlightedSlot = selection.highlightedSlot
+    val showPlayTriangle = isHeroPlayTriangleVisible(
+        hasDrawnTracks = !selection.isEmpty,
+        isPlaying = isPlaying,
+    )
+    val playTriangleAlpha by animateFloatAsState(
+        targetValue = if (showPlayTriangle) HOME_HERO_PLAY_TRIANGLE_ALPHA else 0f,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = HOME_HERO_PLAY_TRIANGLE_FADE_MS)
+        },
+        label = "home_hero_play_triangle_alpha",
+    )
 
     Box(
         modifier = modifier.height(HOME_HERO_STAGE_HEIGHT),
@@ -430,6 +452,60 @@ private fun HomeHeroVStage(
                     .align(Alignment.BottomCenter)
                     .zIndex(20f),
             )
+        }
+
+        if (!selection.isEmpty) {
+            val playRandomDescription = stringResource(R.string.home_hero_play_random_song)
+            val interactionSource = remember { MutableInteractionSource() }
+            val shadowColor = if (isLightHero) {
+                Color.White.copy(alpha = 0.55f)
+            } else {
+                Color.Black.copy(alpha = 0.45f)
+            }
+            val semanticsModifier = if (showPlayTriangle) {
+                Modifier.semantics { contentDescription = playRandomDescription }
+            } else {
+                Modifier.clearAndSetSemantics {}
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = HOME_HERO_PLAY_TRIANGLE_BOTTOM_OFFSET)
+                    .size(HOME_HERO_PLAY_TRIANGLE_TOUCH_SIZE)
+                    .zIndex(30f)
+                    .testTag("home_hero_play_random")
+                    .graphicsLayer { alpha = playTriangleAlpha }
+                    .then(semanticsModifier)
+                    .pressScale(interactionSource)
+                    .clickable(
+                        enabled = showPlayTriangle,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onPlayRandomClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = VayuIcons.Play,
+                    contentDescription = null,
+                    tint = shadowColor,
+                    modifier = Modifier
+                        .size(HOME_HERO_PLAY_TRIANGLE_ICON_SIZE)
+                        .offset(y = 1.5.dp)
+                        .graphicsLayer {
+                            scaleX = 1.06f
+                            scaleY = 1.06f
+                        },
+                )
+                Icon(
+                    imageVector = VayuIcons.Play,
+                    contentDescription = null,
+                    tint = playTriangleColor,
+                    modifier = Modifier.size(HOME_HERO_PLAY_TRIANGLE_ICON_SIZE),
+                )
+            }
         }
     }
 }
@@ -793,6 +869,8 @@ private const val HOME_HERO_BACKDROP_ALPHA = 0.75f
 private const val HOME_HERO_BACKDROP_CROSSFADE_MS = 500
 private const val HOME_HERO_COVER_CROSSFADE_MS = 400
 private const val HOME_HERO_PILL_FADE_MS = 220
+private const val HOME_HERO_PLAY_TRIANGLE_FADE_MS = 300
+private const val HOME_HERO_PLAY_TRIANGLE_ALPHA = 0.85f
 private const val HOME_HERO_LOGO_SCALE = 1.08f
 
 private val HOME_HERO_BACKDROP_BLUR_RADIUS = 16.dp
@@ -801,6 +879,9 @@ private val HOME_HERO_BOTTOM_PADDING = 32.dp
 private val HOME_HERO_BOTTOM_RADIUS = 24.dp
 private val HOME_HERO_SHADOW_ELEVATION = 18.dp
 private val HOME_HERO_STAGE_HEIGHT = 256.dp
+private val HOME_HERO_PLAY_TRIANGLE_BOTTOM_OFFSET = 112.dp
+private val HOME_HERO_PLAY_TRIANGLE_TOUCH_SIZE = 56.dp
+private val HOME_HERO_PLAY_TRIANGLE_ICON_SIZE = 52.dp
 private val HOME_HERO_STAGE_HORIZONTAL_PADDING = 16.dp
 private val HOME_HERO_HEADER_END_PADDING = 12.dp
 private val HOME_HERO_TOP_BAR_STAGE_GAP = 16.dp

@@ -35,6 +35,7 @@ import com.example.vayu.ui.components.HomeHeroSelection
 import com.example.vayu.ui.components.HomeHeroSessionSeed
 import com.example.vayu.ui.components.HomeHeroVariantStateHolder
 import com.example.vayu.ui.components.nextHighlightedHeroSlot
+import com.example.vayu.ui.components.pickRandomHeroTrack
 import com.example.vayu.ui.components.replaceHeroSlot
 import com.example.vayu.ui.components.selectHomeHeroVStage
 import com.example.vayu.ui.components.shouldPickNewHeroBatch
@@ -620,6 +621,17 @@ class HomeViewModel @Inject constructor(
             )
         }
         tickerWake.trySend(Unit)
+    }
+
+    fun onHeroPlayRandomClick() {
+        val picked = synchronized(heroLock) {
+            val slots = heroRuntimeState.value.selection.slots
+            val track = pickRandomHeroTrack(slots, heroRandom) ?: return
+            val slot = HERO_SLOT_ORDER.firstOrNull { slots[it]?.mediaStoreId == track.mediaStoreId }
+                ?: return
+            slot to track
+        }
+        onHeroCoverClick(picked.first, picked.second)
     }
 
     fun onHeroPlayClick(onOpenNowPlaying: () -> Unit) {

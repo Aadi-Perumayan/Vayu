@@ -132,6 +132,7 @@ fun HomeScreen(
                     currentOrLastPlayedTrack = null,
                     isPlaying = false,
                     onCoverClick = { _, _ -> },
+                    onPlayRandomClick = {},
                     onOpenSettings = onOpenSettings,
                 )
             }
@@ -142,6 +143,7 @@ fun HomeScreen(
                     currentOrLastPlayedTrack = null,
                     isPlaying = false,
                     onCoverClick = { _, _ -> },
+                    onPlayRandomClick = {},
                     onOpenSettings = onOpenSettings,
                 )
                 Spacer(modifier = Modifier.height(spacing.standard))
@@ -258,6 +260,7 @@ fun HomeScreen(
                                 currentOrLastPlayedTrack = uiState.currentOrLastPlayedTrack,
                                 isPlaying = uiState.isPlaying,
                                 onCoverClick = viewModel::onHeroCoverClick,
+                                onPlayRandomClick = viewModel::onHeroPlayRandomClick,
                                 onOpenSettings = onOpenSettings,
                                 showTopHeader = heroIsFirst,
                             )

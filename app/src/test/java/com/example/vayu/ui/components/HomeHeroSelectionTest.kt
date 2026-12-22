@@ -226,4 +226,28 @@ class HomeHeroSelectionTest {
         assertTrue(shouldPickNewHeroBatch(lastBatchElapsedMs = 10_000L, nowElapsedMs = 100_000L))
         assertTrue(shouldPickNewHeroBatch(lastBatchElapsedMs = 10_000L, nowElapsedMs = 250_000L))
     }
+
+    @Test
+    fun pickRandomHeroTrack_returnsNullForEmpty_andDrawnTrackDeterministicallyForSeed() {
+        assertNull(pickRandomHeroTrack(emptyMap(), Random(42L)))
+
+        val library = (1L..10L).map(::sampleTrack)
+        val selection = selectHomeHeroVStage(library, excludedTrackId = null, seed = 7L)
+        val drawnIds = selection.slots.values.map { it.mediaStoreId }.toSet()
+
+        val firstPick = pickRandomHeroTrack(selection.slots, Random(1234L))
+        val secondPick = pickRandomHeroTrack(selection.slots, Random(1234L))
+
+        assertNotNull(firstPick)
+        assertEquals(firstPick!!.mediaStoreId, secondPick!!.mediaStoreId)
+        assertTrue(firstPick.mediaStoreId in drawnIds)
+    }
+
+    @Test
+    fun isHeroPlayTriangleVisible_falseWhilePlayingOrEmpty_trueWhilePausedOrStopped() {
+        assertFalse(isHeroPlayTriangleVisible(hasDrawnTracks = false, isPlaying = false))
+        assertFalse(isHeroPlayTriangleVisible(hasDrawnTracks = false, isPlaying = true))
+        assertFalse(isHeroPlayTriangleVisible(hasDrawnTracks = true, isPlaying = true))
+        assertTrue(isHeroPlayTriangleVisible(hasDrawnTracks = true, isPlaying = false))
+    }
 }
