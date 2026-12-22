@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -103,6 +104,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -561,6 +563,7 @@ private fun LyricsScreenContent(
     var bottomPillHeightPx by remember { mutableIntStateOf(0) }
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val colors = VayuThemeTokens.colors
     var isSelectionMode by remember { mutableStateOf(false) }
@@ -617,10 +620,11 @@ private fun LyricsScreenContent(
         }
     }
 
-    val handleEnterSelectionWithLine: (Int) -> Unit = remember(allLyricTexts) {
+    val handleEnterSelectionWithLine: (Int) -> Unit = remember(allLyricTexts, haptic) {
         { index ->
             val text = allLyricTexts.getOrNull(index).orEmpty()
             if (isSelectableLyricText(text)) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 isSelectionMode = true
                 if (!selectionState.isSelected(index)) {
                     selectionState = selectionState.toggle(index, text).state
