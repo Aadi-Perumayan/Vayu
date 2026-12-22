@@ -178,4 +178,173 @@ interface PlaylistDao {
         }
         touchPlaylist(playlistId, updatedAtMs)
     }
+
+    @Query("SELECT COUNT(*) FROM playlists")
+    fun observePlaylistCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT COUNT(DISTINCT pt.mediaStoreId)
+        FROM playlist_tracks pt
+        INNER JOIN tracks t ON pt.mediaStoreId = t.mediaStoreId
+        WHERE t.isVisible = 1
+        """,
+    )
+    fun observeDistinctLibraryTrackCountInPlaylists(): Flow<Int>
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(t.durationMs), 0)
+        FROM tracks t
+        WHERE t.isVisible = 1
+          AND t.mediaStoreId IN (SELECT DISTINCT mediaStoreId FROM playlist_tracks)
+        """,
+    )
+    fun observeDistinctLibraryDurationInPlaylists(): Flow<Long>
+
+    @Query(
+        """
+        SELECT p.name AS name, COUNT(t.mediaStoreId) AS trackCount
+        FROM playlists p
+        LEFT JOIN playlist_tracks pt ON pt.playlistId = p.id
+        LEFT JOIN tracks t ON pt.mediaStoreId = t.mediaStoreId AND t.isVisible = 1
+        GROUP BY p.id
+        ORDER BY COUNT(t.mediaStoreId) DESC, p.updatedAtMs DESC, p.name COLLATE NOCASE ASC
+        LIMIT 1
+        """,
+    )
+    fun observeLargestPlaylist(): Flow<LargestPlaylistProjection?>
+
+    @Query(
+        """
+        SELECT
+            p.id AS playlistId,
+            p.name AS name,
+            COUNT(t.mediaStoreId) AS trackCount,
+            COALESCE(SUM(t.durationMs), 0) AS totalDurationMs
+        FROM playlists p
+        LEFT JOIN playlist_tracks pt ON pt.playlistId = p.id
+        LEFT JOIN tracks t ON pt.mediaStoreId = t.mediaStoreId AND t.isVisible = 1
+        GROUP BY p.id
+        """,
+    )
+    fun observePerPlaylistSummary(): Flow<List<PlaylistSummaryProjection>>
+
+    @Query(
+        """
+        SELECT
+            pt.playlistId AS playlistId,
+            COUNT(DISTINCT h.id) AS playCount
+        FROM (SELECT DISTINCT playlistId, mediaStoreId FROM playlist_tracks) pt
+        INNER JOIN tracks t ON pt.mediaStoreId = t.mediaStoreId AND t.isVisible = 1
+        INNER JOIN play_history h ON h.trackId = t.mediaStoreId AND h.counted = 1
+        GROUP BY pt.playlistId
+        """,
+    )
+    fun observePlaylistPlayCountsAllTime(): Flow<List<PlaylistPlayCountProjection>>
+
+    @Query(
+        """
+        SELECT
+            pt.playlistId AS playlistId,
+            COUNT(DISTINCT h.id) AS playCount
+        FROM (SELECT DISTINCT playlistId, mediaStoreId FROM playlist_tracks) pt
+        INNER JOIN tracks t ON pt.mediaStoreId = t.mediaStoreId AND t.isVisible = 1
+        INNER JOIN play_history h ON h.trackId = t.mediaStoreId AND h.counted = 1
+        WHERE h.startedAt >= :startMs AND h.startedAt < :endMs
+        GROUP BY pt.playlistId
+        """,
+    )
+    fun observePlaylistPlayCountsInRange(
+        startMs: Long,
+        endMs: Long,
+    ): Flow<List<PlaylistPlayCountProjection>>
+
+    @Query(
+        """
+        WITH track_plays AS (
+            SELECT
+                pt.playlistId AS playlistId,
+                t.mediaStoreId AS trackId,
+                t.title AS title,
+                COUNT(DISTINCT h.id) AS playCount,
+                MAX(h.startedAt) AS lastPlayedAt
+            FROM (SELECT DISTINCT playlistId, mediaStoreId FROM playlist_tracks) pt
+            INNER JOIN tracks t ON pt.mediaStoreId = t.mediaStoreId AND t.isVisible = 1
+            INNER JOIN play_history h ON h.trackId = t.mediaStoreId AND h.counted = 1
+            GROUP BY pt.playlistId, t.mediaStoreId
+        ),
+        ranked AS (
+            SELECT
+                playlistId,
+                title,
+                ROW_NUMBER() OVER (
+                    PARTITION BY playlistId
+                    ORDER BY playCount DESC, lastPlayedAt DESC, trackId DESC
+                ) AS rn
+            FROM track_plays
+        )
+        SELECT playlistId, title AS topTrackTitle
+        FROM ranked
+        WHERE rn = 1
+        """,
+    )
+    fun observePlaylistTopTracksAllTime(): Flow<List<PlaylistTopTrackProjection>>
+
+    @Query(
+        """
+        WITH track_plays AS (
+            SELECT
+                pt.playlistId AS playlistId,
+                t.mediaStoreId AS trackId,
+                t.title AS title,
+                COUNT(DISTINCT h.id) AS playCount,
+                MAX(h.startedAt) AS lastPlayedAt
+            FROM (SELECT DISTINCT playlistId, mediaStoreId FROM playlist_tracks) pt
+            INNER JOIN tracks t ON pt.mediaStoreId = t.mediaStoreId AND t.isVisible = 1
+            INNER JOIN play_history h ON h.trackId = t.mediaStoreId AND h.counted = 1
+            WHERE h.startedAt >= :startMs AND h.startedAt < :endMs
+            GROUP BY pt.playlistId, t.mediaStoreId
+        ),
+        ranked AS (
+            SELECT
+                playlistId,
+                title,
+                ROW_NUMBER() OVER (
+                    PARTITION BY playlistId
+                    ORDER BY playCount DESC, lastPlayedAt DESC, trackId DESC
+                ) AS rn
+            FROM track_plays
+        )
+        SELECT playlistId, title AS topTrackTitle
+        FROM ranked
+        WHERE rn = 1
+        """,
+    )
+    fun observePlaylistTopTracksInRange(
+        startMs: Long,
+        endMs: Long,
+    ): Flow<List<PlaylistTopTrackProjection>>
 }
+
+data class LargestPlaylistProjection(
+    val name: String,
+    val trackCount: Int,
+)
+
+data class PlaylistSummaryProjection(
+    val playlistId: Long,
+    val name: String,
+    val trackCount: Int,
+    val totalDurationMs: Long,
+)
+
+data class PlaylistPlayCountProjection(
+    val playlistId: Long,
+    val playCount: Int,
+)
+
+data class PlaylistTopTrackProjection(
+    val playlistId: Long,
+    val topTrackTitle: String,
+)

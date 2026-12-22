@@ -18,6 +18,7 @@ val EXCLUDED_BACKUP_PREFERENCE_KEYS: Set<String> = setOf(
     "has_seen_scope_explanation",
     "queue_current_index",
     "queue_position_ms",
+    "queue_source_playlist_id",
     "recap_last_shown_period",
 )
 

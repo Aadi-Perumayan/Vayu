@@ -1,6 +1,10 @@
 package com.example.vayu.ui.player
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.WindowManager
@@ -59,6 +63,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -92,6 +98,8 @@ import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuThemeTokens
 import com.example.vayu.core.designsystem.VayuTintedIcon
 import com.example.vayu.core.designsystem.pressScale
+import com.example.vayu.core.model.BedsideBatteryInfo
+import com.example.vayu.core.model.BedsideBatteryMath
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockDisplay
 import com.example.vayu.core.model.BedsideClockFormat
@@ -375,6 +383,7 @@ fun BedsideScreen(
     }
 
     val passiveTimerLabel = bedsideTimerLabel(sleepTimerState, elapsedSnapshotMs)
+    val batteryInfo = rememberBedsideBatteryInfo(context)
     val playButtonScale = rememberPlayButtonBounceScale(playbackState.isPlaying)
     val accessibilityEnabled = rememberAccessibilityEnabled()
     val wakeControls: () -> Unit = remember {
@@ -410,6 +419,8 @@ fun BedsideScreen(
     val rootInteraction = remember { MutableInteractionSource() }
     val bedsideColors = remember { BedsidePalette.toVayuColors() }
     val density = LocalDensity.current
+    val latestControlsVisible by rememberUpdatedState(controlsVisible)
+    val latestWakeControls by rememberUpdatedState(wakeControls)
 
     VayuAlwaysDarkScope(
         darkCoverPalette = null,
@@ -436,6 +447,20 @@ fun BedsideScreen(
                         }
                     }
                     .background(BedsidePalette.Background)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (!latestControlsVisible) {
+                                    val anyUp = event.changes.any { !it.pressed && it.previousPressed }
+                                    event.changes.forEach { it.consume() }
+                                    if (anyUp) {
+                                        latestWakeControls()
+                                    }
+                                }
+                            }
+                        }
+                    }
                     .clickable(
                         interactionSource = rootInteraction,
                         indication = null,
@@ -542,6 +567,7 @@ fun BedsideScreen(
                                     ) {
                                         BedsideClockBlock(
                                             clockDisplay = clockDisplay,
+                                            batteryInfo = batteryInfo,
                                             passiveTimerLabel = passiveTimerLabel,
                                         )
 
@@ -616,6 +642,7 @@ fun BedsideScreen(
                                         ) {
                                             BedsideClockBlock(
                                                 clockDisplay = clockDisplay,
+                                                batteryInfo = batteryInfo,
                                                 passiveTimerLabel = passiveTimerLabel,
                                             )
                                         }
@@ -701,8 +728,54 @@ fun BedsideScreen(
 }
 
 @Composable
+private fun rememberBedsideBatteryInfo(context: Context): BedsideBatteryInfo? {
+    var batteryInfo by remember(context) {
+        mutableStateOf(
+            readBatteryInfoFromIntent(
+                context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)),
+            ),
+        )
+    }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
+                    batteryInfo = readBatteryInfoFromIntent(intent)
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val sticky = context.registerReceiver(receiver, filter)
+        if (sticky != null) {
+            batteryInfo = readBatteryInfoFromIntent(sticky)
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    return batteryInfo
+}
+
+private fun readBatteryInfoFromIntent(intent: Intent?): BedsideBatteryInfo? {
+    if (intent == null) return null
+    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+    val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+    return BedsideBatteryMath.fromRaw(
+        level = level,
+        scale = scale,
+        status = status,
+        plugged = plugged,
+    )
+}
+
+@Composable
 private fun BedsideClockBlock(
     clockDisplay: BedsideClockDisplay,
+    batteryInfo: BedsideBatteryInfo?,
     passiveTimerLabel: String?,
 ) {
     val typography = VayuThemeTokens.typography
@@ -814,6 +887,39 @@ private fun BedsideClockBlock(
                     modifier = Modifier.padding(bottom = (8f * fitScale).dp),
                 )
             }
+        }
+    }
+
+    if (batteryInfo != null) {
+        Spacer(modifier = Modifier.height(spacing.iconGap))
+        val batteryCd = BedsideBatteryMath.contentDescription(batteryInfo)
+        Row(
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription = batteryCd
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (batteryInfo.isCharging) {
+                VayuTintedIcon(
+                    imageVector = VayuIcons.Bolt,
+                    contentDescription = null,
+                    tint = { BedsidePalette.SecondaryText },
+                    modifier = Modifier.size(12.dp),
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+            }
+            VayuColorText(
+                text = "${batteryInfo.percent}%",
+                style = typography.supportingLabel.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = { BedsidePalette.SecondaryText },
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 

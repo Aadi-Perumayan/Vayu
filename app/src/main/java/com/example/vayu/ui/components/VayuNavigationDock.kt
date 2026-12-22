@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
+import com.example.vayu.core.designsystem.SurfaceRole
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuMeshBackground
 import com.example.vayu.core.designsystem.VayuMotion
@@ -278,6 +279,7 @@ fun VayuNavigationDock(
         style = GlassStyle.Floating,
         shape = shapes.pill,
         veilAlphaOverride = veilAlphaOverride,
+        surfaceRole = SurfaceRole.BAR,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.standard)

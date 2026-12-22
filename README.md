@@ -1,4 +1,4 @@
-﻿<p align="center"><img src="docs/branding/vayu_icon_h_full.svg" width="120" alt="Vayu logo"></p>
+<p align="center"><img src="docs/branding/vayu_icon_h_full.svg" width="120" alt="Vayu logo"></p>
 
 <h1 align="center">Vayu</h1>
 
@@ -19,11 +19,22 @@
 
 Vayu plays the music already on your phone. It scans your library, plays it with Media3 ExoPlayer, and keeps everything on your device. The only network use is fetching lyrics for the song you are playing.
 
-It handles the common formats, including lossless files such as FLAC and WAV, and marks hi-res tracks (lossless, above 16-bit or above 48 kHz).
+It handles common audio formats, including MP3, M4A, OGG, Opus, FLAC and WAV, and marks hi-res tracks (lossless, above 16-bit or above 48 kHz).
 
-**Supported formats:** FLAC, MP3, M4A, OGG, OPUS, WAV.
+**Supported formats:** MP3, M4A, OGG, Opus, FLAC, WAV.
 
 ## Features
+
+### What's new in 1.0.1
+
+- Widget fixes: taps work, artwork refreshes, text fits.
+- Smoother back animations, with Artist back shrinking into its tile.
+- Stats: month browser with "All time", and a per-playlist stats card.
+- Lyrics: better positioning, a smoother Focus scroll, and a draggable seek bar.
+- Playlist name shown at the top of Now Playing, and the playing playlist highlighted in the Playlists tab.
+- Cleaner ⋮ menu, and a shuffle button on the Playlists tab.
+- Bedside: a tap only wakes the screen, and shows battery level.
+- Colour themes simplified to Wallpaper and Classic, with Glass and Flat surface styles and black AMOLED pills.
 
 - Library browsing with search, queue, shuffle and repeat
 
@@ -37,7 +48,7 @@ It handles the common formats, including lossless files such as FLAC and WAV, an
 
 - Listening stats
 
-- Colour themes: wallpaper colours or preset themes, with an AMOLED option
+- Colour themes: Wallpaper and Classic, with Glass and Flat surface styles and an AMOLED option
 
 - Reduce motion support and accessibility labels
 
@@ -67,7 +78,7 @@ It handles the common formats, including lossless files such as FLAC and WAV, an
 
 ## Install
 
-1. Download `Vayu-1.0.0.apk` from the [Releases](https://github.com/Aadi-Perumayan/Vayu/releases) page.
+1. Download `Vayu-1.0.1.apk` from the [Releases](https://github.com/Aadi-Perumayan/Vayu/releases) page.
 
 2. Open it on your phone and allow installs from your browser if asked.
 

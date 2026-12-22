@@ -28,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.vayu.core.model.CardRoundness
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DockLabelsMode
 import com.example.vayu.core.model.ListDensity
@@ -35,7 +36,7 @@ import com.example.vayu.core.model.LyricsTextSize
 import com.example.vayu.core.model.ProgressBarStyle
 import com.example.vayu.core.model.SurfaceStyle
 import com.example.vayu.core.model.ThemeMode
-import com.example.vayu.core.model.isTintCoversWithThemeEnabled
+import com.example.vayu.core.model.resolveColourSchemeSource
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.core.palette.CoverColorSample
 import com.example.vayu.core.palette.CoverPalette
@@ -110,8 +111,8 @@ fun resolveCoverAppearance(themeMode: ThemeMode): CoverAppearance {
 @Composable
 fun VayuTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    colorTheme: ColorTheme = ColorTheme.CLASSIC,
-    tintCoversWithTheme: Boolean = false,
+    colorTheme: ColorTheme = ColorTheme.WALLPAPER,
+    colourSource: ColourSource? = null,
     surfaceStyle: SurfaceStyle = SurfaceStyle.GLASS,
     amoledBlack: Boolean = false,
     listDensity: ListDensity = ListDensity.DEFAULT,
@@ -130,23 +131,29 @@ fun VayuTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    val effectiveTintWithTheme = isTintCoversWithThemeEnabled(colorTheme) && tintCoversWithTheme
+    val effectiveColourSource = colourSource ?: when (colorTheme) {
+        ColorTheme.CLASSIC -> ColourSource.TRACK
+        ColorTheme.WALLPAPER -> ColourSource.WALLPAPER
+    }
+    val effectiveBaseTheme = ColorTheme.WALLPAPER
+    val effectiveTintWithTheme = colorTheme == ColorTheme.WALLPAPER &&
+        effectiveColourSource == ColourSource.WALLPAPER
 
-    val (resolvedBaseScheme, isClassicResolved) = remember(context, colorTheme, darkTheme) {
+    val (resolvedBaseScheme, isClassicResolved) = remember(context, effectiveBaseTheme, darkTheme) {
         resolveBaseColorScheme(
             context = context,
-            colorTheme = colorTheme,
+            colorTheme = effectiveBaseTheme,
             isDark = darkTheme,
         )
     }
-    val (resolvedDarkScheme, isClassicDarkResolved) = remember(context, colorTheme) {
+    val (resolvedDarkScheme, isClassicDarkResolved) = remember(context, effectiveBaseTheme) {
         resolveBaseColorScheme(
             context = context,
-            colorTheme = colorTheme,
+            colorTheme = effectiveBaseTheme,
             isDark = true,
         )
     }
-    val baseThemeColors = remember(resolvedBaseScheme, darkTheme, isClassicResolved) {
+    val wallpaperThemeColors = remember(resolvedBaseScheme, darkTheme, isClassicResolved) {
         resolvedBaseScheme.toVayuColors(isLight = !darkTheme, isClassic = isClassicResolved)
     }
     val baseDarkThemeColors = remember(resolvedDarkScheme, isClassicDarkResolved) {
@@ -164,21 +171,23 @@ fun VayuTheme(
         }
     }
 
-    val targetColors = remember(
-        baseThemeColors,
-        amoledBlack,
-        surfaceStyle,
+    val resolvedSource = remember(
+        effectiveColourSource,
+        wallpaperThemeColors,
         dynamicPalette,
-        dynamicArtworkEnabled,
-        effectiveTintWithTheme,
+        amoledBlack,
     ) {
-        val base = when {
-            dynamicArtworkEnabled && !effectiveTintWithTheme && dynamicPalette != null -> {
-                dynamicPalette.toVayuColors()
-            }
-            else -> baseThemeColors
-        }
-        val withAmoled = if (amoledBlack && !base.isLight) {
+        resolveColourSchemeSource(
+            colourSource = effectiveColourSource,
+            wallpaperScheme = wallpaperThemeColors,
+            trackScheme = dynamicPalette?.toVayuColors(),
+            amoled = amoledBlack,
+        )
+    }
+
+    val targetColors = remember(resolvedSource, surfaceStyle) {
+        val base = resolvedSource.value
+        val withAmoled = if (resolvedSource.amoled && !base.isLight) {
             base.withAmoledBlack()
         } else {
             base
@@ -198,7 +207,7 @@ fun VayuTheme(
         ThemeTransitionTracker(
             lastDarkTheme = darkTheme,
             lastColorTheme = colorTheme,
-            lastTintCoversWithTheme = effectiveTintWithTheme,
+            lastColourSource = effectiveColourSource,
             lastSurfaceStyle = surfaceStyle,
             lastDynamicArtworkEnabled = dynamicArtworkEnabled,
             lastAmoledBlack = amoledBlack,
@@ -220,15 +229,16 @@ fun VayuTheme(
     }
 
     LaunchedEffect(targetColors, motion.reducedMotion) {
+        val sourceChanged = transitionTracker.lastColourSource != effectiveColourSource ||
+            transitionTracker.lastColorTheme != colorTheme
         val modeChanged = transitionTracker.lastDarkTheme != darkTheme ||
-            transitionTracker.lastColorTheme != colorTheme ||
-            transitionTracker.lastTintCoversWithTheme != effectiveTintWithTheme ||
+            sourceChanged ||
             transitionTracker.lastSurfaceStyle != surfaceStyle ||
             transitionTracker.lastDynamicArtworkEnabled != dynamicArtworkEnabled ||
             transitionTracker.lastAmoledBlack != amoledBlack
         transitionTracker.lastDarkTheme = darkTheme
         transitionTracker.lastColorTheme = colorTheme
-        transitionTracker.lastTintCoversWithTheme = effectiveTintWithTheme
+        transitionTracker.lastColourSource = effectiveColourSource
         transitionTracker.lastSurfaceStyle = surfaceStyle
         transitionTracker.lastDynamicArtworkEnabled = dynamicArtworkEnabled
         transitionTracker.lastAmoledBlack = amoledBlack
@@ -237,7 +247,7 @@ fun VayuTheme(
             transitionProgress.snapTo(1f)
             return@LaunchedEffect
         }
-        if (motion.reducedMotion) {
+        if (motion.reducedMotion || sourceChanged) {
             transitionProgress.snapTo(1f)
             colorState.updateFrom(targetColors)
             return@LaunchedEffect
@@ -275,8 +285,8 @@ fun VayuTheme(
         }
     }
 
-    val materialColorScheme = remember(targetColors, resolvedBaseScheme, dynamicArtworkEnabled, effectiveTintWithTheme, dynamicPalette, amoledBlack) {
-        if (dynamicArtworkEnabled && !effectiveTintWithTheme && dynamicPalette != null) {
+    val materialColorScheme = remember(targetColors, resolvedBaseScheme, resolvedSource, amoledBlack) {
+        if (resolvedSource.kind == com.example.vayu.core.model.ResolvedSchemeKind.TRACK) {
             targetColors.toMaterialColorScheme()
         } else if (amoledBlack && !targetColors.isLight) {
             targetColors.toMaterialColorScheme()
@@ -456,7 +466,7 @@ fun VayuAlwaysDarkScope(
 private class ThemeTransitionTracker(
     var lastDarkTheme: Boolean,
     var lastColorTheme: ColorTheme,
-    var lastTintCoversWithTheme: Boolean,
+    var lastColourSource: ColourSource,
     var lastSurfaceStyle: SurfaceStyle,
     var lastDynamicArtworkEnabled: Boolean,
     var lastAmoledBlack: Boolean,

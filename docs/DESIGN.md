@@ -60,7 +60,7 @@ Repository hygiene
 3. Design system
    3.1 Colors
 
-Default colour theme (`color_theme`, default `WALLPAPER`): Material You wallpaper colours (`dynamicLightColorScheme` / `dynamicDarkColorScheme`, falling back to `CLASSIC` if dynamic colour is unavailable). Additional choices: `CLASSIC` (the warm cream/brown palette below) and six single-seed accent schemes (`ACCENT_BLUE`, `ACCENT_GREEN`, `ACCENT_PURPLE`, `ACCENT_RED`, `ACCENT_ORANGE`, `ACCENT_TEAL`) with low-chroma accent-tinted neutral surfaces and >= 4.5:1 contrast for body text and button labels. An optional switch `tint_covers_with_theme` (default OFF, enabled only with `WALLPAPER`) uses the wallpaper scheme's `primaryContainer`, `secondaryContainer`, and `tertiaryContainer` to drive Home/tab and Now Playing/Lyrics glows instead of the cover sampler (skipping neutral haze).
+Colour source (`colour_source`, default `WALLPAPER`): one setting with three options — `WALLPAPER` ("Wallpaper colours", Material You dynamic scheme), `THEME` ("Colour themes", selected preset `CLASSIC` or one of six accent swatches remembered separately in `color_theme`), and `TRACK` ("Track colours", derived from the current track's artwork, falling back to `WALLPAPER` when no track or artwork is present). Legacy `theme_engine_dynamic_artwork` and `color_theme` values migrate once on read. An optional switch `tint_covers_with_theme` (default OFF, enabled only with `WALLPAPER`) uses the wallpaper scheme's `primaryContainer`, `secondaryContainer`, and `tertiaryContainer` to drive Home/tab and Now Playing/Lyrics glows instead of the cover sampler (skipping neutral haze).
 
 Classic palette:
 Element	Light	Dark

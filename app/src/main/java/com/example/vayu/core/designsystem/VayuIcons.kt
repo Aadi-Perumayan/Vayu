@@ -1289,6 +1289,20 @@ object VayuIcons {
         }
     }
 
+    val Bolt: ImageVector by lazy {
+        vayuIcon(name = "Bolt") {
+            filledPath {
+                moveTo(13.2f, 2.5f)
+                lineTo(5.8f, 13.2f)
+                lineTo(11.3f, 13.2f)
+                lineTo(10.5f, 21.5f)
+                lineTo(18.2f, 10.6f)
+                lineTo(12.6f, 10.6f)
+                close()
+            }
+        }
+    }
+
     private inline fun vayuIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

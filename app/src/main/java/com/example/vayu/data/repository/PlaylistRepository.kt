@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import com.example.vayu.core.model.Playlist
 import com.example.vayu.core.model.PlaylistInfoState
+import com.example.vayu.core.model.PlaylistStatsRow
 import com.example.vayu.core.model.PlaylistTrackEntry
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.sortPlaylistStatsRows
 import com.example.vayu.data.local.db.PlaylistDao
 import com.example.vayu.data.local.db.PlaylistEntity
 import com.example.vayu.data.local.db.toDomainEntry
@@ -13,10 +15,20 @@ import com.example.vayu.data.local.db.toDomainPlaylist
 import com.example.vayu.data.local.db.toPlaylistTrackEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class PlaylistStatistics(
+    val playlistCount: Int = 0,
+    val distinctTrackCount: Int = 0,
+    val totalDurationMs: Long = 0L,
+    val largestPlaylistName: String? = null,
+    val largestPlaylistTrackCount: Int = 0,
+)
 
 data class PlaylistDetails(
     val playlist: Playlist,
@@ -33,6 +45,9 @@ sealed interface PlaylistCoverUpdate {
 interface PlaylistRepository {
     fun observePlaylists(): Flow<List<Playlist>>
     fun observePlaylistDetails(playlistId: Long): Flow<PlaylistDetails?>
+    fun observePlaylistStats(): Flow<PlaylistStatistics> = flowOf(PlaylistStatistics())
+    fun observePerPlaylistStats(startMs: Long? = null, endMs: Long? = null): Flow<List<PlaylistStatsRow>> =
+        flowOf(emptyList())
     suspend fun createPlaylist(name: String, description: String?): Long
     suspend fun renamePlaylist(playlistId: Long, name: String, description: String?)
     suspend fun updatePlaylist(
@@ -74,6 +89,55 @@ class PlaylistRepositoryImpl @Inject constructor(
                 )
             }
         }
+
+    override fun observePlaylistStats(): Flow<PlaylistStatistics> =
+        combine(
+            playlistDao.observePlaylistCount(),
+            playlistDao.observeDistinctLibraryTrackCountInPlaylists(),
+            playlistDao.observeDistinctLibraryDurationInPlaylists(),
+            playlistDao.observeLargestPlaylist(),
+        ) { playlistCount, distinctTracks, totalDurationMs, largest ->
+            PlaylistStatistics(
+                playlistCount = playlistCount,
+                distinctTrackCount = distinctTracks,
+                totalDurationMs = totalDurationMs,
+                largestPlaylistName = largest?.name,
+                largestPlaylistTrackCount = largest?.trackCount ?: 0,
+            )
+        }
+
+    override fun observePerPlaylistStats(startMs: Long?, endMs: Long?): Flow<List<PlaylistStatsRow>> {
+        val playCountsFlow = if (startMs != null && endMs != null) {
+            playlistDao.observePlaylistPlayCountsInRange(startMs = startMs, endMs = endMs)
+        } else {
+            playlistDao.observePlaylistPlayCountsAllTime()
+        }
+        val topTracksFlow = if (startMs != null && endMs != null) {
+            playlistDao.observePlaylistTopTracksInRange(startMs = startMs, endMs = endMs)
+        } else {
+            playlistDao.observePlaylistTopTracksAllTime()
+        }
+        return combine(
+            playlistDao.observePerPlaylistSummary(),
+            playCountsFlow,
+            topTracksFlow,
+        ) { summaries, playCounts, topTracks ->
+            val playsByPlaylist = playCounts.associateBy({ it.playlistId }, { it.playCount })
+            val topByPlaylist = topTracks.associateBy({ it.playlistId }, { it.topTrackTitle })
+            sortPlaylistStatsRows(
+                summaries.map { summary ->
+                    PlaylistStatsRow(
+                        playlistId = summary.playlistId,
+                        name = summary.name,
+                        trackCount = summary.trackCount,
+                        totalDurationMs = summary.totalDurationMs,
+                        playCount = playsByPlaylist[summary.playlistId] ?: 0,
+                        topTrackTitle = topByPlaylist[summary.playlistId]?.takeIf { it.isNotBlank() },
+                    )
+                },
+            )
+        }
+    }
 
     override suspend fun createPlaylist(name: String, description: String?): Long =
         withContext(Dispatchers.IO) {

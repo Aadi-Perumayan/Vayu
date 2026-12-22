@@ -36,10 +36,13 @@ class VisualizerAudioAnalyzer(
     private val fftReal = FloatArray(FFT_SIZE)
     private val fftImag = FloatArray(FFT_SIZE)
     private val rawWindow = FloatArray(FFT_SIZE)
+    private val spectrumMagnitudes = FloatArray(FFT_SIZE / 2)
     private val rawBands = FloatArray(BAND_COUNT)
     private val smoothedBands = FloatArray(BAND_COUNT)
     private val waveformOut = FloatArray(WAVEFORM_POINTS)
     private var runningPeak: Float = MIN_PEAK_FLOOR
+
+    val features: VisualizerFeatures = VisualizerFeatures(maxBins = FFT_SIZE / 2)
 
     fun setSampleRate(rateHz: Int) {
         if (rateHz > 0) {
@@ -57,8 +60,10 @@ class VisualizerAudioAnalyzer(
         writeIndex.set(0L)
         ringBuffer.fill(0f)
         runningPeak = MIN_PEAK_FLOOR
+        spectrumMagnitudes.fill(0f)
         smoothedBands.fill(0f)
         waveformOut.fill(0f)
+        features.reset()
     }
 
     /**
@@ -90,6 +95,10 @@ class VisualizerAudioAnalyzer(
         return endIndex > 0L
     }
 
+    fun copyFeatures(outFeatures: FloatArray) {
+        features.copyTo(outFeatures)
+    }
+
     /**
      * Computes 5 smoothed log-band levels (0..1) and [WAVEFORM_POINTS] waveform samples (-1..1)
      * into caller-provided arrays (zero per-frame heap allocation).
@@ -99,6 +108,29 @@ class VisualizerAudioAnalyzer(
         outWaveform: FloatArray,
         isPlaying: Boolean,
     ) {
+        sampleFrame(
+            outBands = outBands,
+            outWaveform = outWaveform,
+            outFeatures = null,
+            isPlaying = isPlaying,
+            dtMs = VisualizerFeatures.Config.DEFAULT_FRAME_DT_MS,
+            reducedMotion = false,
+        )
+    }
+
+    /**
+     * Computes 5 smoothed log-band levels (0..1), [WAVEFORM_POINTS] waveform samples (-1..1),
+     * and optional [VisualizerFeatures.FEATURE_COUNT] derived audio features (0..1) into
+     * caller-provided arrays with zero per-frame heap allocation.
+     */
+    fun sampleFrame(
+        outBands: FloatArray,
+        outWaveform: FloatArray,
+        outFeatures: FloatArray?,
+        isPlaying: Boolean,
+        dtMs: Float = VisualizerFeatures.Config.DEFAULT_FRAME_DT_MS,
+        reducedMotion: Boolean = false,
+    ) {
         if (!isPlaying) {
             for (i in 0 until min(outBands.size, BAND_COUNT)) {
                 smoothedBands[i] = smoothBand(smoothedBands[i], 0f)
@@ -107,6 +139,16 @@ class VisualizerAudioAnalyzer(
             for (i in 0 until outWaveform.size) {
                 outWaveform[i] = 0f
             }
+            features.update(
+                magnitudes = spectrumMagnitudes,
+                sampleRateHz = sampleRateHz,
+                rmsEnergy = 0f,
+                dtMs = dtMs,
+                isPlaying = false,
+                reducedMotion = reducedMotion,
+                fftSize = FFT_SIZE,
+            )
+            if (outFeatures != null) features.copyTo(outFeatures)
             return
         }
 
@@ -117,14 +159,46 @@ class VisualizerAudioAnalyzer(
                 outBands[i] = smoothedBands[i]
             }
             outWaveform.fill(0f)
+            features.update(
+                magnitudes = spectrumMagnitudes,
+                sampleRateHz = sampleRateHz,
+                rmsEnergy = 0f,
+                dtMs = dtMs,
+                isPlaying = true,
+                reducedMotion = reducedMotion,
+                fftSize = FFT_SIZE,
+            )
+            if (outFeatures != null) features.copyTo(outFeatures)
             return
         }
 
+        var windowSumSq = 0.0
         for (i in 0 until FFT_SIZE) {
-            fftReal[i] = rawWindow[i] * hannWindow[i]
+            val s = rawWindow[i]
+            windowSumSq += s.toDouble() * s.toDouble()
+            fftReal[i] = s * hannWindow[i]
             fftImag[i] = 0f
         }
+        val frameRms = sqrt(windowSumSq / FFT_SIZE.toDouble()).toFloat()
         fftRadix2(fftReal, fftImag)
+
+        // Reuse single-sided magnitude buffer (scale accounts for Hann window coherent gain ~0.5)
+        val magScale = 2f / FFT_SIZE.toFloat()
+        val halfN = FFT_SIZE / 2
+        for (bin in 0 until halfN) {
+            spectrumMagnitudes[bin] = hypot(fftReal[bin].toDouble(), fftImag[bin].toDouble()).toFloat() * magScale
+        }
+
+        features.update(
+            magnitudes = spectrumMagnitudes,
+            sampleRateHz = sampleRateHz,
+            rmsEnergy = frameRms,
+            dtMs = dtMs,
+            isPlaying = true,
+            reducedMotion = reducedMotion,
+            fftSize = FFT_SIZE,
+        )
+        if (outFeatures != null) features.copyTo(outFeatures)
 
         computeBandMagnitudes(
             fftReal = fftReal,

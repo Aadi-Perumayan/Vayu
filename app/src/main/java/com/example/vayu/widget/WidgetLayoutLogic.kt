@@ -36,4 +36,28 @@ object WidgetLayoutLogic {
     }
 
     fun pillCornerRadiusDp(heightDp: Float): Float = (heightDp / 2f).coerceAtLeast(0f)
+
+    /** Side length of the square inscribed in a circle of [diameterDp]. */
+    fun circleInscribedSquareDp(diameterDp: Float): Float = (diameterDp * 0.70f).coerceAtLeast(0f)
+
+    /** Margin from the circle edge to the inscribed square on each side. */
+    fun circleInscribedMarginDp(diameterDp: Float): Float = (diameterDp * 0.15f).coerceAtLeast(0f)
+
+    /** Stepped font size (sp) so Glance text stays inside the circular widget's inscribed square. */
+    fun circleTextSizeSp(text: String, isTitle: Boolean): Float {
+        val len = text.length
+        return if (isTitle) {
+            when {
+                len <= 12 -> 13f
+                len <= 18 -> 11f
+                else -> 9.5f
+            }
+        } else {
+            when {
+                len <= 12 -> 11f
+                len <= 18 -> 10f
+                else -> 9f
+            }
+        }
+    }
 }

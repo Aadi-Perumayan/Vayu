@@ -10,7 +10,16 @@ enum class SurfaceStyle(
     companion object {
         val DEFAULT: SurfaceStyle = GLASS
 
-        fun fromStoredValue(raw: String?): SurfaceStyle =
-            entries.firstOrNull { it.storedValue == raw || it.name == raw } ?: DEFAULT
+        fun fromStoredValue(raw: String?): SurfaceStyle {
+            if (raw.isNullOrBlank()) return DEFAULT
+            return when (raw.trim().uppercase()) {
+                "GLASS", "CLASSIC" -> GLASS
+                "FLAT", "WALLPAPER" -> FLAT
+                else -> entries.firstOrNull {
+                    it.storedValue.equals(raw.trim(), ignoreCase = true) ||
+                        it.name.equals(raw.trim(), ignoreCase = true)
+                } ?: DEFAULT
+            }
+        }
     }
 }

@@ -13,6 +13,7 @@ import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.CardRoundness
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DefaultExclusionItem
@@ -68,7 +69,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorTheme: ColorTheme = ColorTheme.DEFAULT,
-    val tintCoversWithTheme: Boolean = false,
+    val colourSource: ColourSource = ColourSource.DEFAULT,
     val surfaceStyle: SurfaceStyle = SurfaceStyle.DEFAULT,
     val listDensity: ListDensity = ListDensity.DEFAULT,
     val cardRoundness: CardRoundness = CardRoundness.DEFAULT,
@@ -129,7 +130,7 @@ data class BackupUiState(
 private data class BaseSettingsSnapshot(
     val themeMode: ThemeMode,
     val colorTheme: ColorTheme,
-    val tintCoversWithTheme: Boolean,
+    val colourSource: ColourSource,
     val surfaceStyle: SurfaceStyle,
     val dynamicArtworkEnabled: Boolean,
     val resumePlaybackEnabled: Boolean,
@@ -199,6 +200,7 @@ class SettingsViewModel @Inject constructor(
 
     private val _backupState = MutableStateFlow(BackupUiState())
     val backupState: StateFlow<BackupUiState> = _backupState
+    val lastPlaybackError: StateFlow<String?> = audioToolsBridge.lastPlaybackError
 
     private val folderStats = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val isLoadingFolders = MutableStateFlow(false)
@@ -262,10 +264,10 @@ class SettingsViewModel @Inject constructor(
         combine(
             preferencesRepository.themeMode,
             preferencesRepository.colorTheme,
-            preferencesRepository.tintCoversWithTheme,
+            preferencesRepository.colourSource,
             preferencesRepository.surfaceStyle,
-        ) { themeMode, colorTheme, tintCoversWithTheme, surfaceStyle ->
-            BaseAppearanceTuple(themeMode, colorTheme, tintCoversWithTheme, surfaceStyle)
+        ) { themeMode, colorTheme, colourSource, surfaceStyle ->
+            BaseAppearanceTuple(themeMode, colorTheme, colourSource, surfaceStyle)
         },
         preferencesRepository.dynamicArtworkEnabled,
         combine(
@@ -278,7 +280,7 @@ class SettingsViewModel @Inject constructor(
         BaseSettingsSnapshot(
             themeMode = appearance.themeMode,
             colorTheme = appearance.colorTheme,
-            tintCoversWithTheme = appearance.tintCoversWithTheme,
+            colourSource = appearance.colourSource,
             surfaceStyle = appearance.surfaceStyle,
             dynamicArtworkEnabled = dynamicArtwork,
             resumePlaybackEnabled = resumePair.first,
@@ -462,7 +464,7 @@ class SettingsViewModel @Inject constructor(
         SettingsUiState(
             themeMode = base.themeMode,
             colorTheme = base.colorTheme,
-            tintCoversWithTheme = base.tintCoversWithTheme,
+            colourSource = base.colourSource,
             surfaceStyle = base.surfaceStyle,
             listDensity = extraOptions.listDensity,
             cardRoundness = extraOptions.cardRoundness,
@@ -539,9 +541,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setTintCoversWithTheme(enabled: Boolean) {
+    fun setColourSource(source: ColourSource) {
         viewModelScope.launch {
-            preferencesRepository.setTintCoversWithTheme(enabled)
+            preferencesRepository.setColourSource(source)
         }
     }
 
@@ -1078,7 +1080,7 @@ class SettingsViewModel @Inject constructor(
     private data class BaseAppearanceTuple(
         val themeMode: ThemeMode,
         val colorTheme: ColorTheme,
-        val tintCoversWithTheme: Boolean,
+        val colourSource: ColourSource,
         val surfaceStyle: SurfaceStyle,
     )
 

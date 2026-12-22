@@ -5,7 +5,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.Environment
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -60,7 +60,7 @@ internal const val BLUR_SOURCE_MAX_DIM_PX = 144
 internal const val BLUR_RADIUS_PX = 5
 internal const val BLUR_BOX_PASSES = 2
 internal const val BLURRED_COVER_CACHE_MAX_ENTRIES = 6
-internal const val BLUR_CROSSFADE_DURATION_MS = 420
+internal const val BLUR_CROSSFADE_DURATION_MS = 180
 internal const val COVER_FILL_BASE_SCRIM_ALPHA = 0.20f
 internal const val MESH_BASE_SCRIM_ALPHA = 0.14f
 internal const val MIN_BACKGROUND_CONTRAST_RATIO = 4.6f
@@ -570,7 +570,7 @@ private fun LuminousZoneMeshBackdrop(
             } else {
                 val tweenSpec = tween<Float>(
                     durationMillis = BLUR_CROSSFADE_DURATION_MS,
-                    easing = EaseOut,
+                    easing = FastOutSlowInEasing,
                 )
                 fadeIn(tweenSpec) togetherWith fadeOut(tweenSpec)
             }
@@ -663,8 +663,6 @@ internal fun rememberBlurredCoverState(
             return@LaunchedEffect
         }
 
-        loadedState = BlurredBackdropState(coverKey = coverKey, entry = null)
-
         val request = ImageRequest.Builder(context)
             .data(
                 TrackArtworkRequest(
@@ -703,8 +701,10 @@ internal fun rememberBlurredCoverState(
 
     return if (loadedState.coverKey == coverKey) {
         loadedState
-    } else {
+    } else if (cachedEntry != null) {
         BlurredBackdropState(coverKey = coverKey, entry = cachedEntry)
+    } else {
+        loadedState
     }
 }
 
@@ -731,7 +731,7 @@ internal fun BlurredCoverBackdrop(
                 } else {
                     val spec = tween<Float>(
                         durationMillis = BLUR_CROSSFADE_DURATION_MS,
-                        easing = EaseOut,
+                        easing = FastOutSlowInEasing,
                     )
                     fadeIn(spec) togetherWith fadeOut(spec)
                 }

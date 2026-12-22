@@ -20,8 +20,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TrackLyricsEntity::class,
         SavedPositionEntity::class,
         LyricsOffsetEntity::class,
+        TrackFingerprintEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 @TypeConverters(PlayHistoryConverters::class)
@@ -36,6 +37,7 @@ abstract class VayuDatabase : RoomDatabase() {
     abstract fun lyricsDao(): LyricsDao
     abstract fun savedPositionDao(): SavedPositionDao
     abstract fun lyricsOffsetDao(): LyricsOffsetDao
+    abstract fun trackFingerprintDao(): TrackFingerprintDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -289,6 +291,28 @@ abstract class VayuDatabase : RoomDatabase() {
                         `title` TEXT NOT NULL,
                         `artist` TEXT NOT NULL,
                         `durationMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `track_fingerprint` (
+                        `trackId` INTEGER NOT NULL,
+                        `bassShare` REAL NOT NULL,
+                        `midShare` REAL NOT NULL,
+                        `trebleShare` REAL NOT NULL,
+                        `onsetRate` REAL NOT NULL,
+                        `onsetRegularity` REAL NOT NULL,
+                        `dynamicRange` REAL NOT NULL,
+                        `avgLoudness` REAL NOT NULL,
+                        `version` INTEGER NOT NULL,
+                        `measuredAt` INTEGER NOT NULL,
                         PRIMARY KEY(`trackId`)
                     )
                     """.trimIndent(),

@@ -12,11 +12,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -47,6 +49,8 @@ import com.example.vayu.core.model.SavedPositionPolicy
 import com.example.vayu.core.model.SleepTimerMath
 import com.example.vayu.core.model.SleepTimerMode
 import com.example.vayu.core.model.SleepTimerState
+import com.example.vayu.data.local.db.TrackFingerprintDao
+import com.example.vayu.data.local.db.TrackFingerprintEntity
 import com.example.vayu.data.repository.PreferencesRepository
 import com.example.vayu.widget.VayuWidgetUpdater
 import com.example.vayu.widget.WidgetProgressLogic
@@ -91,6 +95,9 @@ class VayuPlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var widgetUpdater: VayuWidgetUpdater
+
+    @Inject
+    lateinit var trackFingerprintDao: TrackFingerprintDao
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
@@ -186,6 +193,49 @@ class VayuPlaybackService : MediaSessionService() {
             analyzer = visualizerAudioProcessor.analyzer,
             setCollectionEnabled = visualizerAudioProcessor::setCollectionEnabled,
         )
+        audioToolsBridge.registerFingerprintPersistence(
+            onLoad = { trackId ->
+                serviceScope.launch(Dispatchers.IO) {
+                    val entity = runCatching { trackFingerprintDao.getByTrackId(trackId) }.getOrNull()
+                    val fp = entity
+                        ?.takeIf { it.version >= TrackFingerprint.CURRENT_VERSION }
+                        ?.let {
+                            TrackFingerprint(
+                                bassShare = it.bassShare,
+                                midShare = it.midShare,
+                                trebleShare = it.trebleShare,
+                                onsetRate = it.onsetRate,
+                                onsetRegularity = it.onsetRegularity,
+                                dynamicRange = it.dynamicRange,
+                                avgLoudness = it.avgLoudness,
+                                version = it.version,
+                            )
+                        }
+                    audioToolsBridge.onFingerprintLoaded(trackId, fp)
+                }
+            },
+            onSave = { trackId, fp ->
+                val measuredAt = System.currentTimeMillis()
+                serviceScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        trackFingerprintDao.upsert(
+                            TrackFingerprintEntity(
+                                trackId = trackId,
+                                bassShare = fp.bassShare,
+                                midShare = fp.midShare,
+                                trebleShare = fp.trebleShare,
+                                onsetRate = fp.onsetRate,
+                                onsetRegularity = fp.onsetRegularity,
+                                dynamicRange = fp.dynamicRange,
+                                avgLoudness = fp.avgLoudness,
+                                version = fp.version,
+                                measuredAt = measuredAt,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -273,6 +323,7 @@ class VayuPlaybackService : MediaSessionService() {
         sleepFadeMultiplier = 1f
         audioToolsBridge.updateSleepTimerState(SleepTimerState())
         audioToolsBridge.registerPresetReader(null)
+        audioToolsBridge.unregisterFingerprintPersistence()
         audioToolsBridge.unregisterVisualizerTap()
         unregisterAudioDeviceCallback()
         clearPendingAutoResume()
@@ -889,6 +940,10 @@ class VayuPlaybackService : MediaSessionService() {
             if (isPlaying) {
                 consecutiveErrorSkips = 0
                 syncTrackerTrackIfNeeded(player)
+                val currentTrackId = track?.mediaStoreId ?: -1L
+                if (currentTrackId > 0L) {
+                    audioToolsBridge.ensureVisualizerTrack(currentTrackId)
+                }
                 playSessionTracker.onIsPlayingChanged(true)
                 schedulePlayThresholdTimer(player)
                 startPositionCheckpointLoop(player)
@@ -1023,6 +1078,7 @@ class VayuPlaybackService : MediaSessionService() {
             updateReplayGainForCurrentItem(player)
             playThresholdJob?.cancel()
             val track = mediaItem?.let(MediaItemMapper::toTrack)
+            audioToolsBridge.onVisualizerTrackChanged(track?.mediaStoreId ?: -1L)
             val durationMs = resolvePlayerDurationMs(player, track)
             widgetUpdater.onPlaybackStateChanged(
                 track = track,
@@ -1103,6 +1159,9 @@ class VayuPlaybackService : MediaSessionService() {
                 }
             }
             if (!isRestoringState && reason == Player.DISCONTINUITY_REASON_SEEK && player != null) {
+                if (newPosition.positionMs < oldPosition.positionMs) {
+                    audioToolsBridge.onVisualizerBackwardSeek()
+                }
                 clearPendingAutoResume()
                 persistStateAsync(player)
                 if (sleepTimerState.isActive && sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
@@ -1114,6 +1173,17 @@ class VayuPlaybackService : MediaSessionService() {
                     durationMs = resolvePlayerDurationMs(player, track),
                 )
             }
+        }
+
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            val player = mediaSession?.player ?: return
+            val track = player.currentMediaItem?.let(MediaItemMapper::toTrack)
+            widgetUpdater.onPlaybackStateChanged(
+                track = track,
+                isPlaying = player.isPlaying,
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                durationMs = resolvePlayerDurationMs(player, track),
+            )
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -1130,31 +1200,40 @@ class VayuPlaybackService : MediaSessionService() {
             }
         }
 
+        @OptIn(UnstableApi::class)
         override fun onPlayerError(error: PlaybackException) {
             val player = mediaSession?.player ?: return
-            val failedTitle = player.currentMediaItem?.mediaMetadata?.title?.toString()
-                ?.takeIf { it.isNotBlank() } ?: "audio file"
+            val codeName = error.errorCodeName
+            Log.w("VayuPlaybackService", "Player error: $codeName")
+            audioToolsBridge.recordPlaybackError(codeName, java.time.Instant.now().toString())
 
-            val reasonPrefix = when (error.errorCode) {
-                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "Skipped missing file"
-                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "Skipped unsupported format"
-                else -> "Skipped corrupt file"
-            }
+            val wasPlaying = player.playWhenReady || player.isPlaying
+            val isAudioTrackError = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED
 
             consecutiveErrorSkips++
-            val totalItems = player.mediaItemCount
-            if (totalItems > 1 && consecutiveErrorSkips < totalItems && player.hasNextMediaItem()) {
-                persistenceManager.emitQuietMessage("$reasonPrefix: $failedTitle")
-                player.seekToNextMediaItem()
-                player.prepare()
-                player.play()
-            } else {
-                persistenceManager.emitQuietMessage("$reasonPrefix: $failedTitle")
-                consecutiveErrorSkips = 0
-                player.pause()
+            if (consecutiveErrorSkips <= 2) {
+                runCatching {
+                    player.playbackParameters = PlaybackParameters.DEFAULT
+                }
+                sessionAudioEffectsController.release()
+                if (isAudioTrackError) {
+                    runCatching { player.stop() }
+                }
+                runCatching {
+                    player.prepare()
+                    if (wasPlaying) {
+                        player.play()
+                    }
+                }
+                return
             }
+
+            persistenceManager.emitQuietMessage("Playback problem. Try again.")
+            consecutiveErrorSkips = 0
+            runCatching { player.pause() }
         }
     }
 

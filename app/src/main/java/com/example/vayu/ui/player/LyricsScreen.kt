@@ -1,7 +1,8 @@
 package com.example.vayu.ui.player
 
-import androidx.activity.compose.BackHandler
+import android.os.SystemClock
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.graphics.toArgb
@@ -67,6 +68,7 @@ import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -299,17 +301,24 @@ internal fun computeFancyLyricsCenteringMetrics(
     listViewportHeightPx: Int,
     topOverlayPx: Int = 0,
     bottomOverlayPx: Int = 0,
+    anchorFraction: Float = 0.5f,
 ): FancyLyricsCenteringMetrics {
     val safeViewport = listViewportHeightPx.coerceAtLeast(0)
     val safeTop = topOverlayPx.coerceIn(0, safeViewport)
     val safeBottom = bottomOverlayPx.coerceIn(0, (safeViewport - safeTop).coerceAtLeast(0))
     val visibleHeight = (safeViewport - safeTop - safeBottom).coerceAtLeast(0)
-    val halfVisible = visibleHeight / 2
+    val clampedAnchor = anchorFraction.coerceIn(0f, 1f)
+    val anchorOffset = if (clampedAnchor == 0.5f) {
+        visibleHeight / 2
+    } else {
+        (visibleHeight * clampedAnchor).roundToInt().coerceIn(0, visibleHeight)
+    }
+    val bottomClearance = visibleHeight - anchorOffset
     return FancyLyricsCenteringMetrics(
         visibleHeightPx = visibleHeight,
-        targetCenterYInListViewportPx = safeTop + halfVisible,
-        topPaddingPx = safeTop + halfVisible,
-        bottomPaddingPx = safeBottom + halfVisible,
+        targetCenterYInListViewportPx = safeTop + anchorOffset,
+        topPaddingPx = safeTop + anchorOffset,
+        bottomPaddingPx = safeBottom + bottomClearance,
     )
 }
 
@@ -523,6 +532,32 @@ fun LyricsScreen(
     }
 }
 
+internal data class SeekDragHoldState(
+    val isDragging: Boolean = false,
+    val holdTargetMs: Long? = null,
+    val holdStartedAtMs: Long = 0L,
+    val dragFraction: Float? = null,
+) {
+    val isActive: Boolean
+        get() = isDragging || holdTargetMs != null
+}
+
+internal fun shouldReleaseSeekHold(
+    holdTargetMs: Long?,
+    holdStartedAtMs: Long,
+    playerPositionMs: Long,
+    nowElapsedMs: Long,
+    toleranceMs: Long = SEEK_HOLD_MATCH_TOLERANCE_MS,
+    maxHoldMs: Long = SEEK_HOLD_MAX_DURATION_MS,
+): Boolean {
+    if (holdTargetMs == null) return false
+    if (abs(playerPositionMs - holdTargetMs) <= toleranceMs) return true
+    return (nowElapsedMs - holdStartedAtMs) >= maxHoldMs
+}
+
+internal const val SEEK_HOLD_MATCH_TOLERANCE_MS = 500L
+internal const val SEEK_HOLD_MAX_DURATION_MS = 1_000L
+
 @Composable
 private fun LyricsScreenContent(
     track: Track,
@@ -679,6 +714,13 @@ private fun LyricsScreenContent(
         }
     }
 
+    val isScrubbingState = remember(trackId) { mutableStateOf(false) }
+    val dragFractionState = remember(trackId) { mutableStateOf<Float?>(null) }
+    val scrubPositionMsState = remember(trackId) { mutableLongStateOf(0L) }
+    val seekHoldTargetMsState = remember(trackId) { mutableStateOf<Long?>(null) }
+    val seekHoldStartedAtMsState = remember(trackId) { mutableLongStateOf(0L) }
+    val seekScope = rememberCoroutineScope()
+
     val observedPositionMsState = remember(trackId) {
         mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
     }
@@ -698,18 +740,34 @@ private fun LyricsScreenContent(
     LaunchedEffect(trackId, playbackState.isPlaying, isVisible, safeDurationMs) {
         val pos = positionMsFlow.value.coerceAtLeast(0L)
         observedPositionMsState.longValue = pos
-        displayedSecondMsState.longValue = pos
-        val frac = if (safeDurationMs > 0L) {
-            (pos.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
+        if (!isScrubbingState.value && seekHoldTargetMsState.value == null) {
+            displayedSecondMsState.longValue = pos
+            val frac = if (safeDurationMs > 0L) {
+                (pos.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            progressAnimatable.snapTo(frac)
         }
-        progressAnimatable.snapTo(frac)
+    }
+
+    // Release post-seek hold after timeout even if player ticks stop (e.g. while paused).
+    LaunchedEffect(trackId, seekHoldTargetMsState.value, seekHoldStartedAtMsState.longValue) {
+        val targetMs = seekHoldTargetMsState.value ?: return@LaunchedEffect
+        val remainingMs = (SEEK_HOLD_MAX_DURATION_MS - (SystemClock.elapsedRealtime() - seekHoldStartedAtMsState.longValue))
+            .coerceAtLeast(0L)
+        if (remainingMs > 0L) {
+            delay(remainingMs)
+        }
+        if (!isScrubbingState.value && seekHoldTargetMsState.value == targetMs) {
+            seekHoldTargetMsState.value = null
+            dragFractionState.value = null
+        }
     }
 
     // Snap progress immediately after a manual line tap without overwriting observedPositionMsState with a stale flow value.
     LaunchedEffect(manualSeekTick) {
-        if (manualSeekTick <= 0L) return@LaunchedEffect
+        if (manualSeekTick <= 0L || isScrubbingState.value || seekHoldTargetMsState.value != null) return@LaunchedEffect
         val pos = observedPositionMsState.longValue
         val frac = if (safeDurationMs > 0L) {
             (pos.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
@@ -735,6 +793,22 @@ private fun LyricsScreenContent(
             positionMsFlow.collectLatest { positionMs ->
                 val clampedPos = positionMs.coerceAtLeast(0L)
                 observedPositionMsState.longValue = clampedPos
+                if (isScrubbingState.value) return@collectLatest
+                val holdTarget = seekHoldTargetMsState.value
+                if (holdTarget != null) {
+                    if (shouldReleaseSeekHold(
+                            holdTargetMs = holdTarget,
+                            holdStartedAtMs = seekHoldStartedAtMsState.longValue,
+                            playerPositionMs = clampedPos,
+                            nowElapsedMs = SystemClock.elapsedRealtime(),
+                        )
+                    ) {
+                        seekHoldTargetMsState.value = null
+                        dragFractionState.value = null
+                    } else {
+                        return@collectLatest
+                    }
+                }
                 if ((clampedPos / 1000L) != (displayedSecondMsState.longValue / 1000L)) {
                     displayedSecondMsState.longValue = clampedPos
                 }
@@ -1019,9 +1093,54 @@ private fun LyricsScreenContent(
                         }
                         LyricsFloatingGlassPill(
                             isPlaying = playbackState.isPlaying,
+                            isVisible = isVisible,
                             durationMs = safeDurationMs,
-                            progressFractionProvider = { progressAnimatable.value },
-                            displayedSecondMsState = displayedSecondMsState,
+                            isScrubbingProvider = { isScrubbingState.value },
+                            scrubPositionMsProvider = { scrubPositionMsState.longValue },
+                            progressFractionProvider = {
+                                dragFractionState.value ?: progressAnimatable.value
+                            },
+                            displayedPositionMsProvider = {
+                                if (isScrubbingState.value || seekHoldTargetMsState.value != null) {
+                                    scrubPositionMsState.longValue
+                                } else {
+                                    displayedSecondMsState.longValue
+                                }
+                            },
+                            onSeekPreview = { previewMs ->
+                                isScrubbingState.value = true
+                                seekHoldTargetMsState.value = null
+                                scrubPositionMsState.longValue = previewMs
+                                dragFractionState.value = if (safeDurationMs > 0L) {
+                                    (previewMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                            },
+                            onSeekFinished = { targetMs ->
+                                val clamped = targetMs.coerceIn(0L, safeDurationMs)
+                                val targetFrac = if (safeDurationMs > 0L) {
+                                    (clamped.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                isScrubbingState.value = false
+                                scrubPositionMsState.longValue = clamped
+                                displayedSecondMsState.longValue = clamped
+                                dragFractionState.value = targetFrac
+                                seekHoldTargetMsState.value = clamped
+                                seekHoldStartedAtMsState.longValue = SystemClock.elapsedRealtime()
+                                onSeekTo(clamped)
+                                seekScope.launch {
+                                    progressAnimatable.snapTo(targetFrac)
+                                }
+                            },
+                            onSeekCancel = {
+                                isScrubbingState.value = false
+                                seekHoldTargetMsState.value = null
+                                dragFractionState.value = null
+                                displayedSecondMsState.longValue = observedPositionMsState.longValue
+                            },
                             onSkipPrevious = onSkipPrevious,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
@@ -1530,6 +1649,7 @@ private fun FancySyncedLyricsBody(
                 listViewportHeightPx = viewportHeightPx,
                 topOverlayPx = 0,
                 bottomOverlayPx = 0,
+                anchorFraction = CURRENT_LINE_ANCHOR_FRACTION,
             )
         }
         val topPaddingDp = with(density) { centeringMetrics.topPaddingPx.toDp() }
@@ -1582,6 +1702,7 @@ private fun FancySyncedLyricsBody(
                     listViewportHeightPx = layoutViewportHeight,
                     topOverlayPx = 0,
                     bottomOverlayPx = 0,
+                    anchorFraction = CURRENT_LINE_ANCHOR_FRACTION,
                 )
             }
 
@@ -2142,6 +2263,7 @@ private fun SyncedLyricsBody(
                 listViewportHeightPx = viewportHeightPx,
                 topOverlayPx = 0,
                 bottomOverlayPx = 0,
+                anchorFraction = CURRENT_LINE_ANCHOR_FRACTION,
             )
         }
         val topPaddingDp = with(density) { centeringMetrics.topPaddingPx.toDp() }
@@ -2194,6 +2316,7 @@ private fun SyncedLyricsBody(
                     listViewportHeightPx = layoutViewportHeight,
                     topOverlayPx = 0,
                     bottomOverlayPx = 0,
+                    anchorFraction = CURRENT_LINE_ANCHOR_FRACTION,
                 )
             }
 
@@ -2740,14 +2863,21 @@ internal fun Modifier.lyricsVerticalEdgeFade(
 @Composable
 private fun LyricsFloatingGlassPill(
     isPlaying: Boolean,
+    isVisible: Boolean,
     durationMs: Long,
+    isScrubbingProvider: () -> Boolean,
+    scrubPositionMsProvider: () -> Long,
     progressFractionProvider: () -> Float,
-    displayedSecondMsState: MutableLongState,
+    displayedPositionMsProvider: () -> Long,
+    onSeekPreview: (Long) -> Unit,
+    onSeekFinished: (Long) -> Unit,
+    onSeekCancel: () -> Unit,
     onSkipPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = VayuThemeTokens.motion
     val playButtonScale = rememberPlayButtonBounceScale(isPlaying)
     val prevCd = stringResource(R.string.now_playing_previous)
     val nextCd = stringResource(R.string.now_playing_next)
@@ -2762,48 +2892,35 @@ private fun LyricsFloatingGlassPill(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(PROGRESS_RAIL_HEIGHT_DP)
-                    .semantics {
-                        val pos = displayedSecondMsState.longValue
-                        val frac = if (durationMs > 0L) {
-                            (pos.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        progressBarRangeInfo = ProgressBarRangeInfo(
-                            current = frac,
-                            range = 0f..1f,
-                        )
-                        stateDescription = formatSeekStateDescription(pos, durationMs)
-                    },
-            ) {
-                val railHeightPx = size.height
-                val corner = CornerRadius(railHeightPx * 0.5f, railHeightPx * 0.5f)
-                drawRoundRect(
-                    color = NowPlayingSeekTrackWhite,
-                    topLeft = Offset.Zero,
-                    size = size,
-                    cornerRadius = corner,
+            Box(modifier = Modifier.fillMaxWidth()) {
+                NowPlayingFlatSeekBar(
+                    durationMs = durationMs,
+                    progressFractionProvider = progressFractionProvider,
+                    displayPositionMsProvider = displayedPositionMsProvider,
+                    trackColorProvider = { NowPlayingSeekTrackWhite },
+                    activeColorProvider = { NowPlayingPrimaryWhite },
+                    restHeight = PROGRESS_RAIL_HEIGHT_DP,
+                    dragHeight = PROGRESS_RAIL_DRAG_HEIGHT_DP,
+                    isAnimatingWave = isPlaying && isVisible && !motion.reducedMotion,
+                    onSeekPreview = onSeekPreview,
+                    onSeekFinished = onSeekFinished,
+                    onSeekCancel = onSeekCancel,
+                    seekBarContentDescription = "Seek bar",
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                val fraction = progressFractionProvider().coerceIn(0f, 1f)
-                val fillWidth = (size.width * fraction).coerceIn(0f, size.width)
-                if (fillWidth > 0f) {
-                    drawRoundRect(
-                        color = NowPlayingPrimaryWhite,
-                        topLeft = Offset.Zero,
-                        size = Size(fillWidth, railHeightPx),
-                        cornerRadius = corner,
-                    )
-                }
+                LyricsScrubTimeOverlay(
+                    isScrubbingProvider = isScrubbingProvider,
+                    scrubPositionMsProvider = scrubPositionMsProvider,
+                    durationMs = durationMs,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -2883,6 +3000,42 @@ private fun LyricsLoadingState(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LyricsScrubTimeOverlay(
+    isScrubbingProvider: () -> Boolean,
+    scrubPositionMsProvider: () -> Long,
+    durationMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    if (!isScrubbingProvider()) return
+    val scrubMs = scrubPositionMsProvider()
+    val tabularTimeStyle = remember {
+        TextStyle(
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+        )
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        VayuColorText(
+            text = formatTime(scrubMs),
+            style = tabularTimeStyle,
+            color = { NowPlayingTimesWhite },
+            maxLines = 1,
+        )
+        VayuColorText(
+            text = formatRemainingTime(scrubMs, durationMs),
+            style = tabularTimeStyle,
+            color = { NowPlayingTimesWhite },
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun LyricsMessageState(
     title: String,
@@ -3029,6 +3182,8 @@ internal const val LYRICS_INACTIVE_LINE_ALPHA = 0.45f
 internal const val LYRICS_COVER_FILL_TINT_ALPHA = 0.72f
 internal const val LYRICS_BOTTOM_PILL_VEIL_ALPHA = 0.72f
 
+internal const val CURRENT_LINE_ANCHOR_FRACTION = 0.38f
+
 internal const val FANCY_LYRICS_FULLSCREEN_ACTIVE_FONT_SIZE_SP = 28f
 internal const val FANCY_LYRICS_FULLSCREEN_INACTIVE_FONT_SIZE_SP = 19f
 internal const val FANCY_LYRICS_FULLSCREEN_LINE_HEIGHT_SP = 36f
@@ -3076,6 +3231,7 @@ private val BOTTOM_CONTROLS_HORIZONTAL_PADDING_DP = 20.dp
 private val BOTTOM_CONTROLS_BOTTOM_PADDING_DP = 12.dp
 private val BOTTOM_PILL_CORNER_RADIUS_DP = 28.dp
 private val PROGRESS_RAIL_HEIGHT_DP = 3.dp
+private val PROGRESS_RAIL_DRAG_HEIGHT_DP = 8.dp
 private val BOTTOM_PILL_SKIP_TOUCH_SIZE_DP = 72.dp
 private val BOTTOM_PILL_SKIP_ICON_SIZE_DP = 48.dp
 private val BOTTOM_PILL_PLAY_TOUCH_SIZE_DP = 80.dp

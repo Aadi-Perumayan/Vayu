@@ -170,5 +170,113 @@ class CoverVisualizerMathTest {
         assertFalse(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = 0f, smoothedBass = 0f, overallLevel = eps * 2f))
         assertTrue(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = eps, smoothedBass = eps, overallLevel = eps))
         assertTrue(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = 0f, smoothedBass = 0f, overallLevel = 0f))
+        assertFalse(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = 0f, smoothedBass = 0f, overallLevel = 0f, hasLivePulses = true))
+        assertFalse(CoverVisualizerMath.shouldStopVisualizerLoop(targetActive = false, activity = 0f, smoothedBass = 0f, overallLevel = 0f, maxGhostDisp = 1f))
+    }
+
+    @Test
+    fun ringPulsePool_capsAtCapacityAndExpiresSmoothly() {
+        val pool = CoverVisualizerMath.RingPulsePool(capacity = 6)
+        assertFalse(pool.hasLivePulses())
+        repeat(8) { pool.emit(1f) }
+        assertTrue(pool.hasLivePulses())
+        var activeCount = 0
+        for (i in 0 until pool.capacity) {
+            if (pool.isActive(i)) activeCount++
+        }
+        assertEquals(6, activeCount)
+
+        pool.step(dtMs = CoverVisualizerMath.RING_PULSE_DURATION_MS * 0.5f)
+        assertTrue(pool.hasLivePulses())
+        pool.step(dtMs = CoverVisualizerMath.RING_PULSE_DURATION_MS * 0.6f)
+        assertFalse(pool.hasLivePulses())
+    }
+
+    @Test
+    fun updateGhostWave_followsAwayInstantlyAndEasesBackSlowly() {
+        val ghost = FloatArray(2)
+        val live = floatArrayOf(100f, -80f)
+        CoverVisualizerMath.updateGhostWave(ghost, live, dtMs = 16.67f)
+        assertEquals(100f, ghost[0], 0.001f)
+        assertEquals(-80f, ghost[1], 0.001f)
+
+        // Return live to rest: ghost eases back slowly (well above 0 at 100 ms, near 0 after ~600 ms)
+        live[0] = 0f
+        live[1] = 0f
+        CoverVisualizerMath.updateGhostWave(ghost, live, dtMs = 100f)
+        assertTrue("Ghost should ease back slowly, got ${ghost[0]}", ghost[0] in 30f..80f)
+        assertTrue("Negative ghost should ease back slowly, got ${ghost[1]}", ghost[1] in -65f..-25f)
+
+        repeat(6) {
+            CoverVisualizerMath.updateGhostWave(ghost, live, dtMs = 100f)
+        }
+        assertTrue("Ghost should be nearly at rest after ~700 ms, got ${ghost[0]}", abs(ghost[0]) < 5f)
+        assertTrue("Negative ghost should be nearly at rest after ~700 ms, got ${ghost[1]}", abs(ghost[1]) < 5f)
+    }
+
+    @Test
+    fun updateGhostWave_returnsTowardRestMonotonicallyWithoutOvershoot() {
+        val trail = floatArrayOf(0f, 0f)
+        val live = floatArrayOf(100f, -80f)
+        CoverVisualizerMath.updateGhostWave(trail, live, dtMs = 16.67f)
+        assertEquals(100f, trail[0], 0.001f)
+        assertEquals(-80f, trail[1], 0.001f)
+
+        // Return live to rest: trail must ease back monotonically without overshooting past 0
+        live[0] = 0f
+        live[1] = 0f
+        var prevPos = trail[0]
+        var prevNeg = trail[1]
+        repeat(70) {
+            CoverVisualizerMath.updateGhostWave(trail, live, dtMs = 25f)
+            assertTrue("Positive trail must decrease monotonically toward rest", trail[0] <= prevPos)
+            assertTrue("Positive trail must not overshoot past 0", trail[0] >= 0f)
+            assertTrue("Negative trail must increase monotonically toward rest", trail[1] >= prevNeg)
+            assertTrue("Negative trail must not overshoot past 0", trail[1] <= 0f)
+            prevPos = trail[0]
+            prevNeg = trail[1]
+        }
+        assertEquals(0f, trail[0], 0.001f)
+        assertEquals(0f, trail[1], 0.001f)
+    }
+
+    @Test
+    fun computeRingRadii_respectsBoundsAndReducedMotionAmplitude() {
+        val history = CoverVisualizerMath.BassHistoryBuffer()
+        repeat(CoverVisualizerMath.BASS_HISTORY_CAPACITY) { history.push(1f) }
+        val fullRadii = FloatArray(CoverVisualizerMath.RING_COUNT)
+        val reducedRadii = FloatArray(CoverVisualizerMath.RING_COUNT)
+        val restRadii = FloatArray(CoverVisualizerMath.RING_COUNT)
+
+        CoverVisualizerMath.computeRingRadii(
+            minDim = 1000f,
+            bassHistory = history,
+            isRest = true,
+            outRadii = restRadii,
+        )
+        CoverVisualizerMath.computeRingRadii(
+            minDim = 1000f,
+            bassHistory = history,
+            isRest = false,
+            outRadii = fullRadii,
+            loudnessScale = 1.15f,
+            amplitudeScale = 1f,
+            outerOnsetFlick = 1f,
+        )
+        CoverVisualizerMath.computeRingRadii(
+            minDim = 1000f,
+            bassHistory = history,
+            isRest = false,
+            outRadii = reducedRadii,
+            loudnessScale = 1.15f,
+            amplitudeScale = CoverVisualizerMath.REDUCED_MOTION_AMPLITUDE,
+            outerOnsetFlick = 0f,
+        )
+
+        val maxAllowed = 1000f * CoverVisualizerMath.MAX_RING_RADIUS_FRACTION
+        assertTrue("Outer ring must stay within bounds", fullRadii.last() <= maxAllowed + 0.01f)
+        val fullDelta = fullRadii[0] - restRadii[0]
+        val reducedDelta = reducedRadii[0] - restRadii[0]
+        assertTrue("Reduced motion delta ($reducedDelta) should be smaller than full ($fullDelta)", reducedDelta < fullDelta)
     }
 }

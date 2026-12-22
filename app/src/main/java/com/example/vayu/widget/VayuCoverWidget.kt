@@ -245,18 +245,22 @@ private fun VayuCoverPlayingContent(
             }
         }
 
-        // Bottom-centred title + optional artist
+        // Bottom-centred title + optional artist constrained to the circle's inscribed square (~0.70 x diameter)
+        val inscribedWidthDp = WidgetLayoutLogic.circleInscribedSquareDp(widgetHeightDp).dp
+        val bottomInsetDp = WidgetLayoutLogic.circleInscribedMarginDp(widgetHeightDp).dp
+        val titleSizeSp = WidgetLayoutLogic.circleTextSizeSp(title, isTitle = true).sp
+        val artistSizeSp = WidgetLayoutLogic.circleTextSizeSp(artist, isTitle = false).sp
         Box(
             modifier = GlanceModifier.fillMaxSize(),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
                 modifier = GlanceModifier
-                    .fillMaxWidth()
+                    .width(inscribedWidthDp)
                     .padding(
-                        start = (24f * scale).dp,
-                        end = (24f * scale).dp,
-                        bottom = (18f * scale).dp,
+                        start = 4.dp,
+                        end = 4.dp,
+                        bottom = bottomInsetDp,
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -265,7 +269,7 @@ private fun VayuCoverPlayingContent(
                     maxLines = 1,
                     style = TextStyle(
                         color = whiteInk,
-                        fontSize = 11.sp,
+                        fontSize = titleSizeSp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
                     ),
@@ -276,7 +280,7 @@ private fun VayuCoverPlayingContent(
                         maxLines = 1,
                         style = TextStyle(
                             color = artistInk,
-                            fontSize = 10.sp,
+                            fontSize = artistSizeSp,
                             textAlign = TextAlign.Center,
                         ),
                     )

@@ -105,3 +105,36 @@ object BedsideMath {
         }
     }
 }
+
+data class BedsideBatteryInfo(
+    val percent: Int,
+    val isCharging: Boolean,
+)
+
+object BedsideBatteryMath {
+    const val STATUS_CHARGING = 2
+    const val STATUS_FULL = 5
+
+    fun calculatePercent(level: Int, scale: Int): Int? {
+        if (level < 0 || scale <= 0) return null
+        return ((level * 100L) / scale).toInt().coerceIn(0, 100)
+    }
+
+    fun isCharging(status: Int, plugged: Int): Boolean =
+        status == STATUS_CHARGING || status == STATUS_FULL || plugged != 0
+
+    fun fromRaw(level: Int, scale: Int, status: Int, plugged: Int): BedsideBatteryInfo? {
+        val percent = calculatePercent(level, scale) ?: return null
+        return BedsideBatteryInfo(
+            percent = percent,
+            isCharging = isCharging(status = status, plugged = plugged),
+        )
+    }
+
+    fun contentDescription(info: BedsideBatteryInfo): String =
+        if (info.isCharging) {
+            "Battery ${info.percent} percent, charging"
+        } else {
+            "Battery ${info.percent} percent"
+        }
+}

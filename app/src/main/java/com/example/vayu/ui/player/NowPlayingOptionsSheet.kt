@@ -13,6 +13,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -80,33 +84,6 @@ fun NowPlayingOptionsSheet(
         paneTitle = trackTitle,
         returnFocusRequester = returnFocusRequester,
     ) {
-        ActionRow(
-            icon = VayuIcons.Shuffle,
-            label = "Shuffle",
-            trailingText = if (playbackState.shuffleEnabled) "On" else "Off",
-            accentHighlight = playbackState.shuffleEnabled,
-            onClick = {
-                onDismiss()
-                onToggleShuffle()
-            },
-        )
-        ActionRow(
-            icon = if (playbackState.repeatMode == RepeatMode.ONE) {
-                VayuIcons.RepeatOne
-            } else {
-                VayuIcons.Repeat
-            },
-            label = "Repeat",
-            trailingText = repeatStatus,
-            accentHighlight = playbackState.repeatMode != RepeatMode.OFF,
-            onClick = {
-                onDismiss()
-                onCycleRepeat()
-            },
-        )
-
-        ActionGroupDivider()
-
         SpeedAndPitchSection(
             speed = playbackSpeed,
             pitchSemitones = playbackPitchSemitones,
@@ -169,16 +146,6 @@ fun NowPlayingOptionsSheet(
         ActionGroupDivider()
 
         ActionRow(
-            icon = VayuIcons.Moon,
-            label = "Sleep timer",
-            trailingText = timerStatus,
-            accentHighlight = sleepTimerState.isActive,
-            onClick = {
-                onDismiss()
-                onOpenSleepTimer()
-            },
-        )
-        ActionRow(
             icon = VayuIcons.Equalizer,
             label = "Equalizer",
             onClick = {
@@ -192,22 +159,6 @@ fun NowPlayingOptionsSheet(
             onClick = {
                 onDismiss()
                 onOpenPlaybackSettings()
-            },
-        )
-        ActionRow(
-            icon = VayuIcons.Focus,
-            label = "Focus mode",
-            onClick = {
-                onDismiss()
-                onOpenFocusMode()
-            },
-        )
-        ActionRow(
-            icon = VayuIcons.Bedside,
-            label = "Bedside mode",
-            onClick = {
-                onDismiss()
-                onOpenBedsideMode()
             },
         )
 
@@ -236,9 +187,11 @@ private fun SpeedAndPitchSection(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
-    val isModified = PlaybackSpeedPitch.isModified(speed, pitchSemitones)
-    val speedLabel = PlaybackSpeedPitch.formatSpeed(speed)
-    val pitchLabel = PlaybackSpeedPitch.formatPitchSemitones(pitchSemitones)
+    var draftSpeed by remember(speed) { mutableFloatStateOf(PlaybackSpeedPitch.clampSpeed(speed)) }
+    var draftPitch by remember(pitchSemitones) { mutableFloatStateOf(PlaybackSpeedPitch.clampPitchSemitones(pitchSemitones)) }
+    val isModified = PlaybackSpeedPitch.isModified(draftSpeed, draftPitch)
+    val speedLabel = PlaybackSpeedPitch.formatSpeed(draftSpeed)
+    val pitchLabel = PlaybackSpeedPitch.formatPitchSemitones(draftPitch)
 
     Column(
         modifier = Modifier
@@ -286,8 +239,9 @@ private fun SpeedAndPitchSection(
             )
         }
         Slider(
-            value = PlaybackSpeedPitch.clampSpeed(speed),
-            onValueChange = { onSpeedChange(PlaybackSpeedPitch.snapSpeed(it)) },
+            value = draftSpeed,
+            onValueChange = { draftSpeed = PlaybackSpeedPitch.snapSpeed(it) },
+            onValueChangeFinished = { onSpeedChange(PlaybackSpeedPitch.snapSpeed(draftSpeed)) },
             valueRange = PlaybackSpeedPitch.MIN_SPEED..PlaybackSpeedPitch.MAX_SPEED,
             steps = 29,
             colors = SliderDefaults.colors(
@@ -320,8 +274,9 @@ private fun SpeedAndPitchSection(
             )
         }
         Slider(
-            value = PlaybackSpeedPitch.clampPitchSemitones(pitchSemitones),
-            onValueChange = { onPitchChange(PlaybackSpeedPitch.snapPitchSemitones(it)) },
+            value = draftPitch,
+            onValueChange = { draftPitch = PlaybackSpeedPitch.snapPitchSemitones(it) },
+            onValueChangeFinished = { onPitchChange(PlaybackSpeedPitch.snapPitchSemitones(draftPitch)) },
             valueRange = PlaybackSpeedPitch.MIN_PITCH_SEMITONES..PlaybackSpeedPitch.MAX_PITCH_SEMITONES,
             steps = 23,
             colors = SliderDefaults.colors(

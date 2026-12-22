@@ -68,7 +68,7 @@ Glass material (mini player, nav bar, bottom sheets, lyrics dock, player-header 
 
 Cards (hero, album, playlist tile, player art) get a soft colored shadow: 0 12px 50px -16px at 42% of the current wash/accent color.
 
-Surface styles (`surface_style`, default Glass):
+Surface styles (`surface_style`, default Glass; legacy stored `classic`/`wallpaper` migrate to `GLASS`/`FLAT`, distinct from the "Wallpaper colours" colour source):
 \- Glass: translucent frosted fills, subtle glass rim and highlight sheen, and soft ambient glow on floating surfaces.
 \- Flat: fully opaque solid fills from the active theme's surface container roles (or central AMOLED dark greys when AMOLED is active), zero translucency, no sheen/highlight gradient, no shadow or glow, and hairline outlines where needed so controls do not vanish into the background. Flat also disables decorative cover gradients, fades, and haze on Home, tabs, and detail pages without altering stored `cover_gradient_enabled` or `cover_gradient_strength`. Now Playing and Lyrics retain their `now_playing_background` setting; only controls/overlays on top become Flat.
 

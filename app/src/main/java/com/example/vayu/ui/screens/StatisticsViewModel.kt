@@ -5,25 +5,32 @@
 
 package com.example.vayu.ui.screens
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.vayu.core.model.LibraryStatistics
 import com.example.vayu.core.model.ListeningStatistics
+import com.example.vayu.core.model.PlaylistStatsRow
 import com.example.vayu.core.model.StatsClock
 import com.example.vayu.core.model.StatsPlayHistoryRow
 import com.example.vayu.core.model.StatsTrackRow
 import com.example.vayu.core.model.TopRotationMetric
 import com.example.vayu.core.model.TopRotationRange
+import com.example.vayu.core.model.canGoNextMonth
+import com.example.vayu.core.model.canGoPrevMonth
 import com.example.vayu.core.model.computeForgottenGemsStats
 import com.example.vayu.core.model.computeLibraryStatistics
 import com.example.vayu.core.model.computeListeningStatistics
 import com.example.vayu.core.model.computeTopRotationStats
 import com.example.vayu.core.model.currentLocalDate
-import com.example.vayu.core.model.currentYearMonth
 import com.example.vayu.core.model.dateAddedMsToYearMonth
+import com.example.vayu.core.model.epochMsToYearMonth
 import com.example.vayu.core.model.localCalendarDayKey
+import com.example.vayu.core.model.monthBoundsEpochMs
 import com.example.vayu.core.model.normalizeDateAddedSecToMs
+import com.example.vayu.core.model.parseSavedYearMonth
 import com.example.vayu.data.repository.LibraryRepository
+import com.example.vayu.data.repository.PlaylistRepository
 import com.example.vayu.data.repository.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
 
@@ -51,9 +59,12 @@ enum class StatsSubTab {
 
 data class StatisticsUiState(
     val libraryStatistics: LibraryStatistics? = null,
+    val playlistStatsRows: List<PlaylistStatsRow> = emptyList(),
     val addedThisMonthCount: Int = 0,
     val listeningStatistics: ListeningStatistics? = null,
     val listeningSessions: List<StatsPlayHistoryRow> = emptyList(),
+    val selectedMonth: YearMonth? = null,
+    val earliestMonth: YearMonth? = null,
     val currentMonth: YearMonth = YearMonth.now(),
     val todayDate: LocalDate = LocalDate.now(),
     val recordListeningHistory: Boolean = true,
@@ -64,17 +75,23 @@ data class StatisticsUiState(
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    private val playlistRepository: PlaylistRepository,
     private val preferencesRepository: PreferencesRepository,
     private val statsClock: StatsClock,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val isTabVisible = MutableStateFlow(false)
     private val activeSubTab = MutableStateFlow(StatsSubTab.LISTENING)
+    private val selectedMonthFlow = MutableStateFlow(
+        parseSavedYearMonth(savedStateHandle[KEY_SELECTED_MONTH]),
+    )
     private val _uiState = MutableStateFlow(
         statsClock.nowEpochMs().let { now ->
             val offset = statsClock.currentUtcOffsetMinutes(now)
             val today = currentLocalDate(now, offset)
             StatisticsUiState(
+                selectedMonth = selectedMonthFlow.value,
                 currentMonth = YearMonth.from(today),
                 todayDate = today,
             )
@@ -85,11 +102,52 @@ class StatisticsViewModel @Inject constructor(
     private var cachedTrackRows: List<StatsTrackRow>? = null
     private var cachedHistoryRows: List<StatsPlayHistoryRow>? = null
     private var cachedHistoryDayKey: Long? = null
+    private var cachedHistoryMonth: YearMonth? = null
     private var libraryJob: Job? = null
     private var listeningJob: Job? = null
     private var topRotationJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            isTabVisible
+                .flatMapLatest { visible ->
+                    if (visible) {
+                        libraryRepository.observeEarliestPlayTimestamp()
+                    } else {
+                        emptyFlow()
+                    }
+                }
+                .collect { earliestMs ->
+                    val zoneId = ZoneId.systemDefault()
+                    val earliestYm = earliestMs?.let { epochMsToYearMonth(it, zoneId) }
+                    _uiState.update { it.copy(earliestMonth = earliestYm) }
+                }
+        }
+
+        viewModelScope.launch {
+            combine(
+                isTabVisible,
+                activeSubTab,
+                selectedMonthFlow,
+            ) { visible, subTab, selectedMonth ->
+                Pair(visible && subTab == StatsSubTab.LIBRARY, selectedMonth)
+            }
+                .distinctUntilChanged()
+                .flatMapLatest { (shouldCollect, selectedMonth) ->
+                    if (!shouldCollect) {
+                        emptyFlow()
+                    } else if (selectedMonth == null) {
+                        playlistRepository.observePerPlaylistStats(startMs = null, endMs = null)
+                    } else {
+                        val (startMs, endMs) = monthBoundsEpochMs(selectedMonth, ZoneId.systemDefault())
+                        playlistRepository.observePerPlaylistStats(startMs = startMs, endMs = endMs)
+                    }
+                }
+                .collect { playlistRows ->
+                    _uiState.update { it.copy(playlistStatsRows = playlistRows) }
+                }
+        }
+
         viewModelScope.launch {
             isTabVisible
                 .flatMapLatest { visible ->
@@ -172,100 +230,98 @@ class StatisticsViewModel @Inject constructor(
             combine(
                 isTabVisible,
                 activeSubTab,
-            ) { visible, subTab ->
-                visible && subTab == StatsSubTab.LISTENING
+                selectedMonthFlow,
+            ) { visible, subTab, selectedMonth ->
+                Triple(visible && subTab == StatsSubTab.LISTENING, selectedMonth, Unit)
             }
-                .distinctUntilChanged()
-                .flatMapLatest { shouldCollectHistory ->
-                    if (shouldCollectHistory) {
-                        libraryRepository.observeStatsPlayHistory().debounce(STATS_DEBOUNCE_MS)
-                    } else {
+                .distinctUntilChanged { a, b -> a.first == b.first && a.second == b.second }
+                .flatMapLatest { (shouldCollectHistory, selectedMonth, _) ->
+                    if (!shouldCollectHistory) {
                         emptyFlow()
+                    } else if (selectedMonth == null) {
+                        libraryRepository.observeStatsPlayHistory()
+                    } else {
+                        val (startMs, endMs) = monthBoundsEpochMs(selectedMonth, ZoneId.systemDefault())
+                        libraryRepository.observeStatsPlayHistoryInRange(startMs = startMs, endMs = endMs)
                     }
                 }
                 .collect { rows ->
+                    val selectedMonth = selectedMonthFlow.value
                     val nowEpochMs = statsClock.nowEpochMs()
                     val offsetMinutes = statsClock.currentUtcOffsetMinutes(nowEpochMs)
                     val todayDayKey = localCalendarDayKey(nowEpochMs, offsetMinutes)
                     val todayDate = currentLocalDate(nowEpochMs, offsetMinutes)
                     val currentMonth = YearMonth.from(todayDate)
-                    val subTab = activeSubTab.value
                     val currentState = _uiState.value
                     val alreadyUpToDate = cachedHistoryRows == rows &&
                         cachedHistoryDayKey == todayDayKey &&
-                        when (subTab) {
-                            StatsSubTab.LIBRARY -> true
-                            StatsSubTab.LISTENING -> currentState.listeningStatistics != null
-                        }
+                        cachedHistoryMonth == selectedMonth &&
+                        currentState.listeningStatistics != null
                     if (alreadyUpToDate) {
                         return@collect
                     }
 
                     cachedHistoryRows = rows
                     cachedHistoryDayKey = todayDayKey
+                    cachedHistoryMonth = selectedMonth
                     val locale = Locale.getDefault()
                     val tracksSnapshot = cachedTrackRows
 
-                    when (subTab) {
-                        StatsSubTab.LIBRARY -> Unit
-
-                        StatsSubTab.LISTENING -> {
-                            val metric = _uiState.value.topRotationMetric
-                            val range = _uiState.value.topRotationRange
-                            val computed = withContext(Dispatchers.Default) {
-                                computeListeningStatistics(
-                                    sessions = rows,
-                                    nowEpochMs = nowEpochMs,
-                                    currentUtcOffsetMinutes = offsetMinutes,
-                                    tracks = tracksSnapshot,
-                                    topRotationMetric = metric,
-                                    topRotationRange = range,
-                                    locale = locale,
-                                )
-                            }
-                            val latestTracks = cachedTrackRows
-                            val latestMetric = _uiState.value.topRotationMetric
-                            val latestRange = _uiState.value.topRotationRange
-                            val reconciled = if (
-                                (computed.forgottenGems == null && latestTracks != null) ||
-                                latestMetric != metric ||
-                                latestRange != range
-                            ) {
-                                withContext(Dispatchers.Default) {
-                                    computed.copy(
-                                        forgottenGems = computed.forgottenGems ?: latestTracks?.let {
-                                            computeForgottenGemsStats(
-                                                tracks = it,
-                                                sessions = rows,
-                                                nowEpochMs = nowEpochMs,
-                                                locale = locale,
-                                            )
-                                        },
-                                        topRotation = if (latestMetric != metric || latestRange != range) {
-                                            computeTopRotationStats(
-                                                sessions = rows,
-                                                metric = latestMetric,
-                                                range = latestRange,
-                                                nowEpochMs = nowEpochMs,
-                                                locale = locale,
-                                            )
-                                        } else {
-                                            computed.topRotation
-                                        },
+                    val metric = _uiState.value.topRotationMetric
+                    val range = _uiState.value.topRotationRange
+                    val computed = withContext(Dispatchers.Default) {
+                        computeListeningStatistics(
+                            sessions = rows,
+                            nowEpochMs = nowEpochMs,
+                            currentUtcOffsetMinutes = offsetMinutes,
+                            tracks = tracksSnapshot,
+                            topRotationMetric = metric,
+                            topRotationRange = range,
+                            locale = locale,
+                        )
+                    }
+                    val latestTracks = cachedTrackRows
+                    val latestMetric = _uiState.value.topRotationMetric
+                    val latestRange = _uiState.value.topRotationRange
+                    val reconciled = if (
+                        (computed.forgottenGems == null && latestTracks != null) ||
+                        latestMetric != metric ||
+                        latestRange != range
+                    ) {
+                        withContext(Dispatchers.Default) {
+                            computed.copy(
+                                forgottenGems = computed.forgottenGems ?: latestTracks?.let {
+                                    computeForgottenGemsStats(
+                                        tracks = it,
+                                        sessions = rows,
+                                        nowEpochMs = nowEpochMs,
+                                        locale = locale,
                                     )
-                                }
-                            } else {
-                                computed
-                            }
-                            _uiState.update {
-                                it.copy(
-                                    listeningStatistics = reconciled,
-                                    listeningSessions = rows,
-                                    currentMonth = currentMonth,
-                                    todayDate = todayDate,
-                                )
-                            }
+                                },
+                                topRotation = if (latestMetric != metric || latestRange != range) {
+                                    computeTopRotationStats(
+                                        sessions = rows,
+                                        metric = latestMetric,
+                                        range = latestRange,
+                                        nowEpochMs = nowEpochMs,
+                                        locale = locale,
+                                    )
+                                } else {
+                                    computed.topRotation
+                                },
+                            )
                         }
+                    } else {
+                        computed
+                    }
+                    _uiState.update {
+                        it.copy(
+                            listeningStatistics = reconciled,
+                            listeningSessions = rows,
+                            selectedMonth = selectedMonth,
+                            currentMonth = currentMonth,
+                            todayDate = todayDate,
+                        )
                     }
                 }
         }
@@ -314,6 +370,39 @@ class StatisticsViewModel @Inject constructor(
         }
     }
 
+    fun selectPreviousMonth() {
+        val state = _uiState.value
+        val currentSelection = selectedMonthFlow.value
+        if (!canGoPrevMonth(currentSelection, state.earliestMonth)) return
+        setSelectedMonth(currentSelection!!.minusMonths(1))
+    }
+
+    fun selectNextMonth() {
+        val state = _uiState.value
+        val currentSelection = selectedMonthFlow.value
+        if (!canGoNextMonth(currentSelection, state.currentMonth)) return
+        setSelectedMonth(currentSelection!!.plusMonths(1))
+    }
+
+    fun toggleAllTime() {
+        val currentSelection = selectedMonthFlow.value
+        val next = if (currentSelection == null) {
+            _uiState.value.currentMonth
+        } else {
+            null
+        }
+        setSelectedMonth(next)
+    }
+
+    private fun setSelectedMonth(month: YearMonth?) {
+        if (selectedMonthFlow.value == month) return
+        listeningJob?.cancel()
+        topRotationJob?.cancel()
+        savedStateHandle[KEY_SELECTED_MONTH] = month?.toString()
+        selectedMonthFlow.value = month
+        _uiState.update { it.copy(selectedMonth = month) }
+    }
+
     private fun recomputeLibraryFromCacheIfNeeded() {
         if (!isTabVisible.value || activeSubTab.value != StatsSubTab.LIBRARY) return
         if (_uiState.value.libraryStatistics != null) return
@@ -355,10 +444,14 @@ class StatisticsViewModel @Inject constructor(
     private fun recomputeListeningFromCacheIfNeeded() {
         if (!isTabVisible.value || activeSubTab.value != StatsSubTab.LISTENING) return
         val historySnapshot = cachedHistoryRows ?: return
+        val selectedMonth = selectedMonthFlow.value
         val nowEpochMs = statsClock.nowEpochMs()
         val offsetMinutes = statsClock.currentUtcOffsetMinutes(nowEpochMs)
         val todayDayKey = localCalendarDayKey(nowEpochMs, offsetMinutes)
-        if (_uiState.value.listeningStatistics != null && cachedHistoryDayKey == todayDayKey) {
+        if (_uiState.value.listeningStatistics != null &&
+            cachedHistoryDayKey == todayDayKey &&
+            cachedHistoryMonth == selectedMonth
+        ) {
             return
         }
         val todayDate = currentLocalDate(nowEpochMs, offsetMinutes)
@@ -384,6 +477,7 @@ class StatisticsViewModel @Inject constructor(
                 it.copy(
                     listeningStatistics = computed,
                     listeningSessions = historySnapshot,
+                    selectedMonth = selectedMonth,
                     currentMonth = currentMonth,
                     todayDate = todayDate,
                 )
@@ -430,5 +524,6 @@ class StatisticsViewModel @Inject constructor(
 
     private companion object {
         const val STATS_DEBOUNCE_MS = 500L
+        const val KEY_SELECTED_MONTH = "stats_selected_month"
     }
 }

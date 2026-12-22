@@ -5,6 +5,7 @@ import com.example.vayu.core.model.AlbumSortSpec
 import com.example.vayu.core.model.BedsideBrightness
 import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.EqualizerCustomPreset
 import com.example.vayu.core.model.EqualizerPresetSelection
@@ -39,8 +40,8 @@ interface PreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val colorTheme: Flow<ColorTheme>
         get() = kotlinx.coroutines.flow.flowOf(ColorTheme.DEFAULT)
-    val tintCoversWithTheme: Flow<Boolean>
-        get() = kotlinx.coroutines.flow.flowOf(false)
+    val colourSource: Flow<ColourSource>
+        get() = kotlinx.coroutines.flow.flowOf(ColourSource.DEFAULT)
     val amoledBlack: Flow<Boolean>
     val surfaceStyle: Flow<SurfaceStyle>
         get() = kotlinx.coroutines.flow.flowOf(SurfaceStyle.DEFAULT)
@@ -100,7 +101,7 @@ interface PreferencesRepository {
     suspend fun setAlbumsSortSpec(spec: AlbumSortSpec)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setColorTheme(theme: ColorTheme) {}
-    suspend fun setTintCoversWithTheme(enabled: Boolean) {}
+    suspend fun setColourSource(source: ColourSource) {}
     suspend fun setAmoledBlack(enabled: Boolean)
     suspend fun setSurfaceStyle(style: SurfaceStyle) {}
     suspend fun setShowFormatBadge(enabled: Boolean) {}
@@ -170,7 +171,7 @@ class PreferencesRepositoryImpl @Inject constructor(
 ) : PreferencesRepository {
     override val themeMode: Flow<ThemeMode> = dataStore.themeMode
     override val colorTheme: Flow<ColorTheme> = dataStore.colorTheme
-    override val tintCoversWithTheme: Flow<Boolean> = dataStore.tintCoversWithTheme
+    override val colourSource: Flow<ColourSource> = dataStore.colourSource
     override val amoledBlack: Flow<Boolean> = dataStore.amoledBlack
     override val surfaceStyle: Flow<SurfaceStyle> = dataStore.surfaceStyle
     override val showFormatBadge: Flow<Boolean> = dataStore.showFormatBadge
@@ -244,8 +245,8 @@ class PreferencesRepositoryImpl @Inject constructor(
         dataStore.setColorTheme(theme)
     }
 
-    override suspend fun setTintCoversWithTheme(enabled: Boolean) {
-        dataStore.setTintCoversWithTheme(enabled)
+    override suspend fun setColourSource(source: ColourSource) {
+        dataStore.setColourSource(source)
     }
 
     override suspend fun setAmoledBlack(enabled: Boolean) {

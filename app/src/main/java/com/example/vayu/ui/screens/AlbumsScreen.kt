@@ -78,6 +78,7 @@ import com.example.vayu.core.model.AlbumSummary
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.SortScreen
 import com.example.vayu.core.model.Track
+import com.example.vayu.core.model.artistGroupingKey
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.playback.EmbeddedArtworkLoader
 import com.example.vayu.playback.TrackArtworkRequest
@@ -634,6 +635,14 @@ fun ArtistDetailScreen(
     val colors = VayuThemeTokens.colors
     val typography = VayuThemeTokens.typography
     val spacing = VayuThemeTokens.spacing
+    val adaptive = LocalVayuAdaptiveLayout.current
+    val heroSharedCoverKey = remember(adaptive.useTwoPaneMasterDetail, artistName) {
+        if (!adaptive.useTwoPaneMasterDetail) {
+            buildSharedCoverKey(SharedCoverType.ARTIST, artistGroupingKey(artistName, null))
+        } else {
+            null
+        }
+    }
     val dockOverlayMetrics = LocalVayuDockOverlayMetrics.current
     val listState = rememberLazyListState()
     val selection = rememberTrackSelectionState()
@@ -764,6 +773,7 @@ fun ArtistDetailScreen(
                                     title = artistName,
                                     subtitle = subtitle,
                                     imageSource = DetailHeroImageSource.Album(artistTracks),
+                                    sharedCoverKey = heroSharedCoverKey,
                                 )
                             }
 

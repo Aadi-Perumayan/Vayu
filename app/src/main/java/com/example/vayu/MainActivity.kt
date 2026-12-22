@@ -43,7 +43,7 @@ import com.example.vayu.core.designsystem.VayuTheme
 import com.example.vayu.core.designsystem.isReducedMotionEnabled
 import com.example.vayu.core.designsystem.resolveCoverAppearance
 import com.example.vayu.core.model.Track
-import com.example.vayu.core.model.isTintCoversWithThemeEnabled
+import com.example.vayu.core.model.ColourSource
 import com.example.vayu.core.palette.CoverAppearance
 import com.example.vayu.recap.RecapNotificationScheduler
 import com.example.vayu.ui.adaptive.LocalVayuAdaptiveLayout
@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             val permissionViewModel: PermissionViewModel = hiltViewModel()
             val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
             val colorTheme by mainViewModel.colorTheme.collectAsStateWithLifecycle()
-            val tintCoversWithTheme by mainViewModel.tintCoversWithTheme.collectAsStateWithLifecycle()
+            val colourSource by mainViewModel.colourSource.collectAsStateWithLifecycle()
             val amoledBlack by mainViewModel.amoledBlack.collectAsStateWithLifecycle()
             val surfaceStyle by mainViewModel.surfaceStyle.collectAsStateWithLifecycle()
             val listDensity by mainViewModel.listDensity.collectAsStateWithLifecycle()
@@ -254,11 +254,16 @@ class MainActivity : ComponentActivity() {
             }
 
             val coverAppearance = resolveCoverAppearance(themeMode)
-            val tintWithThemeActive = isTintCoversWithThemeEnabled(colorTheme) && tintCoversWithTheme
+            val effectiveColourSource = if (colorTheme == com.example.vayu.core.model.ColorTheme.CLASSIC) {
+                ColourSource.TRACK
+            } else {
+                ColourSource.WALLPAPER
+            }
+            val effectiveDynamicArtwork = effectiveColourSource == ColourSource.TRACK
             val activeCoverPalette = rememberActiveCoverPalette(
                 track = if (hasAudioPermission && playbackState.isLoaded) playbackState.currentTrack else null,
                 appearance = coverAppearance,
-                enabled = dynamicArtworkEnabled && !tintWithThemeActive,
+                enabled = effectiveDynamicArtwork,
                 embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
             )
 
@@ -269,7 +274,7 @@ class MainActivity : ComponentActivity() {
                 VayuTheme(
                     themeMode = themeMode,
                     colorTheme = colorTheme,
-                    tintCoversWithTheme = tintCoversWithTheme,
+                    colourSource = effectiveColourSource,
                     surfaceStyle = surfaceStyle,
                     amoledBlack = amoledBlack,
                     listDensity = listDensity,
@@ -279,7 +284,7 @@ class MainActivity : ComponentActivity() {
                     progressBarStyle = progressBarStyle,
                     lyricsTextSize = lyricsTextSize,
                     dynamicPalette = activeCoverPalette,
-                    dynamicArtworkEnabled = dynamicArtworkEnabled,
+                    dynamicArtworkEnabled = effectiveDynamicArtwork,
                 ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                 when {
@@ -299,7 +304,7 @@ class MainActivity : ComponentActivity() {
                             playbackController = mainViewModel.playbackController,
                             embeddedArtworkLoader = mainViewModel.embeddedArtworkLoader,
                             lyricsCoordinator = mainViewModel.lyricsSessionCoordinator,
-                            dynamicArtworkEnabled = dynamicArtworkEnabled,
+                            dynamicArtworkEnabled = effectiveDynamicArtwork,
                             coverGradientEnabled = coverGradientEnabled,
                             coverGradientStrength = coverGradientStrength,
                             nowPlayingBackground = nowPlayingBackground,

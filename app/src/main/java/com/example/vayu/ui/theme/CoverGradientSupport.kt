@@ -95,7 +95,7 @@ fun rememberCoverGradientStops(
     val themeTintSample = LocalThemeTintSample.current
     val nonDynamicAccent = VayuThemeTokens.colors.accent
     val isAmoledBlack = LocalIsAmoledActive.current
-    if (!dynamicArtworkEnabled) {
+    if (!dynamicArtworkEnabled && themeTintSample == null) {
         return remember(isDarkAppearance, nonDynamicAccent, strength, heightFraction, isAmoledBlack) {
             resolveCoverGradientColorsFromSample(
                 enabled = true,

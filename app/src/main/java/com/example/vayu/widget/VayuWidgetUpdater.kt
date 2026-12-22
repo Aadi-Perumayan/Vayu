@@ -14,7 +14,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -35,6 +37,7 @@ class VayuWidgetUpdater @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private var appearanceObserverStarted = false
+    private var playbackUpdateJob: Job? = null
 
     @OptIn(FlowPreview::class)
     fun startObservingAppearance() {
@@ -63,7 +66,9 @@ class VayuWidgetUpdater @Inject constructor(
         positionMs: Long = 0L,
         durationMs: Long = 0L,
     ) {
-        scope.launch {
+        playbackUpdateJob?.cancel()
+        playbackUpdateJob = scope.launch {
+            delay(PLAYBACK_UPDATE_DEBOUNCE_MS)
             updateInternal(
                 trackOverride = track,
                 hasTrackOverride = true,
@@ -324,5 +329,6 @@ class VayuWidgetUpdater @Inject constructor(
 
     companion object {
         private const val APPEARANCE_DEBOUNCE_MS: Long = 200L
+        private const val PLAYBACK_UPDATE_DEBOUNCE_MS: Long = 300L
     }
 }

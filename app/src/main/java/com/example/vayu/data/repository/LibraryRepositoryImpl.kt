@@ -33,6 +33,7 @@ import com.example.vayu.data.local.db.RecentPlayDao
 import com.example.vayu.data.local.db.SavedPositionDao
 import com.example.vayu.data.local.db.TrackDao
 import com.example.vayu.data.local.db.TrackEntity
+import com.example.vayu.data.local.db.TrackFingerprintDao
 import com.example.vayu.data.local.db.TrackQueryBuilder
 import com.example.vayu.data.local.db.toDomain
 import com.example.vayu.data.local.db.toStatsRow
@@ -76,6 +77,7 @@ class LibraryRepositoryImpl @Inject constructor(
     private val queueDao: QueueDao,
     private val lyricsDao: LyricsDao,
     private val savedPositionDao: SavedPositionDao,
+    private val trackFingerprintDao: TrackFingerprintDao,
     private val mediaStoreSource: MediaStoreAudioSource,
     private val flacTagReader: FlacTagReader,
     private val trackFileLocator: TrackFileLocator,
@@ -145,6 +147,14 @@ class LibraryRepositoryImpl @Inject constructor(
         playHistoryDao.observeStatsHistory()
             .map { projections -> projections.map { it.toStatsRow() } }
             .flowOn(Dispatchers.Default)
+
+    override fun observeStatsPlayHistoryInRange(startMs: Long, endMs: Long): Flow<List<StatsPlayHistoryRow>> =
+        playHistoryDao.observeStatsHistoryInRange(startMs = startMs, endMs = endMs)
+            .map { projections -> projections.map { it.toStatsRow() } }
+            .flowOn(Dispatchers.Default)
+
+    override fun observeEarliestPlayTimestamp(): Flow<Long?> =
+        playHistoryDao.observeEarliestStartedAt()
 
     override fun observeHistorySmartListRows(): Flow<List<HistorySmartListRow>> =
         playHistoryDao.observeCountedHistoryForSmartLists()
@@ -386,6 +396,7 @@ class LibraryRepositoryImpl @Inject constructor(
             recentPlayDao.deleteByIds(chunk)
             playbackHistoryDao.deleteByIds(chunk)
             savedPositionDao.deleteByTrackIds(chunk)
+            trackFingerprintDao.deleteByTrackIds(chunk)
             trackDao.deleteByIds(chunk)
         }
         playlistDao.removeTracksByMediaStoreIds(ids, now)

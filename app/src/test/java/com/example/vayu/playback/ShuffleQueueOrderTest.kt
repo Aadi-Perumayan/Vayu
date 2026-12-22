@@ -152,4 +152,16 @@ class ShuffleQueueOrderTest {
         assertEquals(listOf(3, 0, 2), sections.upNext.map { it.queueIndex })
         assertEquals(listOf(103L, 100L, 102L), sections.upNext.map { it.entry.queueUid })
     }
+
+    @Test
+    fun shuffledQueue_containsAllTracksExactlyOnceAndNeverReturnsSingleItemForMultiTrackInput() {
+        val tracks = List(12) { it }
+        val shuffled = ShuffleQueueOrder.shuffledQueue(tracks, random = Random(123))
+        assertEquals(tracks.size, shuffled.size)
+        assertEquals(tracks.toSet(), shuffled.toSet())
+        assertNotEquals(tracks, shuffled)
+
+        assertTrue(ShuffleQueueOrder.shuffledQueue(emptyList<Int>()).isEmpty())
+        assertEquals(listOf(7), ShuffleQueueOrder.shuffledQueue(listOf(7)))
+    }
 }

@@ -79,6 +79,8 @@ data class PlaylistsTabUiState(
     val isScanning: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicArtworkEnabled: Boolean = true,
+    val activePlaylistId: Long? = null,
+    val isPlaying: Boolean = false,
 )
 
 data class PlaylistsUiState(
@@ -137,7 +139,13 @@ class PlaylistsViewModel @Inject constructor(
         ) { isScanning, themeMode, dynamicArtworkEnabled ->
             Triple(isScanning, themeMode, dynamicArtworkEnabled)
         },
-    ) { playlists, smartPlaylists, isSmartListsExpanded, (isScanning, themeMode, dynamicArtworkEnabled) ->
+        combine(
+            playbackController.sourcePlaylistId,
+            playbackController.uiState.map { it.isPlaying }.distinctUntilChanged(),
+        ) { activePlaylistId, isPlaying ->
+            activePlaylistId to isPlaying
+        },
+    ) { playlists, smartPlaylists, isSmartListsExpanded, (isScanning, themeMode, dynamicArtworkEnabled), (activePlaylistId, isPlaying) ->
         PlaylistsTabUiState(
             playlists = sortPlaylistsWithPinnedFirst(playlists),
             smartPlaylists = smartPlaylists,
@@ -145,6 +153,8 @@ class PlaylistsViewModel @Inject constructor(
             isScanning = isScanning,
             themeMode = themeMode,
             dynamicArtworkEnabled = dynamicArtworkEnabled,
+            activePlaylistId = activePlaylistId,
+            isPlaying = isPlaying,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -441,6 +451,7 @@ class PlaylistsViewModel @Inject constructor(
         tracks: List<Track>,
         startIndex: Int = 0,
         shuffleEnabled: Boolean? = null,
+        sourcePlaylistId: Long? = null,
     ) {
         val scope = uiState.value.scopeConfig
         val available = tracks.filter {
@@ -456,7 +467,12 @@ class PlaylistsViewModel @Inject constructor(
         } else {
             0
         }
-        playbackController.playTracks(available, mappedIndex, shuffleEnabled = shuffleEnabled)
+        playbackController.playTracks(
+            available,
+            mappedIndex,
+            shuffleEnabled = shuffleEnabled,
+            sourcePlaylistId = sourcePlaylistId,
+        )
     }
 
     fun playPlaylist(playlistId: Long) {
@@ -465,7 +481,7 @@ class PlaylistsViewModel @Inject constructor(
                 ?: return@launch
             val tracks = details.entries.map { it.track }
             if (tracks.isEmpty()) return@launch
-            playTracks(tracks, startIndex = 0, shuffleEnabled = false)
+            playTracks(tracks, startIndex = 0, shuffleEnabled = false, sourcePlaylistId = playlistId)
         }
     }
 
@@ -475,21 +491,24 @@ class PlaylistsViewModel @Inject constructor(
                 ?: return@launch
             val tracks = details.entries.map { it.track }
             if (tracks.isEmpty()) return@launch
-            shuffleTracks(tracks)
+            shuffleTracks(tracks, sourcePlaylistId = playlistId)
         }
     }
 
     fun playSmartPlaylist(smartPlaylist: SmartPlaylist) {
         if (smartPlaylist.tracks.isEmpty()) return
-        playTracks(smartPlaylist.tracks, startIndex = 0, shuffleEnabled = false)
+        playTracks(smartPlaylist.tracks, startIndex = 0, shuffleEnabled = false, sourcePlaylistId = null)
     }
 
     fun shuffleSmartPlaylist(smartPlaylist: SmartPlaylist) {
         if (smartPlaylist.tracks.isEmpty()) return
-        shuffleTracks(smartPlaylist.tracks)
+        shuffleTracks(smartPlaylist.tracks, sourcePlaylistId = null)
     }
 
-    fun shuffleTracks(tracks: List<Track>) {
+    fun shuffleTracks(
+        tracks: List<Track>,
+        sourcePlaylistId: Long? = null,
+    ) {
         val scope = uiState.value.scopeConfig
         val available = tracks.filter {
             LibraryScopeFilter.isTrackVisible(it.relativePath, it.displayName, scope)
@@ -498,7 +517,7 @@ class PlaylistsViewModel @Inject constructor(
             playbackController.showMessage("No available tracks to play")
             return
         }
-        playbackController.playShuffled(available)
+        playbackController.playShuffled(available, sourcePlaylistId = sourcePlaylistId)
     }
 
     fun notifyUnavailableTrack() {

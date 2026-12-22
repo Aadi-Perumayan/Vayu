@@ -13,6 +13,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -131,12 +132,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.vayu.R
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
+import com.example.vayu.core.designsystem.SurfaceRole
 import com.example.vayu.core.designsystem.LocalSurfaceStyle
 import com.example.vayu.core.designsystem.VayuAlwaysDarkScope
 import com.example.vayu.core.designsystem.VayuColorText
@@ -180,6 +183,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.math.abs
 
@@ -306,8 +310,12 @@ fun NowPlayingScreen(
     isVisualizerLoopActive: Boolean = false,
     onToggleVisualizer: (Boolean) -> Unit = {},
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     backEnabled: Boolean = true,
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
+    sourcePlaylistId: Long? = null,
+    sourcePlaylistName: String? = null,
+    onOpenSourcePlaylist: (Long) -> Unit = {},
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var activeDockPanel by rememberSaveable { mutableStateOf(DockPanel.None) }
@@ -468,6 +476,10 @@ fun NowPlayingScreen(
                 isVisualizerLoopActive = isVisualizerLoopActive,
                 onToggleVisualizer = onToggleVisualizer,
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
+                sourcePlaylistId = sourcePlaylistId,
+                sourcePlaylistName = sourcePlaylistName,
+                onOpenSourcePlaylist = onOpenSourcePlaylist,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -581,6 +593,10 @@ private fun NowPlayingScreenContent(
     isVisualizerLoopActive: Boolean = false,
     onToggleVisualizer: (Boolean) -> Unit = {},
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
+    sourcePlaylistId: Long? = null,
+    sourcePlaylistName: String? = null,
+    onOpenSourcePlaylist: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -838,6 +854,10 @@ private fun NowPlayingScreenContent(
                     isVisualizerLoopActive = isVisualizerLoopActive,
                     coverColorSample = coverColorSample,
                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
+                    sourcePlaylistId = sourcePlaylistId,
+                    sourcePlaylistName = sourcePlaylistName,
+                    onOpenSourcePlaylist = onOpenSourcePlaylist,
                 )
             }
 
@@ -896,6 +916,10 @@ private fun NowPlayingScreenContent(
                     isVisualizerLoopActive = isVisualizerLoopActive,
                     coverColorSample = coverColorSample,
                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
+                    sourcePlaylistId = sourcePlaylistId,
+                    sourcePlaylistName = sourcePlaylistName,
+                    onOpenSourcePlaylist = onOpenSourcePlaylist,
                 )
             }
 
@@ -929,6 +953,9 @@ private fun NowPlayingScreenContent(
                                 onCloseDockPanel()
                                 onShowMoreOptionsChange(true)
                             },
+                            sourcePlaylistId = sourcePlaylistId,
+                            sourcePlaylistName = sourcePlaylistName,
+                            onOpenSourcePlaylist = onOpenSourcePlaylist,
                             modifier = swipeDownDismissModifier,
                         )
 
@@ -981,6 +1008,7 @@ private fun NowPlayingScreenContent(
                                         isPlaying = playbackState.isPlaying,
                                         coverColorSample = coverColorSample,
                                         onSampleVisualizerFrame = onSampleVisualizerFrame,
+                                        onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -1119,6 +1147,7 @@ private fun NowPlayingScreenContent(
                                     isPlaying = playbackState.isPlaying,
                                     coverColorSample = coverColorSample,
                                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -1154,6 +1183,9 @@ private fun NowPlayingScreenContent(
                                         onCloseDockPanel()
                                         onShowMoreOptionsChange(true)
                                     },
+                                    sourcePlaylistId = sourcePlaylistId,
+                                    sourcePlaylistName = sourcePlaylistName,
+                                    onOpenSourcePlaylist = onOpenSourcePlaylist,
                                     modifier = swipeDownDismissModifier,
                                 )
 
@@ -1380,6 +1412,10 @@ private fun CoverFillPortraitLayout(
     isVisualizerLoopActive: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
+    sourcePlaylistId: Long? = null,
+    sourcePlaylistName: String? = null,
+    onOpenSourcePlaylist: (Long) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
@@ -1429,6 +1465,7 @@ private fun CoverFillPortraitLayout(
                         isPlaying = playbackState.isPlaying,
                         coverColorSample = coverColorSample,
                         onSampleVisualizerFrame = onSampleVisualizerFrame,
+                        onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -1553,6 +1590,9 @@ private fun CoverFillPortraitLayout(
             onToggleFavorite = onToggleFavorite,
             onOpenMore = onOpenMore,
             onOpenSleepTimer = onOpenSleepTimer,
+            sourcePlaylistId = sourcePlaylistId,
+            sourcePlaylistName = sourcePlaylistName,
+            onOpenSourcePlaylist = onOpenSourcePlaylist,
         )
     }
 }
@@ -1605,6 +1645,10 @@ private fun CoverFillTwoPaneLayout(
     isVisualizerLoopActive: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
+    sourcePlaylistId: Long? = null,
+    sourcePlaylistName: String? = null,
+    onOpenSourcePlaylist: (Long) -> Unit = {},
 ) {
     val spacing = VayuThemeTokens.spacing
     val layoutDirection = LocalLayoutDirection.current
@@ -1640,6 +1684,7 @@ private fun CoverFillTwoPaneLayout(
                     isPlaying = playbackState.isPlaying,
                     coverColorSample = coverColorSample,
                     onSampleVisualizerFrame = onSampleVisualizerFrame,
+                    onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1788,6 +1833,9 @@ private fun CoverFillTwoPaneLayout(
             onToggleFavorite = onToggleFavorite,
             onOpenMore = onOpenMore,
             onOpenSleepTimer = onOpenSleepTimer,
+            sourcePlaylistId = sourcePlaylistId,
+            sourcePlaylistName = sourcePlaylistName,
+            onOpenSourcePlaylist = onOpenSourcePlaylist,
         )
     }
 }
@@ -1804,6 +1852,9 @@ private fun CoverFillPinnedTopOverlay(
     onToggleFavorite: () -> Unit,
     onOpenMore: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    sourcePlaylistId: Long? = null,
+    sourcePlaylistName: String? = null,
+    onOpenSourcePlaylist: (Long) -> Unit = {},
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -1837,6 +1888,9 @@ private fun CoverFillPinnedTopOverlay(
                 onCollapse = onCollapse,
                 onToggleFavorite = onToggleFavorite,
                 onOpenMore = onOpenMore,
+                sourcePlaylistId = sourcePlaylistId,
+                sourcePlaylistName = sourcePlaylistName,
+                onOpenSourcePlaylist = onOpenSourcePlaylist,
                 modifier = swipeDownDismissModifier,
             )
 
@@ -1860,6 +1914,7 @@ private fun CoverFillSharpCover(
     isPlaying: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1923,15 +1978,25 @@ private fun CoverFillSharpCover(
         val targetW = coverSizePx.width.takeIf { it > 0 } ?: fallbackDimPx
         val targetH = coverSizePx.height.takeIf { it > 0 } ?: fallbackDimPx
         val maxDimPx = maxOf(targetW, targetH).coerceIn(512, TrackArtworkRequest.FULL_ART_DIM_PX)
+        val displayedTrackState = rememberPreloadedArtworkTrack(
+            track = track,
+            targetWidthPx = targetW,
+            targetHeightPx = targetH,
+            maxDimensionPx = maxDimPx,
+        )
 
         AnimatedContent(
-            targetState = track,
+            targetState = displayedTrackState.track,
             contentKey = { it.mediaStoreId },
             transitionSpec = {
-                if (motion.reducedMotion) {
+                if (motion.reducedMotion || !displayedTrackState.shouldFade) {
                     fadeIn(snap()) togetherWith fadeOut(snap())
                 } else {
-                    fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
+                    val spec = tween<Float>(
+                        durationMillis = ARTWORK_CROSSFADE_DURATION_MS,
+                        easing = FastOutSlowInEasing,
+                    )
+                    fadeIn(spec) togetherWith fadeOut(spec)
                 }
             },
             label = "nowPlayingCoverFillSharpCrossfade",
@@ -2025,6 +2090,7 @@ private fun CoverFillSharpCover(
                 isPlaying = isPlaying,
                 coverColorSample = coverColorSample,
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
             )
         }
     }
@@ -2313,6 +2379,9 @@ private fun NowPlayingTopBar(
     onCollapse: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenMore: () -> Unit,
+    sourcePlaylistId: Long? = null,
+    sourcePlaylistName: String? = null,
+    onOpenSourcePlaylist: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = VayuThemeTokens.colors
@@ -2363,6 +2432,9 @@ private fun NowPlayingTopBar(
         label = "nowPlayingFavTint",
     )
 
+    val showSourcePlaylist = sourcePlaylistId != null && !sourcePlaylistName.isNullOrBlank()
+    var lastSourceTapElapsedMs by remember { mutableLongStateOf(0L) }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -2379,6 +2451,21 @@ private fun NowPlayingTopBar(
                 iconSize = 22.dp,
                 onClick = onCollapse,
             )
+            if (showSourcePlaylist) {
+                NowPlayingSourcePlaylistLabel(
+                    playlistName = sourcePlaylistName!!,
+                    onClick = {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastSourceTapElapsedMs >= SOURCE_TAP_DEBOUNCE_MS) {
+                            lastSourceTapElapsedMs = now
+                            onOpenSourcePlaylist(sourcePlaylistId!!)
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                )
+            }
         } else {
             Box(
                 modifier = Modifier
@@ -2403,18 +2490,34 @@ private fun NowPlayingTopBar(
                 )
             }
 
-            VayuColorText(
-                text = nowPlayingLabel,
-                style = TextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = { NowPlayingSecondaryWhite },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
-            )
+            if (showSourcePlaylist) {
+                NowPlayingSourcePlaylistLabel(
+                    playlistName = sourcePlaylistName!!,
+                    onClick = {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastSourceTapElapsedMs >= SOURCE_TAP_DEBOUNCE_MS) {
+                            lastSourceTapElapsedMs = now
+                            onOpenSourcePlaylist(sourcePlaylistId!!)
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                )
+            } else {
+                VayuColorText(
+                    text = nowPlayingLabel,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = { NowPlayingSecondaryWhite },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
         }
 
         Row(
@@ -2570,6 +2673,7 @@ private fun NowPlayingSharedArtwork(
     isPlaying: Boolean = false,
     coverColorSample: CoverColorSample? = null,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -2581,6 +2685,12 @@ private fun NowPlayingSharedArtwork(
         }
     }
     val nowPlayingCoverKey = buildSharedCoverKey(SharedCoverType.NOW_PLAYING)
+    val displayedTrackState = rememberPreloadedArtworkTrack(
+        track = track,
+        targetWidthPx = coverMaxPx,
+        targetHeightPx = coverMaxPx,
+        maxDimensionPx = coverMaxPx,
+    )
 
     Box(
         modifier = modifier
@@ -2594,13 +2704,17 @@ private fun NowPlayingSharedArtwork(
             ),
     ) {
         AnimatedContent(
-            targetState = track,
+            targetState = displayedTrackState.track,
             contentKey = { it.mediaStoreId },
             transitionSpec = {
-                if (motion.reducedMotion) {
+                if (motion.reducedMotion || !displayedTrackState.shouldFade) {
                     fadeIn(snap()) togetherWith fadeOut(snap())
                 } else {
-                    fadeIn(motion.shortTween(260)) togetherWith fadeOut(motion.shortTween(220))
+                    val spec = tween<Float>(
+                        durationMillis = ARTWORK_CROSSFADE_DURATION_MS,
+                        easing = FastOutSlowInEasing,
+                    )
+                    fadeIn(spec) togetherWith fadeOut(spec)
                 }
             },
             label = "nowPlayingArtworkCrossfade",
@@ -2631,6 +2745,7 @@ private fun NowPlayingSharedArtwork(
                 isPlaying = isPlaying,
                 coverColorSample = coverColorSample,
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
             )
         }
     }
@@ -2644,6 +2759,7 @@ private fun NowPlayingVisualizerCoverLayer(
     isPlaying: Boolean,
     coverColorSample: CoverColorSample?,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)?,
 ) {
     val blurredState = rememberBlurredCoverState(track = track, strength = BlurredCoverStrength.MEDIUM)
     val entry = blurredState.entry
@@ -2671,6 +2787,7 @@ private fun NowPlayingVisualizerCoverLayer(
             coverShape = coverShape,
             coverColorSample = coverColorSample,
             onSampleFrame = onSampleVisualizerFrame,
+            onSampleFeatures = onSampleVisualizerFeatures,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -2787,6 +2904,7 @@ private fun NowPlayingBottomDock(
         style = GlassStyle.Floating,
         shape = shapes.pill,
         veilAlphaOverride = DOCK_DARK_VEIL_ALPHA,
+        surfaceRole = SurfaceRole.PILL,
         modifier = modifier,
     ) {
         Row(
@@ -2938,7 +3056,114 @@ private fun DrawScope.drawFloatingMiniPinkHearts(
     }
 }
 
+private data class PreloadedArtworkTrackState(
+    val track: Track,
+    val shouldFade: Boolean,
+)
+
+@Composable
+private fun rememberPreloadedArtworkTrack(
+    track: Track,
+    targetWidthPx: Int,
+    targetHeightPx: Int,
+    maxDimensionPx: Int,
+): PreloadedArtworkTrackState {
+    val context = LocalContext.current
+    var state by remember {
+        mutableStateOf(PreloadedArtworkTrackState(track = track, shouldFade = false))
+    }
+
+    LaunchedEffect(
+        track.mediaStoreId,
+        track.dateModifiedSec,
+        track.albumArtUri,
+        targetWidthPx,
+        targetHeightPx,
+        maxDimensionPx,
+    ) {
+        if (state.track.mediaStoreId == track.mediaStoreId) {
+            if (state.track != track) {
+                state = PreloadedArtworkTrackState(track = track, shouldFade = false)
+            }
+            return@LaunchedEffect
+        }
+        val preloadRequest = ImageRequest.Builder(context)
+            .data(
+                TrackArtworkRequest(
+                    mediaStoreId = track.mediaStoreId,
+                    dateModifiedSec = track.dateModifiedSec,
+                    albumArtUri = track.albumArtUri,
+                    contentUri = track.contentUri,
+                    format = track.format,
+                    relativePath = track.relativePath,
+                    displayName = track.displayName,
+                    maxDimensionPx = maxDimensionPx,
+                ),
+            )
+            .size(targetWidthPx, targetHeightPx)
+            .build()
+        val loadedInTime = withTimeoutOrNull(ARTWORK_PRELOAD_TIMEOUT_MS) {
+            SingletonImageLoader.get(context).execute(preloadRequest)
+            true
+        } == true
+        state = PreloadedArtworkTrackState(track = track, shouldFade = loadedInTime)
+    }
+
+    return state
+}
+
+@Composable
+private fun NowPlayingSourcePlaylistLabel(
+    playlistName: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = VayuThemeTokens.spacing
+    val shapes = VayuThemeTokens.shapes
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+
+    Row(
+        modifier = modifier
+            .heightIn(min = spacing.minTouchTarget)
+            .clip(shapes.pill)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Playing from playlist $playlistName. Opens playlist."
+            }
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        VayuTintedIcon(
+            imageVector = VayuIcons.Playlists,
+            contentDescription = null,
+            tint = { NowPlayingSecondaryWhite },
+            modifier = Modifier.size(14.dp),
+        )
+        VayuColorText(
+            text = playlistName,
+            style = TextStyle(
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = { NowPlayingSecondaryWhite },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 internal const val SEEK_STEP_MS = 10_000L
+private const val ARTWORK_CROSSFADE_DURATION_MS = 180
+private const val ARTWORK_PRELOAD_TIMEOUT_MS = 400L
+private const val SOURCE_TAP_DEBOUNCE_MS = 500L
 private const val NOW_PLAYING_HEART_BURST_DURATION_MS = 600
 private val NowPlayingFavoritePink = Color(0xFFFF4D8D)
 private val FLOATING_HEART_DX_DP = floatArrayOf(-15f, -6f, 4f, 14f, -10f, 9f)

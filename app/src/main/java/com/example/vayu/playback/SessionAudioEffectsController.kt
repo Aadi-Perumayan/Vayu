@@ -112,6 +112,8 @@ class SessionAudioEffectsController(
             return false
         }
 
+        var pendingBb: BassBoost? = null
+        var pendingVirt: Virtualizer? = null
         val parsedCapabilities = runCatching {
             val bandCount = eq.numberOfBands.toInt().coerceAtLeast(0)
             if (bandCount <= 0) {
@@ -139,20 +141,26 @@ class SessionAudioEffectsController(
             }
 
             val bb = runCatching { BassBoost(0, sessionId) }.getOrNull()
+            pendingBb = bb
             val bbSupported = bb != null && runCatching { bb.strengthSupported }.getOrDefault(false)
             if (!bbSupported) {
                 runCatching { bb?.release() }
+                pendingBb = null
             }
 
             val virt = runCatching { Virtualizer(0, sessionId) }.getOrNull()
+            pendingVirt = virt
             val virtSupported = virt != null && runCatching { virt.strengthSupported }.getOrDefault(false)
             if (!virtSupported) {
                 runCatching { virt?.release() }
+                pendingVirt = null
             }
 
             equalizer = eq
             bassBoost = if (bbSupported) bb else null
             virtualizer = if (virtSupported) virt else null
+            pendingBb = null
+            pendingVirt = null
             attachedSessionId = sessionId
             isUsingProbeSession = isProbe
 
@@ -170,6 +178,8 @@ class SessionAudioEffectsController(
         }.getOrNull()
 
         if (parsedCapabilities == null) {
+            runCatching { pendingBb?.release() }
+            runCatching { pendingVirt?.release() }
             runCatching { eq.release() }
             releaseEffectsOnly()
             currentCapabilities = EqualizerDeviceCapabilities(

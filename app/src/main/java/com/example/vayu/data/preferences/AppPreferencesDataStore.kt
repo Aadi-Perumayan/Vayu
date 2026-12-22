@@ -22,6 +22,8 @@ import com.example.vayu.core.model.BedsideClockFormat
 import com.example.vayu.core.model.BedsideDefaults
 import com.example.vayu.core.model.CardRoundness
 import com.example.vayu.core.model.ColorTheme
+import com.example.vayu.core.model.ColourSource
+import com.example.vayu.core.model.migrateColourSource
 import com.example.vayu.core.model.CoverGradientStrength
 import com.example.vayu.core.model.CoverShape
 import com.example.vayu.core.model.DockLabelsMode
@@ -87,8 +89,12 @@ class AppPreferencesDataStore internal constructor(
         ColorTheme.fromStoredValue(prefs[KEY_COLOR_THEME])
     }
 
-    val tintCoversWithTheme: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_TINT_COVERS_WITH_THEME] ?: false
+    val colourSource: Flow<ColourSource> = dataStore.data.map { prefs ->
+        migrateColourSource(
+            storedColourSource = prefs[KEY_COLOUR_SOURCE],
+            legacyDynamicArtworkEnabled = prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK],
+            legacyColorTheme = prefs[KEY_COLOR_THEME],
+        )
     }
 
     val amoledBlack: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -380,9 +386,10 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
-    suspend fun setTintCoversWithTheme(enabled: Boolean) {
+    suspend fun setColourSource(source: ColourSource) {
         dataStore.edit { prefs ->
-            prefs[KEY_TINT_COVERS_WITH_THEME] = enabled
+            prefs[KEY_COLOUR_SOURCE] = source.storedValue
+            prefs[KEY_THEME_ENGINE_DYNAMIC_ARTWORK] = (source == ColourSource.TRACK)
         }
     }
 
@@ -810,6 +817,23 @@ class AppPreferencesDataStore internal constructor(
         }
     }
 
+    val queueSourcePlaylistId: Flow<Long?> = dataStore.data.map { prefs ->
+        prefs[KEY_QUEUE_SOURCE_PLAYLIST_ID]?.takeIf { it > 0L }
+    }
+
+    suspend fun getQueueSourcePlaylistId(): Long? =
+        dataStore.data.first()[KEY_QUEUE_SOURCE_PLAYLIST_ID]?.takeIf { it > 0L }
+
+    suspend fun setQueueSourcePlaylistId(playlistId: Long?) {
+        dataStore.edit { prefs ->
+            if (playlistId != null && playlistId > 0L) {
+                prefs[KEY_QUEUE_SOURCE_PLAYLIST_ID] = playlistId
+            } else {
+                prefs.remove(KEY_QUEUE_SOURCE_PLAYLIST_ID)
+            }
+        }
+    }
+
     suspend fun getRecapLastShownPeriod(): String? =
         dataStore.data.first()[KEY_RECAP_LAST_SHOWN_PERIOD]
 
@@ -926,7 +950,7 @@ class AppPreferencesDataStore internal constructor(
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_COLOR_THEME = stringPreferencesKey("color_theme")
-        val KEY_TINT_COVERS_WITH_THEME = booleanPreferencesKey("tint_covers_with_theme")
+        val KEY_COLOUR_SOURCE = stringPreferencesKey("colour_source")
         val KEY_AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val KEY_SURFACE_STYLE = stringPreferencesKey("surface_style")
         val KEY_SHOW_FORMAT_BADGE = booleanPreferencesKey("show_format_badge")
@@ -973,6 +997,7 @@ class AppPreferencesDataStore internal constructor(
         val KEY_HAS_PROMPTED_NOTIFICATIONS = booleanPreferencesKey("has_prompted_notifications")
         val KEY_QUEUE_INDEX = intPreferencesKey("queue_current_index")
         val KEY_QUEUE_POSITION_MS = longPreferencesKey("queue_position_ms")
+        val KEY_QUEUE_SOURCE_PLAYLIST_ID = longPreferencesKey("queue_source_playlist_id")
         val KEY_SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
         val KEY_REPEAT_MODE = stringPreferencesKey("repeat_mode")
         val KEY_REPLAY_GAIN_ENABLED = booleanPreferencesKey("replay_gain_enabled")

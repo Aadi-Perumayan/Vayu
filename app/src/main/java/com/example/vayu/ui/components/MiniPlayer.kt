@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.vayu.core.designsystem.GlassStyle
 import com.example.vayu.core.designsystem.GlassSurface
+import com.example.vayu.core.designsystem.SurfaceRole
 import com.example.vayu.core.designsystem.VayuColorText
 import com.example.vayu.core.designsystem.VayuIcons
 import com.example.vayu.core.designsystem.VayuMeshBackground
@@ -152,6 +153,7 @@ fun MiniPlayer(
         style = GlassStyle.Floating,
         shape = shapes.pill,
         veilAlphaOverride = veilAlphaOverride,
+        surfaceRole = SurfaceRole.PILL,
         ambientGlow = true,
         modifier = modifier
             .fillMaxWidth()

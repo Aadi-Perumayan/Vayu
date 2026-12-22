@@ -19,7 +19,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,10 +64,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -120,6 +128,7 @@ import com.example.vayu.ui.navigation.rememberPredictiveBackProgress
 import com.example.vayu.ui.navigation.selectTransitionKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import java.util.Calendar
 import kotlin.math.abs
@@ -209,6 +218,7 @@ fun FocusModeScreen(
     onLyricsVisibilityChanged: (Boolean) -> Unit = {},
     onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit = { _, _, _ -> },
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
 ) {
     var activeOverlay by rememberSaveable { mutableStateOf(FocusOverlay.NONE) }
     var isStopwatchVisible by rememberSaveable { mutableStateOf(false) }
@@ -414,6 +424,7 @@ fun FocusModeScreen(
                     activeOverlay = toggleFocusOverlay(activeOverlay, FocusOverlay.VISUALIZER)
                 },
                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipNext = onSkipNext,
                 onSkipPrevious = onSkipPrevious,
@@ -449,6 +460,7 @@ private fun FocusModeContent(
     onToggleLyricsOverlay: () -> Unit,
     onToggleVisualizerOverlay: () -> Unit,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)?,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -594,6 +606,7 @@ private fun FocusModeContent(
                                 isPlaying = playbackState.isPlaying,
                                 coverColorSample = coverColorSample,
                                 onSampleVisualizerFrame = onSampleVisualizerFrame,
+                                onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                                 modifier = Modifier.size(coverSize),
                             )
 
@@ -683,6 +696,7 @@ private fun FocusModeContent(
                             isPlaying = playbackState.isPlaying,
                             coverColorSample = coverColorSample,
                             onSampleVisualizerFrame = onSampleVisualizerFrame,
+                            onSampleVisualizerFeatures = onSampleVisualizerFeatures,
                             modifier = Modifier.size(artSize),
                         )
                     }
@@ -822,6 +836,7 @@ private fun FocusArtworkCard(
     isPlaying: Boolean,
     coverColorSample: CoverColorSample?,
     onSampleVisualizerFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleVisualizerFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val motion = VayuThemeTokens.motion
@@ -887,6 +902,7 @@ private fun FocusArtworkCard(
                 isPlaying = isPlaying,
                 coverColorSample = coverColorSample,
                 onSampleFrame = onSampleVisualizerFrame,
+                onSampleFeatures = onSampleVisualizerFeatures,
             )
         }
     }
@@ -958,6 +974,7 @@ private fun FocusCoverVisualizerOverlay(
     isPlaying: Boolean,
     coverColorSample: CoverColorSample?,
     onSampleFrame: (FloatArray, FloatArray, Boolean) -> Unit,
+    onSampleFeatures: ((FloatArray, FloatArray, FloatArray, Boolean, Float, Boolean) -> Unit)? = null,
 ) {
     FocusDimmedBlurredCoverBox(track = track, coverShape = coverShape) {
         CoverVisualizerOverlay(
@@ -966,6 +983,7 @@ private fun FocusCoverVisualizerOverlay(
             coverShape = coverShape,
             coverColorSample = coverColorSample,
             onSampleFrame = onSampleFrame,
+            onSampleFeatures = onSampleFeatures,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -1058,6 +1076,13 @@ private fun FocusCoverLyricsBody(
     }
 }
 
+internal fun isFocusUserScrollActive(
+    isPointerDown: Boolean,
+    isDragging: Boolean,
+    isScrollInProgress: Boolean,
+    isProgrammaticScroll: Boolean,
+): Boolean = isPointerDown || isDragging || (isScrollInProgress && !isProgrammaticScroll)
+
 @Composable
 private fun FocusCoverSyncedLyricsList(
     trackId: Long,
@@ -1072,6 +1097,81 @@ private fun FocusCoverSyncedLyricsList(
     val textSizeScale = VayuThemeTokens.lyricsTextSize.multiplier
     val isFancy = lyricsStyle == LyricsStyle.FANCY
     val listState = rememberLazyListState()
+    var browseState by remember(trackId) {
+        mutableStateOf(FancyLyricsBrowseState(trackId = trackId, isFollowing = true))
+    }
+    var isPointerDown by remember(trackId) { mutableStateOf(false) }
+    var isDragging by remember(trackId) { mutableStateOf(false) }
+    var isProgrammaticScroll by remember(trackId) { mutableStateOf(false) }
+
+    LaunchedEffect(trackId) {
+        browseState = reduceFancyBrowseOnTrackChange(browseState, trackId)
+    }
+
+    LaunchedEffect(listState.interactionSource, trackId) {
+        listState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    isDragging = true
+                    browseState = reduceFancyBrowseOnUserDragStart(browseState)
+                }
+                is DragInteraction.Stop,
+                is DragInteraction.Cancel -> {
+                    isDragging = false
+                }
+                is PressInteraction.Press -> {
+                    if (!browseState.isFollowing) {
+                        browseState = reduceFancyBrowseOnTouchOrFlingActive(browseState)
+                    }
+                }
+            }
+        }
+    }
+
+    val userScrollPauseConnection = remember(trackId) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    browseState = reduceFancyBrowseOnUserDragStart(browseState)
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    // Track pointer/drag/fling activity only while paused and visible so the 3s return timer resets on touch.
+    LaunchedEffect(trackId, browseState.isFollowing, isVisible) {
+        if (browseState.isFollowing || !isVisible) return@LaunchedEffect
+        snapshotFlow {
+            isFocusUserScrollActive(
+                isPointerDown = isPointerDown,
+                isDragging = isDragging,
+                isScrollInProgress = listState.isScrollInProgress,
+                isProgrammaticScroll = isProgrammaticScroll,
+            )
+        }.collect { active ->
+            browseState = if (active) {
+                reduceFancyBrowseOnTouchOrFlingActive(browseState)
+            } else {
+                reduceFancyBrowseOnTouchAndFlingSettled(browseState)
+            }
+        }
+    }
+
+    // Single 3s auto-return timer: exists only while Focus lyrics are shown, paused, and settled.
+    LaunchedEffect(
+        isVisible,
+        browseState.trackId,
+        browseState.isFollowing,
+        browseState.isTouchOrFlingActive,
+        browseState.interactionRevision,
+    ) {
+        if (!isVisible || !browseState.shouldRunAutoReturnTimer) return@LaunchedEffect
+        val expectedRevision = browseState.interactionRevision
+        delay(FOCUS_LYRICS_BROWSE_TIMEOUT_MS)
+        browseState = reduceFancyBrowseOnTimeout(browseState, expectedRevision = expectedRevision)
+    }
+
     val observedPositionMsState = remember(trackId) {
         mutableLongStateOf(positionMsFlow.value.coerceAtLeast(0L))
     }
@@ -1134,24 +1234,33 @@ private fun FocusCoverSyncedLyricsList(
         }
         val inactiveScale = if (isFancy) FANCY_LYRICS_FULLSCREEN_INACTIVE_SCALE else 1f
         val lineVerticalPadding = if (isFancy) 8.dp else 6.dp
-        // Slightly above vertical midpoint so ~1 line before and ~2 lines after fit comfortably.
-        val targetCenterY = (viewportHeightPx * 0.40f).roundToInt()
-        val topPaddingDp = (maxHeight * 0.36f).coerceAtLeast(16.dp)
-        val bottomPaddingDp = (maxHeight * 0.44f).coerceAtLeast(24.dp)
+        val centeringMetrics = remember(viewportHeightPx) {
+            computeFancyLyricsCenteringMetrics(
+                listViewportHeightPx = viewportHeightPx,
+                topOverlayPx = 0,
+                bottomOverlayPx = 0,
+                anchorFraction = FOCUS_LYRICS_ANCHOR_FRACTION,
+            )
+        }
+        val topPaddingDp = with(density) { centeringMetrics.topPaddingPx.toDp() }
+        val bottomPaddingDp = with(density) { centeringMetrics.bottomPaddingPx.toDp() }
         val topFadeDp = (maxHeight * 0.18f).coerceAtLeast(16.dp)
         val bottomFadeDp = (maxHeight * 0.22f).coerceAtLeast(20.dp)
 
         var previousHandledTrackId by remember { mutableLongStateOf(-1L) }
         var previousHandledActiveIndex by remember { mutableStateOf<Int?>(null) }
+        var previousHandledFollowing by remember { mutableStateOf(true) }
+        var previousHandledCenterY by remember { mutableIntStateOf(-1) }
         var previousHandledVisible by remember { mutableStateOf(false) }
 
         LaunchedEffect(
             activeIndex,
+            browseState.isFollowing,
             trackId,
             lines,
             isVisible,
             motion.reducedMotion,
-            targetCenterY,
+            centeringMetrics,
             activeLineHeightSp,
         ) {
             val isTrackReset = previousHandledTrackId != trackId
@@ -1160,38 +1269,101 @@ private fun FocusCoverSyncedLyricsList(
             if (isTrackReset) {
                 previousHandledTrackId = trackId
                 previousHandledActiveIndex = null
+                previousHandledFollowing = true
+                previousHandledCenterY = -1
             }
             if (!isVisible) return@LaunchedEffect
 
+            if (!browseState.isFollowing) {
+                previousHandledFollowing = false
+                if (activeIndex >= 0) {
+                    previousHandledActiveIndex = activeIndex
+                }
+                return@LaunchedEffect
+            }
+
             val targetIdx = activeIndex.coerceAtLeast(0)
             if (targetIdx !in lines.indices) return@LaunchedEffect
-            val scrollMode = decideLyricScrollMode(
-                reducedMotion = motion.reducedMotion,
-                targetIndex = targetIdx,
-                currentAnchorIndex = previousHandledActiveIndex,
-                isInitialOrTrackReset = isTrackReset || becameVisible,
-                largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
-            )
-            previousHandledActiveIndex = targetIdx
 
-            scrollToFancyLyricLine(
-                listState = listState,
-                targetIndex = targetIdx,
-                targetCenterY = targetCenterY,
-                scrollMode = scrollMode,
-                durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
-                defaultHalfHeightPx = with(density) {
-                    ((activeLineHeightSp.sp.toPx() + lineVerticalPadding.toPx() * 2f) * 0.5f).roundToInt()
-                },
-            )
+            val layoutViewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }
+                ?: snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
+            val effectiveMetrics = if (layoutViewportHeight == viewportHeightPx) {
+                centeringMetrics
+            } else {
+                computeFancyLyricsCenteringMetrics(
+                    listViewportHeightPx = layoutViewportHeight,
+                    topOverlayPx = 0,
+                    bottomOverlayPx = 0,
+                    anchorFraction = FOCUS_LYRICS_ANCHOR_FRACTION,
+                )
+            }
+
+            val isReturningFromBrowse = !previousHandledFollowing
+            val isLayoutSettleOnly = !isTrackReset &&
+                !becameVisible &&
+                !isReturningFromBrowse &&
+                previousHandledActiveIndex == targetIdx &&
+                previousHandledCenterY != effectiveMetrics.targetCenterYInListViewportPx
+
+            val anchor = if (isReturningFromBrowse) {
+                resolveCenterVisibleItemIndex(
+                    listState,
+                    listState.layoutInfo.viewportStartOffset + effectiveMetrics.targetCenterYInListViewportPx,
+                ) ?: listState.firstVisibleItemIndex
+            } else {
+                previousHandledActiveIndex ?: listState.firstVisibleItemIndex
+            }
+
+            val scrollMode = if (isLayoutSettleOnly || becameVisible) {
+                LyricScrollMode.INSTANT
+            } else {
+                decideLyricScrollMode(
+                    reducedMotion = motion.reducedMotion,
+                    targetIndex = targetIdx,
+                    currentAnchorIndex = anchor,
+                    isInitialOrTrackReset = isTrackReset,
+                    largeJumpThreshold = FANCY_LARGE_LYRIC_JUMP_THRESHOLD_ITEMS,
+                )
+            }
+            previousHandledActiveIndex = targetIdx
+            previousHandledFollowing = true
+            previousHandledCenterY = effectiveMetrics.targetCenterYInListViewportPx
+
+            isProgrammaticScroll = true
+            try {
+                scrollToFancyLyricLine(
+                    listState = listState,
+                    targetIndex = targetIdx,
+                    targetCenterY = effectiveMetrics.targetCenterYInListViewportPx,
+                    scrollMode = scrollMode,
+                    durationMs = FANCY_LYRICS_TRANSITION_DURATION_MS,
+                    defaultHalfHeightPx = with(density) {
+                        ((activeLineHeightSp.sp.toPx() + lineVerticalPadding.toPx() * 2f) * 0.5f).roundToInt()
+                    },
+                )
+            } finally {
+                isProgrammaticScroll = false
+            }
         }
 
         LazyColumn(
             state = listState,
-            userScrollEnabled = false,
             modifier = Modifier
                 .fillMaxSize()
-                .lyricsVerticalEdgeFade(topFadeDp = topFadeDp, bottomFadeDp = bottomFadeDp),
+                .lyricsVerticalEdgeFade(topFadeDp = topFadeDp, bottomFadeDp = bottomFadeDp)
+                .nestedScroll(userScrollPauseConnection)
+                .pointerInput(trackId) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val anyPressed = event.changes.any { it.pressed }
+                            isPointerDown = anyPressed
+                            if (anyPressed && !browseState.isFollowing) {
+                                browseState = reduceFancyBrowseOnTouchOrFlingActive(browseState)
+                            }
+                        }
+                    }
+                },
             contentPadding = PaddingValues(
                 start = 18.dp,
                 end = 18.dp,
@@ -1205,17 +1377,19 @@ private fun FocusCoverSyncedLyricsList(
                 contentType = { _, _ -> "focus_synced_lyric_line" },
             ) { index, line ->
                 val isActive = index == activeIndex
+                val isBrowseMode = !browseState.isFollowing
                 val distance = abs(index - activeIndex)
                 val baseAlpha = if (isFancy) {
                     resolveFancyLyricAlphaByDistance(
                         index = index,
                         activeIndex = activeIndex,
                         maxRadius = FOCUS_LYRICS_SYNCED_RADIUS,
-                        isBrowseMode = false,
+                        isBrowseMode = isBrowseMode,
                     )
                 } else {
                     when {
                         isActive -> LYRICS_ACTIVE_LINE_ALPHA
+                        isBrowseMode -> LYRICS_INACTIVE_LINE_ALPHA
                         distance <= FOCUS_LYRICS_SYNCED_RADIUS -> LYRICS_INACTIVE_LINE_ALPHA
                         else -> 0f
                     }
@@ -1604,5 +1778,7 @@ private val FOCUS_PORTRAIT_CONTROLS_RESERVE_DP = 328.dp
 private val FOCUS_PORTRAIT_MIN_COVER_DP = 160.dp
 private val FOCUS_TIGHT_HEIGHT_THRESHOLD_DP = 560.dp
 private const val FOCUS_LYRICS_SYNCED_RADIUS = 2
+internal const val FOCUS_LYRICS_ANCHOR_FRACTION = 0.5f
+internal const val FOCUS_LYRICS_BROWSE_TIMEOUT_MS = 3_000L
 private const val FOCUS_PLAIN_LYRICS_EXCERPT_LINES = 5
 private val FocusCoverShape = RoundedCornerShape(24.dp)

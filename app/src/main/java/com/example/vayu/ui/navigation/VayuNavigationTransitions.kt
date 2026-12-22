@@ -43,6 +43,7 @@ import kotlinx.coroutines.withContext
 internal enum class SharedCoverType {
     NOW_PLAYING,
     ALBUM,
+    ARTIST,
     PLAYLIST,
     SMART_PLAYLIST,
 }
@@ -53,6 +54,7 @@ internal fun buildSharedCoverKey(
 ): String = when (type) {
     SharedCoverType.NOW_PLAYING -> "cover:now_playing"
     SharedCoverType.ALBUM -> "cover:album:$id"
+    SharedCoverType.ARTIST -> "cover:artist:$id"
     SharedCoverType.PLAYLIST -> "cover:playlist:$id"
     SharedCoverType.SMART_PLAYLIST -> "cover:smart_playlist:$id"
 }
