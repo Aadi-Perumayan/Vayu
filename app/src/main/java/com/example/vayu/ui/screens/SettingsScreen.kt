@@ -86,6 +86,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -1086,6 +1087,8 @@ private data class SettingsRowEntry(
     val subHeading: String? = null,
     val content: @Composable (title: String, subtitle: String?) -> Unit,
 ) : SettingsSearchable
+
+private const val RELEASE_NICKNAME = "Citral"
 
 @Composable
 private fun buildSettingsSectionSpecs(
@@ -2426,6 +2429,11 @@ private fun buildSettingsSectionSpecs(
     val aboutItems = buildList {
         val versionLabel = formatAppVersionDisplay(runtimeVersionName)
         val codecsLabel = stringResource(R.string.settings_about_codecs_desc)
+        val versionA11yLabel = if (runtimeVersionName.isNullOrBlank()) {
+            versionLabel
+        } else {
+            "$versionLabel, $RELEASE_NICKNAME"
+        }
         add(
             SettingsRowEntry(
                 id = SettingsEntryKey.ABOUT_VERSION,
@@ -2437,11 +2445,75 @@ private fun buildSettingsSectionSpecs(
                 ),
                 keywords = listOf("version", "about", "codecs", "flac", "vayu", "debug"),
             ) { title, subtitle ->
-                SettingsRow(
-                    icon = VayuIcons.Info,
-                    title = title,
-                    description = subtitle,
-                )
+                val colors = VayuThemeTokens.colors
+                val typography = VayuThemeTokens.typography
+                val titleStyle = remember(typography.trackTitle) {
+                    TextStyle(
+                        fontFamily = typography.trackTitle.fontFamily,
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                val descriptionStyle = remember(typography.artistMetadata) {
+                    TextStyle(
+                        fontFamily = typography.artistMetadata.fontFamily,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                }
+                val nicknameStyle = remember(typography.artistMetadata) {
+                    TextStyle(
+                        fontFamily = typography.artistMetadata.fontFamily,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .heightIn(min = 32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VayuTintedIcon(
+                        imageVector = VayuIcons.Info,
+                        contentDescription = null,
+                        tint = { colors.primaryText },
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        VayuColorText(
+                            text = title,
+                            style = titleStyle,
+                            color = { colors.primaryText },
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Column(
+                            modifier = Modifier.clearAndSetSemantics {
+                                contentDescription = "$versionA11yLabel, $codecsLabel"
+                            },
+                        ) {
+                            if (!subtitle.isNullOrBlank()) {
+                                VayuColorText(
+                                    text = subtitle,
+                                    style = descriptionStyle,
+                                    color = { colors.secondaryText },
+                                )
+                                Spacer(modifier = Modifier.height(1.dp))
+                            }
+                            VayuColorText(
+                                text = RELEASE_NICKNAME,
+                                style = nicknameStyle,
+                                color = { colors.secondaryText.copy(alpha = 0.78f) },
+                            )
+                        }
+                    }
+                }
             },
         )
         if (normalizedGitHubUrl != null) {
