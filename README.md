@@ -6,15 +6,15 @@
 
 | Home | Now Playing | Synced lyrics |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/home.jpg" width="260" alt="Home"> | <img src="docs/screenshots/now-playing.jpg" width="260" alt="Now Playing"> | <img src="docs/screenshots/lyrics.jpg" width="260" alt="Synced lyrics"> |
+| <img src="docs/screenshots/Homepage.jpg" width="260" alt="Home"> | <img src="docs/screenshots/now-playing.jpg" width="260" alt="Now Playing"> | <img src="docs/screenshots/lyrics.jpg" width="260" alt="Synced lyrics"> |
 
 | Visualizer | Focus | Bedside |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/visualizer.jpg" width="260" alt="Visualizer"> | <img src="docs/screenshots/focus.jpg" width="260" alt="Focus"> | <img src="docs/screenshots/bedside.jpg" width="260" alt="Bedside"> |
+| <img src="docs/screenshots/Visualiser.jpg" width="260" alt="Visualizer"> | <img src="docs/screenshots/focus.jpg" width="260" alt="Focus"> | <img src="docs/screenshots/bedside.jpg" width="260" alt="Bedside"> |
 
-| Stats | Stats, flat style | Playlists |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/stats.jpg" width="260" alt="Stats"> | <img src="docs/screenshots/stats-flat.jpg" width="260" alt="Stats, flat style"> | <img src="docs/screenshots/playlists.jpg" width="260" alt="Playlists"> |
+| Stats | Playlists |
+|:---:|:---:|
+| <img src="docs/screenshots/Stats.jpg" width="260" alt="Stats"> | <img src="docs/screenshots/playlists.jpg" width="260" alt="Playlists"> |
 ## What is Vayu?
 
 Vayu plays the music already on your phone. It scans your library, plays it with Media3 ExoPlayer, and keeps everything on your device. The only network use is fetching lyrics for the song you are playing.
