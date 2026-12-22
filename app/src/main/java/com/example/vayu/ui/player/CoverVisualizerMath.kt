@@ -14,7 +14,11 @@ internal object CoverVisualizerMath {
     const val TARGET_FPS = 60
     const val FRAME_INTERVAL_NS = 16_666_667L // ~60 fps
     const val RING_COUNT = 5
-    const val RING_STROKE_WIDTH_DP = 2.6f // +30% from 2.0dp
+    const val RING_STROKE_WIDTH_BASE_DP = 2.6f // D1 value
+    const val RING_STROKE_WIDTH_MULTIPLIER = 1.4f // +40% over D1
+    const val RING_STROKE_WIDTH_DP = RING_STROKE_WIDTH_BASE_DP * RING_STROKE_WIDTH_MULTIPLIER // 3.64dp
+    const val RING_PULSE_MIN_WIDTH_FRACTION = 0.55f // tapers as pulse fades
+    const val RING_PULSE_STROKE_STEPS = 16
     const val WAVE_POINT_COUNT = 48
     const val BASS_HISTORY_CAPACITY = 16
     const val RING_DELAY_FRAMES = 1 // ~16.7 ms per ring at 60 fps so outer rings clear before next kick
@@ -29,8 +33,16 @@ internal object CoverVisualizerMath {
     const val OUTER_RING_TREBLE_RIPPLE_FRACTION = 0.014f
     const val OUTER_RING_ONSET_FLICK_FRACTION = 0.032f
 
-    const val GHOST_RELAX_TAU_MS = 165f // ~500 ms to ease back to rest
+    const val GHOST_RELAX_TAU_MS = 200f // ~600 ms ease-out back to rest (500-700 ms)
     const val GHOST_TRAIL_ALPHA = 0.20f
+    const val TRAIL_MIN_BAND_PX = 1f
+
+    // Horizontal-line kick & motion damping (rings and ring pulses are unaffected)
+    const val HORIZONTAL_KICK_GAIN = 0.6f
+    const val HORIZONTAL_ATTACK_ALPHA = 0.38f // ~1.5x slower than WAVE_SAMPLE_LERP_ALPHA (0.58f)
+    const val HORIZONTAL_RELEASE_ALPHA = 0.23f // ~1.5x slower than BASS_RELEASE_ALPHA (0.34f)
+    const val HORIZONTAL_SOFT_KNEE_START = 0.72f
+    const val HORIZONTAL_SOFT_KNEE_MAX = 0.96f
 
     const val REDUCED_MOTION_AMPLITUDE = 0.40f
     const val REDUCED_WAVE_SAMPLE_LERP_ALPHA = 0.22f
@@ -198,9 +210,9 @@ internal object CoverVisualizerMath {
     }
 
     /**
-     * Updates a preallocated ghost displacement array: follows [liveDisplacements] instantly
-     * when moving away from rest (|live| >= |ghost|), and eases back slowly (~400-600 ms)
-     * toward rest/live when returning toward zero. Zero allocation.
+     * Updates a preallocated trail displacement array: follows [liveDisplacements] instantly
+     * when moving away from rest (|live| >= |trail|), and eases back slowly (~500-700 ms,
+     * ease-out) monotonically toward rest/live without overshoot. Zero allocation.
      */
     fun updateGhostWave(
         ghostDisplacements: FloatArray,
@@ -217,14 +229,50 @@ internal object CoverVisualizerMath {
         }
         for (i in 0 until count) {
             val live = liveDisplacements[i]
-            val ghost = ghostDisplacements[i]
-            ghostDisplacements[i] = if (abs(live) >= abs(ghost)) {
+            val trail = ghostDisplacements[i]
+            val sameSideOrZero = live * trail >= 0f
+            ghostDisplacements[i] = if (sameSideOrZero && abs(live) >= abs(trail)) {
                 live
             } else {
-                val eased = ghost + (live - ghost) * alpha
-                if (abs(eased) < 0.05f) 0f else eased
+                val target = if (sameSideOrZero) live else 0f
+                val eased = trail + (target - trail) * alpha
+                val clamped = if (trail >= 0f) {
+                    eased.coerceIn(target, trail)
+                } else {
+                    eased.coerceIn(trail, target)
+                }
+                if (abs(clamped) < 0.05f) 0f else clamped
             }
         }
+    }
+
+    /**
+     * Soft-knee compression for horizontal-line normalized peaks so single kicks do not spike.
+     */
+    fun applyHorizontalSoftKnee(value: Float): Float {
+        val magnitude = abs(value)
+        if (magnitude <= HORIZONTAL_SOFT_KNEE_START) return value
+        val excess = magnitude - HORIZONTAL_SOFT_KNEE_START
+        val headroom = (HORIZONTAL_SOFT_KNEE_MAX - HORIZONTAL_SOFT_KNEE_START).coerceAtLeast(0.01f)
+        val compressed = HORIZONTAL_SOFT_KNEE_START + headroom * (excess / (excess + headroom))
+        return if (value >= 0f) compressed else -compressed
+    }
+
+    /**
+     * Smooths horizontal-line displacement with slower attack/release than rings.
+     */
+    fun smoothHorizontalDisp(
+        current: Float,
+        target: Float,
+        reducedMotion: Boolean,
+    ): Float {
+        val movingAway = abs(target) > abs(current)
+        val alpha = if (reducedMotion) {
+            if (movingAway) REDUCED_WAVE_SAMPLE_LERP_ALPHA else REDUCED_BASS_RELEASE_ALPHA
+        } else {
+            if (movingAway) HORIZONTAL_ATTACK_ALPHA else HORIZONTAL_RELEASE_ALPHA
+        }
+        return current + (target - current) * alpha
     }
 
     /**
@@ -275,6 +323,7 @@ internal object CoverVisualizerMath {
         loudnessScale: Float = 1f,
         amplitudeScale: Float = 1f,
         outerOnsetFlick: Float = 0f,
+        strokeWidthPx: Float = 0f,
     ) {
         val count = min(RING_COUNT, outRadii.size)
         if (minDim <= 0f || count <= 0) {
@@ -283,7 +332,7 @@ internal object CoverVisualizerMath {
         }
         val clampedActivity = if (isRest) 0f else activity.coerceIn(0f, 1f)
         val clampedAmp = amplitudeScale.coerceIn(0f, 1f)
-        val maxRadius = minDim * MAX_RING_RADIUS_FRACTION
+        val maxRadius = (minDim * MAX_RING_RADIUS_FRACTION - strokeWidthPx * 0.5f).coerceAtLeast(0f)
         val clampedLoud = loudnessScale.coerceIn(0.6f, 1.15f)
         for (i in 0 until count) {
             val delayedBass = if (clampedActivity <= 0f) {

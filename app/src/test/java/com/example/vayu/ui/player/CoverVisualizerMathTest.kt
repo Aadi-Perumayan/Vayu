@@ -215,6 +215,32 @@ class CoverVisualizerMathTest {
     }
 
     @Test
+    fun updateGhostWave_returnsTowardRestMonotonicallyWithoutOvershoot() {
+        val trail = floatArrayOf(0f, 0f)
+        val live = floatArrayOf(100f, -80f)
+        CoverVisualizerMath.updateGhostWave(trail, live, dtMs = 16.67f)
+        assertEquals(100f, trail[0], 0.001f)
+        assertEquals(-80f, trail[1], 0.001f)
+
+        // Return live to rest: trail must ease back monotonically without overshooting past 0
+        live[0] = 0f
+        live[1] = 0f
+        var prevPos = trail[0]
+        var prevNeg = trail[1]
+        repeat(70) {
+            CoverVisualizerMath.updateGhostWave(trail, live, dtMs = 25f)
+            assertTrue("Positive trail must decrease monotonically toward rest", trail[0] <= prevPos)
+            assertTrue("Positive trail must not overshoot past 0", trail[0] >= 0f)
+            assertTrue("Negative trail must increase monotonically toward rest", trail[1] >= prevNeg)
+            assertTrue("Negative trail must not overshoot past 0", trail[1] <= 0f)
+            prevPos = trail[0]
+            prevNeg = trail[1]
+        }
+        assertEquals(0f, trail[0], 0.001f)
+        assertEquals(0f, trail[1], 0.001f)
+    }
+
+    @Test
     fun computeRingRadii_respectsBoundsAndReducedMotionAmplitude() {
         val history = CoverVisualizerMath.BassHistoryBuffer()
         repeat(CoverVisualizerMath.BASS_HISTORY_CAPACITY) { history.push(1f) }

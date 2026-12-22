@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -328,10 +329,22 @@ internal fun CoverVisualizerOverlay(
             .fillMaxSize()
             .clip(coverShape)
             .drawWithCache {
+                val ringStrokeWidthPx = CoverVisualizerMath.RING_STROKE_WIDTH_DP.dp.toPx()
                 val ringStroke = Stroke(
-                    width = CoverVisualizerMath.RING_STROKE_WIDTH_DP.dp.toPx(),
+                    width = ringStrokeWidthPx,
                     cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
                 )
+                val pulseStrokeSteps = CoverVisualizerMath.RING_PULSE_STROKE_STEPS
+                val pulseMinWidthPx = ringStrokeWidthPx * CoverVisualizerMath.RING_PULSE_MIN_WIDTH_FRACTION
+                val pulseStrokes = Array(pulseStrokeSteps) { idx ->
+                    val frac = idx.toFloat() / (pulseStrokeSteps - 1).coerceAtLeast(1)
+                    Stroke(
+                        width = pulseMinWidthPx + (ringStrokeWidthPx - pulseMinWidthPx) * frac,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    )
+                }
                 val waveStroke = Stroke(
                     width = 2.75.dp.toPx(),
                     cap = StrokeCap.Round,
@@ -339,9 +352,24 @@ internal fun CoverVisualizerOverlay(
                 )
                 val primaryWavePath = Path()
                 val secondaryWavePath = Path()
-                val primaryGhostPath = Path()
-                val secondaryGhostPath = Path()
+                val trailPath = Path()
                 val outerRingPath = Path()
+                val cacheCenterY = size.height * 0.5f
+                val maxTrailSpanPx = (size.height * CoverVisualizerMath.MAX_WAVE_AMP_HEIGHT_FRACTION).coerceAtLeast(1f)
+                val primaryTrailBrush = Brush.verticalGradient(
+                    0.0f to palette.wavePrimaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
+                    0.5f to palette.wavePrimaryColor.copy(alpha = 0f),
+                    1.0f to palette.wavePrimaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
+                    startY = cacheCenterY - maxTrailSpanPx,
+                    endY = cacheCenterY + maxTrailSpanPx,
+                )
+                val secondaryTrailBrush = Brush.verticalGradient(
+                    0.0f to palette.waveSecondaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
+                    0.5f to palette.waveSecondaryColor.copy(alpha = 0f),
+                    1.0f to palette.waveSecondaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
+                    startY = cacheCenterY - maxTrailSpanPx,
+                    endY = cacheCenterY + maxTrailSpanPx,
+                )
                 val edgeEnvelope = FloatArray(VISUALIZER_WAVE_POINTS) { i ->
                     val t = i.toFloat() / (VISUALIZER_WAVE_POINTS - 1).coerceAtLeast(1)
                     CoverVisualizerMath.waveEdgeEnvelope(t)
@@ -373,6 +401,8 @@ internal fun CoverVisualizerOverlay(
                     val brightness = if (isRest) 0f else featureValues[VisualizerFeatures.INDEX_BRIGHTNESS].coerceIn(0f, 1f)
 
                     val center = Offset(w * 0.5f, h * 0.5f)
+                    val maxRadius = (minDim * CoverVisualizerMath.MAX_RING_RADIUS_FRACTION - ringStrokeWidthPx * 0.5f)
+                        .coerceAtLeast(0f)
                     CoverVisualizerMath.computeRingRadii(
                         minDim = minDim,
                         bassHistory = bassHistory,
@@ -382,12 +412,14 @@ internal fun CoverVisualizerOverlay(
                         loudnessScale = loudnessScale,
                         amplitudeScale = ampScale,
                         outerOnsetFlick = onsetBurst,
+                        strokeWidthPx = ringStrokeWidthPx,
                     )
 
                     // Draw expanding kickOnset ring pulses (disabled under Reduce motion)
                     if (!reducedMotion) {
                         val pulseStartR = minDim * CoverVisualizerMath.RING_PULSE_START_FRACTION
-                        val pulseEndR = minDim * CoverVisualizerMath.RING_PULSE_END_FRACTION
+                        val pulseEndR = (minDim * CoverVisualizerMath.RING_PULSE_END_FRACTION)
+                            .coerceAtMost(maxRadius)
                         val pulseColorBase = palette.ringColors[0]
                         for (p in 0 until ringPulsePool.capacity) {
                             if (!ringPulsePool.isActive(p)) continue
@@ -395,15 +427,17 @@ internal fun CoverVisualizerOverlay(
                             val strength = ringPulsePool.getStrength(p)
                             val eased = 1f - (1f - progress) * (1f - progress)
                             val radius = (pulseStartR + (pulseEndR - pulseStartR) * eased)
-                                .coerceAtMost(minDim * CoverVisualizerMath.MAX_RING_RADIUS_FRACTION)
+                                .coerceAtMost(maxRadius)
                             val fadeAlpha = ((1f - progress) * (1f - progress) * CoverVisualizerMath.RING_PULSE_ALPHA_BASE * strength)
                                 .coerceIn(0f, 1f)
                             if (fadeAlpha > 0.01f) {
+                                val strokeIdx = ((1f - progress) * (pulseStrokes.size - 1)).toInt()
+                                    .coerceIn(0, pulseStrokes.lastIndex)
                                 drawCircle(
                                     color = pulseColorBase.copy(alpha = fadeAlpha),
                                     radius = radius,
                                     center = center,
-                                    style = ringStroke,
+                                    style = pulseStrokes[strokeIdx],
                                 )
                             }
                         }
@@ -411,7 +445,6 @@ internal fun CoverVisualizerOverlay(
 
                     // Draw 5 concentric rings; outer ring picks up treble ripple detail when active
                     val ripplePhase = phaseState[2]
-                    val maxRadius = minDim * CoverVisualizerMath.MAX_RING_RADIUS_FRACTION
                     for (i in 0 until VISUALIZER_RING_COUNT) {
                         val ringAlpha = CoverVisualizerMath.computeRingAlpha(
                             ringIndex = i,
@@ -476,19 +509,29 @@ internal fun CoverVisualizerOverlay(
                             val rippleFreq = 7.5f + 5.5f * brightness
                             val ripple1 = sin(t * 2f * PI.toFloat() * rippleFreq + ripplePhase) * treble * (0.16f + 0.14f * brightness)
                             val ripple2 = sin(t * 2f * PI.toFloat() * (rippleFreq + 2f) - ripplePhase * 1.2f) * treble * (0.14f + 0.12f * brightness)
-                            // Short onset burst spiking wave peaks outward
-                            val burst = onsetBurst * 0.34f * (0.5f + 0.5f * abs(carrier1))
+                            // Short onset burst spiking wave peaks outward (damped for horizontal lines only)
+                            val burst = onsetBurst * CoverVisualizerMath.HORIZONTAL_KICK_GAIN *
+                                0.34f * (0.5f + 0.5f * abs(carrier1))
 
                             val raw1 = sample * 0.50f + midsLevel * 0.50f * carrier1 + ripple1
                             val raw2 = -sample * 0.42f + midsLevel * 0.58f * carrier2 + ripple2
                             val shaped1 = shapeWaveSample(raw1, peakSharpness)
                             val shaped2 = shapeWaveSample(raw2, peakSharpness)
+                            val kneed1 = CoverVisualizerMath.applyHorizontalSoftKnee(
+                                shaped1 + if (shaped1 >= 0f) burst else -burst,
+                            )
+                            val kneed2 = CoverVisualizerMath.applyHorizontalSoftKnee(
+                                shaped2 + if (shaped2 >= 0f) burst * 0.8f else -burst * 0.8f,
+                            )
 
                             val maxDispPx = h * CoverVisualizerMath.MAX_WAVE_AMP_HEIGHT_FRACTION
-                            val d1 = ((shaped1 + if (shaped1 >= 0f) burst else -burst) * maxWaveAmp * env)
+                            val targetD1 = (kneed1 * maxWaveAmp * env)
                                 .coerceIn(-maxDispPx, maxDispPx)
-                            val d2 = ((shaped2 + if (shaped2 >= 0f) burst * 0.8f else -burst * 0.8f) * (maxWaveAmp * 0.85f) * env)
+                            val targetD2 = (kneed2 * (maxWaveAmp * 0.85f) * env)
                                 .coerceIn(-maxDispPx, maxDispPx)
+
+                            val d1 = CoverVisualizerMath.smoothHorizontalDisp(primaryDisp[i], targetD1, reducedMotion)
+                            val d2 = CoverVisualizerMath.smoothHorizontalDisp(secondaryDisp[i], targetD2, reducedMotion)
 
                             primaryDisp[i] = d1
                             secondaryDisp[i] = d2
@@ -497,7 +540,7 @@ internal fun CoverVisualizerOverlay(
                         }
                     }
 
-                    // Ghost trails behind horizontal lines (disabled under Reduce motion)
+                    // Soft filled trail bands between wave/trail curve and rest (disabled under Reduce motion)
                     if (!reducedMotion) {
                         if (lastGhostTickState[0] != tick) {
                             lastGhostTickState[0] = tick
@@ -505,22 +548,26 @@ internal fun CoverVisualizerOverlay(
                             CoverVisualizerMath.updateGhostWave(primaryGhostDisp, primaryDisp, dtMs)
                             CoverVisualizerMath.updateGhostWave(secondaryGhostDisp, secondaryDisp, dtMs)
                         }
+                        var maxPrimaryBand = 0f
+                        var maxSecondaryBand = 0f
                         for (i in 0 until VISUALIZER_WAVE_POINTS) {
-                            primaryGhostYs[i] = centerY - primaryGhostDisp[i]
-                            secondaryGhostYs[i] = centerY + secondaryGhostDisp[i]
+                            val pTrail = primaryGhostDisp[i]
+                            val sTrail = secondaryGhostDisp[i]
+                            val absP = abs(pTrail)
+                            val absS = abs(sTrail)
+                            if (absP > maxPrimaryBand) maxPrimaryBand = absP
+                            if (absS > maxSecondaryBand) maxSecondaryBand = absS
+                            primaryGhostYs[i] = centerY - pTrail
+                            secondaryGhostYs[i] = centerY + sTrail
                         }
-                        buildBlendedWavePath(secondaryGhostPath, secondaryGhostYs, stepX, brightness)
-                        buildBlendedWavePath(primaryGhostPath, primaryGhostYs, stepX, brightness)
-                        drawPath(
-                            path = secondaryGhostPath,
-                            color = palette.waveSecondaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
-                            style = waveStroke,
-                        )
-                        drawPath(
-                            path = primaryGhostPath,
-                            color = palette.wavePrimaryColor.copy(alpha = CoverVisualizerMath.GHOST_TRAIL_ALPHA),
-                            style = waveStroke,
-                        )
+                        if (maxSecondaryBand >= CoverVisualizerMath.TRAIL_MIN_BAND_PX) {
+                            buildTrailBandPath(trailPath, secondaryGhostYs, stepX, brightness, centerY)
+                            drawPath(path = trailPath, brush = secondaryTrailBrush)
+                        }
+                        if (maxPrimaryBand >= CoverVisualizerMath.TRAIL_MIN_BAND_PX) {
+                            buildTrailBandPath(trailPath, primaryGhostYs, stepX, brightness, centerY)
+                            drawPath(path = trailPath, brush = primaryTrailBrush)
+                        }
                     }
 
                     buildBlendedWavePath(primaryWavePath, primaryWaveYs, stepX, brightness)
@@ -574,6 +621,44 @@ private fun buildBlendedWavePath(
     }
     val lastX = (count - 1) * stepX
     path.lineTo(lastX, ys[count - 1])
+}
+
+/**
+ * Builds a closed filled trail band between the wave/trail curve and [restY], following the
+ * same horizontal curve blend as [buildBlendedWavePath]. Zero allocation.
+ */
+private fun buildTrailBandPath(
+    path: Path,
+    ys: FloatArray,
+    stepX: Float,
+    brightness: Float,
+    restY: Float,
+) {
+    path.rewind()
+    val count = ys.size
+    if (count < 2) return
+    path.moveTo(0f, ys[0])
+    val sharpness = brightness.coerceIn(0f, 1f)
+    for (i in 1 until count) {
+        val prevX = (i - 1) * stepX
+        val prevY = ys[i - 1]
+        val currX = i * stepX
+        val currY = ys[i]
+        if (sharpness >= 0.92f) {
+            path.lineTo(currX, currY)
+        } else {
+            val midX = (prevX + currX) * 0.5f
+            val midY = (prevY + currY) * 0.5f
+            val endX = midX + (currX - midX) * sharpness
+            val endY = midY + (currY - midY) * sharpness
+            path.quadraticTo(prevX, prevY, endX, endY)
+        }
+    }
+    val lastX = (count - 1) * stepX
+    path.lineTo(lastX, ys[count - 1])
+    path.lineTo(lastX, restY)
+    path.lineTo(0f, restY)
+    path.close()
 }
 
 /** Builds a closed outer ring with subtle treble ripples scaled by brightness. Zero allocation. */
